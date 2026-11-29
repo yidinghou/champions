@@ -22,6 +22,8 @@ SPEED_ABILITIES = {"rain": "swiftswim", "sun": "chlorophyll", "sand": "sandrush"
 WEATHER_HEAL_ABILITIES = {"rain": "raindish", "snow": "icebody"}    # 1/16 max HP each turn
 GRASSY_HEAL = 16
 WEATHER_WORDS = {"sun": "harsh sunlight", "rain": "rain", "sand": "a sandstorm", "snow": "snow"}
+# Short names for a UI (WEATHER_WORDS are the log's phrases).
+WEATHER_NAMES = {"sun": "Harsh sunlight", "rain": "Rain", "sand": "Sandstorm", "snow": "Snow"}
 TERRAIN_WORDS = {"electric": "Electric Terrain", "grassy": "Grassy Terrain", "misty": "Misty Terrain",
                  "psychic": "Psychic Terrain"}
 

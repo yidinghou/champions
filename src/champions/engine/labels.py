@@ -1,0 +1,71 @@
+"""Display names for what a UI shows. The rules' own tables are the source; a UI keeps no copy of them."""
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+
+from .arena import TERRAIN_WORDS, WEATHER_NAMES
+from .items import item_name
+from .pretty import move_name
+from .screens import SIDE_WORDS
+from .teams import DATA, key
+
+TRICK_ROOM_NAME = "Trick Room"
+MEGA_USED_NAME = "Mega used"
+# Lasting volatiles with a plain name. One-turn ones (Protect, Endure, flinch, Follow Me, Rage Powder) and engine
+# bookkeeping (protect_chain) have no label: between turns they mean nothing.
+EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore", "disable": "Disabled",
+                "leechseed": "Seeded", "trapped": "Trapped", "yawn": "Drowsy", "substitute": "Substitute",
+                "choicelock": "Locked into", "protean": "Type changed"}
+
+
+@lru_cache(maxsize=1)
+def _abilities():
+    data = json.loads((DATA / "abilities.json").read_text())["abilities"]
+    return {key(k): v["name"] for k, v in data.items()}              # the engine's ids carry no hyphens
+
+
+def ability_name(ability):
+    return _abilities().get(ability) or ability.title()
+
+
+def effect_labels(mon):
+    """Short labels for the lasting effects on `mon`, in the order they landed."""
+    out = []
+    for kind, value in mon.volatiles.items():
+        name = EFFECT_NAMES.get(kind)
+        if name is None or (kind == "choicelock" and mon.item != "choicescarf"):
+            continue
+        if kind == "taunt":
+            out.append(f"{name} · {value} left")
+        elif kind in ("encore", "disable"):
+            out.append(f"{name}: {move_name(value['move'])}")
+        elif kind == "choicelock":
+            out.append(f"{name} {move_name(value)}")
+        elif kind == "substitute":
+            out.append(f"{name} · {value['hp']} HP")
+        else:
+            out.append(name)
+    return out
+
+
+def field_chips(battle):
+    """(whole-field chips, one list per side), each chip {name, left}. `left` is the turns left, or None."""
+    a, both = battle.arena, []
+    if a.get("weather"):
+        both.append({"name": WEATHER_NAMES[a["weather"]], "left": a.get("weather_turns")})
+    if a.get("terrain"):
+        both.append({"name": TERRAIN_WORDS[a["terrain"]], "left": a.get("terrain_turns")})
+    if a.get("trick_room"):
+        both.append({"name": TRICK_ROOM_NAME, "left": a["trick_room"]})
+    sides = []
+    for side in battle.sides:
+        chips = [{"name": SIDE_WORDS[k], "left": v} for k, v in side.conditions.items() if v]
+        if side.mega_used:
+            chips.append({"name": MEGA_USED_NAME, "left": None})
+        sides.append(chips)
+    return both, sides
+
+
+__all__ = ["EFFECT_NAMES", "SIDE_WORDS", "WEATHER_NAMES", "TERRAIN_WORDS", "ability_name", "effect_labels",
+           "field_chips", "item_name", "move_name"]

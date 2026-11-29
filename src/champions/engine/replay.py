@@ -65,6 +65,14 @@ _MON_FIELDS = ("species", "types", "ability", "item", "moves", "stats", "hp", "m
                "stages", "status", "status_turns", "volatiles", "last_move", "turns_out", "pp", "mega", "nature", "sp")
 
 
+def _copy(v):
+    if isinstance(v, dict):
+        return {k: _copy(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_copy(x) for x in v]
+    return v
+
+
 def snapshot(b):
     """Plain-dict copy of everything needed to continue a battle, including the RNG state."""
     return {
@@ -78,6 +86,8 @@ def snapshot(b):
 
 
 def restore(d):
+    """A battle from a snapshot. It shares nothing with `d`, so playing it leaves the snapshot as it was."""
+    d = _copy(d)
     sides = [Side(team=[Mon(**m) for m in sd["team"]], active=list(sd["active"]),
                   conditions=dict(sd["conditions"]), mega_used=sd["mega_used"]) for sd in d["sides"]]
     rng = Rng(d["seed"])

@@ -22,6 +22,7 @@ src/champions/
     rng.py         Rng, ForcedRng, LabeledRng (tests force outcomes by label)
     events.py      Event; EVENT_KINDS and HOOK_NAMES (single source of truth)
     teams.py       build teams from specs + data/champions.json + stats.level50
+    labels.py      display names a UI shows: abilities, field conditions, lasting effects
     effects_table.py  hand-written effects per move/ability (moves.json only has prose)
     hooks.py       registry: @on(hook, "effect:<key>" | "ability:<id>")
     stages.py      change_stat(): stat changes go through on_try_boost
@@ -41,6 +42,8 @@ src/champions/
     handlers/      items (berries, herbs, seeds, Leftovers, Rocky Helmet, Life Orb, Eject Button, Red Card...), self_drop, secondary, recoil/drain, protect, entry (Intimidate), foe_drop, status, volatile
     replay.py      save/load/play replays; snapshot/restore
     viewer/        replay -> one HTML page; engine state captured after every event (build.py, viewer.html)
+  explore/     the explorer: a stateless server (server.py, api.py), the one board builder (board.py), seeded cases
+               (cases.py) and the page's modules (static/)
   catalogue/   load.py (checks) cases.py runner.py report.py cli.py
 ```
 
@@ -55,6 +58,7 @@ scripts/gate.sh                                   full test suite (python3 -m un
 python3 -m champions catalogue status [--verify]  coverage per mechanic; exit 1 if a case fails
 python3 -m champions sim replay <file>            play a replay and print the event log
 python3 -m champions sim view <file> [-o out.html]  step through a replay in the browser, one action at a time (self-contained page)
+python3 -m champions explore [--case NAME | --teams FILE]  study a position by hand in the browser
 python3 -m champions live --team FILE            serve the live-game tracker page (docs/live-ui.md)
 CHAMPIONS_CASE=self-drop python3 -m unittest tests.test_catalogue_cases -v     one mechanic
 CHAMPIONS_CASE=self-drop::immune-no-drop python3 -m unittest tests.test_catalogue_cases    one case
@@ -88,7 +92,18 @@ check with its actual value, the event log, and which upstream mechanics also fa
 4. Write the handler in `engine/handlers/` with `@on("<hook>", "effect:<key>")`; import it in
    `handlers/__init__.py`. Stages that stop a target must log `fail`, `immune`, `protected` or `missed`.
 5. Add unit tests in `tests/test_engine_pipeline.py` for pure helpers.
-6. `scripts/gate.sh` and `champions catalogue status` must be clean.
+6. Seed an explorer case in `cases/<mechanic>.json` so a person can check it by eye. It is JSON with `title`,
+   `look_for` (numbered lines saying what to click and the exact text or damage range to expect), `teams`
+   (doubles, Player 1 first), and optionally `seed` (default 1) and `turns`. Open it with
+   `python3 -m champions explore --case <mechanic>`. Rules for writing one:
+   - Player 1 has 6 or fewer joint options at every state the case visits;
+   - the opponents are dummies, with Protect and a damaging move that barely hurts;
+   - weather comes from a lead's ability, so it comes back after an edit at State 0;
+   - no line asks for a cell that uses a status move other than Protect, since the root filter doesn't offer one;
+   - every line is walked through the explorer's own analyze and step calls before hand-off.
+
+   `tests/test_explore.py` checks that every case opens.
+7. `scripts/gate.sh` and `champions catalogue status` must be clean.
 
 ## Modeled (initial)
 
