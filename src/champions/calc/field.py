@@ -17,11 +17,13 @@ def modify(value, num):
     return (value * num + 2048 - 1) // 4096
 
 
-def is_grounded(mon):
-    """Terrain and Ground moves only touch grounded mons. Iron Ball grounds; Air Balloon lifts. TODO(gravity)."""
+def is_grounded(mon, ability=None):
+    """Terrain and Ground moves only touch grounded mons. Iron Ball grounds; Air Balloon lifts. TODO(gravity).
+    ability: judge by this one instead of the mon's own (a Mold Breaker's move switches the mon's off)."""
     if mon.item == "ironball":
         return True
-    return "flying" not in mon.types and mon.ability not in ("levitate", "eelevate") and mon.item != "airballoon"
+    return ("flying" not in mon.types and (ability or mon.ability) not in ("levitate", "eelevate")
+            and mon.item != "airballoon")
 
 
 def weather_damage_mod(weather, move_type):
