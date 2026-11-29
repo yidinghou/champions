@@ -1,5 +1,5 @@
 """Stage 1: can the user act at all? Sleep and freeze, then flinch, then Disable/Taunt/confusion."""
-from .. import status, volatiles
+from .. import decisions, status, volatiles
 
 
 def _stop(ctx, reason):
@@ -18,6 +18,6 @@ def check(ctx):
     reason = volatiles.before_move(ctx.battle, user, ctx.move_id, ctx.move)
     if reason:
         return _stop(ctx, reason)
-    if ctx.effects.get("first_turn_only") and user.turns_out > 0:
+    if decisions.fails_not_first_turn(user, ctx.move_id):
         return _stop(ctx, "first_turn_only")
     return True

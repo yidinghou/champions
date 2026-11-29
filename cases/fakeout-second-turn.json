@@ -1,0 +1,48 @@
+{
+  "title": "Fake Out on the second turn: offered on Incineroar's first turn out, gone from MCTS's options after it",
+  "teams": [
+    [
+      {
+        "species": "incineroar",
+        "ability": "intimidate",
+        "moves": [
+          "fakeout",
+          "snarl",
+          "protect"
+        ]
+      },
+      {
+        "species": "houndoom",
+        "ability": "unnerve",
+        "moves": [
+          "snarl",
+          "protect"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "whimsicott",
+        "ability": "prankster",
+        "moves": [
+          "gigadrain",
+          "protect"
+        ]
+      },
+      {
+        "species": "meganium",
+        "ability": "overgrow",
+        "moves": [
+          "gigadrain",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: Analyze. Player 1 has 6 options. Incineroar's are Fake Out at Whimsicott, Fake Out at Meganium, and Protect. Snarl is left out because Fake Out at either foe outranks it on the first turn. The dummies can't win, so every cell is +1.00 and the mix is even (so the grid shows the same 6 of Player 2's 9 columns).",
+    "Open a cell where Incineroar uses Fake Out at a foe that doesn't Protect. Fake Out goes before every attack (a Protect still goes first) and does 20-24 to Whimsicott (of 135) or 17-21 to Meganium (of 155), more on a crit. The target then shows 'couldn't move · flinch'. A foe that Protects shows 'Protected' instead: open Fake Out at Meganium in a column where Meganium Protects.",
+    "Press 'Go to State 1 →' from any cell (even one where Incineroar Protected) and Analyze. Fake Out is gone: Incineroar's options are Snarl and Protect, and Player 1 has 4 options.",
+    "Before this fix, State 1 still offered Fake Out at Whimsicott (6 options), and its cells showed Incineroar 'couldn't move · first turn only'. Open a few State 1 cells: no step shows that line now."
+  ]
+}
