@@ -4,6 +4,7 @@ import {matrixCard, bindMatrix, hidePopup, sizeGrids} from './matrix.js';
 import {boardCard} from './board.js';
 import {openPreview, previewPlayer, newSeed} from './preview.js';
 import {Player, playerKey} from './player.js';
+import {pathCard, bindPath, sizeTiles, hidePathPopup} from './path.js';
 
 // A node: the server's state {state, board, field, before, winner, turn, steps, log}, plus parent, via (the pair that
 // led here: row, col, both combos, both choice lists), children {"row,col": node index}, next, ahead, pin, analysis,
@@ -67,9 +68,23 @@ function preview(i, j) {
   });
 }
 
-const winnerText = w => `<span class="verdict ${w === 0 ? 'win' : w === 1 ? 'loss' : ''}">${
-  w === 0 ? 'Player 1 won.' : w === 1 ? 'Player 2 won.' : w === -1 ? 'Draw.' : 'No winner (turn limit).'}</span>`;
+const verdict = w => (w === 0 ? 'Player 1 won.' : w === 1 ? 'Player 2 won.' : w === -1 ? 'Draw.' : 'No winner (turn limit).');
+const winnerText = w => `<span class="verdict ${w === 0 ? 'win' : w === 1 ? 'loss' : ''}">${verdict(w)}</span>`;
 const over = node => node.winner != null || node.turn >= D.max_turns;
+
+// a state's score for Player 1: its latest Analyze, else the result once the game is over
+const scoreOf = node => (node.analysis ? node.analysis.value : !over(node) ? null : node.winner === 0 ? 1 : node.winner === 1 ? -1 : 0);
+// the line you're on: back to the start, then on through each state's last-gone-to child
+function line() {
+  const ks = [];
+  for (let k = cur; k >= 0; k = nodes[k].parent) ks.unshift(k);
+  const at = ks.length - 1;
+  for (let k = nodes[cur].ahead; k != null; k = nodes[k].ahead) ks.push(k);
+  return {at, tiles: ks.map(k => ({k, name: stateName(k), score: scoreOf(nodes[k]), node: nodes[k]}))};
+}
+function go(k) {
+  if (k !== cur) { cur = k; error = ''; render(); }
+}
 
 // "How we got here": rebuilt only when the state shown (or its roll) changes, so a re-render never restarts it
 const how = {key: null, player: null};
@@ -97,8 +112,8 @@ function showHow(node, arrived) {
 function render() {
   const node = nodes[cur];
   hidePopup();
-  $('#states').innerHTML = '<span class="lbl">States</span>' + nodes.map((_, k) =>
-    `<button class="${k === cur ? 'cur' : ''}" data-state="${k}">${stateName(k)}</button>`).join('');
+  hidePathPopup();
+  $('#path').innerHTML = pathCard(line());
   const ghosts = node.parent >= 0 && !node.via.edit ? node.before : null;
   showHow(node, !!ghosts);
   let h = boardCard(node, {name: stateName(cur), ghosts});
@@ -115,14 +130,11 @@ function render() {
   layout();
 }
 function layout() {
-  drawWires(); sizeGrids();
+  drawWires(); sizeGrids(); sizeTiles($('#path'));
   for (const player of [how.player, previewPlayer()]) if (player) player.relayout();
 }
 
-$('#states').addEventListener('click', e => {
-  const b = e.target.closest('[data-state]');
-  if (b) { cur = +b.dataset.state; error = ''; render(); }
-});
+bindPath($('#path'), {view: line, ending: node => (over(node) ? verdict(node.winner) : ''), onGo: go});
 for (const box of ['#how', '#view']) {
   $(box).addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
@@ -130,9 +142,17 @@ for (const box of ['#how', '#view']) {
   });
 }
 // the keys drive the preview's player while it is open; they are ignored while typing in a field
+// Shift+← / Shift+→ go to the previous and next state; going forward plays its turn.
 addEventListener('keydown', e => {
-  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-  playerKey($('#preview').open ? previewPlayer() : how.player, e);
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const open = $('#preview').open;
+  if (!e.shiftKey) { playerKey(open ? previewPlayer() : how.player, e); return; }
+  if (open || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  const back = e.key === 'ArrowLeft', k = back ? nodes[cur].parent : nodes[cur].ahead;
+  if (k == null || k < 0) return;
+  if (!back) nodes[k].autoplay = true;
+  go(k);
 });
 $('#view').addEventListener('change', e => { if (e.target.id === 'budget') budget = +e.target.value || D.budget; });
 bindMatrix($('#view'), {

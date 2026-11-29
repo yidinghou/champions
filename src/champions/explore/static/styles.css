@@ -176,12 +176,25 @@ dialog#preview::backdrop { background: rgba(20,20,18,.5); }
 .pv-foot { margin: 12px 0 0; }
 .explore-bar button.ghost { background: var(--panel); color: var(--ink); border-color: var(--line); }
 
-/* the row of states (the Path replaces it) */
-.states { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-.states .lbl { font-size: 12px; color: var(--muted); }
-.states button { font: inherit; font-size: 12px; font-weight: 600; height: 30px; padding: 0 12px; border-radius: 8px; cursor: pointer;
-                 background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
-.states button.cur { border: 2px solid var(--ink); }
+/* the Path: a tile per state on the line you're on, the turn's swing in the gap before it */
+.path .tiles { display: flex; align-items: flex-start; }
+.stop { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 0 1 54px; min-width: 0; cursor: pointer; }
+.stop.later { opacity: .5; }
+.tile { font: inherit; font-size: 12px; font-weight: 700; width: 100%; height: 32px; padding: 0; border-radius: 7px; cursor: pointer;
+        border: 1px solid var(--line); color: var(--ink); overflow: hidden; white-space: nowrap; }
+.tile.unknown { color: var(--muted); border-style: dashed; background: repeating-linear-gradient(45deg, var(--track) 0 5px, transparent 5px 10px); }
+.tile.narrow span { display: none; }
+.stop.cur .tile { outline: 2px solid var(--ink); outline-offset: 1px; }
+.stop .name { font-size: 11px; color: var(--muted); padding: 0 5px; border-radius: 4px; white-space: nowrap; }
+.stop.cur .name { font-weight: 700; color: var(--ink); background: var(--track); }
+.gap { flex: 0 1 20px; min-width: 6px; height: 32px; display: flex; align-items: center; justify-content: center; line-height: 1;
+       color: var(--muted); overflow: hidden; }
+.gap.up { color: var(--good); } .gap.down { color: var(--red); }
+.path-at { font-size: 13px; margin: 8px 0 6px; }
+.path .scale-row { margin: 0; }
+.optpop.pathpop { width: 480px; }
+.pathpop h3 { font-size: 12px; margin: 10px 0 4px; }
+.pop-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* field and effect chips are outlined, never filled: a filled chip is a Pokémon */
 .fchip { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px;
@@ -226,7 +239,9 @@ svg.ov { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflo
 .fslot .plate { width: 100%; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--sidec);
                 border-radius: 8px; padding: 3px 8px 5px; font-size: 12px; }
 .fslot .plate .top { display: flex; justify-content: space-between; gap: 4px; align-items: center; white-space: nowrap; }
-.fslot .plate .top > span:first-child { display: inline-flex; gap: 4px; align-items: center; min-width: 0; overflow: hidden; }
+.fslot .plate .top > span:first-child { display: inline-flex; gap: 0 4px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.fslot .plate .st:empty, .fslot .plate .bst:empty { display: none; }
+.fslot .plate .bst { display: inline-flex; gap: 2px; flex-wrap: wrap; }
 .fslot .spw { position: relative; width: 88px; height: 88px; }
 .fslot .spw::before { content: ''; position: absolute; left: 6px; right: 6px; bottom: 4px; height: 14px; border-radius: 50%;
                       background: color-mix(in srgb, var(--sidec) 22%, transparent); }
