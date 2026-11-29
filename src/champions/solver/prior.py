@@ -1,14 +1,14 @@
 """Cheap 'likely move' ranking, used to cut each side's actions BEFORE building a payoff matrix.
 
 Each Pokemon's actions are scored without simulating anything: a damaging move is worth the fraction of each
-target's HP it is expected to remove (damage at an average roll x accuracy, capped at a KO), a switch is worth the
+target's HP it is expected to remove (the engine says who it really reaches and what stops it, `engine/decisions.py`) (damage at an average roll x accuracy, capped at a KO), a switch is worth the
 incoming Pokemon's best attack minus the best attack aimed at it, and a status move gets a small flat score.
 We keep the top few moves, the best status move and the best switch per slot. It is a heuristic: it can drop
 a move that only pays off later, so measure its error against an unfiltered solve.
 """
 import itertools
 
-from ..calc.damage import damage
+from ..engine import decisions
 from ..engine.actions import Move, Switch
 from ..engine.effects_table import move_effects
 from ..engine.pipeline.accuracy import final_accuracy
@@ -23,47 +23,41 @@ PRIORITY_BONUS = 0.10
 SELF_SHIELDS = (True, "kingsshield", "spikyshield", "banefulbunker")
 
 
-def _targets(battle, user, choice, data):
-    kind = data["target"]
-    foes = [m for _, m in battle.sides[1 - user.side].alive_active()]
-    ally = [m for _, m in battle.sides[user.side].alive_active() if m is not user]
-    if kind in ("normal", "any"):
-        t = battle.mon(*choice.target) if choice.target else None
-        return [t] if t is not None and not t.fainted else []
-    if kind == "allAdjacentFoes":
-        return foes
-    if kind == "allAdjacent":
-        return foes + ally
-    if kind == "adjacentAlly":
-        return ally
-    return []
+def reach(battle, user, choice):
+    """(the move as used, the Pokemon it would really reach, whether it takes the spread cut)."""
+    move = decisions.move_used(battle, user, choice.move)
+    aimed = decisions.targets(battle, user, choice.target, move).mons
+    landed = decisions.landing(battle, user, move, aimed)
+    return move, landed, move["target"] in decisions.SPREAD and len(landed) > 1
 
 
 def pressure(battle, user, choice):
-    """Expected damage, as a fraction of target HP, of a move choice. Allies hit by a spread move count against it."""
+    """Expected damage, as a fraction of target HP, of a move choice. Allies hit by a spread move count against it.
+    None for a status move."""
     data = moves_data()[choice.move]
     if data["category"] == "Status" or not data["base_power"]:
         return None
-    targets = _targets(battle, user, choice, data)
-    spread = data["target"] in ("allAdjacentFoes", "allAdjacent") and len(targets) > 1
+    move, landed, spread = reach(battle, user, choice)
     total = 0.0
-    for t in targets:
-        acc = data["accuracy"]
+    for t in landed:
+        acc = move["accuracy"]
         hit = 1.0 if acc is True or acc is None else min(1.0, final_accuracy(user, t, acc) / 100)
-        frac = min(1.0, damage(user, t, data, roll=AVG_ROLL, spread=spread) / max(1, t.hp)) * hit
+        frac = min(1.0, decisions.hit_damage(user, t, move, AVG_ROLL, spread) / max(1, t.hp)) * hit
         total += -frac if t.side == user.side else frac
-    return total + (PRIORITY_BONUS if data["priority"] > 0 else 0.0)
+    return total + (PRIORITY_BONUS if data["priority"] > 0 and landed else 0.0)
 
 
 def _best_attack(battle, user, foes):
+    """The biggest fraction of a foe's HP any of user's moves removes. It does not redirect: for a Pokemon about to
+    switch in, who holds what on the field would be wrong."""
     best = 0.0
     for mv in user.moves:
         data = moves_data()[mv]
-        if data["category"] == "Status" or not data["base_power"]:
+        if data["category"] == "Status" or not data["base_power"] or data["target"] not in decisions.HITS_A_FOE:
             continue
+        move = decisions.move_used(battle, user, mv)
         for t in foes:
-            if data["target"] in ("normal", "any", "allAdjacentFoes", "allAdjacent"):
-                best = max(best, min(1.0, damage(user, t, data, roll=AVG_ROLL) / max(1, t.hp)))
+            best = max(best, min(1.0, decisions.hit_damage(user, t, move, AVG_ROLL) / max(1, t.hp)))
     return best
 
 
