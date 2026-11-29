@@ -19,7 +19,10 @@ export const evColor = v => `color-mix(in srgb, ${v < 0 ? NEG : POS} ${Math.roun
 export const val = v => `<span class="val" style="background:${evColor(v)};color:${Math.abs(v) > .55 ? '#fff' : 'var(--ink)'}">${num(v)}</span>`;
 export const favours = v => (Math.abs(v) < .1 ? 'about even' : `favours Player ${v > 0 ? 1 : 2}`);
 
-export const spriteSrc = sp => D.sprites[sp] || `/icon/${encodeURIComponent(sp)}.png`;
+// a species with no icon file shows a blank, not a broken image
+const NO_ICON = new Set(D.catalog.species.filter(s => !s.icon).map(s => s.id));
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+export const spriteSrc = sp => D.sprites[sp] || (NO_ICON.has(sp) ? BLANK : `/icon/${encodeURIComponent(sp)}.png`);
 export const sprite = sp => `<img src="${spriteSrc(sp)}" alt="">`;
 export const monChip = (name, sp, side, attr = '') => `<span class="chip mon ${SIDE[side]}" ${attr}>${sprite(sp)}${esc(name)}</span>`;
 export const tyIcon = ty => (D.typeicons[ty] ? `<img src="${D.typeicons[ty]}" alt="">` : '');

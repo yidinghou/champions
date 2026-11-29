@@ -62,6 +62,8 @@ to analyze on an empty field.
   starts. Playing them one by one would suggest an early Intimidate misses a later Pokemon.
 - A switch-in ability's stat changes record their source (`by`). At the opening several can happen back to back, so the
   events alone couldn't say which Pokemon did what.
+- An edit at turn 0 is a new game, so it has its own opening, played with the new sets. Showing the old opening, or
+  none, could leave the board holding effects nobody saw happen.
 - It has no Re-roll: most openings would come out the same, and a new roll would change the whole game after it.
 - Team preview (choosing the leads) is later work. It would be a real choice with its own analysis, and would lead
   into this opening.

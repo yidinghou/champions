@@ -62,7 +62,8 @@ from anything the species learns, fixed it.
 
 **What an edit does to the battle**
 - **At the start (turn 0),** the game starts over with the new sets, same seed, so lead abilities like Intimidate
-  happen again.
+  happen again. The new state plays its opening (spec 003, decision 033) with the new sets, once, under "How we got
+  here · the leads".
 - **Later,** only the Pokémon I changed are rebuilt in place, and nothing happens on the field.
 - **A changed Pokémon** keeps its slot and its share of HP. If it is still the same species, it also keeps its
   status, stat changes and effects, and the PP of the moves it kept.
@@ -105,7 +106,8 @@ line 9, at State 1, after one turn of Earthquake + Dragon Claw at Rillaboom agai
 12. Press 'Random team (from State 0)' on Player 2's side.
     - The page goes back to State 0 and drafts two different common Pokémon with common sets for Player 2: a chip per
       Pokémon (usually 'Rillaboom → …' and 'Pangoro → …') and 'Apply as State 0′ →'.
-    - Press Apply: 'State 0′ · before turn 1 · edited from State 0', and the Path reads 0, 0′.
+    - Press Apply: 'State 0′ · before turn 1 · edited from State 0', the Path reads 0, 0′, and State 0′ plays its
+      opening with the new team.
     - Analyze: Player 1 still has its 6 options, since its sets didn't change. The new team isn't a dummy, so the
       cells usually show red as well as green.
 
@@ -159,7 +161,8 @@ The gate runs these. Today's `SetEditor` checks stay; the rest are added.
 in team order. A set is {`species`, `ability` (id), `item` (id or null), `nature`, `sp` ("hp/atk/def/spa/spd/spe"
 stat points), `moves`: 1–4 move ids}.
 
-**Without `preview`,** the reply is the new state, in 002's shape, with `before` null and no steps.
+**Without `preview`,** the reply is the new state, in 002's shape. Later than turn 0 it has `before` null and no steps.
+At turn 0 it carries the new game's opening, as the start does: `before` (the empty field), `arena_before` and `steps`.
 - **At turn 0,** the game starts over with the new sets: same seed, same format. A Pokémon below full HP keeps its
   share of HP, and its status if the species is unchanged.
 - **Later,** each Pokémon whose set changed is rebuilt in place. Unchanged ones are left alone, and nothing happens

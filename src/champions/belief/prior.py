@@ -169,6 +169,11 @@ class PriorBook:
     def species(self) -> List[str]:
         return sorted(self._entries)
 
+    def entry(self, species: str) -> Optional[Tuple[str, dict]]:
+        """(source site, that site's own entry) for a species the usage data covers."""
+        slug = self.names.resolve(species)
+        return self._entries.get(slug) if slug else None
+
     def get(self, species: str) -> Optional[SetPrior]:
         slug = self.names.resolve(species)
         if slug is None or slug not in self._entries:
