@@ -39,6 +39,19 @@ is the one board builder's (002), less the card-only fields. The page tweens onl
   `cause`, added to the event only when given. Nothing about how a battle plays changes.
 - **Ability steps** are made for stat changes whose cause is a switch-in ability (Intimidate is the only one
   modeled). Weather and terrain setters are notes ("field effects").
+- **A second case, `sand-and-snow`.** The explorer offers each Player 2 slot at most two switches, ranked by how each
+  benched Pokemon fares against Player 1's attacks. Keeping the leads that lines 1, 7 and 8 need, I found no arrangement of real
+  setters that offers all four new looks in one case: with benched setters that only Protect, a fourth is never among
+  the two offered once Pelipper is on the bench, and among the modeled spread moves they learn, neither sun setter
+  outranks Pelipper. (I didn't try fixtures that set bench HP or force a faint.) So `weather-terrain` keeps the spec's story (Electric
+  Terrain, sun, then rain again) with Pincurchin and Torkoal on the bench, and `sand-and-snow` shows the other two
+  looks with Tyranitar and Alolan Ninetales. Giving setters moves they can't learn would have fitted one case, at the
+  cost of attacks that disturb every turn.
+- **`weather-terrain` lines 2-6** are rewritten for switch-ins. A switch-in's weather is its own note step, and the
+  countdown lands on the turn's last step. Rain Dance's failure in the old line 5 is gone with the status moves.
+- **The preview plays by itself** (spec 002), so "before you press play" in lines 2 and 7 reads as the first frame.
+- **A step's `ability`** is the engine's display name, so the page needs no table of ability names.
+- **The stat chips' short names** ("SpA") are `labels.STAT_SHORT`, sent with the page's start-up data.
 - **The 002 build file** is corrected: some of lines 1-4 had not been tried in the browser.
 
 ## Tasks
@@ -54,13 +67,28 @@ is the one board builder's (002), less the card-only fields. The page tweens onl
 
 | Measure | Expected | Measured |
 |---|---|---|
-| `/api/step`, tour turn 1 | about 1.0 ms after the cache | |
-| Recorder output, tour turn 1 | 17 frames, under 40 KB | |
-| `/api/step` reply, tour turn 1 | about 27 KB | |
-| A 4-move turn at 1× | 6.0 s | |
-| Random-game step check | over 100 turns in 30 seeds, 0 failures | |
-| A 20-turn Path | 1 row of 21 tiles | |
+| `/api/step`, tour turn 1 | about 1.0 ms after the cache | 0.54 ms |
+| Recorder output, tour turn 1 | 17 frames, under 40 KB | 17 frames, 20.6 KB |
+| `/api/step` reply, tour turn 1 | about 27 KB | 23.8 KB, 4 steps |
+| A 4-move turn at 1x | 6.0 s | 6.0 s (4 move steps of 1500 ms) |
+| Random-game step check | over 100 turns in 30 seeds, 0 failures | 270 turns, 0 failures |
+| A 20-turn Path | 1 row of 21 tiles | 1 row of 21 tiles at 1280 and 700 px (made-up scores; scores hide at 700) |
+
+**Walk of the cases.**
+- **Through the explorer's analyze and step calls:** tour line 5's four steps and notes (its ranges are the engine's,
+  unchanged since 002's 400 rolls); weather lines 2-7; the three `sand-and-snow` lines. Line 7 over 400 rolls: always
+  the same four steps, Dragon Claw 39-46 (crit 87-103), Surf 84-100 (crit 127-150). Its column was listed at every
+  iteration count tried from 500 to 2,500, sixth of six, under "view more".
+- **In a browser** (clicks and keys sent by script, results read from the page and screenshots): the preview and "How
+  we got here"; play, pause, step, a step row, speeds and the saved speed; re-roll and Go to; tour line 8's Path,
+  hover text and Shift+arrows; weather line 2's looks step by step and line 8's reopen (same seed, no new request,
+  rain from the first frame); sandstorm and snow; dark mode; reduced motion; a 700 px window (stacked, the badge
+  clear of the plates).
+- **Found and fixed in the browser:** wires were laid out on a closing preview, and stat chips were clipped on the
+  plates.
+- **Check by eye:** the movement itself (hop, comet, shake, HP drain and lag bar, switch and faint), the terrain
+  pulse, dragging the scrub bar, the hover window's placement, and weather line 6 on screen.
 
 ## Gaps
 
-None so far.
+None.

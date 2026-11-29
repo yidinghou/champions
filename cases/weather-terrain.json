@@ -1,0 +1,69 @@
+{
+  "title": "Weather and terrain on the field",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "garchomp",
+        "ability": "sandveil",
+        "moves": [
+          "electricterrain",
+          "dragonclaw",
+          "protect"
+        ]
+      },
+      {
+        "species": "incineroar",
+        "ability": "blaze",
+        "moves": [
+          "sunnyday",
+          "sandstorm",
+          "snowscape",
+          "protect"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "pelipper",
+        "ability": "drizzle",
+        "moves": [
+          "protect",
+          "surf"
+        ]
+      },
+      {
+        "species": "gyarados",
+        "ability": "intimidate",
+        "moves": [
+          "raindance",
+          "protect"
+        ]
+      },
+      {
+        "species": "pincurchin",
+        "ability": "electricsurge",
+        "moves": [
+          "protect"
+        ]
+      },
+      {
+        "species": "torkoal",
+        "ability": "drought",
+        "moves": [
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: the opponent's Pelipper leads with Drizzle, so it is raining. Garchomp has Electric Terrain; Incineroar has Sunny Day, Sandstorm and Snowscape. Analyze.",
+    "The explorer never offers a status move but Protect, so Player 2 changes the weather by switching. Open a cell in the Dragon Claw → Pelipper row, in the column where Pelipper switches to Torkoal and Gyarados switches to Pincurchin. The window plays the turn by itself; its first frame (⏮ shows it again) is tinted blue with faint raindrops, and the badge on the field's left edge reads 'Rain · 5 left'.",
+    "Gyarados leaves first. On the step after Pincurchin comes in ('Electric Terrain covers the battlefield!') a yellow border starts pulsing round the field and a second badge reads 'Electric Terrain · 5 left'.",
+    "Then Pelipper leaves for Torkoal, and on the next step ('The weather turned to harsh sunlight!') the tint and icons turn to red-orange suns and the badge reads 'Harsh sunlight · 5 left'.",
+    "Incineroar's Protect and Garchomp's Dragon Claw follow. Both badges count down on the turn's last step: 'Harsh sunlight · 4 left' and 'Electric Terrain · 4 left'.",
+    "Press 'Go to State 1 →' (sun, Electric Terrain), Analyze, and open a cell where Pincurchin switches to Pelipper. On the step after Pelipper comes in the field turns back to rain, and the terrain border keeps pulsing; at the end the badges read 'Rain · 4 left' and 'Electric Terrain · 3 left'.",
+    "Click tile 0 on the Path. In the Dragon Claw → Pelipper row, open the column where Pelipper uses Surf and Gyarados Protects ('→ view more' shows it). The first frame is tinted blue with faint raindrops over the whole field, and the badge reads 'Rain · 5 left'. The turn is 4 steps: Gyarados' and Incineroar's Protects, then Dragon Claw for 39–46 to Pelipper (of 135), then the rain-boosted Surf for 84–100 to Garchomp (of 183), 'Protected' on Incineroar and Gyarados. A crit hits harder. On that last step the badge counts down to 'Rain · 4 left'.",
+    "Press 'Go to State 1 →' from that cell, click tile 0 on the Path, and open the same cell again. The window shows that roll with no new request (the same 'roll seed'). Its first frame is already tinted blue and reads 'Rain · 5 left'."
+  ]
+}

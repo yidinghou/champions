@@ -42,6 +42,7 @@ src/champions/
     handlers/      items (berries, herbs, seeds, Leftovers, Rocky Helmet, Life Orb, Eject Button, Red Card...), self_drop, secondary, recoil/drain, protect, entry (Intimidate), foe_drop, status, volatile
     replay.py      save/load/play replays; snapshot/restore
     recorder.py    play one turn and capture the engine's state after every event of it
+    steps.py       turn those frames into the explorer's animation steps; the board and arena shapes
   explore/     the explorer: a stateless server (server.py, api.py), the one board builder (board.py), seeded cases
                (cases.py) and the page's modules (static/)
   catalogue/   load.py (checks) cases.py runner.py report.py cli.py
