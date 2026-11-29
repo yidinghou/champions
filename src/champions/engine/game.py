@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from . import handlers  # noqa: F401  (registers handlers)
 from .actions import Move, Switch
+from .decisions import locked_move
 from .effects_table import check_ability, move_effects
+from .pretty import move_name
 from .items import check_item, update_all
 from .errors import Unsupported
 from .hooks import fire
@@ -59,6 +61,10 @@ def legal_choices(battle, side):
     out = []
     s = battle.sides[side]
     for slot, mon in s.alive_active():
+        locked = locked_move(mon)
+        if locked:
+            out.append(Move(side, slot, *locked))            # the release is the only choice
+            continue
         foes = battle.sides[1 - side].alive_active()
         for mv in mon.moves:
             if not volatiles.can_choose(mon, mv, moves_data()[mv]) or not volatiles.choice_allows(mon, mv):
@@ -76,6 +82,12 @@ def legal_choices(battle, side):
     return out
 
 
+def _releases(choice, move_id, target):
+    """Is this choice the release of a charge: that move at that slot, with nothing else asked for?"""
+    return (isinstance(choice, Move) and choice.move == move_id and not choice.mega and choice.pivot_to is None
+            and (tuple(choice.target) if choice.target else None) == target)
+
+
 def validate(battle, choices):
     seen = set()
     for c in choices:
@@ -85,6 +97,11 @@ def validate(battle, choices):
         if (c.side, c.slot) in seen:
             raise ValueError(f"two choices for side {c.side} slot {c.slot}")
         seen.add((c.side, c.slot))
+        locked = locked_move(mon)
+        if locked and not _releases(c, *locked):
+            move_id, target = locked
+            raise ValueError(f"{mon.species.replace('-', ' ').title()} is charging {move_name(move_id)} "
+                             f"and must use it at {list(target) if target else 'no target'}")
         if isinstance(c, Switch):
             s = battle.sides[c.side]
             if not 0 <= c.to < len(s.team) or s.team[c.to].fainted or c.to in s.active:
@@ -129,7 +146,7 @@ def run_action(battle, act):
     if isinstance(act, Switch):
         return run_switch(battle, act)
     target = tuple(act.target) if act.target else None
-    move_id = volatiles.forced_move(mon, act.move)
+    move_id = act.move if locked_move(mon) else volatiles.forced_move(mon, act.move)     # a charge comes first
     run_move(battle, mon, move_id, target, getattr(act, "pivot_to", None))
     if "protect" not in move_effects(act.move):
         mon.volatiles.pop("protect_chain", None)      # the Protect chain breaks on any other move

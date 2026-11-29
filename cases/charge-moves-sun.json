@@ -1,0 +1,46 @@
+{
+  "title": "Charge moves in sun: Solar Beam skips the charge, Electro Shot doesn't",
+  "teams": [
+    [
+      {
+        "species": "archaludon",
+        "ability": "stalwart",
+        "moves": [
+          "electroshot",
+          "protect"
+        ]
+      },
+      {
+        "species": "venusaur",
+        "ability": "overgrow",
+        "moves": [
+          "solarbeam"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "torkoal",
+        "ability": "drought",
+        "moves": [
+          "solarbeam",
+          "protect"
+        ]
+      },
+      {
+        "species": "whimsicott",
+        "ability": "prankster",
+        "moves": [
+          "gigadrain",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: the opponent's Torkoal leads with Drought, so the sunlight is harsh. Torkoal has Solar Beam too; Whimsicott has Giga Drain. Analyze.",
+    "Open a cell where Venusaur's target doesn't Protect. Venusaur's Solar Beam shows 'absorbed light!', then a comet and full-power damage on the same step (42-51 to Whimsicott, more on a critical hit). So does Torkoal's, if it used Solar Beam.",
+    "If Archaludon used Electro Shot, its step shows 'absorbed electricity!' and 'Sp. Atk rose by 1' but no damage: sun doesn't skip it.",
+    "Press 'Go to State 1 →' and Analyze. Archaludon is locked into Electro Shot; Venusaur can aim Solar Beam at either foe again (while both stand)."
+  ]
+}

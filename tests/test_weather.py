@@ -150,8 +150,9 @@ class Support(unittest.TestCase):
                   "sandveil", "snowcloak", "overcoat", "raindish", "icebody"):
             self.assertTrue(is_supported_ability(a), a)
 
-    def test_solar_beam_is_still_rejected_until_the_charge_turn_exists(self):
-        self.assertFalse(is_supported_move("solarbeam"))
+    def test_solar_beam_is_modeled_and_dig_is_not(self):
+        self.assertTrue(is_supported_move("solarbeam"))
+        self.assertFalse(is_supported_move("dig"))
 
 
 def start(p1, p2, **kw):

@@ -39,9 +39,12 @@ def weather_damage_mod(weather, move_type):
 
 
 def field_bp_mod(weather, terrain, move, attacker, defender):
-    """Chained base-power modifier (4096 = none) from terrain and Sand Force. They chain with item boosts."""
+    """Chained base-power modifier (4096 = none) from terrain, Sand Force and a move the weather weakens (marked
+    `weak_in` by the engine). They chain with item boosts."""
     mtype = move["type"]
     num = 4096
+    if weather and weather in move.get("weak_in", ()):
+        num = 2048                                   # Solar Beam and Solar Blade: half power in the wrong weather
     if weather == "sand" and attacker.ability == "sandforce" and mtype in ("Rock", "Ground", "Steel"):
         num = (num * TERRAIN_BOOST + 2048) >> 12     # Sand Force: x1.3
     if terrain in TERRAIN_BOOSTED_TYPE and mtype == TERRAIN_BOOSTED_TYPE[terrain] and is_grounded(attacker):

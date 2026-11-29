@@ -5,7 +5,8 @@ engine lists, per move, the effects it implements. A move missing from here rais
 Effect keys: first_turn_only, volatile, target_boost, trap, status, rest, cure_team, yawn, type_immunity, secondary [{chance, volatile|boost|status}], self_drop {stat: -n}, recoil [n, d],
 drain [n, d], protect (True | kingsshield | spikyshield | banefulbunker | endure | wideguard | quickguard), crit_stage, trick_room, weather (sun|rain|sand|snow), terrain (electric|grassy|misty|psychic),
 weather_heal, weather_ball, weather_accuracy {weather: True | percent}, side_condition (reflect|lightscreen|auroraveil|tailwind),
-break_screens, redirect (followme|ragepowder), pivot (True | "baton" | "shed"), force_switch, substitute, shed_tail.
+break_screens, redirect (followme|ragepowder), pivot (True | "baton" | "shed"), force_switch, substitute, shed_tail,
+charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power}.
 """
 from __future__ import annotations
 
@@ -103,6 +104,12 @@ MOVES = {
     "brickbreak": {"break_screens": True},
     "psychicfangs": {"break_screens": True},
     "blizzard": {"secondary": [{"chance": 10, "status": "frz"}], "weather_accuracy": {"snow": True}},
+    # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
+    "electroshot": {"charge": {"boost": {"spa": 1}, "skip": "rain"}},
+    "meteorbeam": {"charge": {"boost": {"spa": 1}}},
+    "solarbeam": {"charge": {"skip": "sun", "weak_in": ["rain", "sand", "snow"]}},
+    "solarblade": {"charge": {"skip": "sun", "weak_in": ["rain", "sand", "snow"]}},
+    "skyattack": {"charge": {}, "crit_stage": 1, "secondary": [{"chance": 30, "volatile": "flinch"}]},
 }
 
 # Abilities with modeled behaviour live in handlers/. These have none that matters for the mechanics

@@ -1,0 +1,47 @@
+{
+  "title": "Charge moves in rain: Electro Shot skips the charge, Solar Beam doesn't and hits at half power",
+  "teams": [
+    [
+      {
+        "species": "archaludon",
+        "ability": "stalwart",
+        "moves": [
+          "electroshot",
+          "protect"
+        ]
+      },
+      {
+        "species": "venusaur",
+        "ability": "overgrow",
+        "moves": [
+          "solarbeam"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "pelipper",
+        "ability": "drizzle",
+        "moves": [
+          "tailwind",
+          "protect"
+        ]
+      },
+      {
+        "species": "whimsicott",
+        "ability": "prankster",
+        "moves": [
+          "gigadrain",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: the opponent's Pelipper leads with Drizzle, so it is raining. Pelipper only Protects; Whimsicott has Giga Drain and Protect. Analyze.",
+    "Open a cell where Archaludon uses Electro Shot at Whimsicott. Its step shows 'absorbed electricity!' and 'Sp. Atk rose by 1', then a comet and damage on the same step.",
+    "In the same turn Venusaur's Solar Beam shows 'Venusaur (P1) absorbed light!' and does no damage: rain doesn't skip it.",
+    "Press 'Go to State 1 →' and Analyze. Venusaur is locked into Solar Beam at its target; Archaludon has its 3 options again.",
+    "Open a cell where Archaludon Protects and the release's target doesn't. Solar Beam does half its clear-weather damage: 21-26 to Whimsicott (42-51 in the clear-weather case), or 46-55 to Pelipper (91-108 in clear weather). Pelipper only ever chooses Protect, but a second Protect in a row often fails: Re-roll the luck until it does. (If Electro Shot knocks Pelipper out first, Solar Beam moves to Whimsicott.)"
+  ]
+}

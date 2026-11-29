@@ -208,10 +208,16 @@ priority (so not a Prankster-boosted one). Safeguard is a 5-turn side condition 
 confusion another mon inflicts (not Rest, not a Yawn already applied, not Infiltrator). The Protect volatile's value is
 the shield kind; `protected` events carry `by`. Numbers in `tests/test_guards.py`.
 
+Charge moves (13 catalogue cases): Electro Shot, Meteor Beam, Solar Beam, Solar Blade and Sky Attack charge on one
+turn (`charge.py`: the game's line, any boost, the weather skip) and hit on the next. The held charge is
+`volatiles["charging"]`, read by `decisions.locked_move`: the release is the only legal choice, and anything else is
+refused. A user that can't move or leaves the field loses it. Solar Beam and Solar Blade are half power in rain, sand
+and snow (`weak_in` on the move as used). Decision 031. Numbers in `tests/test_charge.py`.
+
 ## Deferred
 
 volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,
-counters on switch, Corrosion, Substitute interaction), Cloud Nine and Air Lock, Hydration, Dry Skin, Forecast, Solar Beam and the other terrain moves (Terrain Pulse,
+counters on switch, Corrosion, Substitute interaction), Cloud Nine and Air Lock, Hydration, Dry Skin, Forecast, Dig, Fly, Dive, Bounce and Phantom Force (they hide while charging), the other terrain moves (Terrain Pulse,
 Rising Voltage, Expanding Force, Grassy Glide, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, hazards, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
 accuracy, real residual effects, `verify` stubs that need a
 source check. Each `TODO(...)` comment in `src/` names the mechanic it belongs to.

@@ -32,6 +32,30 @@ PYTHONPATH=src .venv/bin/python scripts/compare_solvers.py 8 2 --match 10 --bots
 
 Add `--shard I/N` to split games over processes, and `--json FILE` to keep every game (winner, turns, and each bot's choices, Protects and switches).
 
+## 031 · Charge moves: one forced release, Showdown's rules
+
+Electro Shot, Meteor Beam, Solar Beam, Solar Blade and Sky Attack are modeled. The five that hide while they charge
+(Dig, Fly, Dive, Bounce, Phantom Force) are a later batch and still read "move not modeled".
+
+- **The release is the slot's only legal choice:** same move, same slot, no switch, no Mega. Validation refuses anything
+  else rather than swapping it quietly (Showdown swaps a move choice and refuses a switch), so a wrong action mask or
+  UI shows up at once. Encore keeps its quiet swap.
+- **The charge** is the `charging` volatile, {move, target slot}, read by one decision (`locked_move`). No lock shared
+  with Encore, no evaluator weight: the +1 Sp. Atk already counts and the search plays the release.
+- **A new `prepare` event** carries the game's line, from one table.
+- **Showdown's rulings** (cited line by line in `charge-moves-decisions.html`): PP is spent on the charge turn only; the
+  weather that skips the wait is read when the move is used (Mega Sol counts as sun; Electro Shot still gets its boost);
+  the boost stays if the release never lands; Solar Beam and Solar Blade are half power in rain, sand and snow; a user
+  that can't move starts nothing, or loses a charge it holds; the charge turn can't be blocked or miss; the release hits
+  whoever is in the slot, or retargets to a living foe by the engine's usual rule (Showdown picks at random); leaving
+  the field clears the charge; a Choice Scarf locks on the charge turn; a charge move can be Encored; Sky Attack has a
+  high crit ratio, a 30% flinch and target "any"; the charge turn reveals the move.
+- **The explorer's charging chip** waits on a mock-up the owner picks.
+
+**Fuzz** (`tests/test_charge_fuzz.py`): 150 seeded games among 10 sets; 4,464 turns, 3,193 charge turns, 1,610 charges
+held, 1,497 releases, 1,103 Protect blocks, 469 sleep and 110 flinch failures, 0 broken rules. The engine doesn't yet
+stop a move with no PP left, for any move, so a charge can start with none to spend.
+
 ## 032 · The explorer: a stateless server, seeded cases, two players
 
 (031 is reserved for charge moves, `specs/006-charge-moves.md`.)

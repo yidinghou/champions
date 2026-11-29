@@ -202,8 +202,9 @@ class State(unittest.TestCase):
         self.assertEqual(b.events("move", mon="p2:garchomp"), [])
         self.assertEqual(b.events("switch", mon="p2:garchomp")[0].data["slot"], 0)
 
-    def test_unmodeled_effect_still_gated_for_solar_beam(self):
-        self.assertFalse(is_supported_move("solarbeam"))
+    def test_solar_beam_is_modeled_and_dig_is_not(self):
+        self.assertTrue(is_supported_move("solarbeam"))
+        self.assertFalse(is_supported_move("dig"))
 
 
 if __name__ == "__main__":

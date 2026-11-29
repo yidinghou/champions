@@ -8,6 +8,9 @@ Status: working paper from the original build, not filed. `specs/006-charge-move
 - the explorer's charging chip and "forced" tag (waiting on a POC);
 - the second batch: Dig, Fly, Dive, Bounce, Phantom Force.
 
+**This tree, 2026-11-29:** the first batch is done (`specs/006-charge-moves.md`, decision 031). Still open: the
+explorer's charging chip and the second batch.
+
 ## What's wrong
 
 The engine simulates none of the 10 moves that `moves.json` flags as charging (`"charge"` in `flags`). A team that
