@@ -11,11 +11,13 @@ Terms, each as a fraction of "one healthy Pokemon" (so a full Pokemon up is wort
   speed     which active Pokemon move first (reversed by Trick Room), plus Tailwind
   field     Reflect, Light Screen, Aurora Veil, Tailwind on a side
   threat    how much each active Pokemon can take off the opposing actives next turn, and whether it can KO
-            first. This is what lets a one-turn search see tempo (Fake Out, Protect, switching) at all.
+            first. This is what lets a one-turn search see tempo (Fake Out, Protect, switching) at all. The damage
+            is the engine's (`decisions.hit_damage`), so a blocked attack threatens nothing. It judges attacker and
+            target alone: it doesn't look at the board, so redirection and terrain stay out.
 """
 import math
 
-from ..calc.damage import damage
+from ..engine import decisions
 from ..engine.teams import moves_data
 from ..engine.turn import speed
 
@@ -42,7 +44,8 @@ W = {
 
 AVG_ROLL = 92
 _SCREENS = ("reflect", "lightscreen", "auroraveil")
-_cache = {}
+CACHE_SIZE = 200000
+_cache = {}                 # the oldest entry goes when it is full
 
 
 def _hit_frac(user, target):
@@ -52,17 +55,20 @@ def _hit_frac(user, target):
         data = moves_data()[mv]
         if data["category"] == "Status" or not data["base_power"]:
             continue
+        # everything the damage reads (Multiscale reads whether the target is at full HP)
         k = (user.species, tuple(user.types), user.stats["atk"], user.stats["spa"], user.stages["atk"],
-             user.stages["spa"], user.status, user.ability, target.species, tuple(target.types),
-             target.stats["def"], target.stats["spd"], target.stages["def"], target.stages["spd"], mv)
+             user.stages["spa"], user.status, user.ability, user.item, target.species, tuple(target.types),
+             target.stats["def"], target.stats["spd"], target.stages["def"], target.stages["spd"], target.ability,
+             target.item, target.hp == target.max_hp, mv)
         d = _cache.get(k)
         if d is None:
-            if len(_cache) > 200000:
-                _cache.clear()
-            d = _cache[k] = damage(user, target, data, roll=AVG_ROLL)
+            d = decisions.hit_damage(user, target, data, AVG_ROLL)
             acc = data["accuracy"]
             if acc is not True and acc is not None:
-                d = _cache[k] = d * min(1.0, acc / 100)
+                d *= min(1.0, acc / 100)
+            if len(_cache) >= CACHE_SIZE:
+                del _cache[next(iter(_cache))]
+            _cache[k] = d
         best = max(best, d)
     return min(1.0, best / max(1, target.hp))
 

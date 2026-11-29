@@ -7,7 +7,7 @@ from champions.engine import game
 from champions.engine.actions import Move, Switch
 from champions.engine.effects_table import INERT_ABILITIES, MODELED_ABILITIES
 from champions.engine.items import MODELED_ITEMS
-from champions.solver import prior
+from champions.solver import evaluate, prior
 
 PARTNER = {"species": "dragonite", "ability": "noability", "moves": ["protect"]}
 
@@ -144,6 +144,31 @@ class Scores(unittest.TestCase):
         battle = game.start([[mon("incineroar", moves=("fakeout",)), mon("dragonite")],
                              [mon("gengar"), mon("skarmory")]], 1)
         self.assertEqual(prior.pressure(battle, battle.sides[0].team[0], Move(0, 0, "fakeout", (1, 0))), 0)
+
+
+class PositionScoring(unittest.TestCase):
+    def frac(self, attacker, target):
+        battle = game.start([[attacker, PARTNER], [target, mon("skarmory")]], 1)
+        return evaluate._hit_frac(battle.sides[0].team[0], battle.sides[1].team[0])
+
+    def test_a_blocked_attack_is_no_threat_and_scrappy_is(self):
+        self.assertEqual(self.frac(mon("gyarados", moves=("earthquake",)), mon("rotom", "levitate")), 0)
+        self.assertGreater(self.frac(mon("kangaskhan", "scrappy", moves=("bodyslam",)), mon("gengar")), 0)
+
+    def test_the_cache_tells_apart_what_changes_the_damage(self):
+        quake = mon("gyarados", moves=("earthquake",))
+        for first, second in [(mon("rotom"), mon("rotom", "levitate")),
+                              (mon("snorlax"), mon("snorlax", item="airballoon"))]:
+            self.assertGreater(self.frac(quake, first), 0)
+            self.assertEqual(self.frac(quake, second), 0)
+        self.assertGreater(self.frac(mon("gyarados", item="lifeorb", moves=("earthquake",)), mon("snorlax")),
+                           self.frac(quake, mon("snorlax")))
+
+    def test_the_cache_stays_within_its_bound(self):
+        with mock.patch.object(evaluate, "CACHE_SIZE", 3), mock.patch.object(evaluate, "_cache", {}):
+            for species in ("snorlax", "gengar", "gyarados", "clefable", "rotom"):
+                self.frac(mon("gyarados", moves=("earthquake",)), mon(species))
+            self.assertEqual(len(evaluate._cache), 3)
 
 
 if __name__ == "__main__":
