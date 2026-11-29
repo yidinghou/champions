@@ -134,3 +134,20 @@ in the engine; the engine's spread-cut rule isn't checked against Showdown (cata
 should be renamed; the greedy opponent picks each slot alone, never switches or Protects, and plays a random move 10%
 of the time with no setting.
 
+## 035 · The solver leaves out moves that are sure to fail
+
+The explorer showed MCTS picking Incineroar's Fake Out on its second turn out. The engine was right to fail it; the
+solver was wrong to offer it, because the damage estimate never asks whether a move can work this turn, and a few
+seconds of search can't tell "does nothing" from a weak attack.
+
+- The engine's check is now a pure decision, `decisions.fails_not_first_turn`: its can-move stage asks it, and so does
+  the solver's one list of per-slot options (`solver/actions.slot_choices`). So MCTS, the joint actions and both playout
+  policies leave such a move out, unless it is the slot's only choice. Which moves count comes from the effects table.
+- The engine's legal choices don't change: you can still choose it, and it fails as in the game.
+- Only this rule. Other sure failures would each need their own decision and measure (§5).
+
+**Measured** on the reproduction (Incineroar, Aerodactyl and Garchomp against Tyranitar, Golisopod and Gengar, the turn
+after a Fake Out, 3 s): the shortlist had Night Slash at Golisopod (0.26), Fake Out at Golisopod (0.20), ahead of Night
+Slash at Tyranitar (0.13), and 94% of the mix was on actions with the failing Fake Out. After: Night Slash at both
+foes, no Fake Out, 96% of the mix on Night Slash actions.
+
