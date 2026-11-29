@@ -28,7 +28,8 @@ comment.
 - **Decision 031:** not added now (the spec's default).
 - **More stale notes in `ENGINE.md`:** its Deferred list names Stalwart, Defiant, Competitive, Contrary and the U-turn
   pivot, all of which the engine models. The spec doesn't list these, but its Behaviour says the living docs describe
-  only what the code does today, so they are removed from that list.
+  only what the code does today, so they are removed from that list. For the same reason "Aurora Veil in snow" and
+  "Auroras" leave the weather note's unmodelled list (`engine/screens.py` models Aurora Veil).
 - **Status lines for the HTML form:** it had none, so one is added under its title.
 
 ## Tasks
@@ -41,7 +42,16 @@ comment.
 
 ## Measures
 
-Filled in after the build.
+| Measure | Expected | Measured |
+|---|---|---|
+| Tests in the gate, before and after | 463 and 463 | 463 and 463 (Python 3.14.5) |
+| Catalogue totals, before and after | 861 stubs, 612 running | the same, both times |
+| Files deleted from `scripts/` | 14 | 14 |
+| Size removed from `scripts/` | about 710 lines of Python in 9 scripts; about 2.7 MB of HTML, 2.6 MB of it generated | 710 lines in 9 scripts; 2.84 million bytes of HTML (2.7 MiB), 2.78 million of it in the two generated pages (2.65 MiB) |
+
+**Acceptance.** Checks 1 to 7 pass. `compare_solvers.py --help` runs, `catalogue status` exits 0, and
+`python3 -m champions` lists the same eight tools (`cli.py` is unchanged). The only remaining mention of
+`docs/recovery` is the commit-coverage table in `docs/FOLLOW_ME.md`, which describes history.
 
 ## Gaps
 
