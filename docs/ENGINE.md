@@ -41,7 +41,7 @@ src/champions/
     status.py      major status: apply, immunities, sleep/freeze before a move, residual damage
     handlers/      items (berries, herbs, seeds, Leftovers, Rocky Helmet, Life Orb, Eject Button, Red Card...), self_drop, secondary, recoil/drain, protect, entry (Intimidate), foe_drop, status, volatile
     replay.py      save/load/play replays; snapshot/restore
-    viewer/        replay -> one HTML page; engine state captured after every event (build.py, viewer.html)
+    recorder.py    play one turn and capture the engine's state after every event of it
   explore/     the explorer: a stateless server (server.py, api.py), the one board builder (board.py), seeded cases
                (cases.py) and the page's modules (static/)
   catalogue/   load.py (checks) cases.py runner.py report.py cli.py
@@ -57,7 +57,6 @@ missed target takes no damage, effects or self-drop.
 scripts/gate.sh                                   full test suite (python3 -m unittest)
 python3 -m champions catalogue status [--verify]  coverage per mechanic; exit 1 if a case fails
 python3 -m champions sim replay <file>            play a replay and print the event log
-python3 -m champions sim view <file> [-o out.html]  step through a replay in the browser, one action at a time (self-contained page)
 python3 -m champions explore [--case NAME | --teams FILE]  study a position by hand in the browser
 python3 -m champions live --team FILE            serve the live-game tracker page (docs/live-ui.md)
 CHAMPIONS_CASE=self-drop python3 -m unittest tests.test_catalogue_cases -v     one mechanic

@@ -1,6 +1,6 @@
 """What the page draws: the board, the field and a slot's view of a choice. The one board builder.
 
-`mon_record` is the per-Pokemon record a board is drawn from; `board_mon` turns a record into what the card draws.
+The turn recorder's per-Pokemon record is what a board is drawn from; `board_mon` turns it into what the card draws.
 """
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..engine import labels
 from ..engine.actions import Switch
+from ..engine.recorder import mon_record
 from ..engine.teams import moves_data
 
 ICONS = Path(__file__).resolve().parents[3] / "sources" / "icons"
@@ -17,14 +18,6 @@ SPREAD_FOES = ("allAdjacentFoes", "randomNormal")
 PICKS_TARGET = ("normal", "any", "adjacentFoe", "adjacentAllyOrSelf")
 STAT_KEYS = ("hp", "atk", "def", "spa", "spd", "spe")
 SP_NAMES = ("hp", "attack", "defense", "special-attack", "special-defense", "speed")
-
-
-def mon_record(mon, slot):
-    """The plain facts about one Pokemon that a board is drawn from. slot: its field slot, None on the bench."""
-    return {"ref": mon.ref, "species": mon.species, "types": list(mon.types), "ability": mon.ability, "item": mon.item,
-            "moves": [{"id": m, "pp": mon.pp.get(m)} for m in mon.moves], "hp": mon.hp, "max_hp": mon.max_hp,
-            "status": mon.status, "stages": {k: v for k, v in mon.stages.items() if v}, "slot": slot,
-            "fainted": mon.fainted}
 
 
 def species_name(species):
