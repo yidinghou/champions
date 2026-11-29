@@ -66,13 +66,15 @@ the owner's walk-through covers the look.
 | explorer-tour State 0 shares | arbitrary with dummies (Rust figures) | rows 19.4% five times and 2.8%; Player 2's top column 87%, then 4.3% three times |
 | `tests/test_explore.py` | 39 tests in the original | 26 tests, several with subtests |
 
-**Walk of `explorer-tour`, lines 1-7.** Lines 1-4 by script and in a browser: the boards, 3,879 iterations, 6 rows by
-4 columns with every cell +0.98 to +1.00, 1 row and 2 columns folded, the hover popup's wires (looked at in a
-screenshot), the default pins and the "These two together" line. Line 5's ranges came from 400 rolls: with no missed
+**Walk of `explorer-tour`, lines 1-7.** Lines 1-4 by script, with the main view of each in a browser: the boards, 3,879
+iterations, 6 rows by 4 columns with every cell +0.98 to +1.00, 1 row and 2 columns folded, one hover popup's wires
+(looked at in a screenshot), the default pins and the "These two together" line. **Not tried in the browser:** line 1's
+busy label, line 2's folding again, line 3's Protect row (no wire), line 4's re-pinning and unpinning, and line 7's
+"Re-roll this turn" button. Line 5's ranges came from 400 rolls: with no missed
 Snarl they match the spec exactly (Earthquake 29-34 and 64-76, Snarl 12-15 / 11-13 and 19-24 / 16-21, Dragon Claw
 64-76, Earthquake crit 96-114), and every roll had four moves with no faint. Lines 6-7 in a browser: the re-roll
 changes the seed, closing adds no state, a pair with a child reuses its roll, and State 1 shows the ghosts and PP.
-**Check by eye:** the dark palette, line 3's column-header popup, and line 4's tint colours.
+**Check by eye:** the dark palette, the items not tried above, line 3's column-header popup, and line 4's tint colours.
 
 **Line text changed from the spec** where the Python search or a 002 build differs: line 2's iteration count, and line
 5 says the turn's log lines are what shows (the animation is 003).
