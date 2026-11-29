@@ -1,7 +1,7 @@
 """Joint actions: one choice per active slot, for a whole side."""
 import itertools
 
-from ..engine import game
+from ..engine import decisions, game
 from ..engine.actions import Move, Switch
 from ..engine.teams import moves_data
 
@@ -9,8 +9,9 @@ CHOOSES_TARGET = {"normal", "any"}     # the other target kinds (self, spread, f
 
 
 def slot_choices(battle, side):
-    """{slot: [choices]}: legal_choices without the duplicates. The engine lists a move once per foe even when
-    the move hits no chosen target (self, spread, field), so those collapse to one choice."""
+    """{slot: [choices]}: the options every solver path considers. They are the engine's legal choices without the
+    duplicates (the engine lists a move once per foe even when it hits no chosen target: self, spread, field) and
+    without any move the engine says is sure to fail, unless that would leave the slot with nothing."""
     per_slot, seen = {}, set()
     for c in game.legal_choices(battle, side):
         if isinstance(c, Move) and moves_data()[c.move]["target"] not in CHOOSES_TARGET:
@@ -19,6 +20,10 @@ def slot_choices(battle, side):
                 continue
             seen.add(key)
         per_slot.setdefault(c.slot, []).append(c)
+    for slot, choices in per_slot.items():
+        user = battle.sides[side].mon_at(slot)
+        can_work = [c for c in choices if not (isinstance(c, Move) and decisions.fails_not_first_turn(user, c.move))]
+        per_slot[slot] = can_work or choices
     return per_slot
 
 

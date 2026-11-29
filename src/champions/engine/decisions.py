@@ -33,6 +33,11 @@ CHARGING = "charging"                                   # where a two-turn move'
 Targets = namedtuple("Targets", "mons drawn_from cause")
 
 
+def fails_not_first_turn(user, move_id):
+    """True when the move works only on its user's first turn out and the user has already been out a full turn."""
+    return bool(move_effects(move_id).get("first_turn_only")) and user.turns_out > 0
+
+
 def locked_move(mon):
     """(move, target slot or None) if the Pokemon is charging and so must use that move there, else None."""
     held = mon.volatiles.get(CHARGING)
