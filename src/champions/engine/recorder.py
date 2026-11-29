@@ -1,4 +1,4 @@
-"""The turn recorder: play one turn and capture the engine's own state after every event of it.
+"""The turn recorder: play one turn, or a battle's opening, and capture the engine's own state after every event of it.
 
 It is the one way to record a turn. The explorer's animation and saved games both go through it, and `steps.py`
 turns its frames into steps. It wraps engine functions while it records, so a recording must never overlap another
@@ -6,12 +6,15 @@ use of the engine in the same process (the explorer holds one lock for both).
 """
 from __future__ import annotations
 
+from collections import namedtuple
+
 from . import game, mega
 from .pretty import _describe, mon_name, move_name
 from .rng import Rng
+from .teams import build_battle
 
 # Bookkeeping that is not a frame of its own. A `hit` still names a move's target and outcome.
-QUIET = {"hit", "rng", "turn", "start"}
+QUIET = {"hit", "rng", "turn"}
 OUTCOMES = {"hit", "protected", "immune", "missed", "blocked"}
 
 
@@ -36,6 +39,93 @@ def frame_state(battle):
     return {"sides": sides, "arena": {"weather": _condition(battle, "weather"), "terrain": _condition(battle, "terrain")}}
 
 
+# battle: after the opening. before: the state before it. frames and groups: as record_turn gives them.
+Opening = namedtuple("Opening", "battle before frames groups")
+
+
+class _Tape:
+    """Records everything `battle` logs between `wire` and `unwire`. Only this battle is tapped."""
+
+    def __init__(self, battle):
+        self.battle = battle
+        self.frames, self.groups, self.group = [], {0: "start"}, 0
+        self.latest_move = None
+        self._log = battle.log_event
+
+    def __call__(self, kind, **data):
+        self._log(kind, **data)
+        move = self.latest_move
+        if move and kind in OUTCOMES | {"fail"} and data.get("mon") and data.get("move") == move["data"]["move"]:
+            target = {"mon": data["mon"], "outcome": "failed" if kind == "fail" else kind}
+            if target not in move["targets"] and not (kind == "fail" and data["mon"] == move["data"]["mon"]):
+                move["targets"].append(target)
+        if kind == "move":
+            text = f"{mon_name(data['mon'])} used {move_name(data['move'])}!"
+        elif kind == "start":
+            text = "Battle start"
+        elif kind in QUIET:
+            return
+        else:
+            text = _describe(self.battle.log[-1])
+        if text is None:
+            return
+        frame = {"kind": kind, "text": text, "data": data, "group": self.group, "state": frame_state(self.battle)}
+        if kind == "move":
+            frame["targets"] = []
+            self.latest_move = frame
+        self.frames.append(frame)
+
+    def _sink(self, fn):                    # Pokemon and the dice hold the battle's log function itself
+        self.battle.rng.sink = fn
+        for side in self.battle.sides:
+            for m in side.team:
+                m._log = fn
+
+    def wire(self):
+        self.battle.log_event = self
+        self._sink(self)
+
+    def unwire(self):
+        del self.battle.log_event
+        self._sink(self.battle.log_event)
+
+    def new_group(self, kind):
+        self.group += 1
+        self.groups[self.group] = kind
+        self.latest_move = None
+
+    def close(self):
+        """Add a closing frame if something changed that no event showed, like a countdown."""
+        end = frame_state(self.battle)
+        if not self.frames or self.frames[-1]["state"] != end:
+            self.frames.append({"kind": "turn_end", "text": f"End of turn {self.battle.turn}", "data": {},
+                                "group": self.group, "state": end})
+
+
+def _empty_field(battle):
+    """The state before the opening: nobody on the field yet, no weather or terrain."""
+    state = frame_state(battle)
+    for side in state["sides"]:
+        side["active"] = [None] * len(side["active"])
+        side["team"] = [{**mon, "slot": None} for mon in side["team"]]
+    return state
+
+
+def record_start(teams, seed=0, format="doubles"):
+    """The same battle `game.start` gives, with its opening recorded."""
+    battle = build_battle(teams, seed, format)
+    game.validate_teams(battle)
+    before = _empty_field(battle)
+    tape = _Tape(battle)
+    tape.wire()
+    try:
+        game.open_battle(battle, seed)
+    finally:
+        tape.unwire()
+    tape.close()
+    return Opening(battle, before, tape.frames, tape.groups)
+
+
 def record_turn(battle, choices, seed=None):
     """Play one turn of `choices` on a recording copy of `battle`. seed: the turn's luck; None uses a copy of the
     battle's own. Returns (the battle after the turn, the frames, {group number: its kind}). `battle` is untouched.
@@ -44,44 +134,8 @@ def record_turn(battle, choices, seed=None):
     `action` (a move and everything it causes; a Mega Evolution shares its move's), `residual` or `replace`.
     """
     after = battle.clone(rng=Rng(seed) if seed is not None else None, record=True)
-    frames, groups = [], {0: "start"}
-    group, after_mega, latest_move = 0, False, None
-    log = after.log_event
-
-    def tap(kind, **data):
-        nonlocal latest_move
-        log(kind, **data)
-        if latest_move and kind in OUTCOMES | {"fail"} and data.get("mon") and data.get("move") == latest_move["data"]["move"]:
-            outcome = "failed" if kind == "fail" else kind
-            target = {"mon": data["mon"], "outcome": outcome}
-            if target not in latest_move["targets"] and not (kind == "fail" and data["mon"] == latest_move["data"]["mon"]):
-                latest_move["targets"].append(target)
-        if kind == "move":
-            text = f"{mon_name(data['mon'])} used {move_name(data['move'])}!"
-        elif kind in QUIET:
-            return
-        else:
-            text = _describe(after.log[-1])
-        if text is None:
-            return
-        frame = {"kind": kind, "text": text, "data": data, "group": group, "state": frame_state(after)}
-        if kind == "move":
-            frame["targets"] = []
-            latest_move = frame
-        frames.append(frame)
-
-    def wire(sink):                     # Pokemon and the dice hold the battle's log function itself
-        after.rng.sink = sink
-        for side in after.sides:
-            for m in side.team:
-                m._log = sink
-
-    def new_group(kind):
-        nonlocal group, latest_move
-        group += 1
-        groups[group] = kind
-        latest_move = None
-
+    tape = _Tape(after)
+    after_mega = False
     originals = {(game, "run_action"): game.run_action, (game, "run_residuals"): game.run_residuals,
                  (game, "request_replacements"): game.request_replacements, (mega, "evolve"): mega.evolve}
 
@@ -97,17 +151,16 @@ def record_turn(battle, choices, seed=None):
         if after_mega:
             after_mega = False              # a Mega Evolution and the move after it are one action
         else:
-            new_group("action")
+            tape.new_group("action")
 
     def evolving():
         nonlocal after_mega
-        new_group("action")
+        tape.new_group("action")
         after_mega = True
 
-    hooks = {"run_action": action, "evolve": evolving, "run_residuals": lambda: new_group("residual"),
-             "request_replacements": lambda: new_group("replace")}
-    after.log_event = tap
-    wire(tap)
+    hooks = {"run_action": action, "evolve": evolving, "run_residuals": lambda: tape.new_group("residual"),
+             "request_replacements": lambda: tape.new_group("replace")}
+    tape.wire()
     try:
         for (module, name), fn in originals.items():
             setattr(module, name, wrap(fn, hooks[name]))
@@ -115,9 +168,6 @@ def record_turn(battle, choices, seed=None):
     finally:
         for (module, name), fn in originals.items():
             setattr(module, name, fn)
-        del after.log_event
-        wire(after.log_event)
-    end = frame_state(after)
-    if not frames or frames[-1]["state"] != end:                    # changes no event showed, like a countdown
-        frames.append({"kind": "turn_end", "text": f"End of turn {after.turn}", "data": {}, "group": group, "state": end})
-    return after, frames, groups
+        tape.unwire()
+    tape.close()
+    return after, tape.frames, tape.groups
