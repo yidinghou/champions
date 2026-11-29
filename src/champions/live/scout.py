@@ -1,7 +1,8 @@
 """What the live page asks the server: Speed order and damage ranges for the board as entered.
 
 No rules live here. A board entry is turned into an engine Mon (`engine/teams.build_mon`), Speed is the engine's own
-`turn.speed`, and damage is `calc.damage.damage` over the 16 rolls. A foe's build is the most common one in the
+`turn.speed`, and damage is the engine's `decisions.hit_damage` over the 16 rolls, so a move the target's ability or
+item blocks reads as immune. A foe's build is the most common one in the
 MunchStats snapshot unless the page says otherwise.
 """
 from __future__ import annotations
@@ -11,8 +12,8 @@ import re
 from functools import lru_cache
 from itertools import product
 
-from ..calc.damage import ROLLS, damage
-from ..engine import teams
+from ..calc.damage import ROLLS
+from ..engine import decisions, teams
 from ..engine.arena import SPEED_ABILITIES
 from ..engine.items import item_name
 from ..engine.pretty import move_name
@@ -23,7 +24,6 @@ from ..sources import common
 SIDES = ("me", "foe")
 WEATHER = ("sun", "rain", "sand", "snow")
 SETTERS = {"drought": "sun", "drizzle": "rain", "sandstream": "sand", "snowwarning": "snow"}
-SPREAD = {"allAdjacent", "allAdjacentFoes"}
 STATUSES = ("par", "brn", "psn", "tox", "slp", "frz")
 WATCH_OHKO, WATCH_2HKO = 0.1, 0.4        # what "Watch out" lists: at least this share of rolls
 MAX_SEEN = 4
@@ -199,13 +199,13 @@ def _weather(b, placed, asked):
 
 
 def _rolls(a, d, move, weather, spread):
-    return [damage(a, d, move, roll=r, spread=spread, weather=weather, doubles=True) for r in ROLLS]
+    return [decisions.hit_damage(a, d, move, r, spread=spread, weather=weather, doubles=True) for r in ROLLS]
 
 
 def _hit(a, d, mid, weather):
     """The calc for one attacker, move and target: percent range and the chance to OHKO and 2HKO."""
     move = teams.moves_data()[mid]
-    spread = move["target"] in SPREAD
+    spread = move["target"] in decisions.SPREAD
     rolls = _rolls(a, d, move, weather, spread)
     if not rolls[-1]:
         return {"lo": 0.0, "hi": 0.0, "immune": True, "ohko": 0.0, "two": 0.0}

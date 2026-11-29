@@ -1,12 +1,15 @@
 """The solver's estimate against the engine. The engine is the reference: each case plays one turn of one move and
 compares who it really hit, and whether it took the spread cut, with what the estimate says."""
+import json
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from champions.engine import game
+from champions.engine import game, teams
 from champions.engine.actions import Move, Switch
 from champions.engine.effects_table import INERT_ABILITIES, MODELED_ABILITIES
 from champions.engine.items import MODELED_ITEMS
+from champions.live import scout, solve
 from champions.solver import evaluate, prior
 
 PARTNER = {"species": "dragonite", "ability": "noability", "moves": ["protect"]}
@@ -169,6 +172,32 @@ class PositionScoring(unittest.TestCase):
             for species in ("snorlax", "gengar", "gyarados", "clefable", "rotom"):
                 self.frac(mon("gyarados", moves=("earthquake",)), mon(species))
             self.assertEqual(len(evaluate._cache), 3)
+
+
+SAMPLE = json.loads((Path(__file__).parents[1] / "teams" / "sample.json").read_text())
+
+
+class LivePage(unittest.TestCase):
+    def calc(self, item=None):
+        rillaboom = {"name": "rillaboom", **({"item": item} if item else {})}
+        reply = scout.scout({"mine": [{"name": "garchomp"}, {"name": "incineroar"}],
+                             "foes": [rillaboom, {"name": "pelipper"}]}, SAMPLE)
+        return next(c for c in reply["calc"] if c["move"] == "earthquake" and c["target"]["name"] == "rillaboom")
+
+    def test_an_air_balloon_makes_the_calc_read_immune(self):
+        self.assertFalse(self.calc()["immune"])
+        held = self.calc("airballoon")
+        self.assertEqual((held["immune"], held["lo"], held["hi"], held["ko"]), (True, 0.0, 0.0, None))
+
+    def test_who_a_move_hits_follows_a_lightning_rod_and_a_fainted_target(self):
+        battle = teams.build_battle([[mon("rotom", moves=("thunderbolt",)), PARTNER],
+                                     [mon("gyarados"), mon("raichu", "lightningrod")]], 0, "doubles")
+        choice = Move(0, 0, "thunderbolt", (1, 0))
+        data = teams.moves_data()["thunderbolt"]
+        self.assertEqual([m.species for m in solve._targets(battle, 0, choice, data)], ["raichu"])
+        battle.sides[1].team[1].ability = "noability"
+        battle.sides[1].team[0].hp = 0
+        self.assertEqual([m.species for m in solve._targets(battle, 0, choice, data)], ["raichu"])
 
 
 if __name__ == "__main__":
