@@ -3,6 +3,7 @@ import argparse
 import sys
 import webbrowser
 
+from ..engine.recorder import record_start
 from . import cases
 from .server import Explorer, serve
 
@@ -20,12 +21,12 @@ def main(argv=None):
     case = None
     try:
         if args.case:
-            case, battle = cases.load_case(args.case)
+            case, opening = cases.load_case(args.case, record_start)
         elif args.teams:
-            battle = cases.load_teams(args.teams, args.seed)
+            opening = cases.load_teams(args.teams, args.seed, record_start)
         else:
-            battle = cases.build(cases.DEFAULT_TEAMS, args.seed, "the built-in teams")
-        server = serve(Explorer(battle, args.budget, args.workers), args.port)
+            opening = cases.build(cases.DEFAULT_TEAMS, args.seed, "the built-in teams", record_start)
+        server = serve(Explorer(opening, args.budget, args.workers), args.port)
     except cases.CaseError as e:
         sys.exit(str(e))
     except OSError as e:

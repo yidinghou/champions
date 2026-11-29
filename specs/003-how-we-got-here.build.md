@@ -107,3 +107,10 @@ marked with decision 033. Built on `spec/003-opening`.
 **Choices:** it plays once when the page opens; no Re-roll; a new team is a new game with its own opening (built with
 004); what a set edit at State 0 does to the opening is 004's to settle.
 
+**Walk of `opening`.** Lines 1-2 through the explorer's own start state: the five steps, each Intimidate's holder, and
+the weather after each. In a browser (clicks sent by script, plus screenshots): the autoplay, the empty field, each
+step's narration, the final plates and board chip, no Re-roll, one Path tile, returning to State 0 without a replay, and
+rewinding to the empty field. **Check by eye:** how the four leads appear, and the Intimidate wires in motion.
+
+**Fixed while walking:** the step list's first row wrapped badly.
+

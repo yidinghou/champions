@@ -7,7 +7,7 @@ from ..engine import game, pretty
 from ..engine.actions import from_dict
 from ..engine.recorder import frame_state, record_turn
 from ..engine.replay import restore, snapshot
-from ..engine.steps import arena_view, turn_steps
+from ..engine.steps import arena_view, board_view, turn_steps
 from ..solver.mcts import solve_mcts
 from ..solver.rollout import ROOT
 from . import board
@@ -41,6 +41,14 @@ def node(battle, before=None, log=None):
     return {"state": snapshot(battle), "board": board.board(battle), "field": board.field(battle), "before": before,
             "winner": battle.winner, "turn": battle.turn, "steps": [], "arena_before": None,
             "log": log_lines(battle.log) if log is None else log}
+
+
+def start_node(opening):
+    """The state a battle starts at, with how it was reached: the opening (`recorder.record_start`), from an empty
+    field."""
+    return {**node(opening.battle, before=board_view(opening.before)),
+            "arena_before": arena_view(opening.before["arena"]),
+            "steps": turn_steps(opening.before, opening.frames, opening.groups)}
 
 
 def _load(request):

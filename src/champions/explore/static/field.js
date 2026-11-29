@@ -2,6 +2,9 @@
 // draw(T, k, p, P, t, ends) sets styles and rewrites text only when it changes, so a 60 fps tick stays cheap.
 import {SIDE, PLAYER, esc, sprite, spriteSrc, monChip, moveChip} from './chips.js';
 import {seg, arrowsOf, boostText, hpColor} from './pose.js';
+
+const leadsText = (st, board) => [0, 1].map(s => `${PLAYER[s]} sends in ${
+  st.mons.filter(m => m[0] === s).map(m => chipOf(board, m)).join(' ')}`).join(' · ');
 import {arenaLayers, drawArena} from './weather.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -55,9 +58,11 @@ function setPop(el, pop) {
 }
 
 function banner(T, k, t, ends) {
-  if (t <= 0) return `<span class="n">${esc(ends[0].toUpperCase())}</span><span class="tag">press play to watch the turn</span>`;
+  if (t <= 0) return `<span class="n">${esc(ends[0].toUpperCase())}</span><span class="tag">press play to watch ${
+    T.steps[0].k === 'leads' ? 'the leads come in' : 'the turn'}</span>`;
   const st = T.steps[k], S = T.boards[k], N = T.boards[k + 1], c = (mon, bd = N) => chipOf(bd, mon);
   const text = {
+    leads: () => leadsText(st, N),
     move: () => `${c(st.user)} used ${moveChip(st.move)}${st.notes.length ? ` <span class="tag">${esc(st.notes.join(' · '))}</span>` : ''}`,
     ability: () => `${st.mon ? c(st.mon) + "'s " : ''}${esc(st.ability)} <span class="tag">${
       st.boosts.map(([m, s, v]) => `${esc(N[m[0]][m[1]].name)} ${boostText(s, v)}`).join(' · ')}</span>`,
@@ -116,13 +121,13 @@ export class Field {
     drawArena(this.box.querySelector('.fd'), P.arena);
     for (const e of this.slots) {
       const s = +e.dataset.s, id = P.slots[s][+e.dataset.n];
-      e.style.visibility = id == null ? 'hidden' : '';
+      e.classList.toggle('vacant', id == null);             // only its shadow shows
       if (id == null) continue;
       const m = P[s + ',' + id], q = e._q, info = m.m;
       if (e._sp !== info.species) { e._sp = info.species; q.spr.src = spriteSrc(info.species); }
       let y = 26 * m.fade - 10 * m.hop, scale = 1, op = 1 - .8 * m.fade;
       if (st.k === 'switch' && st.side === s && id === st.out) { scale = 1 - .5 * m.leave; op *= 1 - m.leave; y += (s ? -1 : 1) * 18 * m.leave; }
-      if (st.k === 'switch' && st.side === s && id === st.in) { scale = .5 + .5 * m.enter; op = m.enter; }
+      if (st.k === 'leads' || (st.k === 'switch' && st.side === s && id === st.in)) { scale = .5 + .5 * m.enter; op = m.enter; }
       q.spr.style.transform = `translate(${Math.sin(p * 110) * 6 * m.shake}px, ${y}px) scale(${scale})`;
       q.spr.style.opacity = op;
       q.spr.style.filter = `grayscale(${m.fade}) brightness(${1 + 1.4 * m.flash}) drop-shadow(0 0 ${10 * m.glow}px var(--sidec))`;

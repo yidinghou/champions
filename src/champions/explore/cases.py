@@ -43,24 +43,25 @@ def _read(path):
         raise CaseError(f"{path}: not JSON ({e})") from None
 
 
-def build(teams, seed, where):
-    """Start a doubles battle from team specs, or raise a CaseError that names `where` and the problem."""
+def build(teams, seed, where, starter=game.start):
+    """Start a doubles battle from team specs, or raise a CaseError that names `where` and the problem. starter:
+    `game.start`, or `recorder.record_start` to get the battle with its opening recorded."""
     if not (isinstance(teams, list) and len(teams) == 2 and all(isinstance(t, list) and t for t in teams)):
         raise CaseError(f"{where}: teams must be two non-empty lists of Pokémon, Player 1 first")
     try:
-        return game.start(teams, seed, "doubles")
+        return starter(teams, seed, "doubles")
     except KeyError as e:
         raise CaseError(f"{where}: unknown species or move, or a missing field: {e}") from None
     except (TypeError, AttributeError, IndexError, ValueError) as e:        # Unsupported is a ValueError
         raise CaseError(f"{where}: {e}") from None
 
 
-def load_teams(path, seed=1):
-    return build(_read(path), seed, path)
+def load_teams(path, seed=1, starter=game.start):
+    return build(_read(path), seed, path, starter)
 
 
-def load_case(name):
-    """name: a case in cases/, or a path ending in .json. Returns (case, battle)."""
+def load_case(name, starter=game.start):
+    """name: a case in cases/, or a path ending in .json. Returns (case, what `starter` gives)."""
     if name.endswith(".json"):
         path = Path(name)
     else:
@@ -80,7 +81,7 @@ def load_case(name):
     seed = case.get("seed", 1)
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise CaseError(f"{path}: seed must be an integer")
-    return case, build(case["teams"], seed, path)
+    return case, build(case["teams"], seed, path, starter)
 
 
 def describe(case):
