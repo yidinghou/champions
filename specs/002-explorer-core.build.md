@@ -39,6 +39,11 @@ the owner's walk-through covers the look.
   the sprites that entered the cache while it was being answered, and `GET /` embeds the whole cache, so a reload
   misses nothing. The cache holds no game state. A second open tab falls back to `GET /icon/<species>.png`.
 - **A finished game** is one with a winner, or one that reached the engine's turn limit.
+- **The snapshot stays** until spec 004: it is still the only reference for the Field animation (003) and the set
+  editor (004).
+- **Engine fix found while walking the case:** `replay.restore` shared dicts with the snapshot, so playing a restored
+  battle changed the snapshot (PP, stat stages). It now copies them. Game behaviour is unchanged.
+- **Tasks 2 and 3 landed as one commit,** because the server's tests check the page files it serves.
 
 ## Tasks
 
@@ -51,7 +56,26 @@ the owner's walk-through covers the look.
 
 ## Measures
 
-Filled in after the build.
+| Measure | Expected | Measured |
+|---|---|---|
+| Analyze iterations at 3 s, explorer-tour State 0 (Python) | about 2,700 | 3,879 in the page, 3,902 by script |
+| Analyze reply, built-in 4v4 | under half of 17,654 bytes | 6,690 bytes (38%) |
+| Start node, built-in 4v4 | about 18.7 KB, 12.5 KB snapshot | 16.7 KB, 11.2 KB snapshot |
+| `/api/step`, tour turn 1 | about 2 ms and 27 KB | 0.4 ms and 16.8 KB, with no `steps` yet (003 adds them) |
+| The page's modules (lines) | one 1,870-line file before | styles.css 198, matrix.js 151, state.js 124, chips.js 109, preview.js 45, board.js 29, index.html 25 |
+| explorer-tour State 0 shares | arbitrary with dummies (Rust figures) | rows 19.4% five times and 2.8%; Player 2's top column 87%, then 4.3% three times |
+| `tests/test_explore.py` | 39 tests in the original | 26 tests, several with subtests |
+
+**Walk of `explorer-tour`, lines 1-7.** Lines 1-4 by script and in a browser: the boards, 3,879 iterations, 6 rows by
+4 columns with every cell +0.98 to +1.00, 1 row and 2 columns folded, the hover popup's wires (looked at in a
+screenshot), the default pins and the "These two together" line. Line 5's ranges came from 400 rolls: with no missed
+Snarl they match the spec exactly (Earthquake 29-34 and 64-76, Snarl 12-15 / 11-13 and 19-24 / 16-21, Dragon Claw
+64-76, Earthquake crit 96-114), and every roll had four moves with no faint. Lines 6-7 in a browser: the re-roll
+changes the seed, closing adds no state, a pair with a child reuses its roll, and State 1 shows the ghosts and PP.
+**Check by eye:** the dark palette, line 3's column-header popup, and line 4's tint colours.
+
+**Line text changed from the spec** where the Python search or a 002 build differs: line 2's iteration count, and line
+5 says the turn's log lines are what shows (the animation is 003).
 
 ## Gaps
 

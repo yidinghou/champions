@@ -31,3 +31,23 @@ PYTHONPATH=src .venv/bin/python scripts/compare_solvers.py 8 2 --match 10 --bots
 ```
 
 Add `--shard I/N` to split games over processes, and `--json FILE` to keep every game (winner, turns, and each bot's choices, Protects and switches).
+
+## 032 · The explorer: a stateless server, seeded cases, two players
+
+(031 is reserved for charge moves, `specs/006-charge-moves.md`.)
+
+**Choice.** `champions explore` (`specs/002-explorer-core.md`) is how a person checks the engine and the solver.
+- **The server holds no game state.** The page holds every state it has visited, as engine snapshots, and sends the
+  one it asks about. So states form a tree that can be branched from anywhere, and a reload starts over.
+- **A seeded case is the acceptance unit** for every behaviour change: `cases/NAME.json`, with numbered look-for
+  lines that the builder walks through the explorer's own analyze and step calls before hand-off.
+- **The sides are "Player 1" and "Player 2".** The policy is a small tag, because both sides can be MCTS.
+- **Watching a roll and committing it are separate actions.** The preview can be re-rolled and closed; only "Go to"
+  makes it the next state.
+- **One copy of the root filter** (`solver.rollout.ROOT`) and of every display label (`engine/labels.py`).
+
+**Why.** The owner checks the engine by watching it, not by reading code. An auto-played replay couldn't answer "what
+if Player 2 had played X?".
+
+**Reproduce.** `PYTHONPATH=src python3 -m unittest tests.test_explore`, then
+`PYTHONPATH=src python3 -m champions explore --case explorer-tour`.
