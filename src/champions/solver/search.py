@@ -214,9 +214,10 @@ def get_pool(workers):
     return _POOL
 
 
-# The live setting (variant F in scripts/variant_audit.py): 2 turns, top 2 moves + best switch at every level, no status
+# The live setting (variant F in the sweep of commit "Solver: static evaluation, parallel root, outcome collapse,
+# solve_budget"): 2 turns, top 2 moves + best switch at every level, no status
 # moves anywhere, 2 likeliest outcomes per cell. Measured on 20 random doubles positions with 10 workers: mean 3.7s, worst 6.5s,
-# value error 0.028 against a wide reference (see scripts/position_audit.py, scripts/variant_audit.py).
+# value error 0.028 against a wide reference (see scripts/position_audit.py).
 LIVE = dict(root_filter=dict(moves=2, status=0, switches=1), root_full=False, max_out=2,
             moves=2, status=0, switches=1)
 FALLBACK = dict(root_filter=dict(moves=3, status=1, switches=1), root_full=False)      # 1 turn, about 0.5s
