@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCTS explorer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/styles.css">
+</head><body>
+<main>
+  <div class="head"><h1>MCTS explorer</h1><span class="sub">both players MCTS · click a pairing to play it, then Analyze the state it leads to</span></div>
+  <div class="states" id="states"></div>
+  <div id="view"></div>
+</main>
+<dialog id="preview">
+  <div class="pv-head"><h2 id="pv-title"></h2><button class="pv-x" id="pv-x" title="close (Esc)">×</button></div>
+  <p class="tag" id="pv-sub"></p>
+  <div id="pv-body"></div>
+  <div class="pv-foot explore-bar"><span class="tag" id="pv-seed"></span><span class="err" id="pv-err"></span>
+    <span style="flex:1"></span>
+    <button id="pv-reroll" class="ghost">Re-roll the luck</button>
+    <button id="pv-go"></button></div>
+</dialog>
+<div class="optpop" id="optpop"></div>
+<script type="application/json" id="start-data">__DATA__</script>
+<script type="module" src="/static/state.js"></script>
+</body></html>

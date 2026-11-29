@@ -1,0 +1,124 @@
+// The page: every state visited (a tree), the calls to the server, and what is on screen. The server keeps nothing.
+import {$, D, esc, pairText, drawWires} from './chips.js';
+import {matrixCard, bindMatrix, hidePopup, sizeGrids} from './matrix.js';
+import {boardCard} from './board.js';
+import {openPreview, turnLog, newSeed} from './preview.js';
+
+// A node: the server's state {state, board, field, before, winner, turn, steps, log}, plus parent, via (the pair that
+// led here: row, col, both combos, both choice lists), children {"row,col": node index}, next, ahead, pin, analysis,
+// seed and a roll id.
+const nodes = [];
+let cur = 0, busy = '', error = '', rolls = 0, budget = D.budget;
+
+const fresh = extra => ({analysis: null, children: {}, next: null, ahead: null, pin: null, roll: ++rolls, ...extra});
+const fromStep = (s, parent, via) => fresh({state: s.state, board: s.after, field: s.field, before: s.before, steps: s.steps,
+  arena_before: s.arena_before, log: s.log, winner: s.winner, turn: s.turn, seed: s.seed, parent, via});
+const asStep = n => ({state: n.state, before: n.before, after: n.board, field: n.field, steps: n.steps, arena_before: n.arena_before,
+  log: n.log, winner: n.winner, turn: n.turn, seed: n.seed});
+// a state is named by the turns played to reach it, with a prime per edit since: State 0, State 2, State 2′
+const primes = k => (nodes[k].via && nodes[k].via.edit ? 1 + primes(nodes[k].parent) : 0);
+const stateName = k => `State ${nodes[k].turn}${'′'.repeat(primes(k))}`;
+const pinOf = node => node.pin || node.next || [0, 0];       // the user's pick, else the pair last played, else the tops
+
+async function api(path, body) {
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(out.error || `${r.status} ${r.statusText}`);
+  Object.assign(D.sprites, out.sprites || {});
+  return out;
+}
+async function run(label, work) {
+  busy = label; error = ''; render();
+  try { await work(); } catch (e) { error = e.message; }
+  busy = ''; render();
+}
+const step = (from, via, seed) => api('/api/step', {state: nodes[from].state, row: via.row, col: via.col, seed});
+
+function analyze() {
+  const node = nodes[cur];
+  budget = Math.max(.2, +$('#budget').value || D.budget);
+  run(`Analyzing (${budget} s)…`, async () => {
+    node.analysis = await api('/api/analyze', {state: node.state, budget});
+    Object.assign(node, {next: null, pin: null, ahead: null, children: {}});   // a new search can order its options differently
+  });
+}
+function reroll() {
+  const k = cur, node = nodes[k];
+  run('Re-rolling…', async () => {
+    const s = await step(node.parent, node.via, newSeed());
+    Object.assign(node, fromStep(s, node.parent, node.via));        // the analysis and children belonged to the old roll
+  });
+}
+function preview(i, j) {
+  const from = cur, node = nodes[from], T = node.analysis, key = `${i},${j}`, child = node.children[key];
+  const via = {i, j, rowCombo: T.options[i].combo, colCombo: T.table.cols[j].combo, row: T.options[i].choices, col: T.table.cols[j].choices};
+  openPreview({
+    from: stateName(from), to: `State ${node.turn + 1}`, via, value: T.table.cells[i][j], tries: T.table.tries[i][j],
+    child: child == null ? null : asStep(nodes[child]),
+    play: seed => step(from, via, seed),
+    go(roll, own) {
+      let to = node.children[key];
+      if (to == null) { to = nodes.push(fromStep(roll, from, via)) - 1; node.children[key] = to; }
+      else if (!own) Object.assign(nodes[to], fromStep(roll, from, via));      // a new roll replaces the old one
+      node.next = [i, j]; node.ahead = to; cur = to; error = '';
+      render();
+    },
+  });
+}
+
+const winnerText = w => `<span class="verdict ${w === 0 ? 'win' : w === 1 ? 'loss' : ''}">${
+  w === 0 ? 'Player 1 won.' : w === 1 ? 'Player 2 won.' : w === -1 ? 'Draw.' : 'No winner (turn limit).'}</span>`;
+const over = node => node.winner != null || node.turn >= D.max_turns;
+
+function howCard(node) {
+  return `<div class="card"><div class="how"><h2>How we got here &middot; turn ${node.turn} from ${stateName(node.parent)}</h2></div>
+    <div class="how"><span>${pairText(node.via)}</span><span class="tag">roll seed ${esc(node.seed)}</span>
+    <span class="explore-bar"><button class="ghost" data-act="reroll" ${busy ? 'disabled' : ''}>Re-roll this turn</button></span></div>
+    ${turnLog(node.log)}</div>`;
+}
+
+function render() {
+  const node = nodes[cur];
+  hidePopup();
+  $('#states').innerHTML = '<span class="lbl">States</span>' + nodes.map((_, k) =>
+    `<button class="${k === cur ? 'cur' : ''}" data-state="${k}">${stateName(k)}</button>`).join('');
+  const ghosts = node.parent >= 0 && !node.via.edit ? node.before : null;
+  let h = (ghosts ? howCard(node) : '') + boardCard(node, {name: stateName(cur), ghosts});
+  if (over(node)) {
+    h += `<div class="card"><h2>Result</h2><p>${winnerText(node.winner)}</p>${error ? `<p class="err">${esc(error)}</p>` : ''}</div>`;
+  } else {
+    h += `<div class="card explore-bar"><button data-act="analyze" ${busy ? 'disabled' : ''}>${node.analysis ? 'Analyze again' : 'Analyze'}</button>
+      <label class="tag">MCTS for <input id="budget" type="number" min="0.2" step="0.5" value="${budget}"> s</label>
+      <span class="tag">${busy ? esc(busy) : node.analysis ? '' : 'Run MCTS on this state to see its matrix of pairings.'}</span>
+      <span class="err">${esc(error)}</span></div>`;
+    if (node.analysis) h += matrixCard(node.analysis, {played: node.next, clickable: !busy, pin: pinOf(node), teams: node.board});
+  }
+  $('#view').innerHTML = h;
+  layout();
+}
+function layout() { drawWires(); sizeGrids(); }
+
+$('#states').addEventListener('click', e => {
+  const b = e.target.closest('[data-state]');
+  if (b) { cur = +b.dataset.state; error = ''; render(); }
+});
+$('#view').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (b && !b.disabled) ({analyze, reroll})[b.dataset.act]();
+});
+$('#view').addEventListener('change', e => { if (e.target.id === 'budget') budget = +e.target.value || D.budget; });
+bindMatrix($('#view'), {
+  view: () => ({analysis: nodes[cur].analysis, pin: pinOf(nodes[cur]), teams: nodes[cur].board}),
+  onPin(side, k) {
+    const node = nodes[cur], pin = [...pinOf(node)];
+    pin[side] = pin[side] === k ? null : k;
+    node.pin = pin;
+    render();
+  },
+  onCell: preview,
+  rerender: render,
+});
+addEventListener('resize', layout);
+
+nodes.push(fresh({...D.start, parent: -1, via: null, seed: null}));
+render();

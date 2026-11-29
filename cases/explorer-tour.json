@@ -1,0 +1,51 @@
+{
+  "title": "Explorer tour: Analyze, the Matrix, a preview, How we got here, the Path and the set editor",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "garchomp",
+        "ability": "sandveil",
+        "moves": [
+          "earthquake",
+          "protect"
+        ]
+      },
+      {
+        "species": "dragonite",
+        "ability": "innerfocus",
+        "moves": [
+          "dragonclaw",
+          "protect"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "rillaboom",
+        "ability": "overgrow",
+        "moves": [
+          "snarl",
+          "protect"
+        ]
+      },
+      {
+        "species": "pangoro",
+        "ability": "scrappy",
+        "moves": [
+          "snarl",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: the board card reads 'State 0 · before turn 1'. Player 1: Garchomp (Sand Veil, 183/183; Earthquake PHY 100, Protect STA) and Dragonite (Inner Focus, 166/166; Dragon Claw PHY 80, Protect). Player 2's dummies: Rillaboom (Overgrow, 175/175) and Pangoro (Scrappy, 170/170), each with Snarl SPE 55 and Protect. No PP shows yet. Press Analyze (MCTS for 3 s): the bar reads 'Analyzing (3 s)…'.",
+    "The Matrix head reads 'Player 1 +1.00', then the iterations (about 3,900 at 3 s with the Python search), a −1…+1 scale and the 'untried' swatch. Player 1's 6 options are rows, Player 2's 4 are columns, and every cell reads +1.00 on full green (an odd +0.98 or +0.99): the dummies can't win, so the shares say little and can differ on another machine. Rows and columns are sized by share. Options under 5% fold: '↓ view more' under Player 1's column hides 1 option, and '→ view more' at the end of Player 2's header row hides 2. Click each to unfold, and again to fold.",
+    "Hover the row header that reads Garchomp, a ground disc, 'Earthquake → all', Dragonite, a dragon disc, 'Dragon Claw' and Rillaboom's sprite ringed in red. Its option floats to the right under 'Player 1 MCTS': Earthquake's wire forks to Rillaboom and Pangoro and U-turns back into Dragonite. Dragon Claw's wire climbs to Rillaboom and crosses Earthquake's wire to Pangoro in an X. Under it: its share and 'against Player 2's mix: +1.00 · favours Player 1'. Every other row of cells fades. Hover a row where Garchomp uses Protect: Protect has no wire. Hover a column header: its option floats below it, each Snarl forking to Garchomp and Dragonite.",
+    "Under the grid both sides' top options are pinned, and their headers are tinted (Player 1's with a purple bar on its left, Player 2's with a red bar along its bottom). The line under them reads 'These two together: +1.00 · average of N simulated games'. Click another row header: it takes Player 1's pin. Click it again: Player 1's half reads 'Click one of Player 1's row headers to see that option here.' and the 'These two together' line goes.",
+    "Click the cell in the Earthquake + Dragon Claw → Rillaboom row and the column where both foes use Snarl. The window's title reads 'State 0 → State 1 · Garchomp Earthquake → everyone else + Dragonite Dragon Claw → Rillaboom vs Rillaboom Snarl → both foes + Pangoro Snarl → both foes', then 'MCTS's average result for this pair over N simulated games: +1.00 · favours Player 1.' The turn's lines show: (1) Earthquake: 'It doesn't affect Dragonite (P1)', Rillaboom takes 29 to 34, Pangoro 64 to 76. (2) Rillaboom's Snarl: Garchomp takes 12 to 15, Dragonite 11 to 13, and Garchomp's Sp. Atk fell by 1. (3) Dragon Claw: Rillaboom takes 64 to 76. (4) Pangoro's Snarl: Garchomp takes 19 to 24, Dragonite 16 to 21. A crit hits harder (Earthquake 96-114 to Pangoro). About one Snarl hit in 16 misses, and the other target then takes more (Rillaboom's 17-20 to Garchomp).",
+    "Press 'Re-roll the luck': the footer's 'roll seed' changes, and the lines show new numbers inside those ranges. Close the window (×): nothing changes, and there is still only State 0. Open the same cell again and press 'Go to State 1 →'.",
+    "State 1: the board card reads 'State 1 · before turn 2 · faded red = HP lost getting here'. Every HP bar has a faded red ghost and '−N' after its numbers. PP now shows on the moves used: Earthquake 11/12, Dragon Claw 15/16, each Snarl 15/16, and none on Protect."
+  ]
+}
