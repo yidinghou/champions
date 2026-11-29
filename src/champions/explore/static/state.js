@@ -2,7 +2,8 @@
 import {$, D, esc, pairText, drawWires} from './chips.js';
 import {matrixCard, bindMatrix, hidePopup, sizeGrids} from './matrix.js';
 import {boardCard} from './board.js';
-import {openPreview, turnLog, newSeed} from './preview.js';
+import {openPreview, previewPlayer, newSeed} from './preview.js';
+import {Player, playerKey} from './player.js';
 
 // A node: the server's state {state, board, field, before, winner, turn, steps, log}, plus parent, via (the pair that
 // led here: row, col, both combos, both choice lists), children {"row,col": node index}, next, ahead, pin, analysis,
@@ -46,7 +47,7 @@ function reroll() {
   const k = cur, node = nodes[k];
   run('Re-rolling…', async () => {
     const s = await step(node.parent, node.via, newSeed());
-    Object.assign(node, fromStep(s, node.parent, node.via));        // the analysis and children belonged to the old roll
+    Object.assign(node, fromStep(s, node.parent, node.via), {autoplay: true});   // the analysis and children belonged to the old roll
   });
 }
 function preview(i, j) {
@@ -70,11 +71,27 @@ const winnerText = w => `<span class="verdict ${w === 0 ? 'win' : w === 1 ? 'los
   w === 0 ? 'Player 1 won.' : w === 1 ? 'Player 2 won.' : w === -1 ? 'Draw.' : 'No winner (turn limit).'}</span>`;
 const over = node => node.winner != null || node.turn >= D.max_turns;
 
-function howCard(node) {
-  return `<div class="card"><div class="how"><h2>How we got here &middot; turn ${node.turn} from ${stateName(node.parent)}</h2></div>
-    <div class="how"><span>${pairText(node.via)}</span><span class="tag">roll seed ${esc(node.seed)}</span>
-    <span class="explore-bar"><button class="ghost" data-act="reroll" ${busy ? 'disabled' : ''}>Re-roll this turn</button></span></div>
-    ${turnLog(node.log)}</div>`;
+// "How we got here": rebuilt only when the state shown (or its roll) changes, so a re-render never restarts it
+const how = {key: null, player: null};
+function showHow(node, arrived) {
+  const key = arrived ? `${cur}:${node.roll}` : null;
+  if (key !== how.key) {
+    how.key = key;
+    if (how.player) how.player.stop();
+    how.player = null;
+    if (!key) $('#how').innerHTML = '';
+    else {
+      $('#how').innerHTML = `<div class="card"><h2>How we got here &middot; turn ${node.turn} from ${stateName(node.parent)}</h2>
+        <div class="how"><span>${pairText(node.via)}</span><span class="tag">roll seed ${esc(node.seed)}</span>
+          <span class="explore-bar"><button class="ghost" data-act="reroll">Re-roll this turn</button></span></div>
+        <div class="turnbox"></div>
+        <details><summary>raw battle log</summary><pre class="log">${esc(node.log.join('\n'))}</pre></details></div>`;
+      how.player = new Player($('#how .turnbox'), asStep(node), [stateName(node.parent), stateName(cur)], node.autoplay);
+      node.autoplay = false;                                      // watched once; a revisit shows where it ended
+    }
+  }
+  const again = $('#how [data-act="reroll"]');
+  if (again) again.disabled = !!busy;
 }
 
 function render() {
@@ -83,7 +100,8 @@ function render() {
   $('#states').innerHTML = '<span class="lbl">States</span>' + nodes.map((_, k) =>
     `<button class="${k === cur ? 'cur' : ''}" data-state="${k}">${stateName(k)}</button>`).join('');
   const ghosts = node.parent >= 0 && !node.via.edit ? node.before : null;
-  let h = (ghosts ? howCard(node) : '') + boardCard(node, {name: stateName(cur), ghosts});
+  showHow(node, !!ghosts);
+  let h = boardCard(node, {name: stateName(cur), ghosts});
   if (over(node)) {
     h += `<div class="card"><h2>Result</h2><p>${winnerText(node.winner)}</p>${error ? `<p class="err">${esc(error)}</p>` : ''}</div>`;
   } else {
@@ -96,15 +114,25 @@ function render() {
   $('#view').innerHTML = h;
   layout();
 }
-function layout() { drawWires(); sizeGrids(); }
+function layout() {
+  drawWires(); sizeGrids();
+  for (const player of [how.player, previewPlayer()]) if (player) player.relayout();
+}
 
 $('#states').addEventListener('click', e => {
   const b = e.target.closest('[data-state]');
   if (b) { cur = +b.dataset.state; error = ''; render(); }
 });
-$('#view').addEventListener('click', e => {
-  const b = e.target.closest('[data-act]');
-  if (b && !b.disabled) ({analyze, reroll})[b.dataset.act]();
+for (const box of ['#how', '#view']) {
+  $(box).addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (b && !b.disabled) ({analyze, reroll})[b.dataset.act]();
+  });
+}
+// the keys drive the preview's player while it is open; they are ignored while typing in a field
+addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  playerKey($('#preview').open ? previewPlayer() : how.player, e);
 });
 $('#view').addEventListener('change', e => { if (e.target.id === 'budget') budget = +e.target.value || D.budget; });
 bindMatrix($('#view'), {

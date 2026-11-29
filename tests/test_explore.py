@@ -301,7 +301,8 @@ class FieldAndEffects(unittest.TestCase):
             self.assertTrue(board.board(b)[0][0]["effects"][0].startswith(name), kind)
 
     def test_the_explorer_defines_no_labels_of_its_own(self):
-        source = "".join(p.read_text() for p in Path(api.__file__).parent.glob("*.py"))
+        here = Path(api.__file__).parent
+        source = "".join(p.read_text() for p in [*here.glob("*.py"), *here.glob("static/*.js")])
         for name in [*labels.WEATHER_NAMES.values(), *labels.TERRAIN_WORDS.values(), *labels.SIDE_WORDS.values(),
                      "Taunted", "Confused"]:
             self.assertNotRegex(source, f'["\']{name}["\']')

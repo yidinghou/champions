@@ -6,11 +6,14 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from ..engine import labels
 from . import api, board
 
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"styles.css": "text/css", "chips.js": "text/javascript", "matrix.js": "text/javascript",
-         "board.js": "text/javascript", "preview.js": "text/javascript", "state.js": "text/javascript"}
+         "board.js": "text/javascript", "preview.js": "text/javascript", "state.js": "text/javascript",
+         "pose.js": "text/javascript", "weather.js": "text/javascript", "field.js": "text/javascript",
+         "steplist.js": "text/javascript", "player.js": "text/javascript"}
 MAX_BODY = 20_000_000               # a state carries the whole event log
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
 
@@ -27,7 +30,7 @@ class Explorer:
 
     def page(self):
         data = {"budget": self.budget, "max_turns": api.game.MAX_TURNS, "sprites": dict(self.sprites.cache), "typeicons": self.type_icons,
-                "start": self.start}
+                "stats": labels.STAT_SHORT, "start": self.start}
         text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
         return (STATIC / "index.html").read_text().replace("__DATA__", text)
 

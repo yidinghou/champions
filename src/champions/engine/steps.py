@@ -168,14 +168,15 @@ class _Turn:
     def entry_boost(self, frame, mon):
         data, state = frame["data"], frame["state"]
         ability = data["cause"]
-        if not self.ability or self.ability["ability"] != ability:
+        if not self.ability or self.ability["ability"] != labels.ability_name(ability):
             self.close()
             holder = self.entered
             if not holder or state["sides"][holder[0]]["team"][holder[1]]["ability"] != ability:
                 side = 1 - mon[0]
                 holder = next(([side, i] for i, m in enumerate(state["sides"][side]["team"])
                                if m["slot"] is not None and m["ability"] == ability), None)
-            self.ability = self.add({"k": "ability", "mon": holder, "ability": ability, "boosts": [], "blocked": []}, state)
+            self.ability = self.add({"k": "ability", "mon": holder, "ability": labels.ability_name(ability), "boosts": [],
+                                     "blocked": []}, state)
         if frame["kind"] == "boost":
             self.ability["boosts"].append([mon, data["stat"], data["change"]])
         else:

@@ -1,0 +1,41 @@
+// The list of a turn's steps beside the field, one row per step.
+import {SIDE, esc, pct, moveChip} from './chips.js';
+import {OUT, boostText, hpColor, stepSide} from './pose.js';
+import {chipOf} from './field.js';
+
+export function stepRow(T, st, n) {
+  const S = T.boards[n], N = T.boards[n + 1], c = (mon, bd = N) => chipOf(bd, mon, false), mini = mon => chipOf(N, mon);
+  const tags = list => list.map(x => `<span class="tag">${esc(x)}</span>`).join('');
+  let body, cls = SIDE[stepSide(st)];
+  if (st.k === 'move') {
+    // a user that only "hit" itself (Protect, Sunny Day) is not a target worth listing
+    const hits = st.hits.filter(h => !(h.out === 'hit' && !h.dmg && !h.heal && h.mon[0] === st.user[0] && h.mon[1] === st.user[1]));
+    body = c(st.user) + moveChip(st.move, hits.length ? 'to' : '') + hits.map(h => {
+      const m = N[h.mon[0]][h.mon[1]], f = m.hp / m.max;
+      return `<span class="target">${mini(h.mon)}${
+        h.dmg ? `<span class="dmg">&minus;${h.dmg} <small>${pct(h.dmg / m.max)}</small></span>
+          <span class="bar mini"><i style="width:${f * 100}%;background:${hpColor(f)}"></i></span>` : ''}${
+        h.heal ? `<span class="dmg up">+${h.heal}</span>` : ''}${
+        h.out !== 'hit' ? `<span class="badge">${OUT[h.out] || esc(h.out)}${h.why ? ' &middot; ' + esc(h.why) : ''}</span>` : ''}${
+        h.crit ? '<span class="badge crit">crit</span>' : ''}${h.ko ? '<span class="badge ko">KO</span>' : ''}</span>`;
+    }).join('') + tags(st.self.map(e => `${e.dmg ? '−' + e.dmg : '+' + e.heal} ${e.why}`)) + tags(st.notes);
+  } else if (st.k === 'switch') {
+    body = st.out != null ? `${c([st.side, st.out], S)}<span class="tag">&#8644;</span>${c([st.side, st.in])
+        }<span class="tag">${st.replace ? 'replaces the fainted Pokémon' : 'switched in'}</span>`
+      : `${c([st.side, st.in])}<span class="tag">sent in</span>`;
+  } else if (st.k === 'ability') {
+    body = `${st.mon ? c(st.mon) : ''}<span class="mv" style="--ty:var(--muted)">${esc(st.ability)}</span><span class="tag">&rarr;</span>${
+      st.boosts.map(([mon, s, v]) => `<span class="target">${mini(mon)}<span class="bs ${v > 0 ? 'up' : ''}">${boostText(s, v)}</span></span>`).join('')}${
+      st.blocked.map(mon => `<span class="target">${mini(mon)}<span class="badge">Blocked</span></span>`).join('')}`;
+  } else if (st.k === 'faint') {
+    body = `${c(st.mon)}<span class="badge ko">fainted</span>`;
+  } else if (st.k === 'cant') {
+    body = `${c(st.mon)}<span class="tag">couldn't move &middot; ${esc(st.why)}</span>`;
+  } else if (st.k === 'residual') {
+    body = `${c(st.mon)}${st.dmg ? `<span class="dmg">&minus;${st.dmg}</span>` : `<span class="dmg up">+${st.heal}</span>`}<span class="tag">${esc(st.why)}</span>`;
+  } else {
+    body = `${st.mon ? mini(st.mon) : ''}<span class="tag">${esc(st.text)}</span>`;
+    cls += ' note';
+  }
+  return `<div class="step ${cls}" data-n="${n}"><span class="num">${n + 1}</span>${body}</div>`;
+}

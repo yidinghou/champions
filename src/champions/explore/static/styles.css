@@ -88,7 +88,6 @@ svg.wires { position: absolute; left: 0; top: 0; width: 100%; height: 100%; over
 .pct { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 13px; }
 .val { display: inline-block; padding: 1px 8px; border-radius: 6px; font-weight: 700; font-size: 13px; color: #fff; }
 
-.badge.mega { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 5px; color: #fff; background: var(--warn); }
 pre.log { margin: 6px 0 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); }
 .verdict { font-weight: 700; } .win { color: var(--good); } .loss { color: var(--bad); }
 
@@ -192,7 +191,95 @@ dialog#preview::backdrop { background: rgba(20,20,18,.5); }
 .side-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
 .side-head .side-title { margin: 0; }
 
-/* a turn as the battle log's own lines */
-.turn-log { margin: 6px 0 0; white-space: pre-wrap; font: 12px/1.6 ui-monospace, Menlo, monospace; color: var(--ink); }
-.how { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.how { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.how .explore-bar { margin: 0; }
+details { margin-top: 8px; } summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 
+/* how we got here: the turn played on a battle field, beside its steps */
+.anim { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; margin-top: 8px; }
+@media (max-width: 900px) { .anim { grid-template-columns: minmax(0, 1fr); } }
+.step { display: flex; gap: 8px 10px; flex-wrap: wrap; align-items: center; padding: 7px 10px; border-radius: 10px;
+        margin-bottom: 6px; border-left: 4px solid var(--line); background: var(--track); cursor: pointer; transition: opacity .2s; }
+.step.me { border-left-color: var(--me); } .step.foe { border-left-color: var(--foe); }
+.step.note { background: transparent; padding: 2px 10px; font-size: 12px; color: var(--muted); }
+.step.future { opacity: .38; } .step.cur { box-shadow: 0 0 0 2px var(--ink); }
+.step .num { font-size: 11px; font-weight: 700; color: var(--muted); width: 14px; }
+.dmg { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--bad); }
+.dmg.up { color: var(--good); }
+.dmg small { font-weight: 600; color: var(--muted); }
+.badge { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 5px; color: #fff; background: #7a7a75; }
+.badge.ko { background: #b22; } .badge.crit, .badge.mega { background: var(--warn); }
+.target { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bs { font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 4px; color: #fff; background: var(--bad); }
+.bs.up { background: var(--good); }
+.pop { position: absolute; left: 50%; top: 4px; font-weight: 800; font-size: 16px; pointer-events: none; white-space: nowrap;
+       opacity: 0; z-index: 3; text-shadow: 0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 3px var(--panel); }
+.pop.dmg { color: var(--bad); } .pop.out { color: var(--muted); font-size: 13px; } .pop.up { color: var(--good); font-size: 13px; }
+.pop.down { color: var(--bad); font-size: 13px; }
+svg.ov { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+.fd { position: relative; height: 390px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); --halo: var(--panel);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--foe) 9%, var(--panel)), var(--panel) 50%, color-mix(in srgb, var(--me) 9%, var(--panel))); }
+.fd .frow { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: min(90px, 6%); z-index: 1; }
+.fd .frow.foe { top: 22px; } .fd .frow.me { bottom: 22px; }
+.fslot { width: min(172px, 46%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.fslot.me { --sidec: var(--me); } .fslot.foe { --sidec: var(--foe); }
+.fslot .plate { width: 100%; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--sidec);
+                border-radius: 8px; padding: 3px 8px 5px; font-size: 12px; }
+.fslot .plate .top { display: flex; justify-content: space-between; gap: 4px; align-items: center; white-space: nowrap; }
+.fslot .plate .top > span:first-child { display: inline-flex; gap: 4px; align-items: center; min-width: 0; overflow: hidden; }
+.fslot .spw { position: relative; width: 88px; height: 88px; }
+.fslot .spw::before { content: ''; position: absolute; left: 6px; right: 6px; bottom: 4px; height: 14px; border-radius: 50%;
+                      background: color-mix(in srgb, var(--sidec) 22%, transparent); }
+.fslot img.spr { position: relative; width: 88px; height: 88px; image-rendering: pixelated; }
+.hpb { height: 7px; border-radius: 4px; background: var(--track); overflow: hidden; position: relative; margin-top: 3px; }
+.hpb i { position: absolute; left: 0; top: 0; bottom: 0; } .hpb .lag { background: var(--bad); opacity: .85; }
+.fd .bench { position: absolute; display: flex; gap: 6px; z-index: 1; }
+.fd .bench.foe { top: 10px; right: 12px; } .fd .bench.me { bottom: 10px; left: 12px; }
+.fd .bench .lab { font-size: 10px; color: var(--muted); align-self: center; }
+.bmini { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 4px; border-radius: 8px;
+         background: var(--panel); border: 1px solid var(--line); }
+.bmini img { width: 28px; height: 28px; image-rendering: pixelated; }
+.bmini .mb { width: 28px; height: 4px; background: var(--track); border-radius: 2px; overflow: hidden; }
+.bmini .mb i { display: block; height: 100%; }
+.bmini.down { opacity: .35; filter: grayscale(1); }
+.banner { margin-top: 10px; min-height: 46px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px;
+          display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; font-weight: 600; }
+.banner .n { font-size: 11px; color: var(--muted); font-weight: 700; margin-right: 4px; }
+.banner .n.end { margin-left: auto; margin-right: 0; }
+.player { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.player .ctl { width: 34px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+               color: var(--ink); cursor: pointer; font-size: 12px; padding: 0; }
+.player .ctl.play { width: 44px; background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.player .ends { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.player .pos { font-size: 12px; color: var(--muted); min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+.scrub { flex: 1; min-width: 120px; height: 24px; display: flex; gap: 2px; cursor: pointer; user-select: none; touch-action: none; }
+.scrub .sg { position: relative; height: 100%; border-radius: 5px; background: var(--track); overflow: hidden; }
+.scrub .sg i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--sc); opacity: .5; }
+.scrub .sg.me { --sc: var(--me); } .scrub .sg.foe { --sc: var(--foe); }
+.scrub .sg span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                  font-size: 10px; font-weight: 700; color: var(--ink); }
+.speeds { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.speeds button { font: inherit; font-size: 11px; padding: 4px 7px; border: 0; background: var(--panel); color: var(--ink); cursor: pointer; }
+.speeds button.on { background: var(--ink); color: var(--panel); font-weight: 700; }
+
+/* weather: one even tint over the whole field and faint icons all over it, never split between the sides.
+   Terrain: a border that pulses. Both fade by opacity only, so a loop's first and last frames match. */
+.wx, .terr { position: absolute; inset: 0; pointer-events: none; }
+.wx-tint { position: absolute; inset: 0; background: var(--wc, transparent); opacity: .14; }
+.wx-icons { position: absolute; inset: 0; opacity: .22; color: var(--wi, var(--wc)); }
+.wx-icons span { position: absolute; transform: translate(-50%, -50%); line-height: 0; animation: wx-in .5s ease-out; }
+@keyframes wx-in { from { opacity: 0; } to { opacity: 1; } }
+.w-sun { --wc: #e5482a; } .w-rain { --wc: #3b7dd1; } .w-sand { --wc: #bf5f16; } .w-snow { --wc: #8fd3e6; --wi: #4fa6c9; }
+.t-electric { --tc: #e8c547; } .t-grassy { --tc: #6fae4e; } .t-misty { --tc: #e6a7c9; } .t-psychic { --tc: #b07cc6; }
+.terr { inset: 4px; border-radius: 9px; opacity: 0; }
+.terr.on { border: 3px solid var(--tc); box-shadow: inset 0 0 14px var(--tc); animation: terr-pulse 2.4s ease-in-out infinite; }
+@keyframes terr-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+.badges { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column;
+          align-items: flex-start; gap: 4px; z-index: 3; pointer-events: none; }
+.badge-a { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px 1px 5px; border-radius: 999px; background: #fff;
+           color: #1d1d1b; border: 1px solid #e3e2dc; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.badge-a svg { width: 14px; height: 14px; color: var(--wi, var(--wc, var(--tc))); }
+@media (prefers-reduced-motion: reduce) {
+  .terr.on { animation: none; opacity: .8; }
+  .wx-icons span { animation: none; }
+}

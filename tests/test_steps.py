@@ -97,7 +97,7 @@ class TurnSteps(unittest.TestCase):
         self.assertEqual([s["k"] for s in steps[:2]], ["switch", "ability"])
         self.assertFalse(steps[0]["replace"])
         ability = steps[1]
-        self.assertEqual((ability["mon"], ability["ability"]), ([0, 2], "intimidate"))
+        self.assertEqual((ability["mon"], ability["ability"]), ([0, 2], "Intimidate"))
         self.assertEqual(ability["boosts"], [[[1, 0], "atk", -1], [[1, 1], "atk", -1]])
         self.assertEqual(len(of_kind(steps, "ability")), 1)
 
