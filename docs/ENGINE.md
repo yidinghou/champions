@@ -44,7 +44,8 @@ src/champions/
     recorder.py    play one turn, or a battle's opening, and capture the engine's state after every event of it
     steps.py       turn those frames into the explorer's animation steps; the board and arena shapes
   explore/     the explorer: a stateless server (server.py, api.py), the one board builder (board.py), seeded cases
-               (cases.py) and the page's modules (static/)
+               (cases.py), the set editor's rules (edit.py: every one of them; the page only asks) and what it can
+               offer (catalog.py), and the page's modules (static/)
   catalogue/   load.py (checks) cases.py runner.py report.py cli.py
 ```
 

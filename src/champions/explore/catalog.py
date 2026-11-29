@@ -118,7 +118,8 @@ def _pool(species, usage):
 
 def _natures():
     index = {name: n for n, name in enumerate(stats_mod.STATS)}
-    return {nature: [index[up], index[down]] for nature, (up, down) in stats_mod._UP_DOWN.items()}
+    shifted = {nature: [index[up], index[down]] for nature, (up, down) in stats_mod._UP_DOWN.items()}
+    return {**shifted, **{nature: None for nature in sorted(stats_mod.NEUTRAL)}}     # None: raises and lowers nothing
 
 
 @lru_cache(maxsize=1)

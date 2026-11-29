@@ -5,6 +5,9 @@ import {boardCard} from './board.js';
 import {openPreview, previewPlayer, newSeed} from './preview.js';
 import {Player, playerKey} from './player.js';
 import {pathCard, bindPath, sizeTiles, hidePathPopup} from './path.js';
+import {setsOf, setsFor, draftFor, keep, discard, edits, blockers, pendingBar, takeSet} from './draft.js';
+import {openEditor} from './editor.js';
+import {commonSet, drawSpecies} from './usage.js';
 
 // A node: the server's state {state, board, field, before, winner, turn, steps, log}, plus parent, via (the pair that
 // led here: row, col, both combos, both choice lists), children {"row,col": node index}, next, ahead, pin, analysis,
@@ -19,7 +22,7 @@ const asStep = n => ({state: n.state, before: n.before, after: n.board, field: n
   log: n.log, winner: n.winner, turn: n.turn, seed: n.seed});
 // a state is named by the turns played to reach it, with a prime per edit since: State 0, State 2, State 2′
 const primes = k => (nodes[k].via && nodes[k].via.edit ? 1 + primes(nodes[k].parent) : 0);
-const stateName = k => `State ${nodes[k].turn}${'′'.repeat(primes(k))}`;
+const stateName = (k, more = 0) => `State ${nodes[k].turn}${'′'.repeat(primes(k) + more)}`;
 const pinOf = node => node.pin || node.next || [0, 0];       // the user's pick, else the pair last played, else the tops
 
 async function api(path, body) {
@@ -82,6 +85,65 @@ function line() {
   for (let k = nodes[cur].ahead; k != null; k = nodes[k].ahead) ks.push(k);
   return {at, tiles: ks.map(k => ({k, name: stateName(k), score: scoreOf(nodes[k]), node: nodes[k]}))};
 }
+// ---- editing: the draft belongs to the state on screen until it is applied ----
+const previewSets = node => sets => api('/api/edit', {state: node.state, teams: sets, preview: true});
+function changeDraft(node, sets) {
+  keep(node, sets, previewSets(node)).then(render, e => { error = e.message; render(); });
+}
+function openCard(s, i, part, k) {
+  const node = nodes[cur], sets = setsFor(node);
+  openEditor({s, card: node.board[s][i], set: sets[s][i], team: sets[s].filter((_, j) => j !== i).map(x => x.species),
+    title: stateName(cur), part, k,
+    async preview(set) {                      // this Pokémon's change alone, so the problems are its own
+      const alone = setsOf(node.board);
+      alone[s][i] = set;
+      const reply = await previewSets(node)(alone);
+      return {card: reply.board[s][i], problems: reply.problems};
+    },
+    done(set) {
+      const next = setsFor(node);
+      next[s][i] = set;
+      changeDraft(node, next);
+    }});
+}
+function undo({s, i}) {
+  const node = nodes[cur], sets = setsFor(node);
+  sets[s][i] = setsOf(node.board)[s][i];
+  changeDraft(node, sets);
+}
+function apply() {
+  const from = cur, node = nodes[from];
+  if (!edits(node).length || blockers(node).length) return;
+  const text = edits(node).map(e => e.text);
+  const teams = setsFor(node).map(team => team.map(set => ({...set, moves: set.moves.filter(Boolean)})));
+  run('Applying your changes…', async () => {
+    const s = await api('/api/edit', {state: node.state, teams});
+    const k = nodes.push(fresh({state: s.state, board: s.board, field: s.field, before: s.before, steps: s.steps,
+      arena_before: s.arena_before, log: s.log, winner: s.winner, turn: s.turn, seed: null, parent: from, via: {edit: text},
+      autoplay: s.turn === 0})) - 1;           // at turn 0 the new game's opening plays once
+    node.ahead = k;
+    discard();
+    cur = k;
+  });
+}
+// a new team is a new game, so it is always drawn at the start: the latest State 0 on the path
+function random({s}) {
+  let start = cur;
+  while (nodes[start].turn !== 0) start = nodes[start].parent;
+  if (start !== cur) {
+    if (edits(nodes[cur]).length && !confirm(`Drop the changes you haven't applied to ${stateName(cur)}?`)) return;
+    discard();
+    cur = start;
+  }
+  const node = nodes[cur], sets = setsFor(node), was = setsOf(node.board), picked = [];
+  sets[s].forEach((set, i) => {
+    const species = drawSpecies(picked);
+    picked.push(species);
+    takeSet(set, was[+s][i], commonSet(species));
+  });
+  changeDraft(node, sets);
+  render();
+}
 function go(k) {
   if (k !== cur) { cur = k; error = ''; render(); }
 }
@@ -97,7 +159,7 @@ function howCard(node, opening) {
     <details><summary>raw battle log</summary><pre class="log">${esc(node.log.join('\n'))}</pre></details></div>`;
 }
 function showHow(node) {
-  const opening = node.parent < 0 && node.steps.length > 0;
+  const opening = node.turn === 0 && node.steps.length > 0;     // the start, or an edit that started the game over
   const arrived = opening || (node.parent >= 0 && !node.via.edit);
   const key = arrived ? `${cur}:${node.roll}` : null;
   if (key !== how.key) {
@@ -122,13 +184,16 @@ function render() {
   $('#path').innerHTML = pathCard(line());
   const ghosts = node.parent >= 0 && !node.via.edit ? node.before : null;
   showHow(node);
-  let h = boardCard(node, {name: stateName(cur), ghosts});
+  const draft = draftFor(node), editable = !over(node) && !busy;
+  let h = boardCard(node, {name: stateName(cur), ghosts, from: node.via && node.via.edit ? stateName(node.parent) : '', draft,
+    bar: pendingBar(node, {over: over(node), busy, applyAs: stateName(cur, 1)}), editable, busy});
   if (over(node)) {
     h += `<div class="card"><h2>Result</h2><p>${winnerText(node.winner)}</p>${error ? `<p class="err">${esc(error)}</p>` : ''}</div>`;
   } else {
     h += `<div class="card explore-bar"><button data-act="analyze" ${busy ? 'disabled' : ''}>${node.analysis ? 'Analyze again' : 'Analyze'}</button>
       <label class="tag">MCTS for <input id="budget" type="number" min="0.2" step="0.5" value="${budget}"> s</label>
-      <span class="tag">${busy ? esc(busy) : node.analysis ? '' : 'Run MCTS on this state to see its matrix of pairings.'}</span>
+      <span class="tag">${busy ? esc(busy) : draft ? `You have changes that aren't applied: this is still ${stateName(cur)} as it was.`
+        : node.analysis ? '' : 'Run MCTS on this state to see its matrix of pairings.'}</span>
       <span class="err">${esc(error)}</span></div>`;
     if (node.analysis) h += matrixCard(node.analysis, {played: node.next, clickable: !busy, pin: pinOf(node), teams: node.board});
   }
@@ -144,13 +209,20 @@ bindPath($('#path'), {view: line, ending: node => (over(node) ? verdict(node.win
 for (const box of ['#how', '#view']) {
   $(box).addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
-    if (b && !b.disabled) ({analyze, reroll})[b.dataset.act]();
+    if (b) {
+      if (!b.disabled) ({analyze, reroll, apply, undo, random, discard: () => { discard(); render(); }})[b.dataset.act]({...b.dataset});
+      return;
+    }
+    const card = e.target.closest('.mon-card.click');
+    if (!card || busy) return;
+    const part = e.target.closest('[data-part]');
+    openCard(+card.dataset.s, +card.dataset.i, part && part.dataset.part, part ? +part.dataset.k : 0);
   });
 }
 // the keys drive the preview's player while it is open; they are ignored while typing in a field
 // Shift+← / Shift+→ go to the previous and next state; going forward plays its turn.
 addEventListener('keydown', e => {
-  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ($('#ed').open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
   const open = $('#preview').open;
   if (!e.shiftKey) { playerKey(open ? previewPlayer() : how.player, e); return; }
   if (open || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
