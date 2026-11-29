@@ -1,0 +1,49 @@
+{
+  "title": "Charge moves: the charge turn and the forced release (clear weather)",
+  "teams": [
+    [
+      {
+        "species": "archaludon",
+        "ability": "stalwart",
+        "moves": [
+          "electroshot",
+          "protect"
+        ]
+      },
+      {
+        "species": "venusaur",
+        "ability": "overgrow",
+        "moves": [
+          "solarbeam"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "whimsicott",
+        "ability": "prankster",
+        "moves": [
+          "gigadrain",
+          "protect"
+        ]
+      },
+      {
+        "species": "meganium",
+        "ability": "overgrow",
+        "moves": [
+          "gigadrain",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "The opponents are dummies: Whimsicott (left) and Meganium (right), each with Giga Drain (a quarter of normal damage to both of yours) and Protect.",
+    "State 0: Analyze. Player 1 has 6 options (Archaludon: Electro Shot at either foe or Protect; Venusaur: Solar Beam at either foe), all in the grid.",
+    "Open a cell where Archaludon uses Electro Shot. Its step reads 'Archaludon used Electro Shot' with no comet and no damage, with the notes 'Archaludon (P1) absorbed electricity!' and 'Archaludon (P1)'s Sp. Atk rose by 1 (stage +1)'. Venusaur's step shows 'Venusaur (P1) absorbed light!' with no boost. A foe's Protect that turn changes nothing.",
+    "Press 'Go to State 1 →'. Archaludon's plate on the field shows 'SpA +1'; on the board, Electro Shot is at 11 PP and Solar Beam is at 11 PP.",
+    "State 1: Analyze. Player 1 has 1 option: both charge moves at the targets picked on State 0. No Protect.",
+    "Open a cell where the targets don't Protect: both moves hit, and after Go to, the PP still reads 11. Solar Beam does 42-51 to Whimsicott or 33-40 to Meganium (more on a critical hit). Where a target Protects, that move is blocked (Re-roll the luck if a second Protect in a row fails). If a critical Electro Shot leaves Whimsicott with less HP than Solar Beam's roll, Solar Beam knocks it out for less (about 1 roll in 40): that is a KO, not a lower range.",
+    "From that cell press 'Go to State 2 →' and Analyze: all 6 options are back."
+  ]
+}
