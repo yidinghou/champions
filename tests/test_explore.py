@@ -148,6 +148,18 @@ class Server(unittest.TestCase):
         self.assertLessEqual(len(first[1]["log"]), 80)
         self.assertFalse([line for line in first[1]["log"] if line.startswith("(roll")])
 
+    def test_a_step_reply_carries_the_turns_animation(self):
+        self.assertEqual((self.start["steps"], self.start["arena_before"]), ([], None))
+        code, reply = self.stepped(self.analyzed())
+        self.assertEqual(code, 200, reply)
+        self.assertEqual(reply["arena_before"], {"weather": None, "terrain": None})
+        self.assertTrue(reply["steps"])
+        card_only = {"set", "mega", "effects"}
+        after = [[{k: v for k, v in m.items() if k not in card_only} for m in team] for team in reply["after"]]
+        self.assertEqual(reply["steps"][-1]["board"], after)
+        for step in reply["steps"]:
+            self.assertLessEqual({"k", "board", "arena"}, set(step))
+
     def test_stepping_leaves_the_state_it_came_from_alone(self):
         before = json.dumps(self.start["state"])
         r = api.analyze({"state": self.start["state"], "budget": BUDGET})
