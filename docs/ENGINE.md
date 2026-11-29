@@ -44,8 +44,8 @@ src/champions/
   catalogue/   load.py (checks) cases.py runner.py report.py cli.py
 ```
 
-The pipeline order is `can_move -> targets -> protect -> terrain -> immunity -> accuracy -> per hit: crit, damage,
-on_hit -> on_after_all_hits`. A target removed by a stage gets no later stage, so an immune, protected or
+The pipeline order is `can_move -> targets -> protect -> terrain -> screens -> bounce -> absorb -> immunity ->
+accuracy -> substitute -> per hit: damage, then on-hit effects -> after all hits`. A target removed by a stage gets no later stage, so an immune, protected or
 missed target takes no damage, effects or self-drop.
 
 ## Commands
@@ -192,8 +192,8 @@ the shield kind; `protected` events carry `by`. Numbers in `tests/test_guards.py
 
 ## Deferred
 
-volatile-status leftovers (Torment, U-turn pivot, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,
+volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,
 counters on switch, Corrosion, Substitute interaction), Cloud Nine and Air Lock, Hydration, Dry Skin, Forecast, Solar Beam and the other terrain moves (Terrain Pulse,
-Rising Voltage, Expanding Force, Grassy Glide, Steel Roller), Teleport, Spotlight, Stalwart, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, hazards, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Defiant/Competitive/Contrary/Mirror Armor, Triple Axel per-hit
+Rising Voltage, Expanding Force, Grassy Glide, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, hazards, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
 accuracy, real residual effects, `verify` stubs that need a
 source check. Each `TODO(...)` comment in `src/` names the mechanic it belongs to.
