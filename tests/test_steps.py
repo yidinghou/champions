@@ -2,8 +2,9 @@ import random
 import unittest
 
 from champions.engine import game
+from champions.engine.replay import snapshot
 from champions.engine.actions import Move, Switch
-from champions.engine.recorder import frame_state, record_turn
+from champions.engine.recorder import frame_state, record_start, record_turn
 from champions.engine.steps import arena_view, board_view, turn_steps
 from champions.explore.cases import DEFAULT_TEAMS
 from champions.solver.rollout import greedy_choices, random_choices
@@ -144,6 +145,56 @@ class TurnSteps(unittest.TestCase):
                 self.assertEqual(board, board_view(frame_state(after)), f"seed {seed} turn {after.turn}")
                 battle, turns = after, turns + 1
         self.assertGreater(turns, 100)
+
+
+def opening(teams, seed=1):
+    recorded = record_start(teams, seed)
+    return recorded, turn_steps(recorded.before, recorded.frames, recorded.groups)
+
+
+def intimidates(steps):
+    return [(s["mon"], [(b[0], b[2]) for b in s["boosts"]]) for s in of_kind(steps, "ability")]
+
+
+class OpeningSteps(unittest.TestCase):
+    def test_recording_the_opening_starts_the_same_battle(self):
+        for seed in range(30):
+            recorded = record_start(DEFAULT_TEAMS, seed)
+            plain = game.start(DEFAULT_TEAMS, seed)
+            self.assertEqual(snapshot(recorded.battle), snapshot(plain))
+            self.assertEqual([str(e) for e in recorded.battle.log], [str(e) for e in plain.log])
+            self.assertNotIn("log_event", vars(recorded.battle))
+
+    def test_the_leads_come_in_together_onto_an_empty_field(self):
+        for seed in range(30):
+            recorded, steps = opening(DEFAULT_TEAMS, seed)
+            self.assertFalse([m for team in board_view(recorded.before) for m in team if m["active"]])
+            self.assertEqual((steps[0]["k"], steps[0]["mons"]), ("leads", [[0, 0], [0, 1], [1, 0], [1, 1]]))
+            self.assertEqual(len(of_kind(steps, "leads")), 1)
+            self.assertEqual(steps[-1]["board"], board_view(frame_state(recorded.battle)))
+
+    def test_two_intimidates_on_one_side_are_two_steps(self):
+        _, steps = opening([[mon("arcanine", "intimidate", "protect"), mon("gyarados", "intimidate", "protect")],
+                            [dummy(), dummy("clefable")]])
+        self.assertEqual(intimidates(steps), [([0, 0], [([1, 0], -1), ([1, 1], -1)]),
+                                              ([0, 1], [([1, 0], -1), ([1, 1], -1)])])
+
+    def test_intimidates_facing_each_other_are_two_steps(self):
+        _, steps = opening([[mon("arcanine", "intimidate", "protect"), dummy()],
+                            [mon("gyarados", "intimidate", "protect"), dummy("clefable")]])
+        self.assertEqual([s["mon"] for s in of_kind(steps, "ability")], [[0, 0], [1, 0]])
+
+    def test_a_blocked_intimidate_names_its_holder(self):
+        _, steps = opening([[mon("arcanine", "intimidate", "protect"), mon("gyarados", "intimidate", "protect")],
+                            [mon("dragonite", "innerfocus", "protect"), mon("gengar", "innerfocus", "protect")]])
+        self.assertEqual([(s["mon"], s["blocked"]) for s in of_kind(steps, "ability")],
+                         [([0, 0], [[1, 0], [1, 1]]), ([0, 1], [[1, 0], [1, 1]])])
+
+    def test_the_slower_weather_lead_wins(self):
+        recorded, steps = opening([[dummy(), dummy("clefable")],
+                                   [mon("pelipper", "drizzle", "protect"), mon("torkoal", "drought", "protect")]])
+        self.assertEqual([s["arena"]["weather"] and s["arena"]["weather"]["id"] for s in steps], [None, "rain", "sun"])
+        self.assertEqual(recorded.battle.arena["weather"], "sun")
 
 
 if __name__ == "__main__":

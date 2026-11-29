@@ -86,22 +86,28 @@ function go(k) {
   if (k !== cur) { cur = k; error = ''; render(); }
 }
 
-// "How we got here": rebuilt only when the state shown (or its roll) changes, so a re-render never restarts it
+// "How we got here": rebuilt only when the state shown (or its roll) changes, so a re-render never restarts it.
+// A state reached by a turn plays that turn; the start plays the opening, which has no pair and no re-roll.
 const how = {key: null, player: null};
-function showHow(node, arrived) {
+function howCard(node, opening) {
+  const title = opening ? 'the leads' : `turn ${node.turn} from ${stateName(node.parent)}`;
+  const pair = opening ? '' : `<div class="how"><span>${pairText(node.via)}</span><span class="tag">roll seed ${esc(node.seed)}</span>
+    <span class="explore-bar"><button class="ghost" data-act="reroll">Re-roll this turn</button></span></div>`;
+  return `<div class="card"><h2>How we got here &middot; ${title}</h2>${pair}<div class="turnbox"></div>
+    <details><summary>raw battle log</summary><pre class="log">${esc(node.log.join('\n'))}</pre></details></div>`;
+}
+function showHow(node) {
+  const opening = node.parent < 0 && node.steps.length > 0;
+  const arrived = opening || (node.parent >= 0 && !node.via.edit);
   const key = arrived ? `${cur}:${node.roll}` : null;
   if (key !== how.key) {
     how.key = key;
     if (how.player) how.player.stop();
     how.player = null;
-    if (!key) $('#how').innerHTML = '';
-    else {
-      $('#how').innerHTML = `<div class="card"><h2>How we got here &middot; turn ${node.turn} from ${stateName(node.parent)}</h2>
-        <div class="how"><span>${pairText(node.via)}</span><span class="tag">roll seed ${esc(node.seed)}</span>
-          <span class="explore-bar"><button class="ghost" data-act="reroll">Re-roll this turn</button></span></div>
-        <div class="turnbox"></div>
-        <details><summary>raw battle log</summary><pre class="log">${esc(node.log.join('\n'))}</pre></details></div>`;
-      how.player = new Player($('#how .turnbox'), asStep(node), [stateName(node.parent), stateName(cur)], node.autoplay);
+    $('#how').innerHTML = key ? howCard(node, opening) : '';
+    if (key) {
+      how.player = new Player($('#how .turnbox'), asStep(node), [opening ? 'Leads' : stateName(node.parent), stateName(cur)],
+                              node.autoplay);
       node.autoplay = false;                                      // watched once; a revisit shows where it ended
     }
   }
@@ -115,7 +121,7 @@ function render() {
   hidePathPopup();
   $('#path').innerHTML = pathCard(line());
   const ghosts = node.parent >= 0 && !node.via.edit ? node.before : null;
-  showHow(node, !!ghosts);
+  showHow(node);
   let h = boardCard(node, {name: stateName(cur), ghosts});
   if (over(node)) {
     h += `<div class="card"><h2>Result</h2><p>${winnerText(node.winner)}</p>${error ? `<p class="err">${esc(error)}</p>` : ''}</div>`;
@@ -168,5 +174,5 @@ bindMatrix($('#view'), {
 });
 addEventListener('resize', layout);
 
-nodes.push(fresh({...D.start, parent: -1, via: null, seed: null}));
+nodes.push(fresh({...D.start, parent: -1, via: null, seed: null, autoplay: true}));   // the opening plays once
 render();

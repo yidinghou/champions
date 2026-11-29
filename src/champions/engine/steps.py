@@ -63,7 +63,6 @@ class _Turn:
         self.steps = []
         self.prev = before          # the state before the frame being read
         self.group = None
-        self.entered = None         # the Pokemon that last came in or Mega Evolved in this group
         self.close()
 
     def close(self):
@@ -96,7 +95,7 @@ class _Turn:
     def read(self, frame):
         if frame["group"] != self.group:
             self.close()
-            self.group, self.entered = frame["group"], None
+            self.group = frame["group"]
         kind, data, state = frame["kind"], frame["data"], frame["state"]
         mon = self.at.get(data.get("mon"))
         if kind == "move":
@@ -112,11 +111,12 @@ class _Turn:
             fainted = out is not None and self.prev["sides"][side]["team"][out]["fainted"]
             self.add({"k": "switch", "side": side, "slot": slot, "out": out, "in": mon[1],
                       "replace": fainted or self.groups[self.group] == "replace"}, state)
-            self.entered = mon
         elif kind == "mega":
             self.close()
             self.add({"k": "note", "mon": mon, "text": frame["text"]}, state)
-            self.entered = mon
+        elif kind == "start":
+            leads = [[s, i] for s, side in enumerate(state["sides"]) for i in side["active"] if i is not None]
+            self.add({"k": "leads", "mons": leads}, state)
         elif kind in ("boost", "blocked") and data.get("cause") in ENTRY_BOOSTS:
             self.entry_boost(frame, mon)
         elif kind == "boost" and self.ability and data.get("cause") in REACTIONS:
@@ -167,16 +167,10 @@ class _Turn:
 
     def entry_boost(self, frame, mon):
         data, state = frame["data"], frame["state"]
-        ability = data["cause"]
-        if not self.ability or self.ability["ability"] != labels.ability_name(ability):
+        name, holder = labels.ability_name(data["cause"]), self.at[data["by"]]
+        if not self.ability or (self.ability["ability"], self.ability["mon"]) != (name, holder):
             self.close()
-            holder = self.entered
-            if not holder or state["sides"][holder[0]]["team"][holder[1]]["ability"] != ability:
-                side = 1 - mon[0]
-                holder = next(([side, i] for i, m in enumerate(state["sides"][side]["team"])
-                               if m["slot"] is not None and m["ability"] == ability), None)
-            self.ability = self.add({"k": "ability", "mon": holder, "ability": labels.ability_name(ability), "boosts": [],
-                                     "blocked": []}, state)
+            self.ability = self.add({"k": "ability", "mon": holder, "ability": name, "boosts": [], "blocked": []}, state)
         if frame["kind"] == "boost":
             self.ability["boosts"].append([mon, data["stat"], data["change"]])
         else:
@@ -204,7 +198,7 @@ class _Turn:
 
 
 def turn_steps(before, frames, groups):
-    """The steps of one recorded turn. before: `recorder.frame_state` of the battle before it."""
+    """The steps of one recorded turn, or of a battle's opening. before: the recorder's state before it."""
     turn = _Turn(before, groups)
     for frame in frames:
         turn.read(frame)

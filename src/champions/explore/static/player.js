@@ -1,7 +1,7 @@
 // A turn player: the field, its controls and the step list, inside one box. The page has one ("How we got here") and
 // the preview window another. The animation speed is the one thing the page saves.
-import {SIDE, esc, clamp} from './chips.js';
-import {prepTurn, locate, pose, seg, stepSide} from './pose.js';
+import {esc, clamp} from './chips.js';
+import {prepTurn, locate, pose, seg, stepClass} from './pose.js';
 import {Field} from './field.js';
 import {stepRow} from './steplist.js';
 
@@ -29,7 +29,7 @@ export class Player {
         <button class="ctl" data-a="fwd" title="play the next step (&rarr;)">&#9654;&#9654;</button>
         <button class="ctl" data-a="last" title="${esc(ends[1])}">&#9197;</button>
         <span class="ends">${short(ends[0])}</span><div class="scrub">${T.steps.map((st, i) =>
-          `<div class="sg ${SIDE[stepSide(st)]}" style="flex:${T.dur[i]}"><i></i><span>${i + 1}</span></div>`).join('')}</div><span class="ends">${short(ends[1])}</span>
+          `<div class="sg ${stepClass(st)}" style="flex:${T.dur[i]}"><i></i><span>${i + 1}</span></div>`).join('')}</div><span class="ends">${short(ends[1])}</span>
         <span class="pos"></span>
         <span class="speeds">${SPEEDS.map(v => `<button data-v="${v}" class="${v === speed ? 'on' : ''}">${v}&times;</button>`).join('')}</span>
       </div></div>

@@ -1,13 +1,16 @@
 // The list of a turn's steps beside the field, one row per step.
-import {SIDE, esc, pct, moveChip} from './chips.js';
-import {OUT, boostText, hpColor, stepSide} from './pose.js';
+import {PLAYER, esc, pct, moveChip} from './chips.js';
+import {OUT, boostText, hpColor, stepClass} from './pose.js';
 import {chipOf} from './field.js';
 
 export function stepRow(T, st, n) {
   const S = T.boards[n], N = T.boards[n + 1], c = (mon, bd = N) => chipOf(bd, mon, false), mini = mon => chipOf(N, mon);
   const tags = list => list.map(x => `<span class="tag">${esc(x)}</span>`).join('');
-  let body, cls = SIDE[stepSide(st)];
-  if (st.k === 'move') {
+  let body, cls = stepClass(st);
+  if (st.k === 'leads') {
+    body = [0, 1].map(s => `<span class="target lead-line"><span class="tag">${PLAYER[s]} sends in</span>${
+      st.mons.filter(m => m[0] === s).map(mini).join('')}</span>`).join('');
+  } else if (st.k === 'move') {
     // a user that only "hit" itself (Protect, Sunny Day) is not a target worth listing
     const hits = st.hits.filter(h => !(h.out === 'hit' && !h.dmg && !h.heal && h.mon[0] === st.user[0] && h.mon[1] === st.user[1]));
     body = c(st.user) + moveChip(st.move, hits.length ? 'to' : '') + hits.map(h => {

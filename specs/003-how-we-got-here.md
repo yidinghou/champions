@@ -49,7 +49,19 @@ one, so a move that fails "since it is already raining" had nothing on screen to
   A state I reached with "Go to" from the preview doesn't replay the roll I just watched.
 - **Re-roll this turn** replays the same pair from the parent with a new seed. The state's analysis and children go,
   since they belonged to the old roll.
-- The start, and a state reached by an edit, have no card.
+- A state reached by an edit has no card.
+
+**The opening** (added 2026-11-29, decision 033)
+- State 0 is reached the way every other state is: by something I can watch. Its card reads "How we got here · the
+  leads", with the player and the raw battle log. It has no pair, no roll seed and no Re-roll.
+- It starts on an empty field: no weather, every slot vacant (only its shadow shows) and every Pokémon on its bench.
+- The first step brings all the leads of both sides in together, because the engine puts them all on the field before
+  any ability starts. Then what their arrival sets off plays one step at a time, in the engine's order: abilities such
+  as Intimidate and Drizzle, then the items they trigger. When two leads set the weather, the slower one acts last,
+  so its weather stays.
+- It plays once by itself when the page opens. Going back to State 0 shows where it ended. Its ends are named "Leads"
+  and "State 0".
+- It is not a state: there is nothing to choose before it, so the Path gets no tile for it.
 
 **Watching the turn**
 - The actives stand on the field: Player 2's on top, Player 1's below. The bench sits in the corners as mini sprites
@@ -166,9 +178,21 @@ Two lines this spec adds to `weather-terrain`. Both are reachable today and were
    with no new request. Before you press play, the field is already tinted blue and reads 'Rain · 5 left'. Today it
    shows no weather until step 1 is half done.
 
+**`opening`**: "The opening: two Intimidates and two weather setters". Seed 1. Player 1 leads Arcanine and Gyarados,
+both with Intimidate. Player 2 leads Pelipper (Drizzle) and Torkoal (Drought).
+1. When the page opens, the card reads "How we got here · the leads" and plays by itself on an empty field, with all
+   four Pokémon on the benches until they come in together.
+2. Then, in order: Arcanine's Intimidate (Pelipper and Torkoal "Atk −1"), Gyarados' own Intimidate step (both
+   "Atk −2"), the rain from Pelipper, and the sun from Torkoal, the slowest, which stays.
+3. State 0 reads "Harsh sunlight 5 left" on the board, and Player 2's Pokémon show Atk −2. Play a cell and go back to
+   tile 0: the card shows where the opening ended, and ▶ plays it again.
+
 ### Automated
 
 The gate runs these. `TurnSteps` and the recorder's tests exist today; the rest are added.
+- **The opening:** recording it gives the same battle and events as the engine's start; its first step is `leads`, from
+  an empty field; two Intimidates, on one side or on both, are two steps with their own holders; of two weather leads
+  the slower one's weather stays; and over 30 seeds its last step's board is State 0's.
 - **A spread move** is one step naming every target and its outcome, the partner included: Surf into a Protecting
   Garchomp reads `protected` there and damage on the other two.
 - **Burn** is its own `residual` step after the last move, for max HP ÷ 16, with `why` "burn".
@@ -204,6 +228,7 @@ The gate runs these. `TurnSteps` and the recorder's tests exist today; the rest 
 | `k` | Also carries |
 |---|---|
 | `move` | `user`; `move` {`move` name, `type`, `cat`, `bp`}; `hits` [{`mon`, `out`: hit / protected / immune / missed / blocked / failed, `dmg`, and `heal`, `crit`, `ko`, `why` when they apply}]; `self` [{`dmg` or `heal`, `why`}] for recoil, an item or ability such as Life Orb, or drain; `notes` [text] |
+| `leads` | `mons` (every lead of both sides, coming in together). It is the first step of the opening, and of nothing else |
 | `switch` | `side`, `slot`, `out` (team index, or null when filling an empty slot), `in`, `replace` (it fills a fainted Pokémon's slot) |
 | `ability` | `mon` (its holder), `ability`, `boosts` [[mon, stat, change]], `blocked` [mon] |
 | `faint` | `mon` |
@@ -216,9 +241,9 @@ The rules the page relies on:
   their own steps right after it.
 - **HP lost or gained by a move's user** goes to `self` when a cause is pending (recoil, or an item or ability logged
   just before), or when the user isn't one of the hits. A heal with no cause is "drain".
-- **An ability step names its holder:** the Pokémon that just switched in, if it has the ability, else one on the
-  other side. One ability's boosts and blocks merge into one step, which is how Intimidate draws one grey wire to
-  both foes.
+- **An ability step names its holder,** the Pokémon the engine records as the source of the stat change (`by` on a
+  switch-in ability's `boost` and `blocked` events). One holder's boosts and blocks merge into one step, which is how
+  Intimidate draws one grey wire to both foes. Two holders make two steps, even with the same ability.
 - **Outside a move,** a failure in an action is a `cant`. Damage or healing is a `residual`, and its `why` is, in
   order: the pending cause, the status (burn, or poison for both poison kinds), the weather, or "confusion".
 - **Changes the turn's last event didn't show** (the end-of-turn countdown, for example) land on the last step.
@@ -226,6 +251,8 @@ The rules the page relies on:
 - **An arena** is {`weather`: {`id`, `name`, `left`} or null, `terrain`: {`id`, `name`, `left`} or null}. `id` is the
   engine's (sun, rain, sand, snow; electric, grassy, misty, psychic). `name` comes from the engine's table ("Harsh
   sunlight", "Rain", "Sandstorm", "Snow", "Electric Terrain"). `left` is the turns left.
+- **The state at the start of a battle** carries the opening as its `steps` and `arena_before`, with `before` the
+  empty field.
 - **`arena_before`** is the arena before the turn's first step. Every state the page keeps after a turn keeps it too,
   and every rebuild of that turn (a reopened preview, a revisit, a saved game's line) uses it.
 - **The page computes no battle rule.** It tweens between the boards the server sent: the board before the turn,
@@ -233,7 +260,10 @@ The rules the page relies on:
 
 ### The turn recorder (by role)
 
-It lives beside the engine, is named as a recorder, and is the one way to record a turn.
+It lives beside the engine, is named as a recorder, and is the one way to record a turn or a battle's opening.
+- **It records the opening** of a battle from its teams and seed. The battle it returns is the one the engine's own
+  start gives, event for event. The state before it is that battle's with every slot empty and no weather or terrain.
+  Its first frame is the `start` event, with the leads on the field.
 - **It plays one turn** of the given choices on a recording copy of the battle. The luck comes from a given seed,
   else a copy of the battle's own. It returns the battle after the turn, the frames, and each group's kind.
 - **Groups:**
@@ -369,6 +399,9 @@ recorder captures the engine state after every event of a turn and turns the fra
   they drive its player. Shift+arrows stop a playing saved game (010).
 
 ## Non-goals
+
+- **Team preview:** choosing which Pokémon lead or come, and analyzing that choice. It is planned for later. The
+  opening is recorded now so that a team preview can lead into it.
 
 - **What the field doesn't draw:**
   - Trick Room, side conditions, screens and effects, which are chips on the board card (002);

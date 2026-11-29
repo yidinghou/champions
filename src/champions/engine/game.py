@@ -30,13 +30,18 @@ def validate_teams(battle):
 def start(teams, seed=0, format="doubles", rng=None):
     b = build_battle(teams, seed, format, rng)
     validate_teams(b)
-    b.log_event("start", format=format, seed=seed)
+    open_battle(b, seed)
+    return b
+
+
+def open_battle(b, seed):
+    """The leads come in: all of them are on the field, then what their arrival sets off, fastest first."""
+    b.log_event("start", format=b.format, seed=seed)
     b.arena["moved"] = []
     entering = [m for s in b.sides for _, m in s.alive_active()]
     for m in sorted(entering, key=lambda m: -speed(b, m)):   # TODO: random speed ties
         send_in(b, m)
     update_all(b)                                            # seeds, herbs and berries that are ready on entry
-    return b
 
 
 def send_in_ability(battle, mon):

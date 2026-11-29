@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from champions.engine.recorder import record_start
 from champions.engine import game, labels
 from champions.engine.actions import Move
 from champions.engine.replay import restore, snapshot
@@ -24,7 +25,7 @@ def spec(species, ability, moves, **extra):
 class Server(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = Explorer(cases.build(cases.DEFAULT_TEAMS, 1, "defaults"), budget=BUDGET)
+        cls.app = Explorer(cases.build(cases.DEFAULT_TEAMS, 1, "defaults", record_start), budget=BUDGET)
         cls.srv = serve(cls.app, 0)
         cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
@@ -148,8 +149,16 @@ class Server(unittest.TestCase):
         self.assertLessEqual(len(first[1]["log"]), 80)
         self.assertFalse([line for line in first[1]["log"] if line.startswith("(roll")])
 
+    def test_the_start_carries_the_opening(self):
+        self.assertEqual(self.start["arena_before"], {"weather": None, "terrain": None})
+        self.assertFalse([m for team in self.start["before"] for m in team if m["active"]])
+        self.assertEqual(self.start["steps"][0]["k"], "leads")
+        card_only = {"set", "mega", "effects"}
+        now = [[{k: v for k, v in m.items() if k not in card_only} for m in team] for team in self.start["board"]]
+        self.assertEqual(self.start["steps"][-1]["board"], now)
+        self.assertEqual(self.start["state"], snapshot(cases.build(cases.DEFAULT_TEAMS, 1, "defaults")))
+
     def test_a_step_reply_carries_the_turns_animation(self):
-        self.assertEqual((self.start["steps"], self.start["arena_before"]), ([], None))
         code, reply = self.stepped(self.analyzed())
         self.assertEqual(code, 200, reply)
         self.assertEqual(reply["arena_before"], {"weather": None, "terrain": None})
@@ -313,8 +322,8 @@ class SeededCases(unittest.TestCase):
         self.assertIn("explorer-tour", cases.names())
         for name in cases.names():
             with self.subTest(name):
-                case, battle = cases.load_case(name)
-                Explorer(battle)
+                case, opening = cases.load_case(name, record_start)
+                Explorer(opening)
                 self.assertTrue(case["title"] and case["look_for"])
                 self.assertIn(f"  1. {case['look_for'][0]}", cases.describe(case))
 

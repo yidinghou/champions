@@ -21,10 +21,10 @@ ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
 class Explorer:
     """What the server needs to answer: the start state, the default budget, the workers and the sprite cache."""
 
-    def __init__(self, battle, budget=3.0, workers=1):
+    def __init__(self, opening, budget=3.0, workers=1):
         self.budget, self.workers = budget, workers
         self.sprites = board.Sprites()
-        self.start = api.node(battle)
+        self.start = api.start_node(opening)
         self.sprites.add_boards(self.start["board"])
         self.type_icons = board.type_icons()
 

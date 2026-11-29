@@ -1,6 +1,6 @@
 // The timing of a turn: what every Pokémon looks like at a moment of it. It only moves between the boards the server
 // sent (the board before the turn, then each step's) and works out no rule. Pokémon are [side, team index].
-import {D, clamp, typeColor} from './chips.js';
+import {D, SIDE, clamp, typeColor} from './chips.js';
 
 export const seg = (p, a, b) => clamp((p - a) / (b - a), 0, 1);
 const ease = x => (x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
@@ -10,9 +10,10 @@ export const hpColor = f => (f > .5 ? 'var(--good)' : f > .2 ? 'var(--warn)' : '
 export const OUT = {protected: 'Protected', immune: 'Immune', missed: 'Missed', blocked: 'Blocked', failed: 'Failed'};
 export const boostText = (stat, c) => `${D.stats[stat] || stat} ${c > 0 ? '+' : '−'}${Math.abs(c)}`;
 export const key = ([s, i]) => s + ',' + i;
-export const stepSide = st => (st.k === 'switch' ? st.side : (st.user || st.mon || [0])[0]);
+// the colour a step's row and scrub segment take: its side's, or neither when both sides' leads come in
+export const stepClass = st => (st.k === 'leads' ? 'both' : SIDE[st.k === 'switch' ? st.side : (st.user || st.mon || [0])[0]]);
 
-const DUR = {move: 1500, self: 950, switch: 1100, ability: 1300, faint: 900, cant: 950, residual: 1050, note: 1000};
+const DUR = {move: 1500, self: 950, leads: 1100, switch: 1100, ability: 1300, faint: 900, cant: 950, residual: 1050, note: 1000};
 const DRAIN = {move: [.42, .72], residual: [.3, .65]};          // when HP moves within a step (others: .3 - .7)
 const NO_ARENA = {weather: null, terrain: null};
 
@@ -86,6 +87,9 @@ export function pose(T, k, p) {
       P.draw = seg(p, .15, .42);
       st.boosts.forEach(([mon, stat, c]) => pop(mon, boostText(stat, c), c > 0 ? 'up' : 'down', .42));
       st.blocked.forEach(mon => pop(mon, 'Blocked', 'out', .42));
+      break;
+    case 'leads':
+      st.mons.forEach(mon => { P[key(mon)].enter = ease(seg(p, .55, 1)); });
       break;
     case 'switch': {
       P[st.side + ',' + st.in].enter = ease(seg(p, .55, 1));

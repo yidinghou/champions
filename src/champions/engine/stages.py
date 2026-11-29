@@ -31,12 +31,14 @@ def change_stat(battle, mon, stat, n, source=None, cause="self"):
     if mon.ability == "contrary":
         n = -n                                     # inverted before blockers look at it
     ctx = StatChange(mon, stat, n, source, cause)
+    # a change from another Pokemon's ability says whose it was: two of them back to back can't be told apart otherwise
+    by = {"by": source.ref} if source is not None and cause not in ("self", "foe") else {}
     ignored = source is not None and breaks(source, mon)            # Mold Breaker: Clear Body and friends do nothing
     fire(battle, "on_try_boost", ctx, [] if ignored else [f"ability:{mon.ability}"])
     if ctx.blocked or ctx.n == 0:
-        battle.log_event("blocked", mon=mon.ref, stat=stat, cause=cause, ability=mon.ability)
+        battle.log_event("blocked", mon=mon.ref, stat=stat, cause=cause, ability=mon.ability, **by)
         return 0
-    change = mon.boost(stat, ctx.n, cause=cause)
+    change = mon.boost(stat, ctx.n, cause=cause, **by)
     punish = {"defiant": ("atk", 2), "competitive": ("spa", 2)}.get(mon.ability)
     if change < 0 and cause != "self" and punish:        # a foe lowered a stat
         mon.boost(punish[0], punish[1], cause=mon.ability)
