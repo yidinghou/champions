@@ -8,7 +8,7 @@ from .arena import TERRAIN_WORDS, WEATHER_NAMES
 from .items import item_name
 from .pretty import move_name
 from .screens import SIDE_WORDS
-from .teams import DATA
+from .teams import DATA, key
 
 TRICK_ROOM_NAME = "Trick Room"
 MEGA_USED_NAME = "Mega used"
@@ -21,27 +21,28 @@ EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore",
 
 @lru_cache(maxsize=1)
 def _abilities():
-    return json.loads((DATA / "abilities.json").read_text())["abilities"]
+    data = json.loads((DATA / "abilities.json").read_text())["abilities"]
+    return {key(k): v["name"] for k, v in data.items()}              # the engine's ids carry no hyphens
 
 
 def ability_name(ability):
-    return _abilities().get(ability, {}).get("name") or ability.title()
+    return _abilities().get(ability) or ability.title()
 
 
 def effect_labels(mon):
     """Short labels for the lasting effects on `mon`, in the order they landed."""
     out = []
-    for key, value in mon.volatiles.items():
-        name = EFFECT_NAMES.get(key)
-        if name is None or (key == "choicelock" and mon.item != "choicescarf"):
+    for kind, value in mon.volatiles.items():
+        name = EFFECT_NAMES.get(kind)
+        if name is None or (kind == "choicelock" and mon.item != "choicescarf"):
             continue
-        if key == "taunt":
+        if kind == "taunt":
             out.append(f"{name} · {value} left")
-        elif key in ("encore", "disable"):
+        elif kind in ("encore", "disable"):
             out.append(f"{name}: {move_name(value['move'])}")
-        elif key == "choicelock":
+        elif kind == "choicelock":
             out.append(f"{name} {move_name(value)}")
-        elif key == "substitute":
+        elif kind == "substitute":
             out.append(f"{name} · {value['hp']} HP")
         else:
             out.append(name)
