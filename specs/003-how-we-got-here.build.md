@@ -92,3 +92,18 @@ is the one board builder's (002), less the card-only fields. The page tweens onl
 ## Gaps
 
 None.
+
+## Addendum: the opening (2026-11-29)
+
+The owner asked, after trying 003, to watch the leads come in, and approved changing the spec. The spec's new parts are
+marked with decision 033. Built on `spec/003-opening`.
+
+**Tasks**
+1. Engine: a switch-in ability's stat changes record their source, and ability steps use it. Fixes two Intimidates in a
+   row showing as one step.
+2. Engine: record the opening (`recorder.record_start`) and turn it into steps (`leads`).
+3. Explorer: State 0 carries the opening; the page plays it. The `opening` case.
+
+**Choices:** it plays once when the page opens; no Re-roll; a new team is a new game with its own opening (built with
+004); what a set edit at State 0 does to the opening is 004's to settle.
+

@@ -51,3 +51,18 @@ if Player 2 had played X?".
 
 **Reproduce.** `PYTHONPATH=src python3 -m unittest tests.test_explore`, then
 `PYTHONPATH=src python3 -m champions explore --case explorer-tour`.
+
+## 033 · The opening is how you reach State 0
+
+State 0 stays the first point where both players choose. What happens before it (the leads coming in, then their
+abilities and items) is recorded and played as State 0's "How we got here", not as a state of its own: there is nothing
+to analyze on an empty field.
+
+- All leads come in together, in one `leads` step, as the engine does it: every lead is on the field before any ability
+  starts. Playing them one by one would suggest an early Intimidate misses a later Pokemon.
+- A switch-in ability's stat changes record their source (`by`). At the opening several can happen back to back, so the
+  events alone couldn't say which Pokemon did what.
+- It has no Re-roll: most openings would come out the same, and a new roll would change the whole game after it.
+- Team preview (choosing the leads) is later work. It would be a real choice with its own analysis, and would lead
+  into this opening.
+
