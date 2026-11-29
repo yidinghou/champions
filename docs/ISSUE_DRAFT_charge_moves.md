@@ -1,9 +1,9 @@
 # DRAFT issue: the engine has no two-turn (charge) moves
 
-Status: local draft, not filed. Found 2026-11-25 while building the explorer's set editor: Archaludon's Electro Shot
-isn't offered.
+Status: working paper from the original build, not filed. `specs/006-charge-moves.md` rebuilds this work. Found
+2026-11-25 while building the explorer's set editor: Archaludon's Electro Shot isn't offered.
 
-**Update 2026-11-26:** the first batch is done (decision 031 in `docs/DECISIONS.md`; choices in
+**Original build, 2026-11-26:** the first batch was done (decision 031 in `docs/DECISIONS.md`; choices in
 `docs/charge-moves-decisions.html`). Still open:
 - the explorer's charging chip and "forced" tag (waiting on a POC);
 - the second batch: Dig, Fly, Dive, Bounce, Phantom Force.

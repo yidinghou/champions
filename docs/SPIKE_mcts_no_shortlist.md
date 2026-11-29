@@ -1,6 +1,7 @@
 # Spike: MCTS without the shortlist, and with a longer one
 
-Status: done (2026-11-25), local. Every option: worse. Top 3 vs top 2: no measurable difference.
+Status: working paper from the original build (2026-11-25); `specs/005-blocked-moves.md` rebuilds the work it
+supports. Every option: worse. Top 3 vs top 2: no measurable difference. The numbers are the original build's record.
 
 ## Question
 
