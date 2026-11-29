@@ -11,3 +11,6 @@ tests/replays/*.html
 TODO.md
 .tmp/
 runs/
+# the Rust build, and the engine data it is given (exported from the Python tables at build time)
+rust/target/
+rust/engine_data.json

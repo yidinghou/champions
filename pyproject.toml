@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "champions"
 dynamic = ["version"]
 description = "Pokémon Champions tooling"
-requires-python = ">=3.8"
+requires-python = ">=3.12"
 dependencies = []
 
 [project.scripts]

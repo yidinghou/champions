@@ -23,6 +23,9 @@ RESIST_BERRY = {          # berry -> type whose super effective hit it halves (C
 }
 
 
+LIGHT_BALL_SPECIES = "pikachu"
+
+
 def chain(a, b):
     """Combine two 4096ths modifiers."""
     return (a * b + 2048) >> 12
@@ -70,4 +73,4 @@ def final_mod(attacker, defender, move, eff, berry_ok=True, screen=4096):
 
 def attack_stat_mod(attacker):
     """Light Ball doubles Pikachu's Attack and Sp. Atk."""
-    return 2 if attacker.item == "lightball" and attacker.species == "pikachu" else 1
+    return 2 if attacker.item == "lightball" and attacker.species == LIGHT_BALL_SPECIES else 1

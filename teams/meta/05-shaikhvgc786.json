@@ -1,0 +1,143 @@
+{
+ "name": "shaikhvgc786",
+ "bring": [
+  "raichu",
+  "farigiraf",
+  "garchomp",
+  "torkoal"
+ ],
+ "team": [
+  {
+   "species": "raichu",
+   "ability": "lightningrod",
+   "item": "raichunitey",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "protect",
+    "thunder",
+    "fakeout",
+    "encore"
+   ]
+  },
+  {
+   "species": "farigiraf",
+   "ability": "sapsipper",
+   "item": "sitrusberry",
+   "nature": "bold",
+   "sp": "27/0/20/0/19/0",
+   "moves": [
+    "trickroom",
+    "protect",
+    "thunderbolt",
+    "raindance"
+   ]
+  },
+  {
+   "species": "mawile",
+   "ability": "intimidate",
+   "item": "mawilite",
+   "nature": "brave",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "protect",
+    "ironhead",
+    "rockslide",
+    "brickbreak"
+   ]
+  },
+  {
+   "species": "garchomp",
+   "ability": "sandveil",
+   "item": "garchompitez",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "protect",
+    "flamethrower",
+    "dracometeor",
+    "dragontail"
+   ]
+  },
+  {
+   "species": "vivillon",
+   "ability": "noability",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "sleeppowder",
+    "hurricane",
+    "protect",
+    "ragepowder"
+   ]
+  },
+  {
+   "species": "torkoal",
+   "ability": "drought",
+   "item": "charcoal",
+   "nature": "quiet",
+   "sp": "32/0/0/32/2/0",
+   "moves": [
+    "flamethrower",
+    "protect",
+    "weatherball",
+    "solarbeam"
+   ]
+  }
+ ],
+ "sets": {
+  "raichu": {
+   "usual": [
+    "protect",
+    "zapcannon",
+    "focusblast",
+    "fakeout"
+   ]
+  },
+  "farigiraf": {
+   "usual": [
+    "trickroom",
+    "helpinghand",
+    "psychic",
+    "protect"
+   ]
+  },
+  "mawile": {
+   "usual": [
+    "playrough",
+    "suckerpunch",
+    "protect",
+    "ironhead"
+   ]
+  },
+  "garchomp": {
+   "usual": [
+    "protect",
+    "powergem",
+    "rockslide",
+    "dragonclaw"
+   ]
+  },
+  "vivillon": {
+   "usual": [
+    "sleeppowder",
+    "hurricane",
+    "protect",
+    "ragepowder"
+   ]
+  },
+  "torkoal": {
+   "usual": [
+    "eruption",
+    "protect",
+    "weatherball",
+    "earthpower"
+   ]
+  }
+ },
+ "event": "Maddo's Cup #10 | 100€ for the Winner | Reg M-B",
+ "record": "13-2",
+ "players": 412,
+ "source": "Champions Lab winning teams (2026-11-10); sets from usage data (munchstats-doubles: data date 2026-10-06 is 51 days old (over 30)), adjusted by scripts/meta_teams.py"
+}

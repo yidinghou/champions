@@ -12,7 +12,7 @@ from .actions import from_dict
 from .events import Event
 from .game import play_turn, start
 from .rng import Rng
-from .state import Battle, Mon, Side
+from .state import STAT_KEYS, Battle, Mon, Side
 from .teams import build_battle
 
 REPLAY_VERSION = 1
@@ -83,6 +83,36 @@ def snapshot(b):
                    "team": [{f: json.loads(json.dumps(getattr(m, f))) for f in _MON_FIELDS} for m in s.team]}
                   for s in b.sides],
     }
+
+
+def _canonical(v):
+    """A value with no insertion order left in it: an object becomes name-sorted [name, value] pairs."""
+    if isinstance(v, dict):
+        return [[k, _canonical(v[k])] for k in sorted(v)]
+    if isinstance(v, (list, tuple)):
+        return [_canonical(x) for x in v]
+    return v
+
+
+def digest(b):
+    """The state compactly, as the engines are compared after every turn. This is its one definition: the Rust engine
+    writes the same structure (rust/src/state.rs), and the parity harness asks this."""
+    def condition(kind):
+        which = b.arena.get(kind)
+        return [which, b.arena.get(f"{kind}_turns")] if which else None
+
+    def mon(m):
+        return {"hp": m.hp, "status": m.status, "status_turns": m.status_turns,
+                "stages": [m.stages[k] for k in STAT_KEYS], "item": m.item, "ability": m.ability,
+                "types": "/".join(m.types), "turns_out": m.turns_out, "last_move": m.last_move,
+                "pp": [m.pp.get(mv) for mv in m.moves], "mega": m.mega, "volatiles": _canonical(m.volatiles)}
+
+    return {"turn": b.turn, "winner": b.winner,
+            "field": {"weather": condition("weather"), "terrain": condition("terrain"),
+                      "trick_room": b.arena.get("trick_room") or None},
+            "sides": [{"active": list(s.active),
+                       "conditions": [[k, s.conditions[k]] for k in sorted(s.conditions) if s.conditions[k]],
+                       "mega_used": s.mega_used, "team": [mon(m) for m in s.team]} for s in b.sides]}
 
 
 def restore(d):

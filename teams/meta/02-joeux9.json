@@ -1,0 +1,143 @@
+{
+ "name": "JoeUX9",
+ "bring": [
+  "charizard",
+  "farigiraf",
+  "garchomp",
+  "incineroar"
+ ],
+ "team": [
+  {
+   "species": "charizard",
+   "ability": "blaze",
+   "item": "charizarditey",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "flamethrower",
+    "protect",
+    "weatherball",
+    "solarbeam"
+   ]
+  },
+  {
+   "species": "farigiraf",
+   "ability": "sapsipper",
+   "item": "sitrusberry",
+   "nature": "bold",
+   "sp": "27/0/20/0/19/0",
+   "moves": [
+    "trickroom",
+    "protect",
+    "thunderbolt",
+    "raindance"
+   ]
+  },
+  {
+   "species": "venusaur",
+   "ability": "chlorophyll",
+   "item": "focussash",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "sludgebomb",
+    "protect",
+    "sleeppowder",
+    "gigadrain"
+   ]
+  },
+  {
+   "species": "garchomp",
+   "ability": "sandveil",
+   "item": "garchompitez",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "protect",
+    "flamethrower",
+    "dracometeor",
+    "dragontail"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "chopleberry",
+   "nature": "careful",
+   "sp": "32/0/14/0/20/0",
+   "moves": [
+    "fakeout",
+    "partingshot",
+    "protect",
+    "snarl"
+   ]
+  },
+  {
+   "species": "sylveon",
+   "ability": "pixilate",
+   "item": "fairyfeather",
+   "nature": "modest",
+   "sp": "32/0/2/32/0/0",
+   "moves": [
+    "weatherball",
+    "bodyslam",
+    "detect",
+    "yawn"
+   ]
+  }
+ ],
+ "sets": {
+  "charizard": {
+   "usual": [
+    "heatwave",
+    "protect",
+    "weatherball",
+    "solarbeam"
+   ]
+  },
+  "farigiraf": {
+   "usual": [
+    "trickroom",
+    "helpinghand",
+    "psychic",
+    "protect"
+   ]
+  },
+  "venusaur": {
+   "usual": [
+    "sludgebomb",
+    "protect",
+    "sleeppowder",
+    "earthpower"
+   ]
+  },
+  "garchomp": {
+   "usual": [
+    "protect",
+    "powergem",
+    "rockslide",
+    "dragonclaw"
+   ]
+  },
+  "incineroar": {
+   "usual": [
+    "fakeout",
+    "flareblitz",
+    "partingshot",
+    "darkestlariat"
+   ]
+  },
+  "sylveon": {
+   "usual": [
+    "hypervoice",
+    "hyperbeam",
+    "quickattack",
+    "detect"
+   ]
+  }
+ },
+ "event": "4th Annual St. Jude VGC Charity Tournament",
+ "record": "14-2",
+ "players": 728,
+ "source": "Champions Lab winning teams (2026-11-10); sets from usage data (munchstats-doubles: data date 2026-10-06 is 51 days old (over 30)), adjusted by scripts/meta_teams.py"
+}
