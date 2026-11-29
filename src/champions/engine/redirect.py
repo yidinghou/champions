@@ -68,4 +68,4 @@ def absorb(battle, target, move_id, effect):
     if kind == "boost":
         change_stat(battle, target, arg, 1, source=target, cause="self")
     else:
-        target.heal(max(1, target.max_hp // arg))
+        target.heal(max(1, target.max_hp // arg), cause=target.ability)

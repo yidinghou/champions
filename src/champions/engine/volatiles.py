@@ -81,7 +81,8 @@ def before_move(battle, mon, move_id, move):
         if mon.volatiles["confusion"] <= 0:
             mon.remove_volatile("confusion")           # snaps out of it and acts
         elif battle.rng.chance(CONFUSION_SELF_HIT_PCT, "confusion_hit"):
-            mon.take(damage(mon, mon, SELF_HIT, crit=False, roll=battle.rng.randint(85, 100, "damage_roll")))
+            mon.take(damage(mon, mon, SELF_HIT, crit=False, roll=battle.rng.randint(85, 100, "damage_roll")),
+                     cause="confusion")
             return "confused"
     return None
 
@@ -131,18 +132,18 @@ def residual(battle, mon):
     """End of turn: Leech Seed drain, trapping damage, then the Taunt/Encore/Disable timers."""
     seed = mon.volatiles.get("leechseed")
     if seed and not mon.fainted:
-        dealt = mon.take(max(1, mon.max_hp // 8))
+        dealt = mon.take(max(1, mon.max_hp // 8), cause="leechseed")
         side, slot = seed["by"]
         seeder = battle.mon(side, slot)
         if seeder is not None and not seeder.fainted:
-            seeder.heal(dealt * 5324 // 4096 if seeder.item == "bigroot" else dealt)
+            seeder.heal(dealt * 5324 // 4096 if seeder.item == "bigroot" else dealt, cause="leechseed")
     tr = mon.volatiles.get("trapped")
     if tr and not mon.fainted:
         if not _trapper_present(battle, tr["by"]):
             mon.remove_volatile("trapped")
         else:
             if tr["dmg"]:
-                mon.take(max(1, mon.max_hp // (6 if tr.get("band") else 8)))
+                mon.take(max(1, mon.max_hp // (6 if tr.get("band") else 8)), cause="trapped")
             if tr["turns"] is not None and not mon.fainted:
                 tr["turns"] -= 1
                 if tr["turns"] <= 0:

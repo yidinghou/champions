@@ -14,7 +14,7 @@ def _contact_effect(ctx, shield, target):
     if "contact" not in ctx.move["flags"] or user.fainted:
         return
     if shield == "spikyshield":
-        user.take(max(1, user.max_hp // 8))
+        user.take(max(1, user.max_hp // 8), cause="spikyshield")
     elif shield == "banefulbunker":
         try_set_status(b, user, "psn", target, ctx.move_id, announce=False)
     elif shield == "kingsshield":

@@ -56,21 +56,22 @@ class Mon:
         if self._log:
             self._log(kind, mon=self.ref, **data)
 
-    def take(self, dmg):
-        """Remove HP (floored at 0). Returns the damage actually dealt."""
+    def take(self, dmg, cause=None):
+        """Remove HP (floored at 0). Returns the damage actually dealt. cause: what did it, when it isn't a move's
+        own hit (an item, ability, status, weather...); it only goes into the event."""
         dealt = max(0, min(dmg, self.hp))
         self.hp -= dealt
-        self._emit("damage", amount=dealt, hp=f"{self.hp}/{self.max_hp}")
+        self._emit("damage", amount=dealt, hp=f"{self.hp}/{self.max_hp}", **({"cause": cause} if cause else {}))
         if self.hp == 0:
             self.volatiles = {}
             self._emit("faint")
         return dealt
 
-    def heal(self, amount):
+    def heal(self, amount, cause=None):
         gained = max(0, min(amount, self.max_hp - self.hp))
         self.hp += gained
         if gained:
-            self._emit("heal", amount=gained, hp=f"{self.hp}/{self.max_hp}")
+            self._emit("heal", amount=gained, hp=f"{self.hp}/{self.max_hp}", **({"cause": cause} if cause else {}))
         return gained
 
     def boost(self, stat, n, **extra):

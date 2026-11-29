@@ -106,7 +106,7 @@ def run_switch(battle, act, cause=None, passing=None):
     old = s.mon_at(act.slot)
     if old is not None:
         if old.ability == "regenerator" and not old.fainted:
-            old.heal(old.max_hp // 3)
+            old.heal(old.max_hp // 3, cause="regenerator")
         old.clear_on_switch()
     s.active[act.slot] = act.to
     new = s.team[act.to]

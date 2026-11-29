@@ -5,8 +5,9 @@ import threading
 
 from ..engine import game, pretty
 from ..engine.actions import from_dict
+from ..engine.recorder import frame_state, record_turn
 from ..engine.replay import restore, snapshot
-from ..engine.rng import Rng
+from ..engine.steps import arena_view, turn_steps
 from ..solver.mcts import solve_mcts
 from ..solver.rollout import ROOT
 from . import board
@@ -16,8 +17,8 @@ SEARCH_SEED = 1
 MAX_BUDGET = 120
 LOG_LINES = 80
 
-# One search or turn at a time. Spec 003's turn recorder wraps engine functions that the Python search also calls,
-# so the two must never overlap.
+# One search or turn at a time. The turn recorder wraps engine functions that the Python search also calls while it
+# records, so the two must never overlap.
 ENGINE_LOCK = threading.Lock()
 
 
@@ -38,7 +39,7 @@ def log_lines(events):
 def node(battle, before=None, log=None):
     """A state as the page holds it."""
     return {"state": snapshot(battle), "board": board.board(battle), "field": board.field(battle), "before": before,
-            "winner": battle.winner, "turn": battle.turn, "steps": [],
+            "winner": battle.winner, "turn": battle.turn, "steps": [], "arena_before": None,
             "log": log_lines(battle.log) if log is None else log}
 
 
@@ -90,24 +91,20 @@ def _choices(request, name):
 
 
 def play(battle, choices, seed=None):
-    """Play one turn on `battle` (in place) and return the step reply. The one place that reply is built.
-    seed: the turn's luck; None keeps the battle's own."""
-    before, start = board.board(battle), len(battle.log)
-    if seed is not None:
-        battle.rng = Rng(seed)
-        battle.rng.sink = battle.log_event
+    """Play one turn from `battle` and return the step reply. The one place that reply is built. `battle` is left as
+    it was. seed: the turn's luck; None uses the battle's own."""
+    before, start = frame_state(battle), len(battle.log)
+    boards = board.board(battle)
     with ENGINE_LOCK:
         try:
-            game.play_turn(battle, choices)
+            after, frames, groups = record_turn(battle, choices, seed)
         except ValueError as e:
             raise ApiError(str(e)) from None
         except (KeyError, TypeError, IndexError, AttributeError) as e:
             raise ApiError(f"bad choices ({type(e).__name__}: {e})") from None
-    lines = log_lines(battle.log[start:])
-    after = board.board(battle)
-    return {"state": snapshot(battle), "before": before, "arena_before": None, "after": after,
-            "field": board.field(battle), "steps": [], "log": lines, "winner": battle.winner, "turn": battle.turn,
-            "seed": seed}
+    return {"state": snapshot(after), "before": boards, "arena_before": arena_view(before["arena"]),
+            "after": board.board(after), "field": board.field(after), "steps": turn_steps(before, frames, groups),
+            "log": log_lines(after.log[start:]), "winner": after.winner, "turn": after.turn, "seed": seed}
 
 
 def step(request):

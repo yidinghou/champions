@@ -1,6 +1,7 @@
 """What the page draws: the board, the field and a slot's view of a choice. The one board builder.
 
-`mon_record` is the per-Pokemon record a board is drawn from; `board_mon` turns a record into what the card draws.
+The board's shape is the engine's (`engine/steps.py`, which the animation's boards use too): the turn recorder's
+per-Pokemon record turned into what a card draws. This module adds what only the card and the page read.
 """
 from __future__ import annotations
 
@@ -9,6 +10,8 @@ from pathlib import Path
 
 from ..engine import labels
 from ..engine.actions import Switch
+from ..engine.recorder import mon_record
+from ..engine.steps import board_mon, move_view, species_name
 from ..engine.teams import moves_data
 
 ICONS = Path(__file__).resolve().parents[3] / "sources" / "icons"
@@ -17,33 +20,6 @@ SPREAD_FOES = ("allAdjacentFoes", "randomNormal")
 PICKS_TARGET = ("normal", "any", "adjacentFoe", "adjacentAllyOrSelf")
 STAT_KEYS = ("hp", "atk", "def", "spa", "spd", "spe")
 SP_NAMES = ("hp", "attack", "defense", "special-attack", "special-defense", "speed")
-
-
-def mon_record(mon, slot):
-    """The plain facts about one Pokemon that a board is drawn from. slot: its field slot, None on the bench."""
-    return {"ref": mon.ref, "species": mon.species, "types": list(mon.types), "ability": mon.ability, "item": mon.item,
-            "moves": [{"id": m, "pp": mon.pp.get(m)} for m in mon.moves], "hp": mon.hp, "max_hp": mon.max_hp,
-            "status": mon.status, "stages": {k: v for k, v in mon.stages.items() if v}, "slot": slot,
-            "fainted": mon.fainted}
-
-
-def species_name(species):
-    return species.replace("-", " ").title()
-
-
-def move_view(move_id, pp):
-    data = moves_data()[move_id]
-    return {"id": move_id, "move": labels.move_name(move_id), "type": (data["type"] or "").lower(),
-            "cat": data["category"].lower(), "bp": data["base_power"], "pp": pp, "max": data["pp"]}
-
-
-def board_mon(record):
-    return {"name": species_name(record["species"]), "species": record["species"], "types": record["types"],
-            "hp": record["hp"], "max": record["max_hp"], "status": record["status"],
-            "active": record["slot"] is not None, "slot": record["slot"], "boosts": record["stages"],
-            "ability": labels.ability_name(record["ability"]),
-            "item": labels.item_name(record["item"]) if record["item"] else None,
-            "moves": [move_view(m["id"], m["pp"]) for m in record["moves"]]}
 
 
 def card_fields(mon):

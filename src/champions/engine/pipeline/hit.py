@@ -80,7 +80,7 @@ def run(ctx):
                 before = target.hp
                 dealt = target.take(dmg)
                 if target.fainted and target.ability == "innardsout" and not user.fainted:
-                    user.take(before)                    # Innards Out: the attacker takes the HP the holder had left
+                    user.take(before, cause="innardsout")  # Innards Out: the attacker takes the HP the holder had left
                 total += dealt
             ctx.current = target
             fire(b, "on_hit", ctx, ctx.sources(user, target))

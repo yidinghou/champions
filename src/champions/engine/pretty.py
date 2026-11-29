@@ -1,9 +1,9 @@
 """Human-readable rendering of one turn: grouped by action, with an HP table before and after."""
 from __future__ import annotations
 
-import json
 from functools import lru_cache
-from pathlib import Path
+
+from .teams import moves_data
 
 BAR_WIDTH = 20
 
@@ -49,8 +49,7 @@ STAT_NAMES = {"atk": "Attack", "def": "Defense", "spa": "Sp. Atk", "spd": "Sp. D
 @lru_cache(maxsize=1)
 def _move_names():
     try:
-        d = json.loads((Path(__file__).resolve().parents[1] / "data" / "moves.json").read_text())
-        return {k: v["name"] for k, v in d["moves"].items()}
+        return {k: v["name"] for k, v in moves_data().items()}
     except (OSError, KeyError, ValueError):
         return {}
 

@@ -14,7 +14,7 @@ def recoil(battle, ctx):
     n, d = ctx.effects["recoil"]
     amount = max(1, total * n // d)
     battle.log_event("recoil", mon=ctx.user.ref, amount=amount)
-    ctx.user.take(amount)
+    ctx.user.take(amount, cause="recoil")
 
 
 @on("on_after_all_hits", "effect:drain")
@@ -26,4 +26,4 @@ def drain(battle, ctx):
     amount = max(1, total * n // d)
     if ctx.user.item == "bigroot":
         amount = amount * 5324 // 4096           # x1.3
-    ctx.user.heal(amount)
+    ctx.user.heal(amount, cause="drain")

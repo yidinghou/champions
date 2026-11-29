@@ -29,7 +29,7 @@ def _hp_berry(name, amount):
     def eat(battle, mon):
         if mon.hp * 2 <= mon.max_hp:
             items.consume(battle, mon, cause="eat")
-            mon.heal(amount(mon))
+            mon.heal(amount(mon), cause=name)
 
 
 _hp_berry("sitrusberry", lambda m: max(1, m.max_hp // 4))
@@ -106,14 +106,14 @@ for _n, (_t, _st) in items.SEEDS.items():
 # --- end of turn ---
 @on("on_residual", "item:leftovers")
 def leftovers(battle, mon):
-    mon.heal(max(1, mon.max_hp // 16))
+    mon.heal(max(1, mon.max_hp // 16), cause="leftovers")
 
 
 # --- when the holder is hit ---
 @on("on_damaging_hit", "item:rockyhelmet")
 def rocky_helmet(battle, ctx):
     if "contact" in ctx.move["flags"] and not ctx.user.fainted and not ctx.user.ability == "magicguard":
-        ctx.user.take(max(1, ctx.user.max_hp // 6))
+        ctx.user.take(max(1, ctx.user.max_hp // 6), cause="rockyhelmet")
 
 
 @on("on_damaging_hit", "item:airballoon")
@@ -139,13 +139,13 @@ def kings_rock(battle, ctx):
 def shell_bell(battle, ctx):
     total = ctx.dealt_total()
     if total > 0 and not ctx.user.fainted:
-        ctx.user.heal(max(1, total // 8))
+        ctx.user.heal(max(1, total // 8), cause="shellbell")
 
 
 @on("on_after_all_hits", "item:lifeorb")
 def life_orb(battle, ctx):
     if ctx.dealt_total() > 0 and not ctx.user.fainted and ctx.user.ability != "magicguard" and not ctx.move.get("sheer"):
-        ctx.user.take(max(1, ctx.user.max_hp // 10))
+        ctx.user.take(max(1, ctx.user.max_hp // 10), cause="lifeorb")
 
 
 # --- after a hit the holder survived ---

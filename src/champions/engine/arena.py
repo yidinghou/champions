@@ -157,11 +157,11 @@ def weather_residual(battle):
     battle.arena["weather_turns"] = left
     for m in _by_speed(battle):
         if kind == "sun" and m.ability == "solarpower":
-            m.take(max(1, m.max_hp // 8))
+            m.take(max(1, m.max_hp // 8), cause="solarpower")
         elif kind == "sand" and not (any(t in SAND_SAFE_TYPES for t in m.types) or m.ability in SAND_SAFE_ABILITIES):
-            m.take(max(1, m.max_hp // 16))
+            m.take(max(1, m.max_hp // 16), cause=kind)
         elif WEATHER_HEAL_ABILITIES.get(kind) == m.ability:
-            m.heal(max(1, m.max_hp // 16))
+            m.heal(max(1, m.max_hp // 16), cause=m.ability)
 
 
 def terrain_heal(battle):
@@ -170,7 +170,7 @@ def terrain_heal(battle):
         return
     for m in _by_speed(battle):
         if is_grounded(m):
-            m.heal(max(1, m.max_hp // GRASSY_HEAL))
+            m.heal(max(1, m.max_hp // GRASSY_HEAL), cause="grassy")
 
 
 def terrain_tick(battle):

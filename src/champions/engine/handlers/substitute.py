@@ -12,7 +12,7 @@ def substitute(battle, ctx):
     if user.hp <= cost:
         battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="too_weak")
         return
-    user.take(cost)                                   # a direct cost: Magic Guard does not stop it
+    user.take(cost, cause="substitute")                                   # a direct cost: Magic Guard does not stop it
     user.add_volatile("substitute", {"hp": cost})
 
 
@@ -29,5 +29,5 @@ def shed_tail(battle, ctx):
         battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason=reason)
         ctx.failed = True
         return
-    user.take(cost)
+    user.take(cost, cause="substitute")
     ctx.shed_hp = cost // 2

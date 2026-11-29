@@ -1,0 +1,64 @@
+{
+  "title": "Sandstorm and snow on the field",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "garchomp",
+        "ability": "sandveil",
+        "moves": [
+          "electricterrain",
+          "dragonclaw",
+          "protect"
+        ]
+      },
+      {
+        "species": "incineroar",
+        "ability": "blaze",
+        "moves": [
+          "sunnyday",
+          "sandstorm",
+          "snowscape",
+          "protect"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "pelipper",
+        "ability": "drizzle",
+        "moves": [
+          "protect",
+          "surf"
+        ]
+      },
+      {
+        "species": "gyarados",
+        "ability": "intimidate",
+        "moves": [
+          "raindance",
+          "protect"
+        ]
+      },
+      {
+        "species": "tyranitar",
+        "ability": "sandstream",
+        "moves": [
+          "protect"
+        ]
+      },
+      {
+        "species": "ninetales-alola",
+        "ability": "snowwarning",
+        "moves": [
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: rain again, from Pelipper's Drizzle. Analyze. Player 2's bench is Tyranitar (Sand Stream) and Alolan Ninetales (Snow Warning).",
+    "Open a cell in a column where one of Player 2's Pokémon switches to Tyranitar. On the step after it comes in ('The weather turned to a sandstorm!') the tint and icons turn to burnt-orange wind lines, and the badge reads 'Sandstorm · 5 left'. At the end of the turn the sandstorm hurts some of the others, each in its own step marked 'sandstorm', and the badge reads 'Sandstorm · 4 left'.",
+    "Close the window and open a column where one of Player 2's Pokémon switches to Ninetales Alola. On the step after it comes in ('The weather turned to snow!') the field takes an icy blue tint with snowflakes, clearly paler than rain, and the badge reads 'Snow · 5 left', then 'Snow · 4 left' on the last step."
+  ]
+}

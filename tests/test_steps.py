@@ -1,0 +1,150 @@
+import random
+import unittest
+
+from champions.engine import game
+from champions.engine.actions import Move, Switch
+from champions.engine.recorder import frame_state, record_turn
+from champions.engine.steps import arena_view, board_view, turn_steps
+from champions.explore.cases import DEFAULT_TEAMS
+from champions.solver.rollout import greedy_choices, random_choices
+
+
+def mon(species, ability, *moves, **extra):
+    return {"species": species, "ability": ability, "moves": list(moves), **extra}
+
+
+def dummy(species="snorlax", **extra):
+    return mon(species, "noability", "protect", **extra)
+
+
+def play(battle, choices, seed=1):
+    """(the battle after, the steps)."""
+    after, frames, groups = record_turn(battle, choices, seed)
+    return after, turn_steps(frame_state(battle), frames, groups)
+
+
+def idle(side, slot):
+    return Move(side, slot, "protect")
+
+
+def named(step):
+    """The Pokemon a step names."""
+    out = [step.get("mon"), step.get("user")] + [h["mon"] for h in step.get("hits", [])]
+    out += [b[0] for b in step.get("boosts", [])] + step.get("blocked", [])
+    if step["k"] == "switch":
+        out += [[step["side"], step[k]] for k in ("in", "out") if step[k] is not None]
+    return {tuple(m) for m in out if m}
+
+
+def of_kind(steps, kind):
+    return [s for s in steps if s["k"] == kind]
+
+
+class TurnSteps(unittest.TestCase):
+    def test_a_spread_move_is_one_step_naming_every_outcome(self):
+        battle = game.start([[mon("blastoise", "noability", "surf"), mon("garchomp", "sandveil", "protect")],
+                             [mon("snorlax", "noability", "nightslash"), mon("clefable", "noability", "nightslash")]], 1)
+        _, steps = play(battle, [Move(0, 0, "surf"), idle(0, 1), Move(1, 0, "nightslash", (0, 0)), Move(1, 1, "nightslash", (0, 0))])
+        surfs = [s for s in of_kind(steps, "move") if s["move"]["move"] == "Surf"]
+        self.assertEqual(len(surfs), 1)
+        surf = surfs[0]
+        outcomes = {tuple(h["mon"]): h for h in surf["hits"]}
+        self.assertEqual(set(outcomes), {(0, 1), (1, 0), (1, 1)})
+        self.assertEqual(outcomes[(0, 1)]["out"], "protected")
+        self.assertTrue(all(outcomes[k]["out"] == "hit" and outcomes[k]["dmg"] > 0 for k in ((1, 0), (1, 1))))
+
+    def test_burn_is_its_own_step_after_the_last_move(self):
+        battle = game.start([[dummy(status="brn"), dummy("clefable")], [dummy(), dummy("clefable")]], 1)
+        after, steps = play(battle, [idle(0, 0), idle(0, 1), idle(1, 0), idle(1, 1)])
+        self.assertEqual([s["k"] for s in steps], ["move"] * 4 + ["residual"])
+        self.assertEqual((steps[-1]["mon"], steps[-1]["why"]), ([0, 0], "burn"))
+        self.assertEqual(steps[-1]["dmg"], after.sides[0].team[0].max_hp // 16)
+
+    def test_recoil_goes_to_the_moves_self(self):
+        battle = game.start([[mon("tauros", "noability", "doubleedge"), dummy()],
+                             [mon("clefable", "noability", "protect", "nightslash"), dummy()]], 1)
+        _, steps = play(battle, [Move(0, 0, "doubleedge", (1, 0)), idle(0, 1),
+                                 Move(1, 0, "nightslash", (0, 1)), idle(1, 1)])
+        edge = next(s for s in of_kind(steps, "move") if s["move"]["move"] == "Double-Edge")
+        self.assertEqual([e["why"] for e in edge["self"]], ["recoil"])
+        self.assertEqual([h["mon"] for h in edge["hits"]], [[1, 0]])
+
+    def test_life_orb_and_leftovers_are_named(self):
+        battle = game.start([[mon("tauros", "noability", "nightslash", item="lifeorb"),
+                              dummy(item="leftovers", hp=100)],
+                             [mon("clefable", "noability", "nightslash"), dummy()]], 1)
+        _, steps = play(battle, [Move(0, 0, "nightslash", (1, 0)), idle(0, 1), Move(1, 0, "nightslash", (0, 0)), idle(1, 1)])
+        tackle = next(s for s in of_kind(steps, "move") if s["user"] == [0, 0])
+        self.assertEqual([e["why"] for e in tackle["self"]], ["life orb"])
+        healed = of_kind(steps, "residual")
+        self.assertEqual([(s["mon"], s["why"], "heal" in s) for s in healed], [([0, 1], "leftovers", True)])
+
+    def test_a_knockout_then_the_faint_then_the_replacement(self):
+        battle = game.start([[mon("garchomp", "sandveil", "dragonclaw"), dummy()],
+                             [dummy(hp=1), dummy("clefable"), dummy("blastoise")]], 1)
+        _, steps = play(battle, [Move(0, 0, "dragonclaw", (1, 0)), idle(0, 1), idle(1, 1)])
+        claw = next(i for i, s in enumerate(steps) if s["k"] == "move" and s["user"] == [0, 0])
+        self.assertTrue(steps[claw]["hits"][0]["ko"])
+        self.assertEqual((steps[claw + 1]["k"], steps[claw + 1]["mon"]), ("faint", [1, 0]))
+        switch = of_kind(steps, "switch")
+        self.assertEqual([(s["side"], s["slot"], s["out"], s["in"], s["replace"]) for s in switch], [(1, 0, 0, 2, True)])
+        self.assertIs(steps[-1], switch[0])
+
+    def test_intimidate_is_one_step_right_after_the_switch(self):
+        battle = game.start([[dummy(), dummy("clefable"), mon("incineroar", "intimidate", "protect")],
+                             [dummy(), dummy("clefable")]], 1)
+        _, steps = play(battle, [Switch(0, 0, 2), idle(0, 1), idle(1, 0), idle(1, 1)])
+        self.assertEqual([s["k"] for s in steps[:2]], ["switch", "ability"])
+        self.assertFalse(steps[0]["replace"])
+        ability = steps[1]
+        self.assertEqual((ability["mon"], ability["ability"]), ([0, 2], "Intimidate"))
+        self.assertEqual(ability["boosts"], [[[1, 0], "atk", -1], [[1, 1], "atk", -1]])
+        self.assertEqual(len(of_kind(steps, "ability")), 1)
+
+    def test_a_flinched_pokemons_move_never_appears(self):
+        battle = game.start([[mon("incineroar", "blaze", "fakeout"), dummy()],
+                             [mon("garchomp", "sandveil", "dragonclaw"), dummy()]], 1)
+        _, steps = play(battle, [Move(0, 0, "fakeout", (1, 0)), idle(0, 1), Move(1, 0, "dragonclaw", (0, 0)), idle(1, 1)])
+        self.assertEqual([(s["mon"], s["why"]) for s in of_kind(steps, "cant")], [([1, 0], "flinch")])
+        self.assertNotIn("Dragon Claw", [s["move"]["move"] for s in of_kind(steps, "move")])
+
+    def test_weather_and_terrain_show_from_the_step_that_sets_them(self):
+        battle = game.start([[mon("garchomp", "sandveil", "electricterrain"), mon("incineroar", "blaze", "sandstorm")],
+                             [mon("snorlax", "noability", "raindance"), mon("clefable", "noability", "dragonclaw")]], 1)
+        before = arena_view(frame_state(battle)["arena"])
+        self.assertEqual(before, {"weather": None, "terrain": None})
+        _, steps = play(battle, [Move(0, 0, "electricterrain"), Move(0, 1, "sandstorm"),
+                                 Move(1, 0, "raindance"), Move(1, 1, "dragonclaw", (0, 1))])
+        self.assertEqual([s["move"]["move"] for s in steps],
+                         ["Electric Terrain", "Sandstorm", "Dragon Claw", "Rain Dance"])
+        read = [((s["arena"]["weather"] or {}).get("id"), (s["arena"]["terrain"] or {}).get("left")) for s in steps]
+        self.assertEqual(read, [(None, 5), ("sand", 5), ("sand", 5), ("rain", 4)])
+        self.assertEqual(steps[-1]["arena"]["weather"], {"id": "rain", "name": "Rain", "left": 4})
+        self.assertEqual(steps[-1]["arena"]["terrain"]["name"], "Electric Terrain")
+
+    def test_random_games_name_every_hp_change_and_end_on_the_engines_board(self):
+        turns = 0
+        for seed in range(30):
+            rnd = random.Random(seed)
+            policy = random_choices if seed % 2 else greedy_choices
+            battle = game.start(DEFAULT_TEAMS, seed)
+            for _ in range(10):
+                if battle.winner is not None:
+                    break
+                choices = policy(battle, 0, rnd) + policy(battle, 1, rnd)
+                before = frame_state(battle)
+                after, frames, groups = record_turn(battle, choices)
+                steps = turn_steps(before, frames, groups)
+                board = board_view(before)
+                for n, step in enumerate(steps):
+                    changed = {(s, i) for s, team in enumerate(step["board"]) for i, m in enumerate(team)
+                               if m["hp"] != board[s][i]["hp"]}
+                    self.assertLessEqual(changed, named(step), f"seed {seed} turn {after.turn} step {n}: {step}")
+                    board = step["board"]
+                self.assertEqual(board, board_view(frame_state(after)), f"seed {seed} turn {after.turn}")
+                battle, turns = after, turns + 1
+        self.assertGreater(turns, 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,217 @@
+"""A recorded turn as the steps that animate it, and the board each step ends on.
+
+One step is one action: a move gathers its damage, crits, KOs, recoil and notes, and the faints it causes follow it.
+A saved game's replay and the explorer both call `turn_steps`, so which event belongs to which step is decided here.
+Pokemon are [side, team index]. The page computes no battle rule: it only moves between these boards.
+"""
+from __future__ import annotations
+
+from . import labels
+from .pretty import HIDDEN_VOLATILES
+from .teams import moves_data
+
+ENTRY_BOOSTS = ("intimidate",)                  # switch-in abilities whose stat changes make an ability step
+REACTIONS = ("defiant", "competitive")          # a boost these answer with belongs to the same ability step
+
+
+def species_name(species):
+    return species.replace("-", " ").title()
+
+
+def move_view(move_id, pp):
+    data = moves_data()[move_id]
+    return {"id": move_id, "move": labels.move_name(move_id), "type": (data["type"] or "").lower(),
+            "cat": data["category"].lower(), "bp": data["base_power"], "pp": pp, "max": data["pp"]}
+
+
+def board_mon(record):
+    """One Pokemon on a board, from the recorder's record of it."""
+    return {"name": species_name(record["species"]), "species": record["species"], "types": record["types"],
+            "hp": record["hp"], "max": record["max_hp"], "status": record["status"],
+            "active": record["slot"] is not None, "slot": record["slot"], "boosts": record["stages"],
+            "ability": labels.ability_name(record["ability"]),
+            "item": labels.item_name(record["item"]) if record["item"] else None,
+            "moves": [move_view(m["id"], m["pp"]) for m in record["moves"]]}
+
+
+def board_view(state):
+    return [[board_mon(record) for record in side["team"]] for side in state["sides"]]
+
+
+def arena_view(arena):
+    """The recorder's arena with the engine's names."""
+    names = {"weather": labels.WEATHER_NAMES, "terrain": labels.TERRAIN_WORDS}
+    return {kind: {"id": c["id"], "name": names[kind][c["id"]], "left": c["left"]} if (c := arena[kind]) else None
+            for kind in names}
+
+
+def _why(frame):
+    """The engine's reason a target was spared."""
+    data = frame["data"]
+    if data.get("reason"):
+        return data["reason"].replace("_", " ")
+    if frame["kind"] == "protected":
+        by = data.get("by")
+        return None if by in (None, "protect") else labels.move_name(by)
+    return labels.ability_name(data["ability"]) if data.get("ability") else None
+
+
+class _Turn:
+    def __init__(self, before, groups):
+        self.groups = groups
+        self.at = {m["ref"]: [s, i] for s, side in enumerate(before["sides"]) for i, m in enumerate(side["team"])}
+        self.steps = []
+        self.prev = before          # the state before the frame being read
+        self.group = None
+        self.entered = None         # the Pokemon that last came in or Mega Evolved in this group
+        self.close()
+
+    def close(self):
+        """End the open move or ability step. A move's faints follow it, on the board the move ended on."""
+        move = getattr(self, "move", None)
+        if move:
+            step, targets = move["step"], move["frame"]["targets"]
+            for t in targets:                                       # a hit that did no damage has no frame of its own
+                self.hit(self.at[t["mon"]])
+            order = [self.at[t["mon"]] for t in targets]
+            step["hits"].sort(key=lambda h: order.index(h["mon"]) if h["mon"] in order else len(order))
+            for mon in move["faints"]:
+                self.add({"k": "faint", "mon": mon}, step["_state"])
+        self.move = self.ability = None
+        self.cause = None           # what a recoil, item or ability event just said is coming
+
+    def add(self, step, state):
+        step["_state"] = state
+        self.steps.append(step)
+        return step
+
+    def hit(self, mon):
+        hits = self.move["step"]["hits"]
+        for h in hits:
+            if h["mon"] == mon:
+                return h
+        hits.append({"mon": mon, "out": "hit"})
+        return hits[-1]
+
+    def read(self, frame):
+        if frame["group"] != self.group:
+            self.close()
+            self.group, self.entered = frame["group"], None
+        kind, data, state = frame["kind"], frame["data"], frame["state"]
+        mon = self.at.get(data.get("mon"))
+        if kind == "move":
+            self.close()
+            info = move_view(data["move"], None)
+            step = self.add({"k": "move", "user": mon, "move": {k: info[k] for k in ("move", "type", "cat", "bp")},
+                             "hits": [], "self": [], "notes": []}, state)
+            self.move = {"step": step, "frame": frame, "faints": []}
+        elif kind == "switch":
+            self.close()
+            side, slot = mon[0], data["slot"]
+            out = self.prev["sides"][side]["active"][slot]
+            fainted = out is not None and self.prev["sides"][side]["team"][out]["fainted"]
+            self.add({"k": "switch", "side": side, "slot": slot, "out": out, "in": mon[1],
+                      "replace": fainted or self.groups[self.group] == "replace"}, state)
+            self.entered = mon
+        elif kind == "mega":
+            self.close()
+            self.add({"k": "note", "mon": mon, "text": frame["text"]}, state)
+            self.entered = mon
+        elif kind in ("boost", "blocked") and data.get("cause") in ENTRY_BOOSTS:
+            self.entry_boost(frame, mon)
+        elif kind == "boost" and self.ability and data.get("cause") in REACTIONS:
+            self.ability["boosts"].append([mon, data["stat"], data["change"]])
+            self.ability["_state"] = state
+        elif kind in ("damage", "heal"):
+            self.hp_change(frame, mon)
+        elif kind == "faint":
+            if self.move:
+                for h in self.move["step"]["hits"]:
+                    if h["mon"] == mon:
+                        h["ko"] = True
+                self.move["faints"].append(mon)
+            else:
+                self.add({"k": "faint", "mon": mon}, state)
+        elif kind == "crit" and self.move:
+            self.hit(mon)["crit"] = True
+        elif kind in ("recoil", "turn_end", "win"):
+            self.cause = "recoil" if kind == "recoil" else None
+        elif self.move:
+            self.in_move(frame, mon)
+        elif kind == "fail":
+            self.add({"k": "cant", "mon": mon, "why": data["reason"].replace("_", " ")}, state)
+        elif not (kind == "volatile" and data.get("add") in HIDDEN_VOLATILES):
+            self.ability = None
+            self.cause = data.get("item") if kind == "item" else data.get("ability") if kind == "ability" else None
+            self.add({"k": "note", "mon": mon, "text": frame["text"]}, state)
+        if self.move:
+            self.move["step"]["_state"] = state                      # the move's board is after all it caused
+        self.prev = state
+
+    def in_move(self, frame, mon):
+        """Anything else that happens during a move: an outcome on a target, else a note."""
+        kind, data = frame["kind"], frame["data"]
+        step, move_id = self.move["step"], self.move["frame"]["data"]["move"]
+        aimed = data.get("move") == move_id and mon is not None
+        if aimed and (kind in ("protected", "immune", "missed", "blocked") or kind == "fail" and mon != step["user"]):
+            h = self.hit(mon)
+            h["out"] = "failed" if kind == "fail" else kind
+            if _why(frame):
+                h["why"] = _why(frame)
+            return
+        if kind == "volatile" and data.get("add") in HIDDEN_VOLATILES:
+            return
+        if kind in ("item", "ability"):
+            self.cause = data.get(kind)
+        step["notes"].append(frame["text"])
+
+    def entry_boost(self, frame, mon):
+        data, state = frame["data"], frame["state"]
+        ability = data["cause"]
+        if not self.ability or self.ability["ability"] != labels.ability_name(ability):
+            self.close()
+            holder = self.entered
+            if not holder or state["sides"][holder[0]]["team"][holder[1]]["ability"] != ability:
+                side = 1 - mon[0]
+                holder = next(([side, i] for i, m in enumerate(state["sides"][side]["team"])
+                               if m["slot"] is not None and m["ability"] == ability), None)
+            self.ability = self.add({"k": "ability", "mon": holder, "ability": labels.ability_name(ability), "boosts": [],
+                                     "blocked": []}, state)
+        if frame["kind"] == "boost":
+            self.ability["boosts"].append([mon, data["stat"], data["change"]])
+        else:
+            self.ability["blocked"].append(mon)
+        self.ability["_state"] = state
+
+    def hp_change(self, frame, mon):
+        data, state, key = frame["data"], frame["state"], "dmg" if frame["kind"] == "damage" else "heal"
+        cause, self.cause = data.get("cause") or self.cause, None
+        if self.move:
+            user = self.move["step"]["user"]
+            aimed = any(self.at[t["mon"]] == mon for t in self.move["frame"]["targets"])
+            if mon == user and (cause or not aimed):
+                why = labels.cause_label(cause) if cause else "drain" if key == "heal" else "damage"
+                self.move["step"]["self"].append({key: data["amount"], "why": why})
+            else:
+                h = self.hit(mon)
+                h[key] = h.get(key, 0) + data["amount"]
+            return
+        self.ability = None
+        if not cause:
+            record, weather = state["sides"][mon[0]]["team"][mon[1]], state["arena"]["weather"]
+            cause = record["status"] if record["status"] in ("brn", "psn", "tox") else weather["id"] if weather else "confusion"
+        self.add({"k": "residual", "mon": mon, key: data["amount"], "why": labels.cause_label(cause)}, state)
+
+
+def turn_steps(before, frames, groups):
+    """The steps of one recorded turn. before: `recorder.frame_state` of the battle before it."""
+    turn = _Turn(before, groups)
+    for frame in frames:
+        turn.read(frame)
+    turn.close()
+    if turn.steps and frames:
+        turn.steps[-1]["_state"] = frames[-1]["state"]          # what no event showed, like the countdown
+    for step in turn.steps:
+        state = step.pop("_state")
+        step["board"], step["arena"] = board_view(state), arena_view(state["arena"])
+    return turn.steps
