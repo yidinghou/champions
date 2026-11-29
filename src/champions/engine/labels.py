@@ -5,7 +5,7 @@ import json
 from functools import lru_cache
 
 from .arena import TERRAIN_WORDS, WEATHER_NAMES
-from .items import item_name
+from .items import _item_data, item_name
 from .pretty import move_name
 from .screens import SIDE_WORDS
 from .teams import DATA, key
@@ -17,6 +17,19 @@ MEGA_USED_NAME = "Mega used"
 EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore", "disable": "Disabled",
                 "leechseed": "Seeded", "trapped": "Trapped", "yawn": "Drowsy", "substitute": "Substitute",
                 "choicelock": "Locked into", "protean": "Type changed"}
+
+
+STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}
+# What damaged or healed a Pokemon, when the engine's cause is not an item or an ability.
+CAUSE_WORDS = {"brn": "burn", "psn": "poison", "tox": "poison", "recoil": "recoil", "drain": "drain",
+               "confusion": "confusion", "substitute": "substitute", "leechseed": "Leech Seed", "trapped": "trap",
+               "grassy": "Grassy Terrain", "sand": "sandstorm"}
+
+
+def cause_label(cause):
+    if cause in CAUSE_WORDS:
+        return CAUSE_WORDS[cause]
+    return (item_name(cause) if cause in _item_data() else ability_name(cause)).lower()
 
 
 @lru_cache(maxsize=1)

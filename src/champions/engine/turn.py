@@ -84,7 +84,7 @@ def run_residuals(battle):
             continue                                  # fainted to the sandstorm
         dmg = status.residual_damage(m)
         if dmg:
-            m.take(dmg)
+            m.take(dmg, cause=m.status)
         if not m.fainted:
             status.tick_yawn(battle, m)
         volatiles.residual(battle, m)
