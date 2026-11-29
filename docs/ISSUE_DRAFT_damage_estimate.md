@@ -1,86 +1,147 @@
-# DRAFT issue: the cheap damage estimate ignores ability immunities, and `_strongest` / `pressure` need a rethink
+# DRAFT issue: the solver's quick damage estimate ignores abilities and items that block moves
 
-Status: local draft, not filed. Fix to be decided later.
+Status: working paper from the original build. `specs/005-blocked-moves.md` rebuilds this work (GitHub #30). "Done"
+below and its numbers describe the original build, not this tree.
 
-> **NOTE TO SELF: this needs a clearer, plain-language explanation for a human reader before it is filed.**
-> It is written as shorthand (function names, engine internals). Rewrite the summary so someone who has not read
-> the solver code can see: what goes wrong, a concrete example, and why it matters.
+## What goes wrong
 
-## Summary
+The solver can't simulate every move every time it decides, so it uses a quick estimate of "how much of the
+target's HP would this move remove?". That estimate only checks the **type chart**.
 
-`solver/prior.pressure()` estimates how much damage a move does using `calc.damage`, which applies only the
-type chart. The engine's real immunity check (`engine/pipeline/immunity.py`) also honours abilities and items
-(Levitate, Bulletproof, Air Balloon, Iron Ball, Scrappy, ...). So the estimate calls a move strong
-that the engine then resolves as "immune". Two things consume that estimate, and both are affected:
+When a move is actually used, the engine also checks **abilities and items** that stop it. Some make the target
+immune (Levitate, Air Balloon, Bulletproof), some absorb the move (Volt Absorb, Water Absorb, Sap Sipper, Motor
+Drive), and some pull it away from the Pokémon it was aimed at (Lightning Rod, Storm Drain). The estimate knows
+none of these, so it rates blocked moves as strong. A few things work the other way, making a move hit when the
+type chart says it shouldn't (Scrappy, Iron Ball).
 
-1. **MCTS / live solver root filter** (`prior.candidate_slot_choices`, used by `candidate_joint_actions`): keeps
-   the top 2 damaging moves per slot by `pressure`. A blocked move can take a slot, and a useful move can be dropped.
-2. **The "greedy" playout / opponent policy** (`rollout._strongest`, `rollout.greedy_choices`): plays the highest
-   `pressure` move every turn.
+## Examples (checked against the engine)
 
-## Repro
+| Attack | Solver's estimate | What really happens |
+|---|---|---|
+| Gyarados Earthquake → Rotom (Levitate) | removes 74% of Rotom's HP | 0 damage: Rotom is floating |
+| Venusaur Sludge Bomb → Chesnaught (Bulletproof) | removes 86% | 0 damage: Bulletproof blocks it |
+| Rotom Thunderbolt → Gyarados, whose partner Raichu has Lightning Rod | knocks Gyarados out | 0 damage: Raichu pulls the Thunderbolt to itself, takes nothing and gets +1 Sp. Atk |
+| Rotom Thunderbolt → Jolteon (Volt Absorb) | removes 19% | 0 damage: Jolteon heals instead |
 
-Seen in `scripts/replay_demo.py` (greedy opponent): Gyarados and Dragonite use Earthquake nearly every turn into
-Rotom, and the replay shows "avoided (immune)" on every one of them.
-
-```python
-b = game.start([[rotom(levitate), venusaur], [gyarados, dragonite]], seed=1, format="doubles")
-damage(gyarados, rotom, earthquake, roll=92, spread=True)   # 92, of 125 HP: Ground is super effective on Electric
-pressure(b, gyarados, Move("earthquake", ...))               # ~1.0, the best-scoring move on the board
-# engine.resolve: Rotom -> event "immune" (Levitate). Real damage: 0.
-```
-
-The Flying partner (Dragonite) is correctly treated as immune, because that comes from the type chart. Only the
-ability / item immunities are missed.
+Type-chart immunities are already handled correctly. For example, the estimate knows Earthquake does nothing to a
+Flying type.
 
 ## Why it matters
 
-- Greedy as a baseline opponent is weaker and more predictable than intended, so "MCTS beats greedy" says less.
-- The MCTS root filter and the playouts (`rollout.py`) share this estimate, so the bias is inside the search too.
+The same estimate is used in four places, so the mistake shows up in all of them:
 
-## Other problems in the same area
+1. **Which attacks MCTS considers.** MCTS only looks at the two strongest-looking attacks per Pokémon. A blocked
+   attack can take one of those two spots and push out a real option, so the search never considers it.
+2. **The greedy test opponent.** It always uses its strongest-looking attack, so it repeats a blocked attack every
+   turn. (In the replay, Gyarados and Dragonite Earthquake into Levitate Rotom almost every turn.) That makes it
+   weaker than intended, so "MCTS beats greedy" proves less than it seems.
+3. **Judging switches.** A switch is scored by how hard the incoming Pokémon hits minus how hard it gets hit. Rotom
+   switching in against an Earthquake user looks dangerous, when Rotom is actually immune to Earthquake.
+4. **Judging positions.** The search scores positions partly by who threatens whom. That uses the same type-chart-only
+   damage, so a blocked attack still counts as a threat.
 
-**Naming.** `pressure` reads as the Pressure ability (PP drain), which exists in the data (`champions.json`).
-It is really "expected fraction of target HP removed". Something like `expected_damage_fraction` /
-`damage_score` would be clearer. It also returns `None` for non-damaging moves, a convention that callers
-(`candidate_slot_choices`, `_strongest`) each re-handle.
+## Why it happens (in the code)
 
-**`rollout._strongest` / `greedy_choices`:**
-- Picks each slot independently, so both slots can target the same foe and overkill while the other foe is untouched.
-- Never switches, Protects, or uses status moves (Thunder Wave, Will-O-Wisp, Fake Out is only valued by damage).
-- Falls back to `rnd.choice(moves or legal)` when nothing scores, which can pick any status move at random.
-- 10% fully random exploration is hard-coded and applied per call; "greedy" is not deterministic, which makes
-  replays harder to reason about.
-- `evaluate._threat` / `_hit_frac` (static evaluation) is a third "how hard does this hit" estimate; worth checking whether it shares the same blind spot and could share one helper.
+Two separate pieces of code answer "does this move hit this target?", and they don't agree:
 
-## Related: the root filter does not anticipate switches
+- **The engine**, when a move is actually used, runs it through a series of steps (`engine/pipeline/__init__.py`).
+  Some steps remove targets the move can't touch: `absorb.check` (Volt Absorb, Water Absorb, Sap Sipper, Motor
+  Drive, Lightning Rod, Storm Drain) and `immunity.check` (type chart, plus Levitate, Air Balloon, Bulletproof,
+  Iron Ball, Scrappy). Lightning Rod and Storm Drain first pull the move onto themselves (`redirect_target`). Each
+  step does two jobs at once: it **decides** ("Rotom has Levitate, so Earthquake misses") and **acts on it**. Acting
+  means writing "immune" or "redirect" to the battle log, healing Jolteon, or boosting Raichu. Because the deciding
+  and the acting are mixed together, nothing outside the engine can ask the question without also changing the
+  battle.
+- **The solver's estimate** (`pressure`, and the similar helpers for switch and position scoring) skips those steps
+  and goes straight to the damage formula (`calc.damage`). That formula only knows the type chart, because in the
+  engine it runs *after* the steps above have already removed blocked targets. It was never meant to answer "is
+  this blocked?" on its own.
 
-`candidate_slot_choices` keeps the top N damaging (move, target) choices per slot, scored against the board as it
-stands. It never asks who will be in that slot after a switch, so a move that is only good against the incoming
-Pokemon is cut before the search sees it.
+So the solver only sees the type chart part of the rules. Everything else the engine checks before damage is
+invisible to it.
 
-Seen in the replay (MCTS vs MCTS, turn 1): MCTS expected "Garchomp switches to Venusaur". The opponent's Gengar had
-Ice Beam -> Garchomp and Sludge Bomb -> Incineroar in its table, but not Sludge Bomb -> Garchomp's slot (Poison does
-half damage to Garchomp right now, so it ranks low). The engine does reward it: checked directly, a Sludge Bomb aimed
-at the slot hits the incoming Venusaur for 66, because switches resolve first and attacks hit whoever is in the slot.
+## Fix (decided 2026-11-25)
 
-Also note: "expected" in the replay is the highest-share option of the mix, not a certain prediction.
+**One shared rulebook.** Split each engine step into a part that *decides* ("is this blocked?", "who does this
+really hit?") and a part that *acts* (log, heal, boost). The deciding part becomes a small function that changes
+nothing. The engine calls it and then acts as before. The solver calls the same function, so there is only one copy
+of the rules, and a new ability added to the engine reaches the solver automatically. The engine's behaviour and
+battle logs don't change.
 
-Possible fix: keep an attack aimed at each slot where the other side's best switch lands (or one option per target
-slot). This grows the table, so measure the speed cost.
+What the solver's guess will then get right:
 
-## Possible fixes (not decided)
+- **Blocked moves:** Levitate, Air Balloon, Bulletproof, and the absorbing abilities (Volt Absorb, Water Absorb,
+  Sap Sipper, Motor Drive, Lightning Rod, Storm Drain). Mold Breaker turning them off is included.
+- **Stolen moves:** Lightning Rod and Storm Drain pull an Electric or Water move onto the holder, even when it was
+  aimed at the partner.
+- **Moves that do land:** Scrappy (Normal and Fighting hit Ghost) and Iron Ball (Ground hits a Flying holder). The
+  guess currently scores these as 0.
+- **Moves that change type:** Pixilate and the other "-ate" abilities, and Weather Ball. The guess will use the type
+  the engine uses.
+- **Psychic Terrain:** it stops priority moves aimed at grounded foes.
+- **The "hits several targets" cut:** applied only when 2 or more Pokémon are actually hit, as the engine does.
 
-1. In `pressure`, ask the engine whether the target would be immune (reuse `immunity.check` logic or factor out a
-   shared `is_blocked(user, move, target)`), instead of re-listing abilities in the solver.
-2. Rename `pressure`, and give it one clear return contract (0.0 rather than `None` for non-damaging moves, or a
-   separate predicate).
-3. Rewrite greedy to choose a joint action (one scoring pass over both slots, spreading targets), and make
-   exploration a parameter.
-4. Add a test: for each ability immunity the engine models, `pressure` agrees with `resolve` on "does this move hit".
+Who uses it:
 
-## Files
+- The solver's estimate (the MCTS shortlist, the greedy opponent) and switch scoring.
+- Position scoring, which gets the ability and item rules. It doesn't look at the board, so redirection and terrain
+  stay out there.
+- The live scout's damage calculator, so it shows "immune" instead of a damage range for blocked moves.
 
-- `src/champions/solver/prior.py` (`pressure`, `candidate_slot_choices`)
-- `src/champions/solver/rollout.py` (`_strongest`, `greedy_choices`)
-- `src/champions/calc/damage.py` (type chart only), `src/champions/engine/pipeline/immunity.py` (the real check)
+**Agreement test.** A test plays each blocking case through the real engine and checks that the solver's guess
+agrees on which Pokémon are actually hit. A second test sweeps every ability and item the engine models, so a new
+one is checked automatically, without anyone verifying it by hand.
+
+## Done
+
+- **Engine:** the deciding parts are now their own functions that change nothing: `immunity.blocked_by`,
+  `absorb.absorbed_by` and `redirect.redirected_to`. `pipeline.blocked` and `pipeline.landing` combine them in the
+  engine's step order. The engine steps call them and then act as before. The full test suite passed unchanged.
+- **Solver estimate:** `prior.hit_targets` asks those functions who a move really hits, and `pressure` and switch
+  scoring use it.
+- **Position scoring:** `evaluate._hit_frac` uses them too. Its cache key now includes the attacker's item and the
+  target's ability and item.
+- **Live scout:** the calculator shows "immune" for blocked moves.
+- **Tests:** `tests/test_estimate_parity.py` plays each rule through the engine and checks the estimate hits the same
+  Pokémon. A sweep does the same for every modeled ability and item: about 5,000 single turns, 0 disagreements. The
+  test fails if the fix is undone. `tests/test_engine_blocked.py` covers the new engine functions.
+- **Result on the examples above:** Earthquake into Levitate Rotom, Thunderbolt past a Lightning Rod Raichu, Sludge
+  Bomb into Bulletproof and Thunderbolt into Volt Absorb now all estimate 0. The no-ability Rotom control went from
+  92 to 122 damage, because the 25% cut no longer applies when only Rotom can be hit.
+- **Speed cost:** measured old vs new in the same process, alternating runs (`.tmp/ab_speed.py`). Building the
+  shortlist takes about 320 µs per call, up from 249 µs (+28%). MCTS runs about 8% fewer iterations per second
+  (474 vs 517 per second, 1,500 iterations on 3 positions). That's small next to the spike, where a 2.7× bigger
+  table made no measurable difference in games.
+
+## Follow-ups (not done)
+
+- **Mold Breaker vs Lightning Rod / Storm Drain.** The engine still redirects (a TODO in `redirect.py`). The estimate
+  copies whatever the engine does, so fixing the engine fixes both.
+- **The engine's spread-cut rule vs Showdown.** The engine applies the 0.75× cut only when 2 or more Pokémon are
+  actually hit. `data/mechanics.json` case `spread-with-protect` is still marked "verify". It wasn't checked here,
+  because the sandbox couldn't reach GitHub.
+- **The live scout** doesn't use the move's changed type (-ate abilities, Weather Ball) and doesn't handle
+  redirection. It's a one-attacker, one-target calculator.
+- **Duplicate targeting in `live/solve.py`.** It has its own `_targets` logic, which may have drifted from the
+  engine's.
+- **The two cleanups below.**
+
+## Not part of this issue (related cleanups, to file separately)
+
+- **Rename the estimate.** `pressure` reads like the Pressure ability. It means "expected fraction of the target's HP
+  removed". It also returns `None` for non-damaging moves, and every caller handles that separately.
+- **Make the greedy opponent smarter and more predictable.** It picks each Pokémon's move separately, so both can
+  attack the same foe. It never switches, Protects or uses status moves. When nothing scores, it falls back to a
+  random move. It also plays a random move 10% of the time, which is built in rather than a setting, so replays
+  aren't repeatable.
+
+## Where in the code
+
+- Solver estimate: `src/champions/solver/prior.py` (`hit_targets`, `pressure`; also `_best_attack` for switch scoring)
+- Position scoring: `src/champions/solver/evaluate.py` (`_hit_frac`)
+- Greedy opponent: `src/champions/solver/rollout.py` (`_strongest`, `greedy_choices`), which uses `pressure`
+- Live scout calc: `src/champions/live/scout.py` (`_hit`)
+- Damage formula (type chart only, by design): `src/champions/calc/damage.py`
+- The shared decisions: `src/champions/engine/pipeline/__init__.py` (`blocked`, `landing`),
+  `src/champions/engine/pipeline/absorb.py`, `src/champions/engine/pipeline/immunity.py`,
+  `src/champions/engine/redirect.py` (Lightning Rod / Storm Drain)

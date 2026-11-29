@@ -1,6 +1,6 @@
 # DRAFT issue: the root filter does not anticipate switches
 
-Status: local draft, not filed. Split out of `ISSUE_DRAFT_damage_estimate.md`; not yet rewritten in plain language.
+Status: local draft, not filed. Not started: a roadmap item, with no spec yet. Split out of `ISSUE_DRAFT_damage_estimate.md`; not yet rewritten in plain language.
 
 `candidate_slot_choices` keeps the top N damaging (move, target) choices per slot, scored against the board as it
 stands. It never asks who will be in that slot after a switch, so a move that is only good against the incoming

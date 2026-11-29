@@ -9,3 +9,5 @@ dist/
 sources/cache/
 tests/replays/*.html
 TODO.md
+.tmp/
+runs/

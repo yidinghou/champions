@@ -865,7 +865,7 @@
       "open": [
         "Champions values: whether ability-set weather lasts 5 turns or indefinitely (data/abilities.json prose says indefinitely, the gen 9 value is 5), and whether Champions kept the 1.5x and 0.5x multipliers",
         "data/abilities.json descriptions for Ice Body, Snow Cloak, Slush Rush and Snow Warning still say hail; the engine treats them as snow because Champions has Snowscape and no Hail move",
-        "Not modeled yet: Cloud Nine and Air Lock, Hydration, Dry Skin, Solar Power, Leaf Guard, Forecast, Sand Spit, Mega Sol, Solar Beam's charge turn, Growth in sun, Aurora Veil in snow, Auroras, Hail-style Blizzard accuracy for hail, Sand Stream and friends re-triggering when the setter is already out"
+        "Not modeled yet: Cloud Nine and Air Lock, Hydration, Dry Skin, Leaf Guard, Forecast, Sand Spit, Solar Beam's charge turn, Growth in sun, Hail-style Blizzard accuracy for hail, Sand Stream and friends re-triggering when the setter is already out"
       ]
     },
     {
@@ -1301,7 +1301,6 @@
       ],
       "open": [
         "Whether HP is rescaled when a Mega form has a different base HP (none in the data do)",
-        "Not modeled yet, so these Megas are rejected at start: those with Magic Bounce, Trace, Mold Breaker, Parental Bond, Shadow Tag, Prankster, Sheer Force, Mega Sol, Protean, Berserk, Healer, Innards Out, Aura Guard, Fire Mane, Fairy Aura, Spicy Spray, Thermal Exchange, see tests/test_mega.py for the live list of rejected forms",
         "Mega Evolving and Rage Powder, Z-forms, and Mega Evolution of an ally in doubles beyond the once-per-side rule"
       ]
     },

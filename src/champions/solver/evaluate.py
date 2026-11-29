@@ -2,7 +2,7 @@
 
 A win or loss is exact (+1 / -1, draw 0). Otherwise a hand-built static evaluation: for each side a sum of
 terms (material, status, stat stages, speed control, side conditions, threat), the difference of the two sums
-squashed with tanh. Every weight lives in W so it can be tuned or fitted later (see scripts/eval_audit.py).
+squashed with tanh. Every weight lives in W so it can be tuned or fitted later.
 
 Terms, each as a fraction of "one healthy Pokemon" (so a full Pokemon up is worth about 1 + ALIVE):
   material  HP fraction of each living Pokemon, plus a flat bonus per living Pokemon
