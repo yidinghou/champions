@@ -51,7 +51,7 @@ def start_node(opening):
             "steps": turn_steps(opening.before, opening.frames, opening.groups)}
 
 
-def _load(request):
+def load(request):
     try:
         battle = restore(request["state"])
         game.validate_teams(battle)
@@ -73,7 +73,7 @@ def analyze(request, workers=1, search=solve_mcts):
     budget = request.get("budget", 3)
     if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 < budget <= MAX_BUDGET:
         raise ApiError(f"budget must be between 0 and {MAX_BUDGET} seconds")
-    battle = _load(request)
+    battle = load(request)
     with ENGINE_LOCK:
         r = search(battle, budget=budget, seed=SEARCH_SEED, root=ROOT, workers=workers)
     if not r.row_actions or not r.col_actions or not r.row_actions[0] + r.col_actions[0]:
@@ -120,4 +120,4 @@ def step(request):
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ApiError("bad choices (seed must be an integer)")
     choices = _choices(request, "row") + _choices(request, "col")
-    return play(_load(request), choices, seed)
+    return play(load(request), choices, seed)

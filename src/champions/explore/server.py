@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from ..engine import labels
-from . import api, board
+from . import api, board, catalog, edit
 
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"styles.css": "text/css", "chips.js": "text/javascript", "matrix.js": "text/javascript",
@@ -30,7 +30,7 @@ class Explorer:
 
     def page(self):
         data = {"budget": self.budget, "max_turns": api.game.MAX_TURNS, "sprites": dict(self.sprites.cache), "typeicons": self.type_icons,
-                "stats": labels.STAT_SHORT, "start": self.start}
+                "stats": labels.STAT_SHORT, "start": self.start, "catalog": catalog.catalog()}
         text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
         return (STATIC / "index.html").read_text().replace("__DATA__", text)
 
@@ -40,11 +40,13 @@ class Explorer:
             reply = api.analyze(request, self.workers)
         elif path == "/api/step":
             reply = api.step(request)
+        elif path == "/api/edit":
+            reply = edit.edit(request)
         else:
             reply = None
         if reply is None:
             return None
-        self.sprites.add_boards(reply.get("before"), reply.get("after"))
+        self.sprites.add_boards(reply.get("board"), reply.get("before"), reply.get("after"))
         reply["sprites"] = self.sprites.since(mark)
         return reply
 
