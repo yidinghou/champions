@@ -68,3 +68,45 @@ to analyze on an empty field.
 - Team preview (choosing the leads) is later work. It would be a real choice with its own analysis, and would lead
   into this opening.
 
+## 034 · One shared rulebook for who a move hits and what stops it
+
+The solver's quick damage estimate knew only the type chart, so it rated moves stopped by an ability or item as strong
+(Earthquake into a Levitate Rotom: 74% of its HP) and rated Scrappy and Iron Ball hits as 0. The engine's answers are
+now pure functions in `engine/decisions.py`: the engine's absorb, immunity, redirect and target stages ask them and
+then log, heal or boost, and everything else asks the same ones. The engine's logs and outcomes didn't change (600
+seeded games, 8,138 turns, hash the same before and after).
+
+Who uses what:
+- **The move estimate** (MCTS's shortlist and the greedy opponent): targets, then landing, then hit damage. So it
+  sees retargeting, redirection, Psychic Terrain, absorbing and immunity, and the type -ate abilities and Weather
+  Ball give a move. The priority bonus needs something to be hit.
+- **Switch scoring:** hit damage, so blocked attacks count 0. It doesn't redirect: the incoming Pokemon isn't on the
+  field yet, so who would draw its move isn't known.
+- **Position scoring:** hit damage on the move's plain data. It doesn't look at the board, so redirection, terrain,
+  weather and changed types stay out. Its cache is bounded (oldest out) and keyed on all the damage reads.
+- **The live page:** the calc uses hit damage ("no effect (immune)" for a blocked move), and "who it hits" uses
+  targets. It stays one attacker against one target: no -ate typing, Weather Ball or redirection in the calc.
+
+**The spread cut** (0.75x) applies only when two or more Pokemon are really hit, as the engine does it. With a
+no-ability Rotom as the only thing Earthquake can hit, the estimate went from 92 to 122 of 125 HP.
+
+**The shortlist stays.** A spike (original build, 8 positions, 5 s, one core; `SPIKE_mcts_no_shortlist.md`) searched
+every legal option: the first-turn table grew 31x (196 to 6,160 pairs), only 11% of pairs were tried (70% with the
+shortlist), and it lost 5-15 to the shortlist. Keeping 3 attacks instead of 2 made no difference (19-21 in 40 games;
+the same team won both games for 17 of 20 team pairs). So the shortlist has to be right instead.
+
+**Checks.** The estimate is compared with the engine rule by rule (30 boards) and in a sweep over every modeled and
+inert ability and every modeled item: 5,472 single turns, 0 disagreements. Undoing the fix (every listed target
+counts, or redirection is ignored) fails both. On the four examples the estimate went from 0.74, 0.86, 1.00 and 0.19
+to 0.
+
+**Cost,** old and new in one process, alternating: building the shortlist takes 182 us a call against 126 us (+45%),
+and MCTS runs about 4% fewer iterations a second (615 against 639, then 606 against 630). The original fix, with four
+copies of the damage helper, measured +28% and -8% on its machine.
+
+Open follow-ups, to be filed as issues: Mold Breaker doesn't yet get past Lightning Rod and Storm Drain redirection
+in the engine; the engine's spread-cut rule isn't checked against Showdown (catalogue case `spread-with-protect` is
+"verify"); the live calc ignores -ate typing, Weather Ball and redirection; `pressure` reads like the ability and
+should be renamed; the greedy opponent picks each slot alone, never switches or Protects, and plays a random move 10%
+of the time with no setting.
+

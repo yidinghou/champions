@@ -1,0 +1,49 @@
+{
+  "title": "Blocked moves: the solver asks the engine who a move really hits (Air Balloon, Levitate, Lightning Rod)",
+  "teams": [
+    [
+      {
+        "species": "garchomp",
+        "ability": "sandveil",
+        "moves": [
+          "earthquake",
+          "dragonclaw",
+          "protect"
+        ]
+      },
+      {
+        "species": "rotom",
+        "ability": "levitate",
+        "moves": [
+          "thunderbolt"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "rhyperior",
+        "ability": "lightningrod",
+        "moves": [
+          "weatherball",
+          "protect"
+        ]
+      },
+      {
+        "species": "metagross",
+        "ability": "clearbody",
+        "item": "airballoon",
+        "moves": [
+          "weatherball",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "The opponents are dummies: Rhyperior (Lightning Rod) on the left and Metagross (holding an Air Balloon) on the right, each with Weather Ball and Protect. With no weather, Weather Ball is Normal-type, so it can't touch Rotom (Ghost) and does 21-26 a hit to Garchomp (of 183; more on a critical hit).",
+    "State 0: Analyze. Player 1 has 6 options. Garchomp's are Earthquake, Dragon Claw at Rhyperior and Protect. Rotom's are Thunderbolt at either foe: it has no other attack, so both stay, though both are now rated 0. Before the fix, the estimate read only the type chart: it counted Earthquake as hitting your own Rotom and Metagross, with the spread cut, so it left Earthquake out and offered Dragon Claw at either foe instead.",
+    "Open a cell where Garchomp uses Earthquake and neither foe Protects. On Earthquake's step, Metagross shows 'Immune' (it holds the Air Balloon), and so does your own Rotom (Levitate). Rhyperior takes 116-138 of 190 (more on a critical hit). That is full power: only one Pokémon is really hit, so the spread cut doesn't apply. With the cut it would be 84-102. A foe that Protects shows 'Protected' instead.",
+    "Open a cell where Rotom uses Thunderbolt at Metagross and Rhyperior doesn't Protect. The Thunderbolt step notes 'Thunderbolt was drawn to Rhyperior (P2) (lightningrod)' and 'Rhyperior (P2)'s Sp. Atk rose by 1 (stage +1)', and Rhyperior shows 'Immune · Lightning Rod'. Thunderbolt at Rhyperior shows the same Immune and boost, with no redirect note. If Rhyperior Protects, the Thunderbolt is still drawn to it and shows 'Protected'. (If a critical Earthquake knocks Rhyperior out first, the Thunderbolt goes to Metagross.)",
+    "Press 'Go to State 1 →' from a cell where Rotom's Thunderbolt reached Rhyperior. Rhyperior's card shows its Sp. Atk +1 on the field's plate ('SpA +1'), and Metagross still holds its Air Balloon. Analyze: the same 6 options as State 0."
+  ]
+}

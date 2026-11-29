@@ -41,6 +41,8 @@ src/champions/
     status.py      major status: apply, immunities, sleep/freeze before a move, residual damage
     handlers/      items (berries, herbs, seeds, Leftovers, Rocky Helmet, Life Orb, Eject Button, Red Card...), self_drop, secondary, recoil/drain, protect, entry (Intimidate), foe_drop, status, volatile
     replay.py      save/load/play replays; snapshot/restore
+    decisions.py   who a move really hits and what stops it, as pure functions: the move stages, the solver, position
+                   scoring and the live page all ask these (decision 034)
     recorder.py    play one turn, or a battle's opening, and capture the engine's state after every event of it
     steps.py       turn those frames into the explorer's animation steps; the board and arena shapes
   explore/     the explorer: a stateless server (server.py, api.py), the one board builder (board.py), seeded cases

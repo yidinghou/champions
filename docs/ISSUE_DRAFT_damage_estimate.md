@@ -1,7 +1,8 @@
 # DRAFT issue: the solver's quick damage estimate ignores abilities and items that block moves
 
-Status: working paper from the original build. `specs/005-blocked-moves.md` rebuilds this work (GitHub #30). "Done"
-below and its numbers describe the original build, not this tree.
+Status: done. `specs/005-blocked-moves.md` rebuilt this work (GitHub #30); decision 034 in `DECISIONS.md` records it,
+with this tree's measures and the open follow-ups. This paper is not kept up to date: "Done" below, its function names
+and its numbers describe the original build.
 
 ## What goes wrong
 

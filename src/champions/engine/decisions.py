@@ -1,0 +1,144 @@
+"""The engine's answers to "who does this move really hit, and what stops it?", as pure functions.
+
+Nothing here logs, heals, boosts, rolls or changes any state. The engine's own move stages ask these and then act;
+the solver, position scoring and the live page ask the same ones, so there is one copy of each rule.
+"""
+from __future__ import annotations
+
+from collections import namedtuple
+
+from ..calc.abilities import breaks
+from ..calc.damage import damage
+from ..calc.field import is_grounded
+from ..calc.typechart import is_immune
+from . import arena
+from .effects_table import move_effects
+from .errors import Unsupported
+from .teams import moves_data
+
+SINGLE_TARGET = ("normal", "any")                       # these retarget and can be drawn away
+SPREAD = ("allAdjacent", "allAdjacentFoes")             # these take the spread cut when they hit two or more
+HITS_A_FOE = SINGLE_TARGET + SPREAD                     # the target kinds that can hit a chosen foe
+REDIRECT_MOVES = ("followme", "ragepowder")
+REDIRECT_ABILITY = {"Electric": "lightningrod", "Water": "stormdrain"}
+ABSORB = {                         # ability -> (move type, what it does)
+    "lightningrod": ("Electric", ("boost", "spa")), "stormdrain": ("Water", ("boost", "spa")),
+    "sapsipper": ("Grass", ("boost", "atk")), "motordrive": ("Electric", ("boost", "spe")),
+    "voltabsorb": ("Electric", ("heal", 4)), "waterabsorb": ("Water", ("heal", 4)),
+}
+SCRAPPY_HITS = ("ghost",)
+
+# mons: who the move is aimed at. drawn_from: who it was aimed at before something redirected it, else None.
+Targets = namedtuple("Targets", "mons drawn_from cause")
+
+
+def move_used(battle, user, move_id):
+    """The move's data as `user` would use it now: -ate abilities and Weather Ball have set its type."""
+    return arena.adjust_move(battle, moves_data()[move_id], move_effects(move_id), user)
+
+
+def ignore_for(user, move, target=None):
+    """The type immunities this hit ignores."""
+    if user.ability == "scrappy" and move["type"] in ("Normal", "Fighting"):
+        return SCRAPPY_HITS
+    if target is not None and target.item == "ironball" and move["type"] == "Ground":
+        return ("flying",)                                   # Iron Ball: a Flying type takes neutral Ground damage
+    return ()
+
+
+def absorbed_by(user, move, target):
+    """What `target`'s ability does with this move if it eats it, as (kind, arg), else None."""
+    if target is user or breaks(user, target):
+        return None
+    entry = ABSORB.get(target.ability)
+    return entry[1] if entry and move["type"] == entry[0] else None
+
+
+def immunity(user, move, target, effects=None):
+    """Why `target` is immune to this move: "bulletproof", "ungrounded" or "type", else None.
+    A status move is checked only if its effects say the type chart applies to it (Thunder Wave)."""
+    if target is user:
+        return None
+    if (move["category"] == "Status" or not move["base_power"]) and not (effects or {}).get("type_immunity"):
+        return None
+    broken = breaks(user, target)
+    if target.ability == "bulletproof" and "bullet" in move["flags"] and not broken:
+        return "bulletproof"
+    # Levitate (unless Mold Breaker) and Air Balloon lift; Iron Ball grounds
+    if move["type"] == "Ground" and "flying" not in target.types \
+            and not is_grounded(target, "noability" if broken else None):
+        return "ungrounded"
+    return "type" if is_immune(move["type"], target.types, ignore_for(user, move, target)) else None
+
+
+def blocked(user, move, target, effects=None):
+    """Why this move does nothing to `target`, or None. Absorbing comes before immunity, as in the engine's steps."""
+    if absorbed_by(user, move, target):
+        return "absorbed"
+    return immunity(user, move, target, effects)
+
+
+def _powder_immune(user):
+    return "grass" in user.types or user.ability == "overcoat"
+
+
+def redirected_to(battle, user, move, target):
+    """(who really takes a move aimed at `target`, what drew it or None)."""
+    if battle.format != "doubles" or move["target"] not in SINGLE_TARGET or user.ability == "stalwart":
+        return target, None
+    foes = [m for _, m in battle.sides[1 - user.side].alive_active()]
+    drawn = [(m.volatiles[k], k, m) for m in foes for k in REDIRECT_MOVES if k in m.volatiles]
+    if "ragepowder" in {k for _, k, _ in drawn} and _powder_immune(user):
+        drawn = [d for d in drawn if d[1] != "ragepowder"]
+    if drawn:
+        _, cause, mon = max(drawn, key=lambda d: d[0])          # the latest one to use it
+    else:
+        cause = REDIRECT_ABILITY.get(move["type"])
+        holders = [m for s in battle.sides for _, m in s.alive_active() if m is not user and m.ability == cause]
+        if not holders:
+            return target, None
+        from .turn import speed
+        mon = max(holders, key=lambda m: speed(battle, m))
+    return (mon, cause) if mon is not target else (target, None)
+
+
+def targets(battle, user, chosen, move):
+    """Who the move is aimed at, by its target kind. chosen: (side, slot) the player picked, or None. A fainted or
+    empty choice retargets to a living foe, and a single-target move can then be redirected."""
+    kind = move["target"]
+    foes = [m for _, m in battle.sides[1 - user.side].alive_active()]
+    ally = [m for _, m in battle.sides[user.side].alive_active() if m is not user]
+    if kind in SINGLE_TARGET:
+        target = battle.mon(*chosen) if chosen else None
+        if target is None or target.fainted:
+            target = foes[0] if foes else None
+        if target is None:
+            return Targets([], None, None)
+        mon, cause = redirected_to(battle, user, move, target)
+        return Targets([mon], target if cause else None, cause)
+    if kind == "self" or kind in ("allyTeam", "all", "allySide"):
+        mons = [user]                      # the last three act on the party or the whole field, via their handlers
+    elif kind == "allAdjacentFoes":
+        mons = foes
+    elif kind == "allAdjacent":
+        mons = foes + ally
+    elif kind == "adjacentAlly":
+        mons = ally
+    else:
+        raise Unsupported(f"target kind not modeled: {kind}")
+    return Targets(mons, None, None)
+
+
+def landing(battle, user, move, mons, effects=None):
+    """Those of `mons` the move really reaches, in the engine's step order: Psychic Terrain, absorb, immunity."""
+    return [t for t in mons if not arena.blocks_priority(battle, user, t, move["priority"])
+            and not blocked(user, move, t, effects)]
+
+
+def hit_damage(user, target, move, roll, spread=False, weather=None, doubles=False):
+    """The damage one hit does: 0 if the move is blocked, with Scrappy and Iron Ball applied. The one place the
+    estimate, switch scoring, position scoring and the live calc get damage."""
+    if blocked(user, move, target):
+        return 0
+    return damage(user, target, move, roll=roll, spread=spread, ignore_immunity_to=ignore_for(user, move, target),
+                  weather=weather, doubles=doubles)

@@ -11,7 +11,7 @@ import os
 import threading
 from concurrent.futures.process import BrokenProcessPool
 
-from ..engine import teams
+from ..engine import decisions, teams
 from ..engine.actions import Move, Switch
 from ..engine.effects_table import is_supported_ability, is_supported_move
 from ..engine.handlers.field import TRICK_ROOM_TURNS
@@ -108,18 +108,12 @@ def _field(b, placed, req):
 
 
 def _targets(b, side, c, data):
-    """Names of the Pokémon a move hits: its chosen target, or every foe (and ally) a spread move reaches."""
-    kind = data["target"]
-    foes = [m for _, m in b.sides[1 - side].alive_active()]
-    ally = [m for _, m in b.sides[side].alive_active() if m is not b.sides[side].mon_at(c.slot)]
-    if kind in ("normal", "any"):
-        t = b.mon(*c.target) if getattr(c, "target", None) else None
-        return [t] if t is not None else []
-    if kind == "allAdjacentFoes":
-        return foes
-    if kind == "allAdjacent":
-        return foes + ally
-    return []
+    """Names of the Pokémon a move hits, as the engine's target stage would find them: its chosen target (or whoever
+    draws the move away, or a living foe if that one has fainted), or every foe (and ally) a spread move is aimed at."""
+    if data["target"] not in decisions.HITS_A_FOE:
+        return []
+    user = b.sides[side].mon_at(c.slot)
+    return decisions.targets(b, user, getattr(c, "target", None), decisions.move_used(b, user, c.move)).mons
 
 
 def _action(b, side, c):
