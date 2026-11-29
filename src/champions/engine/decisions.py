@@ -27,9 +27,16 @@ ABSORB = {                         # ability -> (move type, what it does)
     "voltabsorb": ("Electric", ("heal", 4)), "waterabsorb": ("Water", ("heal", 4)),
 }
 SCRAPPY_HITS = ("ghost",)
+CHARGING = "charging"                                   # where a two-turn move's charge is held (see charge.py)
 
 # mons: who the move is aimed at. drawn_from: who it was aimed at before something redirected it, else None.
 Targets = namedtuple("Targets", "mons drawn_from cause")
+
+
+def locked_move(mon):
+    """(move, target slot or None) if the Pokemon is charging and so must use that move there, else None."""
+    held = mon.volatiles.get(CHARGING)
+    return (held["move"], tuple(held["target"]) if held["target"] else None) if held else None
 
 
 def move_used(battle, user, move_id):

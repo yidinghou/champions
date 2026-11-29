@@ -1,6 +1,6 @@
 """One move, as fixed stages. Each stage removes targets from ctx.targets or stops the move, and logs why.
 
-can_move -> targets -> protect -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
+can_move -> (a two-turn move's charge turn ends here) -> targets -> protect -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
 A target removed by a stage gets no later stage: no damage, no effects, no self-drop.
 """
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .. import pivot
+from .. import charge, decisions, pivot
 from ..effects_table import move_effects
 from ..hooks import fire
 from ..teams import moves_data
@@ -77,7 +77,11 @@ def run_move(battle, user, move_id, chosen=None, pivot_to=None):
         move = {**move, "sheer": True}
     ctx = MoveContext(battle, user, move_id, move, effects, chosen, pivot_to)
     ctx.pranked = user.ability == "prankster" and move["category"] == "Status"
+    locked = decisions.locked_move(user)
+    releasing = bool(locked) and locked[0] == move_id
     if not can_move.check(ctx):
+        if locked:
+            user.remove_volatile(decisions.CHARGING)         # a user that can't move loses its charge
         return ctx
     battle.log_event("move", mon=user.ref, move=move_id)
     user.last_move = move_id
@@ -87,7 +91,12 @@ def run_move(battle, user, move_id, chosen=None, pivot_to=None):
         battle.log_event("ability", mon=user.ref, ability="protean", types="/".join(user.types))
     if user.item == "choicescarf" and "choicelock" not in user.volatiles:
         user.add_volatile("choicelock", move_id)
-    user.pp[move_id] = max(0, user.pp.get(move_id, 0) - 1)
+    if releasing:
+        user.remove_volatile(decisions.CHARGING)             # its PP was spent on the charge turn
+    else:
+        user.pp[move_id] = max(0, user.pp.get(move_id, 0) - 1)
+        if "charge" in effects and charge.charge_turn(ctx):
+            return ctx                                       # nothing to stop it yet: targets come on the hit
     for stage in STAGES:
         stage(ctx)
         if ctx.stopped or not ctx.targets:

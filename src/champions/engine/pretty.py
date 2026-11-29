@@ -37,7 +37,7 @@ STATUS_WORDS = {"brn": "burned", "psn": "poisoned", "tox": "badly poisoned", "pa
                 "slp": "asleep", "frz": "frozen"}
 VOLATILE_WORDS = {"confusion": "confused", "taunt": "taunted", "encore": "encored", "disable": "disabled",
                   "leechseed": "seeded", "trapped": "trapped", "yawn": "drowsy", "substitute": "behind a substitute", "followme": "the center of attention", "ragepowder": "the center of attention", "choicelock": "locked into a move"}
-HIDDEN_VOLATILES = {"protect_chain"}      # engine bookkeeping, not something a player sees
+HIDDEN_VOLATILES = {"protect_chain", "charging"}      # engine bookkeeping, not something a player sees
 from .arena import TERRAIN_WORDS, WEATHER_WORDS  # noqa: E402
 from .items import item_name  # noqa: E402
 from .screens import SIDE_WORDS  # noqa: E402
@@ -93,6 +93,11 @@ def hp_table(b):
 def _describe(e):
     """One line for an event, or None to hide it."""
     d, k = e.data, e.kind
+    if k == "volatile" and "charging" in (d.get("add"), d.get("remove")):
+        return None                                  # the `prepare` line says it
+    if k == "prepare":
+        from .charge import prepare_text
+        return f"{mon_name(d['mon'])} {prepare_text(d['move'])}"
     if k == "damage":
         return f"{mon_name(d['mon'])} takes {d['amount']} damage ({d['hp']})"
     if k == "recoil":

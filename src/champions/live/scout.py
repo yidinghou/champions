@@ -13,7 +13,8 @@ from functools import lru_cache
 from itertools import product
 
 from ..calc.damage import ROLLS
-from ..engine import decisions, teams
+from ..engine import arena, decisions, teams
+from ..engine.effects_table import MOVES
 from ..engine.arena import SPEED_ABILITIES
 from ..engine.items import item_name
 from ..engine.pretty import move_name
@@ -204,7 +205,7 @@ def _rolls(a, d, move, weather, spread):
 
 def _hit(a, d, mid, weather):
     """The calc for one attacker, move and target: percent range and the chance to OHKO and 2HKO."""
-    move = teams.moves_data()[mid]
+    move = arena.with_weakness(teams.moves_data()[mid], MOVES.get(mid, {}))     # Solar Beam is weaker in rain
     spread = move["target"] in decisions.SPREAD
     rolls = _rolls(a, d, move, weather, spread)
     if not rolls[-1]:
