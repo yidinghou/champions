@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import threading
 
+from .. import rustbin
 from ..engine import game, pretty
 from ..engine.actions import from_dict
+from ..engine.errors import Unsupported
 from ..engine.recorder import frame_state, record_turn
 from ..engine.replay import restore, snapshot
 from ..engine.steps import arena_view, board_view, turn_steps
-from ..solver.mcts import solve_mcts
+from ..solver.native import solve_mcts
 from ..solver.rollout import ROOT
 from . import board
 
@@ -17,9 +19,9 @@ SEARCH_SEED = 1
 MAX_BUDGET = 120
 LOG_LINES = 80
 
-# One search or turn at a time. The turn recorder wraps engine functions that the Python search also calls while it
-# records, so the two must never overlap.
-ENGINE_LOCK = threading.Lock()
+# One recorded turn at a time: the turn recorder replaces engine functions while it records, so two recordings must
+# never overlap. Searches don't take it: each is its own Rust process.
+RECORDER_LOCK = threading.Lock()
 
 
 class ApiError(Exception):
@@ -74,8 +76,10 @@ def analyze(request, workers=1, search=solve_mcts):
     if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 < budget <= MAX_BUDGET:
         raise ApiError(f"budget must be between 0 and {MAX_BUDGET} seconds")
     battle = load(request)
-    with ENGINE_LOCK:
+    try:
         r = search(battle, budget=budget, seed=SEARCH_SEED, root=ROOT, workers=workers)
+    except (Unsupported, rustbin.RustUnavailable) as e:
+        raise ApiError(str(e)) from None
     if not r.row_actions or not r.col_actions or not r.row_actions[0] + r.col_actions[0]:
         raise ApiError("no choices to analyze")
     x, y, matrix, counts = r.row_mix, r.col_mix, r.matrix, r.stats.counts
@@ -103,7 +107,7 @@ def play(battle, choices, seed=None):
     it was. seed: the turn's luck; None uses the battle's own."""
     before, start = frame_state(battle), len(battle.log)
     boards = board.board(battle)
-    with ENGINE_LOCK:
+    with RECORDER_LOCK:
         try:
             after, frames, groups = record_turn(battle, choices, seed)
         except ValueError as e:

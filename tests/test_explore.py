@@ -2,6 +2,7 @@
 import json
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -14,6 +15,7 @@ from champions.engine.replay import restore, snapshot
 from champions.engine.teams import build_battle
 from champions.explore import api, board, cases
 from champions.explore.server import FILES, STATIC, Explorer, serve
+from tests.rust_support import needs_rust, why_not
 
 BUDGET = 0.2
 
@@ -52,6 +54,8 @@ class Server(unittest.TestCase):
             return e.code, json.loads(e.read())
 
     def analyzed(self, state=None):
+        if why_not():
+            self.skipTest(why_not())                    # Analyze searches in Rust
         code, reply = self.post("/api/analyze", {"state": state or self.start["state"], "budget": BUDGET})
         self.assertEqual(code, 200, reply)
         return reply
@@ -110,6 +114,7 @@ class Server(unittest.TestCase):
                 if slot.get("cat") == "status":
                     self.assertEqual(slot["move"], "Protect")
 
+    @needs_rust
     def test_the_coin_flip_goes_both_ways(self):
         """All four at 1 HP. One pair wins for Player 1; another leaves a lone Snorlax with no Protect against two
         faster foes, and the search reads that state as lost."""
@@ -134,6 +139,32 @@ class Server(unittest.TestCase):
         self.assertLess(api.analyze({"state": lost["state"], "budget": BUDGET})["value"], -0.9)
         with self.assertRaisesRegex(api.ApiError, "the game is over"):
             api.analyze({"state": next(r for r in wins if r["winner"] == 0)["state"], "budget": BUDGET})
+
+    @needs_rust
+    def test_two_analyses_run_side_by_side(self):
+        budget, took, codes = 1.5, [], []
+
+        def one():
+            start = time.perf_counter()
+            codes.append(self.post("/api/analyze", {"state": self.start["state"], "budget": budget})[0])
+            took.append(time.perf_counter() - start)
+
+        threads = [threading.Thread(target=one) for _ in range(2)]
+        start = time.perf_counter()
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(codes, [200, 200])
+        self.assertLess(time.perf_counter() - start, 1.6 * budget, took)     # not one after the other
+
+    @needs_rust
+    def test_a_state_rust_cannot_search_is_a_400_naming_it(self):
+        state = json.loads(json.dumps(self.start["state"]))
+        state["sides"][0]["team"][0]["volatiles"]["smackdown"] = True
+        self.assertEqual(self.post("/api/analyze", {"state": state, "budget": BUDGET}),
+                         (400, {"error": "volatile not modeled: smackdown"}))
+        self.analyzed()                                                       # and the server carries on
 
     # ---- step
     def test_the_same_seed_gives_the_same_reply(self):
@@ -169,6 +200,7 @@ class Server(unittest.TestCase):
         for step in reply["steps"]:
             self.assertLessEqual({"k", "board", "arena"}, set(step))
 
+    @needs_rust
     def test_stepping_leaves_the_state_it_came_from_alone(self):
         before = json.dumps(self.start["state"])
         r = api.analyze({"state": self.start["state"], "budget": BUDGET})

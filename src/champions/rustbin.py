@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CRATE = ROOT / "rust"
 BINARY = CRATE / "target" / "release" / "champions-rs"
 DATA_NAME = "engine_data.json"              # beside the binary, which finds it relative to its own location
+STDERR_QUOTED = 600                         # how much of a failed run's error output an error repeats
 
 
 class RustUnavailable(RuntimeError):
@@ -108,7 +109,8 @@ def run(command, items_in, *flags, binary=BINARY):
     """Run one command on a list of input items. Returns (the output lines as objects, the timing line)."""
     done = subprocess.run([str(binary), command, "-", *flags], input=json.dumps(items_in), capture_output=True, text=True)
     if done.returncode:
-        raise RustUnavailable(done.stderr.strip() or f"champions-rs exited with {done.returncode}")
+        end = done.stderr.strip()[-STDERR_QUOTED:] or "(nothing on standard error)"
+        raise RustUnavailable(f"champions-rs failed (exit {done.returncode}): {end}")
     return [json.loads(line) for line in done.stdout.splitlines()], done.stderr.strip()
 
 
