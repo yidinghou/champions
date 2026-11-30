@@ -2,6 +2,7 @@
 
 use crate::data::{data, intern, key, Id, LONG_STATS, SPE};
 use crate::effects;
+use crate::few::Few;
 use crate::json::Json;
 use crate::moves;
 use crate::rng::Random;
@@ -163,7 +164,7 @@ fn check_item(item: Option<Id>) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_teams(b: &Battle) -> Result<(), String> {
+pub fn validate_teams(b: &Battle) -> Result<(), String> {
     for side in &b.sides {
         for m in &side.team {
             check_ability(m.ability)?;
@@ -209,7 +210,7 @@ pub fn build_battle(teams: &Json, seed: u64, format: &str) -> Result<Battle, Str
 pub fn start(b: &mut Battle, seed: i64) -> Result<(), String> {
     validate_teams(b)?;
     let format = if b.doubles { "doubles" } else { "singles" };
-    b.log("start", vec![("format", V::S(format)), ("seed", V::I(seed))]);
+    b.log("start", [("format", V::S(format)), ("seed", V::I(seed))]);
     b.arena.moved.clear();
     for who in rules::by_speed(b) {
         send_in(b, who);
@@ -253,7 +254,7 @@ pub fn run_switch(b: &mut Battle, side: usize, slot: usize, to: usize, cause: Op
     }
     b.sides[side].active[slot] = Some(to);
     let new = (side, to);
-    b.log_mon("switch", new, vec![("slot", V::I(slot as i64)), ("cause", V::opt(cause))]);
+    b.log_mon("switch", new, [("slot", V::I(slot as i64)), ("cause", V::opt(cause))]);
     if let Some(passing) = passing {
         if let Some(stages) = passing.stages {
             b.mon_mut(new).stages = stages;
@@ -268,7 +269,7 @@ pub fn run_switch(b: &mut Battle, side: usize, slot: usize, to: usize, cause: Op
 
 /// Every Move and Switch the side could choose, per active slot.
 pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(32);
     let s = &b.sides[side];
     let bench = rules::switch_candidates(b, side);
     for (slot, who) in b.alive_active(side) {
@@ -277,7 +278,7 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
             out.push(Choice::Move { side, slot, mv, target, mega: false, pivot_to: None });
             continue;
         }
-        let mut foes: Vec<usize> = b.alive_active(1 - side).into_iter().map(|(slot, _)| slot).collect();
+        let mut foes: Few<usize> = b.alive_active(1 - side).into_iter().map(|(slot, _)| slot).collect();
         if foes.is_empty() {
             foes.push(0);
         }
@@ -287,12 +288,9 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
                 continue;
             }
             for fslot in &foes {
-                let pivots: Vec<Option<usize>> = if entry.effects.pivot.is_some() && bench.len() > 1 {
-                    bench.iter().map(|i| Some(*i)).collect()
-                } else {
-                    vec![None]
-                };
-                for pivot_to in pivots {
+                // a pivot move names its replacement when there is a choice of them
+                let named = entry.effects.pivot.is_some() && bench.len() > 1;
+                for pivot_to in bench.iter().map(|i| Some(*i)).filter(|_| named).chain((!named).then_some(None)) {
                     let target = Some((1 - side, *fslot));
                     out.push(Choice::Move { side, slot, mv, target, mega: false, pivot_to });
                     if rules::can_evolve(b, who) {
@@ -331,7 +329,7 @@ fn order_key(a: &Action, reverse: bool) -> (u8, i64, i64) {
 }
 
 fn order_actions(b: &mut Battle, chosen: &[(Choice, Who)]) -> Vec<Action> {
-    let mut actions = Vec::new();
+    let mut actions = Vec::with_capacity(8);
     for (c, who) in chosen {
         let sp = speed(b, *who);
         match c {
@@ -346,22 +344,20 @@ fn order_actions(b: &mut Battle, chosen: &[(Choice, Who)]) -> Vec<Action> {
     }
     let reverse = b.arena.trick_room != 0;
     actions.sort_by_key(|a| order_key(a, reverse));
-    let mut out = Vec::new();
     let mut i = 0;
     while i < actions.len() {
         let mut j = i;
         while j < actions.len() && order_key(&actions[j], reverse) == order_key(&actions[i], reverse) {
             j += 1;
         }
-        let mut group = actions[i..j].to_vec();
-        while group.len() > 1 {
-            let at = b.randint(0, group.len() as i64 - 1, "speed_tie") as usize;
-            out.push(group.remove(at));
+        // draw one of those left, move it to the front of them, and go on to the next
+        for next in i..j - 1 {
+            let at = b.randint(0, (j - next) as i64 - 1, "speed_tie") as usize;
+            actions[next..=next + at].rotate_right(1);
         }
-        out.extend(group);
         i = j;
     }
-    out
+    actions
 }
 
 fn chosen_mon(chosen: &[(Choice, Who)], spot: (usize, usize)) -> Option<Who> {
@@ -406,7 +402,7 @@ fn check_winner(b: &mut Battle) -> bool {
     }
     let winner = if alive[0] { 0 } else if alive[1] { 1 } else { -1 };
     b.winner = Some(winner);
-    b.log("win", vec![("side", V::I(winner))]);
+    b.log("win", [("side", V::I(winner))]);
     true
 }
 
@@ -428,7 +424,7 @@ fn request_replacements(b: &mut Battle) {
 fn run_residuals(b: &mut Battle) {
     rules::weather_residual(b);
     rules::terrain_heal(b);
-    for who in rules::by_speed(b).into_iter().filter(|w| b.mon(*w).item.is_some()).collect::<Vec<_>>() {
+    for who in rules::by_speed(b).into_iter().filter(|w| b.mon(*w).item.is_some()).collect::<Few<_>>() {
         effects::on_residual(b, who);
     }
     for who in rules::by_speed(b) {
@@ -468,13 +464,73 @@ fn run_residuals(b: &mut Battle) {
     if b.arena.trick_room != 0 {
         b.arena.trick_room -= 1;
         if b.arena.trick_room == 0 {
-            b.log("field", vec![("effect", V::S("trick_room")), ("end", V::B(true)), ("cause", V::S("expired"))]);
+            b.log("field", [("effect", V::S("trick_room")), ("end", V::B(true)), ("cause", V::S("expired"))]);
         }
     }
     rules::terrain_tick(b);
 }
 
-/// Play one turn. The choices must be legal: they come from `legal_choices`.
+/// Refuse bad choices before anything changes.
+pub fn validate(b: &Battle, choices: &[Choice]) -> Result<(), String> {
+    let mut seen: Vec<(usize, usize)> = Vec::new();
+    let mut evolving = [false, false];
+    let open = |side: usize, to: usize| {
+        let s = &b.sides[side];
+        to < s.team.len() && !s.team[to].fainted() && !s.active.contains(&Some(to))
+    };
+    for c in choices {
+        let (side, slot) = c.spot();
+        let Some(who) = b.at(side, slot).filter(|w| !b.mon(*w).fainted()) else {
+            return Err(format!("no active mon at side {side} slot {slot}"));
+        };
+        if seen.contains(&(side, slot)) {
+            return Err(format!("two choices for side {side} slot {slot}"));
+        }
+        seen.push((side, slot));
+        let mon = b.mon(who);
+        if let Some((held, at)) = locked_move(mon) {
+            let releases = matches!(c, Choice::Move { mv, target, mega: false, pivot_to: None, .. }
+                                    if *mv == held && *target == at);
+            if !releases {
+                return Err(format!("{} is charging {held} and must use it", mon.species));
+            }
+        }
+        match c {
+            Choice::Switch { to, .. } => {
+                if !open(side, *to) {
+                    return Err(format!("illegal switch to {to}"));
+                }
+                if rules::is_trapped(b, who) {
+                    return Err(format!("{} is trapped and cannot switch", mon.species));
+                }
+            }
+            Choice::Move { mv, pivot_to, mega, .. } => {
+                if !mon.moves.contains(mv) {
+                    return Err(format!("{} does not know {mv}", mon.species));
+                }
+                rules::move_data(mv)?;
+                if pivot_to.is_some_and(|to| !open(side, to)) {
+                    return Err("illegal pivot target".into());
+                }
+                if !rules::choice_allows(mon, mv) {
+                    return Err(format!("{} is locked into a move by its Choice item", mon.species));
+                }
+                if *mega {
+                    if rules::mega_form(mon).is_none() {
+                        return Err(format!("{} cannot Mega Evolve", mon.species));
+                    }
+                    if mon.mega || b.sides[side].mega_used || evolving[side] {
+                        return Err(format!("side {side} has already used Mega Evolution"));
+                    }
+                    evolving[side] = true;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Play one turn. The choices must be legal (`legal_choices` gives such ones; `validate` checks others).
 pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     let chosen: Vec<(Choice, Who)> = choices
         .iter()
@@ -486,7 +542,7 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     b.turn += 1;
     b.arena.moved.clear();
     let turn = b.turn;
-    b.log("turn", vec![("number", V::I(turn))]);
+    b.log("turn", [("number", V::I(turn))]);
     let mut queue = order_actions(b, &chosen);
     while !queue.is_empty() {
         resort(b, &mut queue, &chosen);

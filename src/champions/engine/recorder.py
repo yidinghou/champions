@@ -1,8 +1,8 @@
 """The turn recorder: play one turn, or a battle's opening, and capture the engine's own state after every event of it.
 
 It is the one way to record a turn. The explorer's animation and saved games both go through it, and `steps.py`
-turns its frames into steps. It wraps engine functions while it records, so a recording must never overlap another
-use of the engine in the same process (the explorer holds one lock for both).
+turns its frames into steps. It wraps engine functions while it records, so a recording must never overlap another one, or anything else that
+plays turns in the same process (the explorer holds a lock around recordings; its searches run in Rust, outside it).
 """
 from __future__ import annotations
 

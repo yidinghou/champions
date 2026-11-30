@@ -170,3 +170,25 @@ match the Python one exactly, and the gate checks that on every run (docs/ENGINE
 0.0087 ms: 20 times as fast, about 7,150 games a second. The spec expected 49 times, from 0.44 ms a turn in Python;
 its Rust figure (0.009) matches, so the gap is in how fast Python ran. Reproduce: `python3 rust/compare.py bench`.
 
+## 037 · Analyze searches in Rust, equal to the Python search
+
+The playouts were already Rust-fast, but the tree search ran in Python, so Analyze got only a few thousand iterations.
+The search is now ported too, and the explorer's Analyze runs it.
+
+- **Equal, not similar.** At a fixed iteration count both searches give the same options, counts, matrix, mixes, value
+  and tree size, from a replayed game and from a snapshot. The gate checks 20 positions. That needs the same draws
+  from the search's own random stream, positions sharing a node exactly when Python's keys are equal, and Python 3.12's
+  compensated sum wherever Python uses `sum()`.
+- **One way in** (`solver/native.py`), a drop-in for the Python search. No fallback: without a binary the explorer
+  stops at startup, because a silent switch would show slower, different numbers.
+- **No lock around searches.** Each is its own process. The lock left guards only the turn recorder.
+
+**Measured** (this machine): 302 iterations a second in Python, 12,400 in Rust on one thread (41 times) and 57,441 on
+ten (190 times). At 3 s, State 0 of the cases gets 33,000 to 141,000 iterations, 35 to 43 times Python's. The spec
+expected 62 and 300 times, from 160 a second in Python; its Rust figures (10,300 and 54,000) are met. Reproduce:
+`python3 rust/compare.py mcts-bench`.
+
+**What changes for the person using it.** With about 40 times the iterations, shares settle much further. Where every
+cell of a position is within 0.01 of the others, the mix no longer stays even: regret matching leans on the tiny
+differences, and options fold under 5% that a short search left level. Shares in such a position mean little.
+

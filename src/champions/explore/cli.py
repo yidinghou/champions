@@ -3,6 +3,7 @@ import argparse
 import sys
 import webbrowser
 
+from .. import rustbin
 from ..engine.recorder import record_start
 from . import cases
 from .server import Explorer, serve
@@ -26,8 +27,10 @@ def main(argv=None):
             opening = cases.load_teams(args.teams, args.seed, record_start)
         else:
             opening = cases.build(cases.DEFAULT_TEAMS, args.seed, "the built-in teams", record_start)
-        server = serve(Explorer(opening, args.budget, args.workers), args.port)
-    except cases.CaseError as e:
+        app = Explorer(opening, args.budget, args.workers)
+        rustbin.build()                         # Analyze runs in Rust: don't open a page where it can only fail
+        server = serve(app, args.port)
+    except (cases.CaseError, rustbin.RustUnavailable) as e:
         sys.exit(str(e))
     except OSError as e:
         sys.exit(f"cannot serve on port {args.port}: {e.strerror or e}")

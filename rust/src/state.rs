@@ -1,6 +1,7 @@
 //! Plain battle state, as engine/state.py. Mutators log events, so the log is a complete record of what happened.
 
 use crate::data::{data, intern, Id, STAGE_NAMES};
+use crate::few::Few;
 use crate::json::Json;
 use crate::rng::Random;
 
@@ -29,6 +30,7 @@ impl V {
     }
 }
 
+#[derive(Clone)]
 pub struct Event {
     pub turn: i64,
     pub kind: Id,
@@ -105,6 +107,7 @@ impl Volatile {
 /// Where a Pokemon is: (side, index in the team).
 pub type Who = (usize, usize);
 
+#[derive(Clone)]
 pub struct Mon {
     pub species: Id,
     pub id: Id,
@@ -173,6 +176,7 @@ impl Mon {
     }
 }
 
+#[derive(Clone)]
 pub struct Side {
     pub team: Vec<Mon>,
     /// team index per slot
@@ -197,7 +201,7 @@ impl Side {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Arena {
     /// (which, turns left)
     pub weather: Option<(Id, i64)>,
@@ -211,6 +215,7 @@ pub struct Arena {
 }
 
 /// The game's dice: every draw is logged with its label.
+#[derive(Clone)]
 pub struct Battle {
     pub sides: [Side; 2],
     pub rng: Random,
@@ -224,14 +229,15 @@ pub struct Battle {
 }
 
 impl Battle {
-    pub fn log(&mut self, kind: Id, data: Vec<(Id, V)>) {
+    /// The data becomes a list only when it is kept, so a search pays nothing for the log.
+    pub fn log(&mut self, kind: Id, data: impl Into<Vec<(Id, V)>>) {
         if self.record {
-            self.log.push(Event { turn: self.turn, kind, data });
+            self.log.push(Event { turn: self.turn, kind, data: data.into() });
         }
     }
 
     fn note(&mut self, label: Id, value: V) {
-        self.log("rng", vec![("label", V::S(label)), ("value", value)]);
+        self.log("rng", [("label", V::S(label)), ("value", value)]);
     }
     pub fn randint(&mut self, a: i64, b: i64, label: Id) -> i64 {
         let value = self.rng.randint(a, b);
@@ -272,7 +278,7 @@ impl Battle {
         self.slot_of(who).is_some()
     }
     /// (slot, who) for each living active Pokemon of a side.
-    pub fn alive_active(&self, side: usize) -> Vec<(usize, Who)> {
+    pub fn alive_active(&self, side: usize) -> Few<(usize, Who)> {
         let s = &self.sides[side];
         s.active
             .iter()
@@ -281,20 +287,23 @@ impl Battle {
             .filter(|(_, who)| !self.mon(*who).fainted())
             .collect()
     }
-    pub fn foes(&self, side: usize) -> Vec<Who> {
+    pub fn foes(&self, side: usize) -> Few<Who> {
         self.alive_active(1 - side).into_iter().map(|(_, who)| who).collect()
     }
     /// Every living active Pokemon, side 0's first.
-    pub fn all_active(&self) -> Vec<Who> {
+    pub fn all_active(&self) -> Few<Who> {
         (0..2).flat_map(|s| self.alive_active(s)).map(|(_, who)| who).collect()
     }
     pub fn has_living(&self, side: usize) -> bool {
         self.sides[side].team.iter().any(|m| !m.fainted())
     }
 
-    pub fn log_mon(&mut self, kind: Id, who: Who, mut data: Vec<(Id, V)>) {
-        data.insert(0, ("mon", V::S(self.mon(who).id)));
-        self.log(kind, data);
+    pub fn log_mon(&mut self, kind: Id, who: Who, data: impl Into<Vec<(Id, V)>>) {
+        if self.record {
+            let mut data = data.into();
+            data.insert(0, ("mon", V::S(self.mon(who).id)));
+            self.log(kind, data);
+        }
     }
 
     fn hp_text(&self, who: Who) -> V {
@@ -341,33 +350,35 @@ impl Battle {
         let before = m.stages[stat];
         let after = (before + n).clamp(-6, 6);
         m.stages[stat] = after;
-        let mut data = vec![("stat", V::S(STAGE_NAMES[stat])), ("change", V::I(after - before)), ("stage", V::I(after))];
-        data.extend(extra);
-        self.log_mon("boost", who, data);
+        if self.record {
+            let mut data = vec![("stat", V::S(STAGE_NAMES[stat])), ("change", V::I(after - before)), ("stage", V::I(after))];
+            data.extend(extra);
+            self.log_mon("boost", who, data);
+        }
         after - before
     }
 
     pub fn add_volatile(&mut self, who: Who, name: Id, value: Volatile) {
         self.mon_mut(who).set_vol(name, value);
-        self.log_mon("volatile", who, vec![("add", V::S(name))]);
+        self.log_mon("volatile", who, [("add", V::S(name))]);
     }
     pub fn remove_volatile(&mut self, who: Who, name: Id) {
         if self.mon_mut(who).pop_vol(name).is_some() {
-            self.log_mon("volatile", who, vec![("remove", V::S(name))]);
+            self.log_mon("volatile", who, [("remove", V::S(name))]);
         }
     }
     pub fn set_status(&mut self, who: Who, status: Id, turns: i64) {
         let m = self.mon_mut(who);
         m.status = Some(status);
         m.status_turns = turns;
-        self.log_mon("status", who, vec![("add", V::S(status))]);
+        self.log_mon("status", who, [("add", V::S(status))]);
     }
     pub fn cure_status(&mut self, who: Who) {
         let m = self.mon_mut(who);
         let old = m.status.take();
         m.status_turns = 0;
         if let Some(old) = old {
-            self.log_mon("status", who, vec![("cure", V::S(old))]);
+            self.log_mon("status", who, [("cure", V::S(old))]);
         }
     }
 

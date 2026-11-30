@@ -2,9 +2,13 @@
 """Does the Rust engine play as the Python one does? The Python engine is the reference.
 
     rust/compare.py parity [--meta N] [--random N] [--seed S] [--show K] [--dump FILE] [--file FILE]
+    rust/compare.py restore-parity [--meta N] [--random N] [--seed S] [--show K]
+    rust/compare.py mcts-parity [--positions N] [--iterations I] [--seed S] [--show K]
     rust/compare.py bench  [--games N] [--repeat R]
+    rust/compare.py mcts-bench [--positions N] [--iterations I] [--threads T]
 
-`parity` plays the same games in both engines and compares every event (each random draw is one) and the state digest
+`restore-parity` cuts games partway, hands Rust the snapshot there and lets both play on. `mcts-parity` runs both
+searches from the same positions at a fixed number of iterations, with Python's workers called one after another. `parity` plays the same games in both engines and compares every event (each random draw is one) and the state digest
 after the start and after each turn. It exits non-zero on any mismatch. `--dump` saves the failing games; `--file`
 plays a saved file again. `bench` times both engines on meta-team games.
 """
@@ -24,10 +28,12 @@ sys.path.insert(0, str(ROOT / "src"))
 from champions import rustbin, stats                                                     # noqa: E402
 from champions.engine import game, items, mega, teams                                    # noqa: E402
 from champions.engine.effects_table import INERT_ABILITIES, MODELED_ABILITIES, MOVES     # noqa: E402
-from champions.engine.replay import digest, log_to_list                                  # noqa: E402
-from champions.solver.rollout import random_choices                                      # noqa: E402
+from champions.engine.replay import digest, log_to_list, snapshot                        # noqa: E402
+from champions.solver import mcts                                                        # noqa: E402
+from champions.solver.rollout import ROOT as SEARCH_ROOT, TOURNAMENT_ROOT, random_choices  # noqa: E402
 
 MAX_TURNS = 60
+AFTER_CUT = 30                  # restore parity: how much further both engines play
 META_DIR = ROOT / "teams" / "meta"
 
 
@@ -111,6 +117,84 @@ def play(item, record=True):
     return json.loads(json.dumps(line)), battle.turn if battle is not None else 0
 
 
+def advance(item, turns):
+    """The item's game after up to `turns` random-policy turns, or None if it can't start or is over by then."""
+    rnd = random.Random(item["policy_seed"])
+    battle = game.start(item["teams"], item["seed"], item["format"])
+    played = []
+    while battle.winner is None and battle.turn < turns:
+        played.append(random_choices(battle, 0, rnd) + random_choices(battle, 1, rnd))
+        game.play_turn(battle, played[-1])
+    return (battle, played) if battle.winner is None else None
+
+
+def play_on(battle, policy_seed, max_turns):
+    """Play a battle on with the random policy, in the form of a `champions-rs run` line for a game given as a state."""
+    states, error, start = [digest(battle)], None, len(battle.log)
+    first, rnd = battle.turn, random.Random(policy_seed)
+    try:
+        while battle.winner is None and battle.turn < max_turns:
+            game.play_turn(battle, random_choices(battle, 0, rnd) + random_choices(battle, 1, rnd))
+            states.append(digest(battle))
+    except Exception as e:
+        error = str(e) or type(e).__name__
+    line = {"events": log_to_list(battle)[start:], "states": states, "error": error}
+    return json.loads(json.dumps(line)), battle.turn - first
+
+
+def position(state):
+    """A snapshot as Rust is sent it: without the event log, which it doesn't read."""
+    return {**state, "log": []}
+
+
+def restore_parity(args):
+    rnd = random.Random(args.seed)
+    games = meta_games(args.meta, rnd) + random_games(args.random, rnd)
+    started = time.perf_counter()
+    cut = []
+    for item in games:
+        turns = rnd.randint(1, 12)
+        reached = advance(item, turns)
+        if reached:
+            battle = reached[0]
+            cut.append((item, turns, battle, {"state": position(snapshot(battle)), "policy_seed": rnd.randrange(2 ** 31),
+                                              "max_turns": battle.turn + AFTER_CUT}))
+    binary = rustbin.build()
+    lines, _ = rustbin.run("run", [sent for *_, sent in cut], "--record", binary=binary)
+    return report("restore parity", started, args, [
+        (f"{item.get('label', '')} cut after {turns} turns: seed {item['seed']}, policy seed {item['policy_seed']} "
+         f"then {sent['policy_seed']}, {item['format']}", item, lambda b=battle, s=sent: play_on(b, s["policy_seed"],
+                                                                                          s["max_turns"]), rust)
+        for (item, turns, battle, sent), rust in zip(cut, lines)], len(cut) - len(lines))
+
+
+def report(name, started, args, checks, missing):
+    """Run each check's Python side, compare, print the mismatches and the one summary line. A check is
+    (title, the game item, a function giving (Python's line, turns), Rust's line). Returns the exit status."""
+    turns = events = draws = errors = 0
+    failed = []
+    for title, item, python_side, rust in checks:
+        python, played = python_side()
+        turns += played
+        events += len(python["events"])
+        draws += sum(1 for e in python["events"] if e["kind"] == "rng")
+        errors += python["error"] is not None
+        found = difference(python, rust)
+        if found:
+            failed.append((item, f"MISMATCH {title}\n{found}"))
+    for _, text in failed[:args.show]:
+        print(text)
+    if missing:
+        print(f"champions-rs returned {missing} fewer lines than games")
+    if failed and getattr(args, "dump", None):
+        Path(args.dump).write_text(json.dumps([item for item, _ in failed]))
+        print(f"failing games saved: rust/compare.py parity --file {args.dump}")
+    mismatches = len(failed) + missing
+    print(f"{name}: {len(checks)} games, {turns} turns, {events} events, {draws} draws, {errors} engine errors, "
+          f"{mismatches} mismatches ({time.perf_counter() - started:.1f} s)")
+    return 1 if mismatches else 0
+
+
 def _first_difference(a, b):
     for i in range(max(len(a), len(b))):
         if i >= len(a) or i >= len(b) or a[i] != b[i]:
@@ -163,29 +247,103 @@ def parity(args):
     started = time.perf_counter()
     binary = rustbin.build()
     lines, _ = rustbin.run("run", games, "--record", binary=binary)
-    turns = events = draws = errors = 0
-    failed = []
-    for item, rust in zip(games, lines):
-        python, played = play(item)
-        turns += played
-        events += len(python["events"])
-        draws += sum(1 for e in python["events"] if e["kind"] == "rng")
-        errors += python["error"] is not None
-        found = difference(python, rust)
-        if found:
-            failed.append((item, found))
-    for item, found in failed[:args.show]:
-        print(f"MISMATCH {item.get('label', '')}: seed {item['seed']}, policy seed {item['policy_seed']}, "
-              f"{item['format']}\n{found}")
-    if len(lines) != len(games):
-        print(f"champions-rs returned {len(lines)} lines for {len(games)} games")
-    if failed and args.dump:
-        Path(args.dump).write_text(json.dumps([item for item, _ in failed]))
-        print(f"failing games saved: rust/compare.py parity --file {args.dump}")
-    mismatches = len(failed) + len(games) - len(lines)
-    print(f"parity: {len(games)} games, {turns} turns, {events} events, {draws} draws, {errors} engine errors, "
+    return report("parity", started, args, [
+        (f"{item.get('label', '')}: seed {item['seed']}, policy seed {item['policy_seed']}, {item['format']}", item,
+         lambda g=item: play(g), rust) for item, rust in zip(games, lines)], len(games) - len(lines))
+
+
+class _Inline:
+    """Stands in for the process pool: the same tasks, one after another."""
+
+    def submit(self, fn, *args):
+        done = fn(*args)
+        return type("Done", (), {"result": staticmethod(lambda: done)})
+
+
+def python_search(battle, settings):
+    """The Python search, in the form of a `champions-rs mcts` line (without the seconds)."""
+    pool, mcts.get_pool = mcts.get_pool, lambda workers: _Inline()
+    try:
+        r = mcts.solve_mcts(battle, budget=None, iterations=settings["iterations"], policy=settings["policy"],
+                            seed=settings["mcts_seed"], root=settings["root"], workers=settings["workers"],
+                            explore=settings["explore"])
+    finally:
+        mcts.get_pool = pool
+    actions = lambda combos: [[c.to_dict() for c in combo] for combo in combos]
+    line = {"value": r.value, "rows": actions(r.row_actions), "cols": actions(r.col_actions), "matrix": r.matrix,
+            "row_mix": r.row_mix, "col_mix": r.col_mix, "counts": r.stats.counts, "iterations": r.stats.iterations,
+            "nodes": r.stats.nodes, "max_depth": r.stats.max_depth, "playouts": r.stats.playouts}
+    return json.loads(json.dumps(line))
+
+
+def search_positions(count, rnd):
+    """(item, battle, the turns that led there): meta and random-team games after 0 to 6 random turns."""
+    out, n = [], 0
+    while len(out) < count:
+        item = (meta_games if n % 4 == 0 else random_games)(1, rnd)[0]
+        item["label"] = f"position {len(out)} ({item['label'].split()[0]} teams)"
+        reached = advance(item, rnd.randint(0, 6))
+        if reached:
+            out.append((item, *reached))
+        n += 1
+    return out
+
+
+def mcts_parity(args):
+    rnd = random.Random(args.seed)
+    started = time.perf_counter()
+    cases, sent = [], []
+    for k, (item, battle, played) in enumerate(search_positions(args.positions, rnd)):
+        settings = {"iterations": args.iterations, "policy": "greedy" if k % 3 == 2 else "random",
+                    "mcts_seed": rnd.randrange(2 ** 30),
+                    "root": SEARCH_ROOT if rnd.random() < 0.5 else TOURNAMENT_ROOT,
+                    "workers": 3 if rnd.random() < 1 / 3 else 1, "explore": 0.2}
+        replayed = {"teams": item["teams"], "seed": item["seed"], "format": item["format"],
+                    "turns": [[c.to_dict() for c in turn] for turn in played]}
+        cases.append((item, battle, settings))
+        sent += [{**replayed, **settings}, {"state": position(snapshot(battle)), **settings}]
+    binary = rustbin.build()
+    lines, _ = rustbin.run("mcts", sent, binary=binary)
+    mismatches = iterations = 0
+    shown = 0
+    for k, (item, battle, settings) in enumerate(cases):
+        python = python_search(battle, settings)
+        iterations += python["iterations"]
+        for how, rust in zip(("replayed in Rust", "from a snapshot"), lines[2 * k:2 * k + 2]):
+            rust.pop("seconds", None)
+            if rust == python:
+                continue
+            mismatches += 1
+            if shown < args.show:
+                shown += 1
+                where = "\n".join(f"      {p}" for p in list(_paths(python, rust, "result"))[:8])
+                print(f"MISMATCH {item['label']}, {how}: seed {item['seed']}, policy seed {item['policy_seed']}, "
+                      f"{item['format']}, {settings}\n{where}")
+    mismatches += len(sent) - len(lines)
+    print(f"mcts parity: {len(cases)} positions, each sent twice, {iterations} Python iterations, "
           f"{mismatches} mismatches ({time.perf_counter() - started:.1f} s)")
     return 1 if mismatches else 0
+
+
+def mcts_bench(args):
+    positions = [(item, game.start(item["teams"], item["seed"], item["format"]))
+                 for item in meta_games(args.positions, random.Random(args.seed))]
+    settings = {"iterations": args.iterations, "policy": "random", "mcts_seed": 0, "root": SEARCH_ROOT, "workers": 1,
+                "explore": 0.2}
+    started = time.perf_counter()
+    for _, battle in positions:
+        python_search(battle, settings)
+    python = args.positions * args.iterations / (time.perf_counter() - started)
+    binary = rustbin.build()
+    print(f"Python, 1 process: {python:.0f} iterations/s")
+    for threads, times in ((1, 1), (args.threads, 20)):
+        sent = [{"state": position(snapshot(battle)), **settings, "workers": threads,
+                 "iterations": args.iterations * times} for _, battle in positions]
+        _, timing = rustbin.run("mcts", sent, binary=binary)
+        rate = float(re.search(r"iterations/s=(\S+)", timing).group(1))
+        print(f"Rust, {threads} thread{'s' if threads > 1 else ''}: {rate:.0f} iterations/s, "
+              f"{rate / python:.0f} times Python's single process")
+    return 0
 
 
 def bench(args):
@@ -214,13 +372,30 @@ def main(argv=None):
     p.add_argument("--show", type=int, default=3)
     p.add_argument("--dump")
     p.add_argument("--file")
+    p = sub.add_parser("restore-parity")
+    p.add_argument("--meta", type=int, default=50)
+    p.add_argument("--random", type=int, default=150)
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--show", type=int, default=3)
+    p = sub.add_parser("mcts-parity")
+    p.add_argument("--positions", type=int, default=20)
+    p.add_argument("--iterations", type=int, default=150)
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--show", type=int, default=3)
+    p = sub.add_parser("mcts-bench")
+    p.add_argument("--positions", type=int, default=6)
+    p.add_argument("--iterations", type=int, default=1000)
+    p.add_argument("--threads", type=int, default=10)
+    p.add_argument("--seed", type=int, default=1)
     p = sub.add_parser("bench")
     p.add_argument("--games", type=int, default=400)
     p.add_argument("--repeat", type=int, default=20)
     p.add_argument("--seed", type=int, default=1)
     args = parser.parse_args(argv)
     try:
-        return (parity if args.command == "parity" else bench)(args)
+        commands = {"parity": parity, "restore-parity": restore_parity, "mcts-parity": mcts_parity,
+                    "bench": bench, "mcts-bench": mcts_bench}
+        return commands[args.command](args)
     except rustbin.RustUnavailable as e:
         print(e, file=sys.stderr)
         return 2

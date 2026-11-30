@@ -1,15 +1,20 @@
-//! champions-rs: the Rust engine. `champions-rs COMMAND FILE [flags]`; FILE "-" reads standard input.
+//! champions-rs: the Rust engine and search. `champions-rs COMMAND FILE [flags]`; FILE "-" reads standard input.
 //! One JSON line per input item, in order, and one timing line on standard error.
 
 mod calc;
 mod data;
 mod effects;
+mod few;
 mod game;
 mod json;
+mod mcts;
 mod moves;
 mod policy;
+mod prior;
+mod restore;
 mod rng;
 mod rules;
+mod search;
 mod state;
 
 use std::io::{Read, Write};
@@ -20,7 +25,7 @@ use crate::json::Json;
 use crate::rng::Random;
 
 const DATA_NAME: &str = "engine_data.json";
-const USAGE: &str = "usage: champions-rs run FILE [--record] [--repeat N]";
+const USAGE: &str = "usage: champions-rs run FILE [--record] [--repeat N] | champions-rs mcts FILE";
 
 struct Played {
     turns: i64,
@@ -36,19 +41,24 @@ fn number(item: &Json, name: &str, default: i64) -> Result<i64, String> {
     }
 }
 
-/// Play one game with random choices for both sides.
+/// Play one game with random choices for both sides, from its teams or from a snapshot.
 fn play(item: &Json, record: bool, out: &mut Played) -> Result<(), String> {
-    let teams = item.some("teams").ok_or("a game needs teams")?;
     let seed = number(item, "seed", 0)?;
     let policy_seed = number(item, "policy_seed", 0)?;
     let max_turns = number(item, "max_turns", 60)?;
     let format = item.some("format").and_then(Json::as_str).unwrap_or("doubles");
-    let mut battle = game::build_battle(teams, seed.unsigned_abs(), format)?;
+    let snapshot = item.some("state");
+    let mut battle = match snapshot {
+        Some(state) => restore::battle(state)?,
+        None => game::build_battle(item.some("teams").ok_or("a game needs teams or a state")?, seed.unsigned_abs(), format)?,
+    };
     battle.record = record;
     let mut rnd = Random::new(policy_seed.unsigned_abs());
     // The log and the states are kept even when a later turn fails.
     let result = panic::catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
-        game::start(&mut battle, seed)?;
+        if snapshot.is_none() {
+            game::start(&mut battle, seed)?;
+        }
         if record {
             out.states.push(battle.digest());
         }
@@ -66,14 +76,7 @@ fn play(item: &Json, record: bool, out: &mut Played) -> Result<(), String> {
     }));
     out.turns = battle.turn;
     out.events = battle.log.iter().map(state::Event::json).collect();
-    result.unwrap_or_else(|cause| {
-        let text = cause
-            .downcast_ref::<&str>()
-            .map(|s| s.to_string())
-            .or_else(|| cause.downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "the engine failed".into());
-        Err(format!("engine failure: {text}"))
-    })
+    result.unwrap_or_else(|cause| Err(failure(cause)))
 }
 
 fn run(items: &[Json], record: bool, repeat: i64) -> Result<(), String> {
@@ -118,6 +121,45 @@ fn run(items: &[Json], record: bool, repeat: i64) -> Result<(), String> {
     Ok(())
 }
 
+/// One search per item: a line each, then the timing line.
+fn mcts_command(items: &[Json]) -> Result<(), String> {
+    let stdout = std::io::stdout();
+    let mut stdout = stdout.lock();
+    let (mut iterations, mut seconds) = (0u64, 0.0f64);
+    for item in items {
+        let started = Instant::now();
+        let done = panic::catch_unwind(AssertUnwindSafe(|| search::search(item)))
+            .unwrap_or_else(|cause| Err(failure(cause)));
+        let line = match done {
+            Ok((line, n)) => {
+                iterations += n;
+                seconds += line.get("seconds").and_then(Json::as_f64).unwrap_or(0.0);
+                line
+            }
+            Err(error) => {
+                seconds += started.elapsed().as_secs_f64();
+                Json::Obj(vec![("error".into(), Json::Str(error))])
+            }
+        };
+        writeln!(stdout, "{}", line.text()).map_err(|e| format!("can't write: {e}"))?;
+    }
+    eprintln!(
+        "iterations={iterations} seconds={seconds:.3} iterations/s={:.0}",
+        iterations as f64 / seconds.max(1e-9)
+    );
+    Ok(())
+}
+
+/// What a panic said.
+fn failure(cause: Box<dyn std::any::Any + Send>) -> String {
+    let text = cause
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| cause.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "the engine failed".into());
+    format!("engine failure: {text}")
+}
+
 /// The data file sits beside the binary, wherever the binary is.
 fn load_data() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("can't find this program: {e}"))?;
@@ -132,10 +174,13 @@ fn load_data() -> Result<(), String> {
 
 fn cli(args: &[String]) -> Result<(), String> {
     let [command, file, flags @ ..] = args else { return Err(USAGE.into()) };
-    if command != "run" {
+    if command != "run" && command != "mcts" {
         return Err(format!("unknown command: {command}. {USAGE}"));
     }
     let (mut record, mut repeat) = (false, 1);
+    if command == "mcts" && !flags.is_empty() {
+        return Err(format!("mcts takes no flags. {USAGE}"));
+    }
     let mut flags = flags.iter();
     while let Some(flag) = flags.next() {
         match flag.as_str() {
@@ -154,7 +199,10 @@ fn cli(args: &[String]) -> Result<(), String> {
     .map_err(|e| format!("can't read {file}: {e}"))?;
     let parsed = json::parse(&text).map_err(|e| format!("malformed input: {e}"))?;
     let items = parsed.as_arr().ok_or("malformed input: expected a list of games")?;
-    run(items, record, repeat)
+    match command.as_str() {
+        "mcts" => mcts_command(items),
+        _ => run(items, record, repeat),
+    }
 }
 
 fn main() {

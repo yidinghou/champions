@@ -4,6 +4,7 @@
 use crate::calc::{self, ate_type, breaks, effectiveness, is_grounded, modify, Hit, Used};
 use crate::data::{data, intern, Id, MoveData, ATK, SPA, SPE};
 use crate::effects;
+use crate::few::Few;
 use crate::game;
 use crate::state::{Battle, Mon, Volatile, Who, V};
 
@@ -141,29 +142,30 @@ pub fn redirected_to(b: &Battle, user: Who, mv: &Used, target: Who) -> (Who, Opt
 }
 
 pub struct Targets {
-    pub mons: Vec<Who>,
+    pub mons: Few<Who>,
     pub drawn_from: Option<Who>,
     pub cause: Option<Id>,
 }
 
 pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used) -> Targets {
     let plain = |mons| Targets { mons, drawn_from: None, cause: None };
+    let one = |who: Who| -> Few<Who> { std::iter::once(who).collect() };
     let foes = b.foes(user.0);
-    let ally: Vec<Who> = b.alive_active(user.0).into_iter().map(|(_, w)| w).filter(|w| *w != user).collect();
+    let ally: Few<Who> = b.alive_active(user.0).into_iter().map(|(_, w)| w).filter(|w| *w != user).collect();
     match mv.target {
         "normal" | "any" => {
             let mut target = chosen.and_then(|(side, slot)| b.at(side, slot));
             if target.is_none_or(|t| b.mon(t).fainted()) {
                 target = foes.first().copied();
             }
-            let Some(target) = target else { return plain(vec![]) };
+            let Some(target) = target else { return plain(Few::new()) };
             let (mon, cause) = redirected_to(b, user, mv, target);
-            Targets { mons: vec![mon], drawn_from: cause.map(|_| target), cause }
+            Targets { mons: one(mon), drawn_from: cause.map(|_| target), cause }
         }
         "allAdjacentFoes" => plain(foes),
         "allAdjacent" => plain(foes.into_iter().chain(ally).collect()),
         "adjacentAlly" => plain(ally),
-        _ => plain(vec![user]), // self, and the ones that act on the party or the whole field
+        _ => plain(one(user)), // self, and the ones that act on the party or the whole field
     }
 }
 
@@ -185,7 +187,7 @@ pub fn terrain(b: &Battle) -> Option<Id> {
 
 fn field_turns(b: &Battle, setter: Option<Who>, rock: &str) -> i64 {
     match setter {
-        Some(s) if b.mon(s).item == Some(intern(rock)) => 8,
+        Some(s) if b.mon(s).item.is_some_and(|item| item == rock) => 8,
         _ => 5,
     }
 }
@@ -207,7 +209,7 @@ pub fn set_weather(b: &mut Battle, kind: Id, setter: Option<Who>, cause: Id) -> 
     let n = field_turns(b, setter, rock);
     b.arena.weather = Some((kind, n));
     let mon = setter_ref(b, setter);
-    b.log("field", vec![("effect", V::S("weather")), ("which", V::S(kind)), ("start", V::B(true)), ("turns", V::I(n)),
+    b.log("field", [("effect", V::S("weather")), ("which", V::S(kind)), ("start", V::B(true)), ("turns", V::I(n)),
                         ("mon", mon), ("cause", V::S(cause))]);
     true
 }
@@ -219,14 +221,14 @@ pub fn set_terrain(b: &mut Battle, kind: Id, setter: Option<Who>, cause: Id) -> 
     let n = field_turns(b, setter, "terrainextender");
     b.arena.terrain = Some((kind, n));
     let mon = setter_ref(b, setter);
-    b.log("field", vec![("effect", V::S("terrain")), ("which", V::S(kind)), ("start", V::B(true)), ("turns", V::I(n)),
+    b.log("field", [("effect", V::S("terrain")), ("which", V::S(kind)), ("start", V::B(true)), ("turns", V::I(n)),
                         ("mon", mon), ("cause", V::S(cause))]);
     true
 }
 
 fn end_terrain(b: &mut Battle, cause: Id) {
     if let Some((kind, _)) = b.arena.terrain.take() {
-        b.log("field", vec![("effect", V::S("terrain")), ("which", V::S(kind)), ("end", V::B(true)), ("cause", V::S(cause))]);
+        b.log("field", [("effect", V::S("terrain")), ("which", V::S(kind)), ("end", V::B(true)), ("cause", V::S(cause))]);
     }
 }
 
@@ -310,8 +312,8 @@ pub fn heal_amount(max_hp: i64, kind: Option<Id>) -> i64 {
 }
 
 /// Living active Pokemon, fastest first.
-pub fn by_speed(b: &Battle) -> Vec<Who> {
-    let mut mons: Vec<(i64, Who)> = b.all_active().into_iter().map(|w| (game::speed(b, w), w)).collect();
+pub fn by_speed(b: &Battle) -> Few<Who> {
+    let mut mons: Few<(i64, Who)> = b.all_active().into_iter().map(|w| (game::speed(b, w), w)).collect();
     mons.sort_by_key(|(s, _)| -s);
     mons.into_iter().map(|(_, w)| w).collect()
 }
@@ -321,7 +323,7 @@ pub fn weather_residual(b: &mut Battle) {
     let left = turns - 1;
     if left <= 0 {
         b.arena.weather = None;
-        b.log("field", vec![("effect", V::S("weather")), ("which", V::S(kind)), ("end", V::B(true)), ("cause", V::S("expired"))]);
+        b.log("field", [("effect", V::S("weather")), ("which", V::S(kind)), ("end", V::B(true)), ("cause", V::S("expired"))]);
         return;
     }
     b.arena.weather = Some((kind, left));
@@ -365,7 +367,7 @@ pub fn terrain_tick(b: &mut Battle) {
 // ---- failures, status and volatiles ----
 
 pub fn fail(b: &mut Battle, who: Who, move_id: Option<Id>, reason: Id) {
-    b.log_mon("fail", who, vec![("move", V::opt(move_id)), ("reason", V::S(reason))]);
+    b.log_mon("fail", who, [("move", V::opt(move_id)), ("reason", V::S(reason))]);
 }
 
 pub fn immune(b: &mut Battle, who: Who, move_id: Option<Id>, ability: Option<Id>) {
@@ -672,7 +674,7 @@ pub fn volatile_residual(b: &mut Battle, who: Who) {
 pub const SIDE_CONDITIONS: [&str; 5] = ["reflect", "lightscreen", "auroraveil", "safeguard", "tailwind"];
 pub const SCREENS: [&str; 3] = ["reflect", "lightscreen", "auroraveil"];
 
-pub fn active_screens(b: &Battle, side: usize) -> Vec<Id> {
+pub fn active_screens(b: &Battle, side: usize) -> Few<Id> {
     SCREENS.iter().copied().filter(|n| b.sides[side].condition(n) != 0).collect()
 }
 
@@ -828,7 +830,7 @@ pub fn can_eat(b: &Battle, who: Who) -> bool {
 
 /// Every active Pokemon may use a berry, herb or seed, fastest first.
 pub fn update_all(b: &mut Battle) {
-    let mons: Vec<Who> = by_speed(b).into_iter().filter(|w| b.mon(*w).item.is_some()).collect();
+    let mons: Few<Who> = by_speed(b).into_iter().filter(|w| b.mon(*w).item.is_some()).collect();
     for who in mons {
         if !b.mon(who).fainted() {
             effects::on_update(b, who);
@@ -848,13 +850,13 @@ pub fn cap_damage(b: &mut Battle, target: Who, dmg: i64) -> i64 {
         return hp - 1;
     }
     if item == Some("focusband") && b.chance(10.0, "focusband") {
-        b.log_mon("item", target, vec![("item", V::S("focusband")), ("cause", V::S("survive"))]);
+        b.log_mon("item", target, [("item", V::S("focusband")), ("cause", V::S("survive"))]);
         return hp - 1;
     }
     dmg
 }
 
-pub fn switch_candidates(b: &Battle, side: usize) -> Vec<usize> {
+pub fn switch_candidates(b: &Battle, side: usize) -> Few<usize> {
     let s = &b.sides[side];
     (0..s.team.len()).filter(|i| !s.team[*i].fainted() && !s.active.contains(&Some(*i))).collect()
 }
@@ -881,6 +883,6 @@ pub fn evolve(b: &mut Battle, who: Who) {
     m.mega = true;
     b.sides[who.0].mega_used = true;
     let types: Vec<String> = form.types.iter().map(|t| data().type_name(*t).to_lowercase()).collect();
-    b.log_mon("mega", who, vec![("form", V::S(form_name)), ("ability", V::S(ability)), ("types", V::Owned(types.join("/")))]);
+    b.log_mon("mega", who, [("form", V::S(form_name)), ("ability", V::S(ability)), ("types", V::Owned(types.join("/")))]);
     effects::on_switch_in(b, who);
 }
