@@ -25,6 +25,7 @@ from .search import Result, get_pool
 
 MAX_PLAYOUT_TURNS = 60
 ROOT = dict(moves=2, status=0, switches=2, protect=1)     # bring-4 doubles has at most 2 on the bench: every switch
+TOURNAMENT_ROOT = dict(ROOT, status=1)                    # the tournament also keeps one status move per slot
 
 
 def _pick_slots(battle, side, rnd, choose):

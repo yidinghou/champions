@@ -37,7 +37,7 @@ pub fn on_switch_in(b: &mut Battle, mon: Who) {
         }
         "trace" => {
             let copyable = |a: &str| !["trace", "noability", "forecast", "multitype", "imposter"].contains(&a);
-            let foes: Vec<Who> = b.foes(mon.0).into_iter().filter(|f| copyable(b.mon(*f).ability)).collect();
+            let foes: crate::few::Few<Who> = b.foes(mon.0).into_iter().filter(|f| copyable(b.mon(*f).ability)).collect();
             if foes.is_empty() {
                 return;
             }
@@ -45,7 +45,7 @@ pub fn on_switch_in(b: &mut Battle, mon: Who) {
             let taken = b.mon(foe).ability;
             b.mon_mut(mon).ability = taken;
             let from = V::S(b.mon(foe).id);
-            b.log_mon("ability", mon, vec![("ability", V::S(taken)), ("copied_from", from)]);
+            b.log_mon("ability", mon, [("ability", V::S(taken)), ("copied_from", from)]);
             on_switch_in(b, mon);
         }
         "drizzle" => drop(set_weather(b, "rain", Some(mon), ability)),
@@ -123,10 +123,10 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 let mon = V::S(b.mon(user).id);
                 if b.arena.trick_room != 0 {
                     b.arena.trick_room = 0;
-                    b.log("field", vec![("effect", V::S("trick_room")), ("end", V::B(true)), ("cause", V::S("reused")), ("mon", mon)]);
+                    b.log("field", [("effect", V::S("trick_room")), ("end", V::B(true)), ("cause", V::S("reused")), ("mon", mon)]);
                 } else {
                     b.arena.trick_room = 5;
-                    b.log("field", vec![("effect", V::S("trick_room")), ("start", V::B(true)), ("turns", V::I(5)), ("mon", mon)]);
+                    b.log("field", [("effect", V::S("trick_room")), ("start", V::B(true)), ("turns", V::I(5)), ("mon", mon)]);
                 }
             }
             "weather" => {
@@ -223,7 +223,7 @@ fn protect(b: &mut Battle, kind: Id, user: Who, id: Id) {
     if kind == "wideguard" || kind == "quickguard" {
         b.sides[user.0].set_condition(kind, 1);
         let mon = V::S(b.mon(user).id);
-        b.log("field", vec![("effect", V::S("side")), ("which", V::S(kind)), ("side", V::I(user.0 as i64)),
+        b.log("field", [("effect", V::S("side")), ("which", V::S(kind)), ("side", V::I(user.0 as i64)),
                             ("start", V::B(true)), ("turns", V::I(1)), ("mon", mon), ("cause", V::S(id))]);
     } else if kind == "endure" {
         b.add_volatile(user, "endure", Volatile::True);
@@ -273,7 +273,8 @@ fn secondary(b: &mut Battle, ctx: &mut Ctx) {
         return;
     }
     let Some(all) = &ctx.fx.secondary else { return };
-    let label = format!("secondary:{id}");
+    // the label is only read by the log
+    let label = if b.record { format!("secondary:{id}") } else { String::new() };
     for sec in all {
         if sec.volatile == Some("flinch")
             && (b.arena.moved.contains(&b.mon(target).id) || b.mon(target).ability == "innerfocus")
@@ -317,7 +318,7 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
                 let total = ctx.dealt_total();
                 if let (true, Some((n, d))) = (total > 0, ctx.fx.recoil) {
                     let amount = (total * n / d).max(1);
-                    b.log_mon("recoil", user, vec![("amount", V::I(amount))]);
+                    b.log_mon("recoil", user, [("amount", V::I(amount))]);
                     b.take(user, amount, Some("recoil"));
                 }
             }

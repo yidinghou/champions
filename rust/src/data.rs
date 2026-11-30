@@ -3,9 +3,33 @@
 //! games that use it.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::{Mutex, OnceLock};
 
 use crate::json::{self, Json};
+
+/// A fast hash, a word at a time, for the tables the engine asks constantly and the search's long node keys. Their
+/// keys come from the game's own data, so it needn't resist crafted collisions, and a collision only costs a
+/// comparison.
+#[derive(Default)]
+pub struct WordHash(u64);
+
+impl Hasher for WordHash {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 29)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        let mut mix = |word: u64| self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+        let mut words = bytes.chunks_exact(8);
+        for chunk in &mut words {
+            mix(u64::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7]]));
+        }
+        words.remainder().iter().for_each(|b| mix(u64::from(*b)));
+    }
+}
+
+pub type Map<K, V> = HashMap<K, V, BuildHasherDefault<WordHash>>;
+pub type Set<K> = HashSet<K, BuildHasherDefault<WordHash>>;
 
 /// Names are interned: every id, ref and word is a `&'static str`.
 pub type Id = &'static str;
@@ -122,6 +146,10 @@ impl MoveData {
     pub fn is_status(&self) -> bool {
         self.category == "Status"
     }
+    /// Does it deal damage by the formula?
+    pub fn damaging(&self) -> bool {
+        !self.is_status() && self.base_power != 0
+    }
 }
 
 pub struct Species {
@@ -132,22 +160,22 @@ pub struct Species {
 }
 
 pub struct Data {
-    pub moves: HashMap<Id, MoveData>,
+    pub moves: Map<Id, MoveData>,
     /// PP of every move the move data knows, modeled or not
-    pub move_pp: HashMap<Id, i64>,
-    pub species: HashMap<Id, Species>,
+    pub move_pp: Map<Id, i64>,
+    pub species: Map<Id, Species>,
     pub types: Vec<Id>,
     chart: Vec<f64>,
-    pub mega_stones: HashSet<Id>,
+    pub mega_stones: Set<Id>,
     /// stone -> species -> the Mega form it takes
-    pub megas: HashMap<Id, HashMap<Id, Id>>,
-    pub modeled_abilities: HashSet<Id>,
-    pub inert_abilities: HashSet<Id>,
-    pub modeled_items: HashSet<Id>,
-    pub inert_items: HashSet<Id>,
+    pub megas: Map<Id, Map<Id, Id>>,
+    pub modeled_abilities: Set<Id>,
+    pub inert_abilities: Set<Id>,
+    pub modeled_items: Set<Id>,
+    pub inert_items: Set<Id>,
     pub light_ball_species: Id,
     /// nature -> (raised, lowered) as indexes into LONG_STATS, or none for a neutral one
-    pub natures: HashMap<Id, Option<(usize, usize)>>,
+    pub natures: Map<Id, Option<(usize, usize)>>,
 }
 
 impl Data {
@@ -193,7 +221,7 @@ fn object(v: &Json) -> Result<&[(String, Json)], String> {
 fn texts(v: &Json) -> Result<Vec<Id>, String> {
     list(v)?.iter().map(text).collect()
 }
-fn id_set(v: &Json) -> Result<HashSet<Id>, String> {
+fn id_set(v: &Json) -> Result<Set<Id>, String> {
     Ok(texts(v)?.into_iter().collect())
 }
 
@@ -333,7 +361,7 @@ fn build(root: &Json) -> Result<Data, String> {
         types.iter().position(|t| t.eq_ignore_ascii_case(name)).ok_or_else(|| format!("unknown type: {name}"))
     };
 
-    let mut moves = HashMap::new();
+    let mut moves = Map::default();
     for (id, m) in object(field(root, "moves")?)? {
         let (effects, mut unsupported) = match effects(field(m, "effects")?) {
             Ok(e) => (e, None),
@@ -366,7 +394,7 @@ fn build(root: &Json) -> Result<Data, String> {
         );
     }
 
-    let mut species = HashMap::new();
+    let mut species = Map::default();
     for s in list(field(root, "species")?)? {
         let name = text(field(s, "name")?)?;
         let base = field(s, "stats")?;
@@ -385,9 +413,9 @@ fn build(root: &Json) -> Result<Data, String> {
         );
     }
 
-    let mut megas = HashMap::new();
+    let mut megas = Map::default();
     for (stone, forms) in object(field(root, "megas")?)? {
-        let mut by_species = HashMap::new();
+        let mut by_species = Map::default();
         for (name, form) in object(forms)? {
             by_species.insert(intern(name), text(form)?);
         }
@@ -403,7 +431,7 @@ fn build(root: &Json) -> Result<Data, String> {
         let name = text(v)?;
         LONG_STATS.iter().position(|s| *s == name).ok_or_else(|| format!("unknown stat: {name}"))
     };
-    let mut natures = HashMap::new();
+    let mut natures = Map::default();
     for (name, pair) in object(field(root, "natures")?)? {
         let pair = match pair {
             Json::Null => None,

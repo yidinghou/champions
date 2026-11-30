@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gate check. With cargo: build champions-rs, run its tests and compare it with the Python engine. Then the full test
+# Gate check. With cargo: build champions-rs, run its tests and compare it with the Python engine and search. Then the full test
 # suite. Exit non-zero on any failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,6 +18,8 @@ if [ -n "$CARGO" ]; then
     "$PY" -m champions.rustbin >/dev/null                     # export the data and build, so no test meets a stale binary
     (cd rust && "$CARGO" test --release --quiet)
     "$PY" rust/compare.py parity --meta 100 --random 300
+    "$PY" rust/compare.py restore-parity --meta 50 --random 150
+    "$PY" rust/compare.py mcts-parity --positions 20
 else
     echo "cargo not found: Rust build and parity skipped"
 fi
