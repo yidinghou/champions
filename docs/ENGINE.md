@@ -58,7 +58,7 @@ The pipeline order is `can_move -> targets -> protect -> terrain -> screens -> b
 accuracy -> substitute -> per hit: damage, then on-hit effects -> after all hits`. A target removed by a stage gets no later stage, so an immune, protected or
 missed target takes no damage, effects or self-drop.
 
-## The Rust engine
+## The Rust engine and search
 
 `rust/` plays the same games as the Python engine, draw for draw: the same events, every random draw included, and the
 same state after every turn. **Python is the reference.** A difference is a bug, never a tolerance. It needs Python 3.12
@@ -74,7 +74,14 @@ or newer (it copies 3.12's float summation) and, to build, `cargo`; without `car
   fire; `moves.rs` is `pipeline/`, `charge.py` and `pivot.py`; `game.rs` is `teams.py`, `game.py` and `turn.py`.
 - **The state digest** has one definition, `engine/replay.digest`. `state.rs` writes the same structure.
 - **`champions-rs run FILE`** (`-` for standard input) plays a list of `{teams, seed, policy_seed, max_turns, format}`
-  with random choices. `--record` prints a line per game (`events`, `states`, `error`); `--repeat N` is for timing.
+  with random choices; a `state` (an engine snapshot, its random stream included) may replace `teams` and `seed`.
+  `--record` prints a line per game (`events`, `states`, `error`); `--repeat N` is for timing.
+- **The search** (`prior.rs`, `mcts.rs`) is `solver/prior.py` and `solver/mcts.py`. At a fixed iteration count it gives
+  the same table, counts, mixes, value and tree as Python, which stays the reference (decision 037). A change to the
+  Python search is finished when Rust does the same and `mcts-parity` passes.
+- **`champions-rs mcts FILE`** searches each position in the list. Python reaches it only through
+  `solver/native.solve_mcts`, which takes `mcts.solve_mcts`'s arguments and returns its result. The explorer's Analyze
+  uses it, and `champions explore` builds the binary before it opens a page.
 
 ## Commands
 
@@ -82,7 +89,9 @@ or newer (it copies 3.12's float summation) and, to build, `cargo`; without `car
 scripts/gate.sh                                   Rust build, tests and parity (with cargo), then the full test suite
 python3 -m champions.rustbin                      export the engine's tables and build champions-rs
 python3 rust/compare.py parity [--meta N --random N --seed S --dump FILE | --file FILE]   same games in both engines
-python3 rust/compare.py bench                     time both engines
+python3 rust/compare.py restore-parity            both engines play on from a snapshot
+python3 rust/compare.py mcts-parity [--positions N --iterations I]   same search in both, at a fixed iteration count
+python3 rust/compare.py bench | mcts-bench        time both engines | both searches
 python3 -m champions catalogue status [--verify]  coverage per mechanic; exit 1 if a case fails
 python3 -m champions sim replay <file>            play a replay and print the event log
 python3 -m champions explore [--case NAME | --teams FILE]  study a position by hand in the browser
