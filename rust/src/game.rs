@@ -163,7 +163,7 @@ fn check_item(item: Option<Id>) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_teams(b: &Battle) -> Result<(), String> {
+pub fn validate_teams(b: &Battle) -> Result<(), String> {
     for side in &b.sides {
         for m in &side.team {
             check_ability(m.ability)?;

@@ -8,6 +8,7 @@ mod game;
 mod json;
 mod moves;
 mod policy;
+mod restore;
 mod rng;
 mod rules;
 mod state;
@@ -36,19 +37,24 @@ fn number(item: &Json, name: &str, default: i64) -> Result<i64, String> {
     }
 }
 
-/// Play one game with random choices for both sides.
+/// Play one game with random choices for both sides, from its teams or from a snapshot.
 fn play(item: &Json, record: bool, out: &mut Played) -> Result<(), String> {
-    let teams = item.some("teams").ok_or("a game needs teams")?;
     let seed = number(item, "seed", 0)?;
     let policy_seed = number(item, "policy_seed", 0)?;
     let max_turns = number(item, "max_turns", 60)?;
     let format = item.some("format").and_then(Json::as_str).unwrap_or("doubles");
-    let mut battle = game::build_battle(teams, seed.unsigned_abs(), format)?;
+    let snapshot = item.some("state");
+    let mut battle = match snapshot {
+        Some(state) => restore::battle(state)?,
+        None => game::build_battle(item.some("teams").ok_or("a game needs teams or a state")?, seed.unsigned_abs(), format)?,
+    };
     battle.record = record;
     let mut rnd = Random::new(policy_seed.unsigned_abs());
     // The log and the states are kept even when a later turn fails.
     let result = panic::catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
-        game::start(&mut battle, seed)?;
+        if snapshot.is_none() {
+            game::start(&mut battle, seed)?;
+        }
         if record {
             out.states.push(battle.digest());
         }

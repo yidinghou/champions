@@ -22,7 +22,6 @@ impl Random {
     }
 
     /// Continue from `random.getstate()`'s 624 words and index.
-    #[allow(dead_code)] // the search (spec 009) restores a battle's generator
     pub fn from_state(words: &[u64]) -> Option<Random> {
         if words.len() != N + 1 || words[N] as usize > N {
             return None;
