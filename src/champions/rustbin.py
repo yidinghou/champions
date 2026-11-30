@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+from . import stats
 from .calc import field, items as calc_items, typechart
 from .engine import items, mega, teams
 from .engine.effects_table import INERT_ABILITIES, MODELED_ABILITIES, MOVES
@@ -50,6 +51,7 @@ def engine_data():
             "type_chart": typechart.chart(), "mega_stones": stones, "megas": megas,
             "modeled_abilities": sorted(MODELED_ABILITIES), "inert_abilities": sorted(INERT_ABILITIES),
             "modeled_items": sorted(items.MODELED_ITEMS), "inert_items": sorted(items.INERT_ITEMS),
+            "natures": {**{n: list(v) for n, v in sorted(stats._UP_DOWN.items())}, **{n: None for n in sorted(stats.NEUTRAL)}},
             "light_ball_species": calc_items.LIGHT_BALL_SPECIES}
 
 

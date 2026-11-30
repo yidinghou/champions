@@ -1,0 +1,518 @@
+//! Building a game and the turn loop: engine/teams.py, engine/game.py and engine/turn.py.
+
+use crate::data::{data, intern, key, Id, LONG_STATS, SPE};
+use crate::effects;
+use crate::json::Json;
+use crate::moves;
+use crate::rng::Random;
+use crate::rules::{self, checked, locked_move};
+use crate::state::{Arena, Battle, Mon, Side, Volatile, Who, V};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Choice {
+    Move { side: usize, slot: usize, mv: Id, target: Option<(usize, usize)>, mega: bool, pivot_to: Option<usize> },
+    Switch { side: usize, slot: usize, to: usize },
+}
+
+impl Choice {
+    pub fn spot(&self) -> (usize, usize) {
+        match self {
+            Choice::Move { side, slot, .. } | Choice::Switch { side, slot, .. } => (*side, *slot),
+        }
+    }
+}
+
+/// Baton Pass's and Shed Tail's payload for the replacement.
+pub struct Passing {
+    pub stages: Option<[i64; 7]>,
+    pub volatiles: Vec<(Id, Volatile)>,
+}
+
+/// hp, atk, def, spa, spd, spe at level 50.
+pub fn level50(base: &[i64; 6], nature: &str, sp: &[i64; 6]) -> Result<[i64; 6], String> {
+    let lower = nature.to_lowercase();
+    let pair = *data().natures.get(lower.as_str()).ok_or_else(|| format!("unknown nature: {lower}"))?;
+    if sp.iter().sum::<i64>() > 66 || sp.iter().any(|v| *v > 32) {
+        return Err("SP over limit (66 total, 32 per stat)".into());
+    }
+    let mut out = [0; 6];
+    for i in 0..6 {
+        let core = (2 * base[i] + 31) * 50 / 100;
+        if i == 0 {
+            out[i] = core + 60 + sp[i];
+        } else {
+            out[i] = core + 5 + sp[i];
+            if let Some((up, down)) = pair {
+                if i == up {
+                    out[i] = out[i] * 110 / 100;
+                } else if i == down {
+                    out[i] = out[i] * 90 / 100;
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn parse_sp(v: Option<&Json>) -> Result<[i64; 6], String> {
+    let mut out = [0; 6];
+    match v {
+        None => {}
+        Some(Json::Str(s)) if s.is_empty() => {}
+        Some(Json::Str(s)) => {
+            for (i, part) in s.split('/').enumerate() {
+                let n = part.trim().parse().map_err(|_| format!("bad stat points: {s}"))?;
+                if i < 6 {
+                    out[i] = n;
+                }
+            }
+        }
+        Some(Json::Obj(pairs)) => {
+            for (name, n) in pairs {
+                let i = LONG_STATS.iter().position(|s| s == name).ok_or_else(|| format!("unknown stat: {name}"))?;
+                out[i] = n.as_i64().ok_or("stat points are numbers")?;
+            }
+        }
+        Some(_) => return Err("stat points are text or an object".into()),
+    }
+    Ok(out)
+}
+
+fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
+    let (name, short_ability): (&str, Option<&str>) = match spec {
+        Json::Str(s) => match s.split_once(':') {
+            Some((a, b)) => (a, Some(b)),
+            None => (s, None),
+        },
+        _ => {
+            for (k, _) in spec.as_obj().ok_or("a team member is a name or an object")? {
+                if !["species", "ability", "item", "nature", "sp", "moves", "hp"].contains(&k.as_str()) {
+                    return Err(format!("team setting not read by the Rust engine: {k}"));
+                }
+            }
+            (spec.some("species").and_then(Json::as_str).ok_or("a team member needs a species")?, None)
+        }
+    };
+    let species = data().species.get(name).ok_or_else(|| format!("unknown species: {name}"))?;
+    let word = |k: &str| spec.some(k).and_then(Json::as_str).filter(|s| !s.is_empty());
+    let nature = intern(word("nature").unwrap_or("hardy"));
+    let sp = parse_sp(spec.some("sp"))?;
+    let stats = level50(&species.stats, nature, &sp)?;
+    let ability = match word("ability").or(short_ability.filter(|a| !a.is_empty())) {
+        Some(a) => intern(&key(a)),
+        None => species.abilities[0],
+    };
+    let mut moves = Vec::new();
+    if let Some(list) = spec.some("moves") {
+        for m in list.as_arr().ok_or("moves is a list")? {
+            moves.push(intern(&key(m.as_str().ok_or("a move is a name")?)));
+        }
+    }
+    let pp = moves.iter().map(|m| data().move_pp.get(m).copied().unwrap_or(0)).collect();
+    let max_hp = stats[0];
+    let hp = spec.some("hp").and_then(Json::as_i64).map_or(max_hp, |h| h.clamp(0, max_hp));
+    Ok(Mon {
+        species: intern(name),
+        id: intern(&format!("p{}:{}", side + 1, name)),
+        types: species.types.clone(),
+        ability,
+        item: word("item").map(|i| intern(&key(i))),
+        moves,
+        stats,
+        hp,
+        max_hp,
+        stages: [0; 7],
+        status: None,
+        volatiles: Vec::new(),
+        status_turns: 0,
+        last_move: None,
+        turns_out: 0,
+        pp,
+        mega: false,
+        nature,
+        sp,
+    })
+}
+
+fn check_ability(ability: &str) -> Result<(), String> {
+    let d = data();
+    if d.inert_abilities.contains(ability) {
+        return Ok(());
+    }
+    if !d.modeled_abilities.contains(ability) {
+        return Err(format!("ability not modeled: {ability}"));
+    }
+    if !effects::ABILITIES.contains(&ability) && !effects::MORE_ABILITIES.contains(&ability) {
+        return Err(format!("ability not modeled by the Rust engine: {ability}"));
+    }
+    Ok(())
+}
+
+fn check_item(item: Option<Id>) -> Result<(), String> {
+    let Some(item) = item else { return Ok(()) };
+    let d = data();
+    if d.inert_items.contains(item) || d.mega_stones.contains(item) {
+        return Ok(());
+    }
+    if !d.modeled_items.contains(item) {
+        return Err(format!("item not modeled: {item}"));
+    }
+    if !rules::models_item(item) {
+        return Err(format!("item not modeled by the Rust engine: {item}"));
+    }
+    Ok(())
+}
+
+fn validate_teams(b: &Battle) -> Result<(), String> {
+    for side in &b.sides {
+        for m in &side.team {
+            check_ability(m.ability)?;
+            check_item(m.item)?;
+            if let Some(form) = rules::mega_form(m) {
+                check_ability(data().species[form].abilities[0])?;
+            }
+            for mv in &m.moves {
+                rules::move_data(mv)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A battle from two lists of team specs. The first 2 (doubles) or 1 (singles) of each lead.
+pub fn build_battle(teams: &Json, seed: u64, format: &str) -> Result<Battle, String> {
+    let teams = match teams.as_arr() {
+        Some(t) if t.len() == 2 => t,
+        _ => return Err("teams is a list of two teams".into()),
+    };
+    let doubles = format == "doubles";
+    let slots = if doubles { 2 } else { 1 };
+    let side = |s: usize| -> Result<Side, String> {
+        let specs = teams[s].as_arr().ok_or("a team is a list")?;
+        let team: Vec<Mon> = specs.iter().map(|spec| build_mon(spec, s)).collect::<Result<_, _>>()?;
+        let active = (0..slots).map(|i| (i < team.len()).then_some(i)).collect();
+        Ok(Side { team, active, conditions: Vec::new(), mega_used: false })
+    };
+    Ok(Battle {
+        sides: [side(0)?, side(1)?],
+        rng: Random::new(seed),
+        doubles,
+        arena: Arena::default(),
+        turn: 0,
+        log: Vec::new(),
+        winner: None,
+        record: true,
+    })
+}
+
+/// Check the teams, then bring the leads in: all are on the field, then what their arrival sets off, fastest first.
+pub fn start(b: &mut Battle, seed: i64) -> Result<(), String> {
+    validate_teams(b)?;
+    let format = if b.doubles { "doubles" } else { "singles" };
+    b.log("start", vec![("format", V::S(format)), ("seed", V::I(seed))]);
+    b.arena.moved.clear();
+    for who in rules::by_speed(b) {
+        send_in(b, who);
+    }
+    rules::update_all(b);
+    Ok(())
+}
+
+fn send_in(b: &mut Battle, who: Who) {
+    b.mon_mut(who).turns_out = 0;
+    effects::on_switch_in(b, who);
+}
+
+pub fn speed(b: &Battle, who: Who) -> i64 {
+    let m = b.mon(who);
+    let st = m.stages[SPE];
+    let mult = if st >= 0 { (2 + st) as f64 / 2.0 } else { 2.0 / (2 - st) as f64 };
+    let mut s = (m.stats[5] as f64 * mult) as i64;
+    if m.status == Some("par") {
+        s /= 2;
+    }
+    if b.sides[who.0].condition("tailwind") != 0 {
+        s *= 2;
+    }
+    s *= rules::weather_speed(b, who);
+    match m.item {
+        Some("choicescarf") => s * 3 / 2,
+        Some("ironball") => s / 2,
+        _ => s,
+    }
+}
+
+/// Swap the mon in a slot. `cause`: the move that made it happen (log only).
+pub fn run_switch(b: &mut Battle, side: usize, slot: usize, to: usize, cause: Option<Id>, passing: Option<Passing>) {
+    if let Some(old) = b.at(side, slot) {
+        if b.mon(old).ability == "regenerator" && !b.mon(old).fainted() {
+            let amount = b.mon(old).max_hp / 3;
+            b.heal(old, amount, Some("regenerator"));
+        }
+        b.mon_mut(old).clear_on_switch();
+    }
+    b.sides[side].active[slot] = Some(to);
+    let new = (side, to);
+    b.log_mon("switch", new, vec![("slot", V::I(slot as i64)), ("cause", V::opt(cause))]);
+    if let Some(passing) = passing {
+        if let Some(stages) = passing.stages {
+            b.mon_mut(new).stages = stages;
+        }
+        for (name, value) in passing.volatiles {
+            b.add_volatile(new, name, value);
+        }
+    }
+    send_in(b, new);
+    rules::update_all(b);
+}
+
+/// Every Move and Switch the side could choose, per active slot.
+pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
+    let mut out = Vec::new();
+    let s = &b.sides[side];
+    let bench = rules::switch_candidates(b, side);
+    for (slot, who) in b.alive_active(side) {
+        let mon = b.mon(who);
+        if let Some((mv, target)) = locked_move(mon) {
+            out.push(Choice::Move { side, slot, mv, target, mega: false, pivot_to: None });
+            continue;
+        }
+        let mut foes: Vec<usize> = b.alive_active(1 - side).into_iter().map(|(slot, _)| slot).collect();
+        if foes.is_empty() {
+            foes.push(0);
+        }
+        for mv in &mon.moves {
+            let entry = checked(mv);
+            if !rules::can_choose(mon, mv, entry.is_status()) || !rules::choice_allows(mon, mv) {
+                continue;
+            }
+            for fslot in &foes {
+                let pivots: Vec<Option<usize>> = if entry.effects.pivot.is_some() && bench.len() > 1 {
+                    bench.iter().map(|i| Some(*i)).collect()
+                } else {
+                    vec![None]
+                };
+                for pivot_to in pivots {
+                    let target = Some((1 - side, *fslot));
+                    out.push(Choice::Move { side, slot, mv, target, mega: false, pivot_to });
+                    if rules::can_evolve(b, who) {
+                        out.push(Choice::Move { side, slot, mv, target, mega: true, pivot_to });
+                    }
+                }
+            }
+        }
+        if !rules::is_trapped(b, who) {
+            for i in 0..s.team.len() {
+                if !s.team[i].fainted() && !s.active.contains(&Some(i)) {
+                    out.push(Choice::Switch { side, slot, to: i });
+                }
+            }
+        }
+    }
+    out
+}
+
+#[derive(Clone, Copy)]
+struct Action {
+    /// 0 switch, 1 Mega Evolution, 2 move
+    kind: u8,
+    choice: Choice,
+    priority: i64,
+    speed: i64,
+}
+
+fn move_priority(b: &Battle, who: Who, id: Id) -> i64 {
+    let data = checked(id);
+    data.priority + i64::from(b.mon(who).ability == "prankster" && data.is_status())
+}
+
+fn order_key(a: &Action, reverse: bool) -> (u8, i64, i64) {
+    (a.kind, -a.priority, if reverse { a.speed } else { -a.speed })
+}
+
+fn order_actions(b: &mut Battle, chosen: &[(Choice, Who)]) -> Vec<Action> {
+    let mut actions = Vec::new();
+    for (c, who) in chosen {
+        let sp = speed(b, *who);
+        match c {
+            Choice::Switch { .. } => actions.push(Action { kind: 0, choice: *c, priority: 0, speed: sp }),
+            Choice::Move { mega, mv, .. } => {
+                if *mega {
+                    actions.push(Action { kind: 1, choice: *c, priority: 0, speed: sp });
+                }
+                actions.push(Action { kind: 2, choice: *c, priority: move_priority(b, *who, mv), speed: sp });
+            }
+        }
+    }
+    let reverse = b.arena.trick_room != 0;
+    actions.sort_by_key(|a| order_key(a, reverse));
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < actions.len() {
+        let mut j = i;
+        while j < actions.len() && order_key(&actions[j], reverse) == order_key(&actions[i], reverse) {
+            j += 1;
+        }
+        let mut group = actions[i..j].to_vec();
+        while group.len() > 1 {
+            let at = b.randint(0, group.len() as i64 - 1, "speed_tie") as usize;
+            out.push(group.remove(at));
+        }
+        out.extend(group);
+        i = j;
+    }
+    out
+}
+
+fn chosen_mon(chosen: &[(Choice, Who)], spot: (usize, usize)) -> Option<Who> {
+    chosen.iter().rev().find(|(c, _)| c.spot() == spot).map(|(_, who)| *who)
+}
+
+/// Speed is re-read after every action. Stable: ties keep the order the seeded tie-break gave them.
+fn resort(b: &Battle, queue: &mut [Action], chosen: &[(Choice, Who)]) {
+    let reverse = b.arena.trick_room != 0;
+    for a in queue.iter_mut() {
+        let Some(who) = chosen_mon(chosen, a.choice.spot()) else { continue };
+        a.speed = speed(b, who);
+        if let (2, Choice::Move { mv, .. }) = (a.kind, a.choice) {
+            a.priority = move_priority(b, who, mv);
+        }
+    }
+    queue.sort_by_key(|a| order_key(a, reverse));
+}
+
+fn run_action(b: &mut Battle, who: Who, choice: Choice) {
+    match choice {
+        Choice::Switch { side, slot, to } => run_switch(b, side, slot, to, None, None),
+        Choice::Move { slot, mv, target, pivot_to, .. } => {
+            let used = if locked_move(b.mon(who)).is_some() { mv } else { rules::forced_move(b.mon(who), mv) };
+            moves::run_move(b, who, used, target, pivot_to);
+            if checked(mv).effects.protect.is_none() {
+                b.mon_mut(who).pop_vol("protect_chain");
+            }
+            if b.at(who.0, slot) == Some(who) {
+                b.mon_mut(who).turns_out += 1;
+            }
+            let id = b.mon(who).id;
+            b.arena.moved.push(id);
+        }
+    }
+}
+
+fn check_winner(b: &mut Battle) -> bool {
+    let alive = [b.has_living(0), b.has_living(1)];
+    if alive[0] && alive[1] {
+        return false;
+    }
+    let winner = if alive[0] { 0 } else if alive[1] { 1 } else { -1 };
+    b.winner = Some(winner);
+    b.log("win", vec![("side", V::I(winner))]);
+    true
+}
+
+/// KO'd actives are replaced by the first living bench mon.
+fn request_replacements(b: &mut Battle) {
+    for side in 0..2 {
+        for slot in 0..b.sides[side].active.len() {
+            let Some(who) = b.at(side, slot) else { continue };
+            if b.mon(who).fainted() {
+                match rules::switch_candidates(b, side).first() {
+                    Some(to) => run_switch(b, side, slot, *to, None, None),
+                    None => b.sides[side].active[slot] = None,
+                }
+            }
+        }
+    }
+}
+
+fn run_residuals(b: &mut Battle) {
+    rules::weather_residual(b);
+    rules::terrain_heal(b);
+    for who in rules::by_speed(b).into_iter().filter(|w| b.mon(*w).item.is_some()).collect::<Vec<_>>() {
+        effects::on_residual(b, who);
+    }
+    for who in rules::by_speed(b) {
+        if b.mon(who).fainted() {
+            continue;
+        }
+        let dmg = rules::residual_damage(b.mon_mut(who));
+        if dmg != 0 {
+            let cause = b.mon(who).status;
+            b.take(who, dmg, cause);
+        }
+        if !b.mon(who).fainted() {
+            rules::tick_yawn(b, who);
+        }
+        rules::volatile_residual(b, who);
+        if b.mon(who).ability == "healer" && !b.mon(who).fainted() {
+            for (_, ally) in b.alive_active(who.0) {
+                if ally != who && b.mon(ally).status.is_some() && b.chance(30.0, "healer") {
+                    b.cure_status(ally);
+                }
+            }
+        }
+        let m = b.mon(who);
+        if m.ability == "speedboost" && m.turns_out > 0 && !m.fainted() {
+            b.boost(who, SPE, 1, vec![("cause", V::S("speedboost"))]);
+        }
+        for name in ["flinch", "protect", "endure", "followme", "ragepowder"] {
+            b.mon_mut(who).pop_vol(name);
+        }
+    }
+    for side in 0..2 {
+        for guard in ["wideguard", "quickguard"] {
+            rules::side_guard_ends(b, side, guard);
+        }
+    }
+    rules::tick_conditions(b);
+    if b.arena.trick_room != 0 {
+        b.arena.trick_room -= 1;
+        if b.arena.trick_room == 0 {
+            b.log("field", vec![("effect", V::S("trick_room")), ("end", V::B(true)), ("cause", V::S("expired"))]);
+        }
+    }
+    rules::terrain_tick(b);
+}
+
+/// Play one turn. The choices must be legal: they come from `legal_choices`.
+pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
+    let chosen: Vec<(Choice, Who)> = choices
+        .iter()
+        .map(|c| {
+            let (side, slot) = c.spot();
+            b.at(side, slot).map(|who| (*c, who)).ok_or_else(|| format!("no active mon at side {side} slot {slot}"))
+        })
+        .collect::<Result<_, _>>()?;
+    b.turn += 1;
+    b.arena.moved.clear();
+    let turn = b.turn;
+    b.log("turn", vec![("number", V::I(turn))]);
+    let mut queue = order_actions(b, &chosen);
+    while !queue.is_empty() {
+        resort(b, &mut queue, &chosen);
+        let action = queue.remove(0);
+        b.arena.pending = Some(queue.iter().filter(|a| a.kind != 1).count() as i64);
+        let (side, slot) = action.choice.spot();
+        let Some(who) = b.at(side, slot) else { continue };
+        if b.mon(who).fainted() || chosen_mon(&chosen, (side, slot)) != Some(who) {
+            continue;
+        }
+        if action.kind == 1 {
+            rules::evolve(b, who);
+            rules::update_all(b);
+            continue;
+        }
+        run_action(b, who, action.choice);
+        rules::update_all(b);
+        if check_winner(b) {
+            b.arena.pending = None;
+            return Ok(());
+        }
+    }
+    b.arena.pending = None;
+    run_residuals(b);
+    rules::update_all(b);
+    request_replacements(b);
+    check_winner(b);
+    Ok(())
+}

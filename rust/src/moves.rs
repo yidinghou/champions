@@ -1,0 +1,639 @@
+//! One move, as fixed stages (engine/pipeline/), the charge turn, and the moves that change who is on the field.
+
+use crate::calc::{self, berry_halves, breaks, effectiveness, Hit, Used};
+use crate::data::{Effects, Id, ATK, SPA};
+use crate::effects;
+use crate::game;
+use crate::rules::*;
+use crate::state::{Battle, Volatile, Who, V};
+
+pub struct Ctx {
+    pub user: Who,
+    pub mv: Used,
+    pub fx: &'static Effects,
+    /// Sheer Force trades the move's extra effects for power
+    pub no_secondary: bool,
+    pub chosen: Option<(usize, usize)>,
+    pub pivot_to: Option<usize>,
+    pub pranked: bool,
+    pub bounced: bool,
+    pub failed: bool,
+    pub targets: Vec<Who>,
+    /// damage dealt to each target, by its name as Python keys it: two of one species on a side share an entry
+    pub damage: Vec<(Id, i64)>,
+    pub sub_damage: Vec<(Id, i64)>,
+    pub shed_hp: i64,
+    pub stopped: bool,
+    pub current: Who,
+}
+
+fn put(list: &mut Vec<(Id, i64)>, who: Id, value: i64) {
+    match list.iter_mut().find(|(w, _)| *w == who) {
+        Some(slot) => slot.1 = value,
+        None => list.push((who, value)),
+    }
+}
+
+fn lookup(list: &[(Id, i64)], who: Id) -> i64 {
+    list.iter().find(|(w, _)| *w == who).map_or(0, |(_, v)| *v)
+}
+
+impl Ctx {
+    fn new(user: Who, mv: Used, fx: &'static Effects) -> Ctx {
+        Ctx {
+            user,
+            mv,
+            fx,
+            no_secondary: false,
+            chosen: None,
+            pivot_to: None,
+            pranked: false,
+            bounced: false,
+            failed: false,
+            targets: Vec::new(),
+            damage: Vec::new(),
+            sub_damage: Vec::new(),
+            shed_hp: 0,
+            stopped: false,
+            current: user,
+        }
+    }
+    /// The effects entry's keys, in order.
+    pub fn effect_keys(&self) -> Vec<Id> {
+        self.fx.keys.iter().copied().filter(|k| !(self.no_secondary && *k == "secondary")).collect()
+    }
+    pub fn secondary_flinches(&self) -> bool {
+        !self.no_secondary
+            && self.fx.secondary.as_ref().is_some_and(|all| all.iter().any(|s| s.volatile == Some("flinch")))
+    }
+    /// Damage dealt to targets and to their Substitutes: what recoil, drain, Shell Bell and Life Orb go by.
+    pub fn dealt_total(&self) -> i64 {
+        self.damage.iter().chain(&self.sub_damage).map(|(_, d)| d).sum()
+    }
+    fn stop(&mut self) {
+        self.stopped = true;
+        self.targets.clear();
+    }
+}
+
+fn log_move_event(b: &mut Battle, kind: Id, who: Who, id: Id, rest: Vec<(Id, V)>) {
+    let mut data = vec![("move", V::S(id))];
+    data.extend(rest);
+    b.log_mon(kind, who, data);
+}
+
+type Stage = fn(&mut Battle, &mut Ctx);
+
+const STAGES: [Stage; 9] =
+    [stage_targets, stage_protect, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
+     stage_accuracy, stage_substitute];
+
+fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
+    let m = checked(id);
+    let mut ctx = Ctx::new(holder, Used::plain(id, m), &m.effects);
+    ctx.bounced = true;
+    ctx.targets = vec![victim];
+    log_move_event(b, "move", holder, id, vec![("bounced", V::B(true))]);
+    for stage in &STAGES[1..] {
+        stage(b, &mut ctx);
+        if ctx.stopped || ctx.targets.is_empty() {
+            return;
+        }
+    }
+    hit_run(b, &mut ctx);
+}
+
+pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) {
+    let m = checked(id);
+    let no_secondary = b.mon(user).ability == "sheerforce" && m.effects.secondary.is_some();
+    let mut mv = move_used(b, user, id);
+    if no_secondary {
+        mv.sheer = true;
+    }
+    let mut ctx = Ctx::new(user, mv, &m.effects);
+    ctx.no_secondary = no_secondary;
+    ctx.chosen = chosen;
+    ctx.pivot_to = pivot_to;
+    ctx.pranked = b.mon(user).ability == "prankster" && ctx.mv.is_status();
+    let locked = locked_move(b.mon(user));
+    let releasing = locked.is_some_and(|(held, _)| held == id);
+    if !can_move(b, &mut ctx) {
+        if locked.is_some() {
+            b.remove_volatile(user, "charging");
+        }
+        return;
+    }
+    b.log_mon("move", user, vec![("move", V::S(id))]);
+    b.mon_mut(user).last_move = Some(id);
+    if b.mon(user).ability == "protean" && !b.mon(user).has_vol("protean") {
+        if let Some(kind) = ctx.mv.kind {
+            let old = b.mon(user).types.clone();
+            b.mon_mut(user).set_vol("protean", Volatile::Types(old));
+            b.mon_mut(user).types = vec![kind];
+            let name = crate::data::data().type_name(kind).to_lowercase();
+            b.log_mon("ability", user, vec![("ability", V::S("protean")), ("types", V::Owned(name))]);
+        }
+    }
+    if b.mon(user).item == Some("choicescarf") && !b.mon(user).has_vol("choicelock") {
+        b.add_volatile(user, "choicelock", Volatile::Name(id));
+    }
+    if releasing {
+        b.remove_volatile(user, "charging");
+    } else {
+        if let Some(i) = b.mon(user).moves.iter().position(|x| *x == id) {
+            let left = (b.mon(user).pp[i] - 1).max(0);
+            b.mon_mut(user).pp[i] = left;
+        }
+        if ctx.fx.charge.is_some() && charge_turn(b, &mut ctx) {
+            return;
+        }
+    }
+    for stage in STAGES {
+        stage(b, &mut ctx);
+        if ctx.stopped || ctx.targets.is_empty() {
+            return;
+        }
+    }
+    hit_run(b, &mut ctx);
+    berserk(b, &ctx);
+    effects::on_after_all_hits(b, &mut ctx);
+    if ctx.fx.force_switch {
+        force_out(b, &ctx);
+    }
+    if !ctx.mv.is_status() {
+        for t in ctx.targets.clone() {
+            let m = b.mon(t);
+            if t != ctx.user && m.item.is_some() && !m.fainted() && lookup(&ctx.damage, m.id) != 0 && b.on_field(t) {
+                ctx.current = t;
+                effects::on_after_hit_target(b, &mut ctx);
+            }
+        }
+    }
+    if ctx.fx.pivot.is_some() {
+        pivot(b, &ctx);
+    }
+}
+
+/// The first turn of a two-turn move. Returns true if the move waits.
+fn charge_turn(b: &mut Battle, ctx: &mut Ctx) -> bool {
+    let (user, id) = (ctx.user, ctx.mv.id);
+    let Some(entry) = &ctx.fx.charge else { return false };
+    b.log_mon("prepare", user, vec![("move", V::S(id))]);
+    for (stat, n) in &entry.boost {
+        change_stat(b, user, *stat, *n, Some(user), Cause::Own);
+    }
+    if entry.skip.is_some() && weather_for(b, user) == entry.skip {
+        return false;
+    }
+    b.add_volatile(user, "charging", Volatile::Charge { mv: id, target: ctx.chosen });
+    true
+}
+
+/// Can the user act at all? Sleep and freeze, then flinch, then Disable, Taunt and confusion.
+fn can_move(b: &mut Battle, ctx: &mut Ctx) -> bool {
+    let (user, id) = (ctx.user, ctx.mv.id);
+    let reason = status_before_move(b, user)
+        .or_else(|| b.mon(user).has_vol("flinch").then_some("flinch"))
+        .or_else(|| volatile_before_move(b, user, id, ctx.mv.is_status()))
+        .or_else(|| fails_not_first_turn(b.mon(user), id).then_some("first_turn_only"));
+    match reason {
+        Some(why) => {
+            fail(b, user, Some(id), why);
+            ctx.stop();
+            false
+        }
+        None => true,
+    }
+}
+
+fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
+    let found = targets(b, ctx.user, ctx.chosen, &ctx.mv);
+    if let (Some(cause), Some(original)) = (found.cause, found.drawn_from) {
+        let (mon, was) = (found.mons[0], V::S(b.mon(original).id));
+        b.log_mon("redirect", mon, vec![("was", was), ("move", V::S(ctx.mv.id)), ("cause", V::S(cause))]);
+    }
+    ctx.targets = found.mons;
+    if ctx.targets.is_empty() {
+        fail(b, ctx.user, Some(ctx.mv.id), "no_target");
+        ctx.stop();
+    }
+}
+
+/// What a Spiky Shield, Baneful Bunker or King's Shield does to a contact attacker.
+fn contact_effect(b: &mut Battle, ctx: &Ctx, shield: &str, target: Who) {
+    let user = ctx.user;
+    if !ctx.mv.flag("contact") || b.mon(user).fainted() {
+        return;
+    }
+    match shield {
+        "spikyshield" => {
+            let amount = (b.mon(user).max_hp / 8).max(1);
+            b.take(user, amount, Some("spikyshield"));
+        }
+        "banefulbunker" => {
+            try_set_status(b, user, "psn", Some(target), Some(ctx.mv.id), false);
+        }
+        "kingsshield" => {
+            change_stat(b, user, ATK, -1, Some(target), Cause::Foe);
+        }
+        _ => {}
+    }
+}
+
+fn stage_protect(b: &mut Battle, ctx: &mut Ctx) {
+    let id = ctx.mv.id;
+    let natural = checked(id).priority;
+    let spread = SPREAD.contains(&ctx.mv.target);
+    let mut kept = Vec::new();
+    for t in ctx.targets.clone() {
+        if t == ctx.user {
+            kept.push(t);
+        } else if b.sides[t.0].condition("wideguard") != 0 && spread {
+            log_move_event(b, "protected", t, id, vec![("by", V::S("wideguard"))]);
+        } else if b.sides[t.0].condition("quickguard") != 0 && natural > 0 {
+            log_move_event(b, "protected", t, id, vec![("by", V::S("quickguard"))]);
+        } else {
+            kept.push(t);
+        }
+    }
+    ctx.targets = kept;
+    if !ctx.mv.flag("protect") {
+        return;
+    }
+    let ability = b.mon(ctx.user).ability;
+    if (ability == "unseenfist" || ability == "piercingdrill") && ctx.mv.flag("contact") {
+        return;
+    }
+    let mut kept = Vec::new();
+    for t in ctx.targets.clone() {
+        let shield = match b.mon(t).vol("protect") {
+            Some(Volatile::Name(kind)) => Some(*kind),
+            _ => None,
+        };
+        match shield {
+            Some(kind) if t != ctx.user && !(kind == "kingsshield" && ctx.mv.is_status()) => {
+                log_move_event(b, "protected", t, id, vec![("by", V::S(kind))]);
+                contact_effect(b, ctx, kind, t);
+            }
+            _ => kept.push(t),
+        }
+    }
+    ctx.targets = kept;
+}
+
+fn stage_terrain(b: &mut Battle, ctx: &mut Ctx) {
+    let mut kept = Vec::new();
+    for t in ctx.targets.clone() {
+        if blocks_priority(b, ctx.user, t, ctx.mv.priority) {
+            log_move_event(b, "blocked", t, ctx.mv.id, vec![("reason", V::S("psychic_terrain"))]);
+        } else {
+            kept.push(t);
+        }
+    }
+    ctx.targets = kept;
+}
+
+fn stage_screens(b: &mut Battle, ctx: &mut Ctx) {
+    if !ctx.fx.break_screens {
+        return;
+    }
+    for side in 0..2 {
+        let hit = ctx.targets.iter().any(|t| {
+            t.0 == side && side != ctx.user.0
+                && !ctx.mv.kind.is_some_and(|k| effectiveness(k, &b.mon(*t).types, &[]) == 0.0)
+        });
+        if hit {
+            for name in SCREENS {
+                remove_condition(b, side, name, ctx.mv.id);
+            }
+        }
+    }
+}
+
+fn stage_bounce(b: &mut Battle, ctx: &mut Ctx) {
+    if ctx.bounced || !ctx.mv.is_status() || !ctx.mv.flag("reflectable") {
+        return;
+    }
+    let (mut kept, mut bounced) = (Vec::new(), Vec::new());
+    for t in ctx.targets.clone() {
+        if t != ctx.user && b.mon(t).ability == "magicbounce" && !breaks(b.mon(ctx.user), b.mon(t)) {
+            bounced.push(t);
+        } else {
+            kept.push(t);
+        }
+    }
+    ctx.targets = kept;
+    for holder in bounced {
+        let to = V::S(b.mon(ctx.user).id);
+        log_move_event(b, "bounce", holder, ctx.mv.id, vec![("to", to)]);
+        run_bounced(b, holder, ctx.mv.id, ctx.user);
+    }
+}
+
+fn stage_absorb(b: &mut Battle, ctx: &mut Ctx) {
+    let mut kept = Vec::new();
+    for t in ctx.targets.clone() {
+        match absorbed_by(b.mon(ctx.user), &ctx.mv, b.mon(t)) {
+            Some(effect) => {
+                let ability = b.mon(t).ability;
+                immune(b, t, Some(ctx.mv.id), Some(ability));
+                match effect {
+                    Absorb::Boost(stat) => {
+                        change_stat(b, t, stat, 1, Some(t), Cause::Own);
+                    }
+                    Absorb::Heal(part) => {
+                        let amount = (b.mon(t).max_hp / part).max(1);
+                        b.heal(t, amount, Some(ability));
+                    }
+                }
+            }
+            None => kept.push(t),
+        }
+    }
+    ctx.targets = kept;
+}
+
+fn stage_immunity(b: &mut Battle, ctx: &mut Ctx) {
+    if ctx.pranked {
+        let mut kept = Vec::new();
+        for t in ctx.targets.clone() {
+            if t.0 != ctx.user.0 && b.mon(t).has_type("dark") {
+                immune(b, t, Some(ctx.mv.id), Some("prankster"));
+            } else {
+                kept.push(t);
+            }
+        }
+        ctx.targets = kept;
+    }
+    let mut kept = Vec::new();
+    for t in ctx.targets.clone() {
+        match immunity(b.mon(ctx.user), &ctx.mv, b.mon(t), ctx.fx.type_immunity) {
+            Some(why) => {
+                let ability = (why == "bulletproof").then(|| b.mon(t).ability);
+                immune(b, t, Some(ctx.mv.id), ability);
+            }
+            None => kept.push(t),
+        }
+    }
+    ctx.targets = kept;
+}
+
+/// The move's accuracy after stages and the chained modifiers.
+fn final_accuracy(b: &Battle, user: Who, target: Who, base: i64) -> i64 {
+    let (u, t) = (b.mon(user), b.mon(target));
+    let s = (u.stages[crate::data::ACC] - t.stages[crate::data::EVA]).clamp(-6, 6);
+    let mult = if s >= 0 { (3 + s) as f64 / 3.0 } else { 3.0 / (3 - s) as f64 };
+    let acc = (base as f64 * mult) as i64;
+    let mut value = 4096;
+    let hides = match weather(b) {
+        Some("sand") => t.ability == "sandveil",
+        Some("snow") => t.ability == "snowcloak",
+        _ => false,
+    };
+    if hides && !breaks(u, t) {
+        value = calc::chain(value, 3277);
+    }
+    if u.item == Some("widelens") {
+        value = calc::chain(value, 4505);
+    }
+    if u.item == Some("zoomlens") && b.arena.moved.contains(&t.id) {
+        value = calc::chain(value, 4915);
+    }
+    if t.item == Some("brightpowder") {
+        value = calc::chain(value, 3686);
+    }
+    if value != 4096 {
+        calc::modify(acc, value)
+    } else {
+        acc
+    }
+}
+
+fn stage_accuracy(b: &mut Battle, ctx: &mut Ctx) {
+    let mut acc = ctx.mv.accuracy;
+    let now = weather_for(b, ctx.user);
+    if let Some((_, pct)) = ctx.fx.weather_accuracy.iter().find(|(w, _)| Some(*w) == now) {
+        acc = *pct;
+    }
+    let Some(acc) = acc else { return };
+    let label = format!("accuracy:{}", ctx.mv.id);
+    let mut kept = Vec::new();
+    for t in ctx.targets.clone() {
+        let sure = t == ctx.user || b.mon(ctx.user).ability == "noguard" || b.mon(t).ability == "noguard";
+        let hits = sure || {
+            let pct = final_accuracy(b, ctx.user, t, acc);
+            b.chance(pct as f64, &label)
+        };
+        if hits {
+            kept.push(t);
+        } else {
+            log_move_event(b, "missed", t, ctx.mv.id, vec![]);
+        }
+    }
+    ctx.targets = kept;
+}
+
+fn behind(b: &Battle, ctx: &Ctx, target: Who) -> bool {
+    target != ctx.user
+        && b.mon(target).has_vol("substitute")
+        && !(ctx.mv.flag("bypasssub") || b.mon(ctx.user).ability == "infiltrator")
+}
+
+fn stage_substitute(b: &mut Battle, ctx: &mut Ctx) {
+    if !ctx.mv.is_status() {
+        return;
+    }
+    let mut kept = Vec::new();
+    for t in ctx.targets.clone() {
+        if behind(b, ctx, t) {
+            fail(b, t, Some(ctx.mv.id), "substitute");
+        } else {
+            kept.push(t);
+        }
+    }
+    ctx.targets = kept;
+}
+
+fn hit_count(b: &mut Battle, ctx: &Ctx) -> i64 {
+    match ctx.mv.multihit {
+        None => {
+            let parental = b.mon(ctx.user).ability == "parentalbond"
+                && ctx.mv.damaging()
+                && !ctx.mv.flag("noparentalbond")
+                && !ctx.mv.flag("charge")
+                && !(SPREAD.contains(&ctx.mv.target) && ctx.targets.len() > 1);
+            if parental {
+                2
+            } else {
+                1
+            }
+        }
+        Some(Some(n)) => n,
+        Some(None) => {
+            if b.mon(ctx.user).ability == "skilllink" {
+                return 5;
+            }
+            match b.randint(1, 100, "hit_count") {
+                r if r <= 35 => 2,
+                r if r <= 70 => 3,
+                r if r <= 85 => 4,
+                _ => 5,
+            }
+        }
+    }
+}
+
+fn crit_pct(b: &Battle, ctx: &Ctx) -> f64 {
+    let stage = ctx.fx.crit_stage + i64::from(b.mon(ctx.user).item == Some("scopelens"));
+    [100.0 / 24.0, 12.5, 50.0, 100.0][stage.clamp(0, 3) as usize]
+}
+
+/// Per target: per hit, the crit roll, the damage roll, the damage, then the on-hit handlers.
+fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
+    let user = ctx.user;
+    let id = ctx.mv.id;
+    let damaging = ctx.mv.damaging();
+    let spread = SPREAD.contains(&ctx.mv.target) && ctx.targets.len() > 1;
+    for target in ctx.targets.clone() {
+        let (mut total, mut dealt) = (0i64, 0i64);
+        let count = hit_count(b, ctx);
+        let parental = b.mon(user).ability == "parentalbond" && ctx.mv.multihit.is_none() && count == 2;
+        for n in 1..=count {
+            log_move_event(b, "hit", target, id, vec![("n", V::I(n)), ("spread", V::B(spread))]);
+            if damaging {
+                let shell = matches!(b.mon(target).ability, "shellarmor" | "battlearmor")
+                    && !breaks(b.mon(user), b.mon(target));
+                let crit = !shell && {
+                    let pct = crit_pct(b, ctx);
+                    b.chance(pct, "crit")
+                };
+                if crit {
+                    log_move_event(b, "crit", target, id, vec![]);
+                }
+                let roll = b.randint(85, 100, "damage_roll");
+                let ignore = ignored_immunities(b.mon(user), &ctx.mv, b.mon(target));
+                let screens = if b.mon(user).ability == "infiltrator" { Vec::new() } else { active_screens(b, target.0) };
+                let hit = Hit {
+                    crit,
+                    roll,
+                    spread,
+                    ignore,
+                    weather: weather_for(b, user),
+                    terrain: terrain(b),
+                    berry_ok: can_eat(b, target),
+                    screens: &screens,
+                    doubles: b.doubles,
+                    hit_mod: if parental && n == 2 { 1024 } else { 4096 },
+                    fairy_aura: b.all_active().iter().any(|w| b.mon(*w).ability == "fairyaura"),
+                };
+                let mut dmg = calc::damage(b.mon(user), b.mon(target), &ctx.mv, &hit);
+                if dmg != 0 && can_eat(b, target) {
+                    let eff = ctx.mv.kind.map_or(1.0, |k| effectiveness(k, &b.mon(target).types, ignore));
+                    if berry_halves(b.mon(target).item, ctx.mv.kind, eff) {
+                        consume(b, target, "weaken", Some(("move", V::S(id))));
+                    }
+                }
+                if behind(b, ctx, target) {
+                    let sub = match b.mon(target).vol("substitute") {
+                        Some(Volatile::Substitute { hp }) => *hp,
+                        _ => 0,
+                    };
+                    let taken = dmg.min(sub);
+                    let left = sub - taken;
+                    b.mon_mut(target).set_vol("substitute", Volatile::Substitute { hp: left });
+                    let name = b.mon(target).id;
+                    let so_far = lookup(&ctx.sub_damage, name);
+                    put(&mut ctx.sub_damage, name, so_far + taken);
+                    let broke = left <= 0;
+                    log_move_event(b, "substitute", target, id,
+                                   vec![("amount", V::I(taken)), ("left", V::I(left.max(0))), ("broke", V::B(broke))]);
+                    if broke {
+                        b.remove_volatile(target, "substitute");
+                    }
+                    ctx.current = target;
+                    continue;
+                }
+                dmg = cap_damage(b, target, dmg);
+                if b.mon(target).has_vol("endure") && dmg >= b.mon(target).hp {
+                    dmg = b.mon(target).hp - 1;
+                }
+                let before = b.mon(target).hp;
+                dealt = b.take(target, dmg, None);
+                if b.mon(target).fainted() && b.mon(target).ability == "innardsout" && !b.mon(user).fainted() {
+                    b.take(user, before, Some("innardsout"));
+                }
+                total += dealt;
+            }
+            ctx.current = target;
+            effects::on_hit(b, ctx);
+            if damaging && dealt != 0 {
+                effects::on_damaging_hit(b, ctx);
+            }
+            if b.mon(user).item.is_some() && !ctx.mv.sheer {
+                effects::on_user_hit(b, ctx);
+            }
+            if b.mon(target).fainted() {
+                break;
+            }
+        }
+        put(&mut ctx.damage, b.mon(target).id, total);
+    }
+}
+
+/// Berserk: a target pushed from above half HP to half or less by this move gets +1 Sp. Atk.
+fn berserk(b: &mut Battle, ctx: &Ctx) {
+    for t in &ctx.targets {
+        let m = b.mon(*t);
+        let dealt = lookup(&ctx.damage, m.id);
+        if m.ability == "berserk" && dealt != 0 && !m.fainted() && m.hp * 2 <= m.max_hp && m.max_hp < (m.hp + dealt) * 2 {
+            change_stat(b, *t, SPA, 1, Some(*t), Cause::Own);
+        }
+    }
+}
+
+/// The user switches out after its move (U-turn and friends).
+fn pivot(b: &mut Battle, ctx: &Ctx) {
+    let user = ctx.user;
+    let Some(slot) = b.slot_of(user) else { return };
+    if b.mon(user).fainted() || ctx.failed {
+        return;
+    }
+    let bench = switch_candidates(b, user.0);
+    if bench.is_empty() {
+        return;
+    }
+    let to = ctx.pivot_to.filter(|i| bench.contains(i)).unwrap_or(bench[0]);
+    let passing = match ctx.fx.pivot {
+        Some("baton") => {
+            let m = b.mon(user);
+            let volatiles = m
+                .volatiles
+                .iter()
+                .filter(|(n, _)| ["confusion", "leechseed", "substitute"].contains(n))
+                .cloned()
+                .collect();
+            Some(game::Passing { stages: Some(m.stages), volatiles })
+        }
+        Some("shed") => Some(game::Passing {
+            stages: None,
+            volatiles: vec![("substitute", Volatile::Substitute { hp: ctx.shed_hp })],
+        }),
+        _ => None,
+    };
+    game::run_switch(b, user.0, slot, to, Some(ctx.mv.id), passing);
+}
+
+/// Dragon Tail, Circle Throw, Roar, Whirlwind: each surviving target is replaced by a random bench Pokemon.
+fn force_out(b: &mut Battle, ctx: &Ctx) {
+    for t in ctx.targets.clone() {
+        if t == ctx.user || b.mon(t).fainted() {
+            continue;
+        }
+        let Some(slot) = b.slot_of(t) else { continue };
+        let bench = switch_candidates(b, t.0);
+        if !bench.is_empty() {
+            let to = bench[b.choose(bench.len(), "forceswitch")];
+            game::run_switch(b, t.0, slot, to, Some(ctx.mv.id), None);
+        }
+    }
+}
