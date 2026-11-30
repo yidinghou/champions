@@ -104,3 +104,6 @@ the Python search", which is about Python; the header now reads about 123,000. L
 the walk-through.
 
 The spec's "60–70×" is not met as a ratio (35–43×); see Measures.
+
+**Owner's decision:** these three lines are fine as they are. They are left unchanged and 009 is merged with the gap
+recorded. At the walk-through, expect them to differ as described above.
