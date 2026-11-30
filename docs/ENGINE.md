@@ -49,16 +49,40 @@ src/champions/
                (cases.py), the set editor's rules (edit.py: every one of them; the page only asks) and what it can
                offer (catalog.py), and the page's modules (static/)
   catalogue/   load.py (checks) cases.py runner.py report.py cli.py
+  rustbin.py   the Rust engine's data export, build and run
+rust/          champions-rs: the same engine again in Rust, standard library only (below)
+teams/meta/    eight tournament teams (parity and benchmarks use the four each one brings)
 ```
 
 The pipeline order is `can_move -> targets -> protect -> terrain -> screens -> bounce -> absorb -> immunity ->
 accuracy -> substitute -> per hit: damage, then on-hit effects -> after all hits`. A target removed by a stage gets no later stage, so an immune, protected or
 missed target takes no damage, effects or self-drop.
 
+## The Rust engine
+
+`rust/` plays the same games as the Python engine, draw for draw: the same events, every random draw included, and the
+same state after every turn. **Python is the reference.** A difference is a bug, never a tolerance. It needs Python 3.12
+or newer (it copies 3.12's float summation) and, to build, `cargo`; without `cargo` the gate skips Rust and says so.
+
+- **No data of its own.** `champions/rustbin.py` exports the Python tables to `engine_data.json` beside the binary at
+  every build. The binary finds the file from its own location. Neither is in git.
+- **A new move or effect** needs no data step. If Rust doesn't model it yet, only the games that use it fail, naming
+  it, and parity reports them as mismatches. So a change to the Python engine's behaviour is finished when
+  `rust/src` does the same and the gate passes.
+- **Where things are:** `rules.rs` holds what `decisions.py`, `arena.py`, `status.py`, `volatiles.py`, `screens.py`,
+  `stages.py`, `items.py` and `mega.py` hold; `effects.rs` holds `handlers/`, dispatched in the order the Python hooks
+  fire; `moves.rs` is `pipeline/`, `charge.py` and `pivot.py`; `game.rs` is `teams.py`, `game.py` and `turn.py`.
+- **The state digest** has one definition, `engine/replay.digest`. `state.rs` writes the same structure.
+- **`champions-rs run FILE`** (`-` for standard input) plays a list of `{teams, seed, policy_seed, max_turns, format}`
+  with random choices. `--record` prints a line per game (`events`, `states`, `error`); `--repeat N` is for timing.
+
 ## Commands
 
 ```
-scripts/gate.sh                                   full test suite (python3 -m unittest)
+scripts/gate.sh                                   Rust build, tests and parity (with cargo), then the full test suite
+python3 -m champions.rustbin                      export the engine's tables and build champions-rs
+python3 rust/compare.py parity [--meta N --random N --seed S --dump FILE | --file FILE]   same games in both engines
+python3 rust/compare.py bench                     time both engines
 python3 -m champions catalogue status [--verify]  coverage per mechanic; exit 1 if a case fails
 python3 -m champions sim replay <file>            play a replay and print the event log
 python3 -m champions explore [--case NAME | --teams FILE]  study a position by hand in the browser

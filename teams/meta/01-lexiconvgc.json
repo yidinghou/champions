@@ -1,0 +1,143 @@
+{
+ "name": "LexiconVGC",
+ "bring": [
+  "charizard",
+  "grimmsnarl",
+  "archaludon",
+  "basculegion-male"
+ ],
+ "team": [
+  {
+   "species": "charizard",
+   "ability": "blaze",
+   "item": "charizarditey",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "flamethrower",
+    "protect",
+    "weatherball",
+    "solarbeam"
+   ]
+  },
+  {
+   "species": "grimmsnarl",
+   "ability": "prankster",
+   "item": "lightclay",
+   "nature": "careful",
+   "sp": "32/0/19/0/15/0",
+   "moves": [
+    "lightscreen",
+    "reflect",
+    "partingshot",
+    "fakeout"
+   ]
+  },
+  {
+   "species": "pelipper",
+   "ability": "drizzle",
+   "item": "focussash",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "hurricane",
+    "weatherball",
+    "tailwind",
+    "wideguard"
+   ]
+  },
+  {
+   "species": "archaludon",
+   "ability": "stalwart",
+   "item": "leftovers",
+   "nature": "modest",
+   "sp": "32/0/0/1/29/4",
+   "moves": [
+    "electroshot",
+    "protect",
+    "dracometeor",
+    "snarl"
+   ]
+  },
+  {
+   "species": "basculegion-male",
+   "ability": "adaptability",
+   "item": "choicescarf",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "flipturn",
+    "protect",
+    "psychicfangs",
+    "headsmash"
+   ]
+  },
+  {
+   "species": "venusaur",
+   "ability": "chlorophyll",
+   "item": "lifeorb",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "sludgebomb",
+    "protect",
+    "sleeppowder",
+    "gigadrain"
+   ]
+  }
+ ],
+ "sets": {
+  "charizard": {
+   "usual": [
+    "heatwave",
+    "protect",
+    "weatherball",
+    "solarbeam"
+   ]
+  },
+  "grimmsnarl": {
+   "usual": [
+    "lightscreen",
+    "reflect",
+    "partingshot",
+    "spiritbreak"
+   ]
+  },
+  "pelipper": {
+   "usual": [
+    "hurricane",
+    "weatherball",
+    "tailwind",
+    "wideguard"
+   ]
+  },
+  "archaludon": {
+   "usual": [
+    "electroshot",
+    "protect",
+    "flashcannon",
+    "dragonpulse"
+   ]
+  },
+  "basculegion-male": {
+   "usual": [
+    "lastrespects",
+    "wavecrash",
+    "aquajet",
+    "protect"
+   ]
+  },
+  "venusaur": {
+   "usual": [
+    "sludgebomb",
+    "protect",
+    "sleeppowder",
+    "earthpower"
+   ]
+  }
+ },
+ "event": "The Grand Champions Festival Encore",
+ "record": "17-2",
+ "players": 4254,
+ "source": "Champions Lab winning teams (2026-11-10); sets from usage data (munchstats-doubles: data date 2026-10-06 is 51 days old (over 30)), adjusted by scripts/meta_teams.py"
+}

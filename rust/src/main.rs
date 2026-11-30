@@ -1,0 +1,167 @@
+//! champions-rs: the Rust engine. `champions-rs COMMAND FILE [flags]`; FILE "-" reads standard input.
+//! One JSON line per input item, in order, and one timing line on standard error.
+
+mod calc;
+mod data;
+mod effects;
+mod game;
+mod json;
+mod moves;
+mod policy;
+mod rng;
+mod rules;
+mod state;
+
+use std::io::{Read, Write};
+use std::panic::{self, AssertUnwindSafe};
+use std::time::Instant;
+
+use crate::json::Json;
+use crate::rng::Random;
+
+const DATA_NAME: &str = "engine_data.json";
+const USAGE: &str = "usage: champions-rs run FILE [--record] [--repeat N]";
+
+struct Played {
+    turns: i64,
+    events: Vec<Json>,
+    states: Vec<Json>,
+    error: Option<String>,
+}
+
+fn number(item: &Json, name: &str, default: i64) -> Result<i64, String> {
+    match item.some(name) {
+        None => Ok(default),
+        Some(v) => v.as_i64().ok_or_else(|| format!("{name} is a whole number")),
+    }
+}
+
+/// Play one game with random choices for both sides.
+fn play(item: &Json, record: bool, out: &mut Played) -> Result<(), String> {
+    let teams = item.some("teams").ok_or("a game needs teams")?;
+    let seed = number(item, "seed", 0)?;
+    let policy_seed = number(item, "policy_seed", 0)?;
+    let max_turns = number(item, "max_turns", 60)?;
+    let format = item.some("format").and_then(Json::as_str).unwrap_or("doubles");
+    let mut battle = game::build_battle(teams, seed.unsigned_abs(), format)?;
+    battle.record = record;
+    let mut rnd = Random::new(policy_seed.unsigned_abs());
+    // The log and the states are kept even when a later turn fails.
+    let result = panic::catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
+        game::start(&mut battle, seed)?;
+        if record {
+            out.states.push(battle.digest());
+        }
+        while battle.winner.is_none() && battle.turn < max_turns {
+            let mut choices = Vec::new();
+            for side in 0..2 {
+                policy::random_choices(&battle, side, &mut rnd, &mut choices);
+            }
+            game::play_turn(&mut battle, &choices)?;
+            if record {
+                out.states.push(battle.digest());
+            }
+        }
+        Ok(())
+    }));
+    out.turns = battle.turn;
+    out.events = battle.log.iter().map(state::Event::json).collect();
+    result.unwrap_or_else(|cause| {
+        let text = cause
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| cause.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "the engine failed".into());
+        Err(format!("engine failure: {text}"))
+    })
+}
+
+fn run(items: &[Json], record: bool, repeat: i64) -> Result<(), String> {
+    let started = Instant::now();
+    let (mut games, mut turns, mut errors) = (0i64, 0i64, 0i64);
+    let stdout = std::io::stdout();
+    let mut stdout = stdout.lock();
+    for item in items {
+        let mut line = None;
+        for round in 0..repeat.max(1) {
+            let recording = record && round == 0;
+            let mut played = Played { turns: 0, events: Vec::new(), states: Vec::new(), error: None };
+            played.error = play(item, recording, &mut played).err();
+            games += 1;
+            turns += played.turns;
+            errors += i64::from(played.error.is_some());
+            if round == 0 {
+                line = Some(played);
+            }
+        }
+        let Some(played) = line else { continue };
+        let error = played.error.map_or(Json::Null, Json::Str);
+        let out = if record {
+            Json::Obj(vec![
+                ("events".into(), Json::Arr(played.events)),
+                ("states".into(), Json::Arr(played.states)),
+                ("error".into(), error),
+            ])
+        } else if error != Json::Null {
+            Json::Obj(vec![("error".into(), error)])
+        } else {
+            continue;
+        };
+        writeln!(stdout, "{}", out.text()).map_err(|e| format!("can't write: {e}"))?;
+    }
+    let seconds = started.elapsed().as_secs_f64();
+    eprintln!(
+        "games={games} turns={turns} errors={errors} seconds={seconds:.3} games/s={:.0} ms/turn={:.4}",
+        games as f64 / seconds.max(1e-9),
+        seconds * 1000.0 / turns.max(1) as f64
+    );
+    Ok(())
+}
+
+/// The data file sits beside the binary, wherever the binary is.
+fn load_data() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| format!("can't find this program: {e}"))?;
+    let path = exe.with_file_name(DATA_NAME);
+    let text = std::fs::read_to_string(&path).map_err(|_| {
+        format!("missing engine data: {} (rebuild it with: python3 -m champions.rustbin)", path.display())
+    })?;
+    data::load(&text).map_err(|e| {
+        format!("bad engine data in {}: {e} (rebuild it with: python3 -m champions.rustbin)", path.display())
+    })
+}
+
+fn cli(args: &[String]) -> Result<(), String> {
+    let [command, file, flags @ ..] = args else { return Err(USAGE.into()) };
+    if command != "run" {
+        return Err(format!("unknown command: {command}. {USAGE}"));
+    }
+    let (mut record, mut repeat) = (false, 1);
+    let mut flags = flags.iter();
+    while let Some(flag) = flags.next() {
+        match flag.as_str() {
+            "--record" => record = true,
+            "--repeat" => repeat = flags.next().and_then(|n| n.parse().ok()).ok_or("--repeat needs a number")?,
+            _ => return Err(format!("unknown flag: {flag}. {USAGE}")),
+        }
+    }
+    load_data()?;
+    let text = if file == "-" {
+        let mut text = String::new();
+        std::io::stdin().read_to_string(&mut text).map(|_| text)
+    } else {
+        std::fs::read_to_string(file)
+    }
+    .map_err(|e| format!("can't read {file}: {e}"))?;
+    let parsed = json::parse(&text).map_err(|e| format!("malformed input: {e}"))?;
+    let items = parsed.as_arr().ok_or("malformed input: expected a list of games")?;
+    run(items, record, repeat)
+}
+
+fn main() {
+    panic::set_hook(Box::new(|_| {}));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Err(message) = cli(&args) {
+        eprintln!("{}", message.replace('\n', " "));
+        std::process::exit(1);
+    }
+}

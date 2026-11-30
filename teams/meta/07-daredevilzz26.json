@@ -1,0 +1,143 @@
+{
+ "name": "Daredevilzz26",
+ "bring": [
+  "tyranitar",
+  "milotic",
+  "staraptor",
+  "gholdengo"
+ ],
+ "team": [
+  {
+   "species": "tyranitar",
+   "ability": "sandstream",
+   "item": "tyranitarite",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "rockslide",
+    "protect",
+    "earthquake",
+    "stoneedge"
+   ]
+  },
+  {
+   "species": "excadrill",
+   "ability": "sandrush",
+   "item": "focussash",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "ironhead",
+    "protect",
+    "rockslide",
+    "earthquake"
+   ]
+  },
+  {
+   "species": "milotic",
+   "ability": "competitive",
+   "item": "leftovers",
+   "nature": "modest",
+   "sp": "32/0/32/0/2/0",
+   "moves": [
+    "protect",
+    "hydropump",
+    "icebeam",
+    "blizzard"
+   ]
+  },
+  {
+   "species": "sinistcha",
+   "ability": "noability",
+   "item": "sitrusberry",
+   "nature": "bold",
+   "sp": "32/0/14/0/20/0",
+   "moves": [
+    "gigadrain",
+    "ragepowder",
+    "trickroom",
+    "protect"
+   ]
+  },
+  {
+   "species": "staraptor",
+   "ability": "intimidate",
+   "item": "staraptite",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "closecombat",
+    "aerialace",
+    "protect",
+    "tailwind"
+   ]
+  },
+  {
+   "species": "gholdengo",
+   "ability": "goodasgold",
+   "item": "lifeorb",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "makeitrain",
+    "shadowball",
+    "protect",
+    "thunderbolt"
+   ]
+  }
+ ],
+ "sets": {
+  "tyranitar": {
+   "usual": [
+    "rockslide",
+    "knockoff",
+    "protect",
+    "lowkick"
+   ]
+  },
+  "excadrill": {
+   "usual": [
+    "ironhead",
+    "protect",
+    "rockslide",
+    "highhorsepower"
+   ]
+  },
+  "milotic": {
+   "usual": [
+    "protect",
+    "scald",
+    "icebeam",
+    "icywind"
+   ]
+  },
+  "sinistcha": {
+   "usual": [
+    "matchagotcha",
+    "ragepowder",
+    "trickroom",
+    "protect"
+   ]
+  },
+  "staraptor": {
+   "usual": [
+    "closecombat",
+    "bravebird",
+    "protect",
+    "roost"
+   ]
+  },
+  "gholdengo": {
+   "usual": [
+    "makeitrain",
+    "shadowball",
+    "protect",
+    "nastyplot"
+   ]
+  }
+ },
+ "event": "Sitrus-Series|Champions-MB|#67| $50 for 1st",
+ "record": "11-1",
+ "players": 280,
+ "source": "Champions Lab winning teams (2026-11-10); sets from usage data (munchstats-doubles: data date 2026-10-06 is 51 days old (over 30)), adjusted by scripts/meta_teams.py"
+}

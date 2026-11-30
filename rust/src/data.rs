@@ -1,0 +1,433 @@
+//! The Python engine's tables, exported beside the binary (champions/rustbin.py). This crate holds no game data of its
+//! own. Anything here that the Rust engine doesn't model is noted on the move, ability or item, and fails only the
+//! games that use it.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, OnceLock};
+
+use crate::json::{self, Json};
+
+/// Names are interned: every id, ref and word is a `&'static str`.
+pub type Id = &'static str;
+
+pub fn intern(text: &str) -> Id {
+    static NAMES: OnceLock<Mutex<HashSet<Id>>> = OnceLock::new();
+    let mut names = NAMES.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = names.get(text) {
+        return found;
+    }
+    let leaked: Id = Box::leak(text.to_owned().into_boxed_str());
+    names.insert(leaked);
+    leaked
+}
+
+/// Join key across sources: lower case, letters and digits only.
+pub fn key(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+pub const STAGE_NAMES: [&str; 7] = ["atk", "def", "spa", "spd", "spe", "acc", "eva"];
+pub const ATK: usize = 0;
+pub const DEF: usize = 1;
+pub const SPA: usize = 2;
+pub const SPD: usize = 3;
+pub const SPE: usize = 4;
+pub const ACC: usize = 5;
+pub const EVA: usize = 6;
+/// Long stat names, in the order stat points are written.
+pub const LONG_STATS: [&str; 6] = ["hp", "attack", "defense", "special-attack", "special-defense", "speed"];
+
+pub fn stage_index(name: &str) -> Option<usize> {
+    STAGE_NAMES.iter().position(|s| *s == name)
+}
+
+/// The effect keys this engine models. A move with any other key is refused, per game.
+const EFFECT_KEYS: [&str; 29] = [
+    "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "pivot",
+    "protect", "recoil", "redirect", "rest", "secondary", "self_drop", "shed_tail", "side_condition", "status",
+    "substitute", "target_boost", "terrain", "trap", "trick_room", "type_immunity", "volatile", "weather",
+    "weather_accuracy", "weather_ball", "weather_heal", "yawn",
+];
+
+const TARGET_KINDS: [&str; 9] =
+    ["normal", "any", "self", "all", "allyTeam", "allySide", "allAdjacentFoes", "allAdjacent", "adjacentAlly"];
+
+#[derive(Clone)]
+pub struct Secondary {
+    pub chance: f64,
+    pub volatile: Option<Id>,
+    pub status: Option<Id>,
+    pub boost: Vec<(usize, i64)>,
+}
+
+#[derive(Clone)]
+pub struct Charge {
+    pub boost: Vec<(usize, i64)>,
+    pub skip: Option<Id>,
+    pub weak_in: Vec<Id>,
+}
+
+#[derive(Clone, Default)]
+pub struct Effects {
+    /// The entry's keys in its own order: the order its handlers run in.
+    pub keys: Vec<Id>,
+    pub first_turn_only: bool,
+    pub volatile: Option<Id>,
+    pub target_boost: Vec<(usize, i64)>,
+    /// (turns range or none, deals damage)
+    pub trap: Option<(Option<(i64, i64)>, bool)>,
+    pub status: Option<Id>,
+    pub secondary: Option<Vec<Secondary>>,
+    pub self_drop: Vec<(usize, i64)>,
+    pub recoil: Option<(i64, i64)>,
+    pub drain: Option<(i64, i64)>,
+    /// "protect", or the kind of shield
+    pub protect: Option<Id>,
+    pub crit_stage: i64,
+    pub type_immunity: bool,
+    pub weather: Option<Id>,
+    pub terrain: Option<Id>,
+    pub weather_ball: bool,
+    /// weather -> percent, or none for "never misses"
+    pub weather_accuracy: Vec<(Id, Option<i64>)>,
+    pub side_condition: Option<Id>,
+    pub break_screens: bool,
+    pub redirect: Option<Id>,
+    /// "plain", "baton" or "shed"
+    pub pivot: Option<Id>,
+    pub force_switch: bool,
+    pub charge: Option<Charge>,
+}
+
+#[derive(Clone)]
+pub struct MoveData {
+    /// index into the type chart, or none for a typeless hit
+    pub kind: Option<usize>,
+    pub category: Id,
+    pub base_power: i64,
+    /// none: never misses
+    pub accuracy: Option<i64>,
+    pub priority: i64,
+    pub target: Id,
+    pub flags: Vec<Id>,
+    /// (fixed count, or none for the 2-5 spread)
+    pub multihit: Option<Option<i64>>,
+    pub grassy_halved: bool,
+    pub effects: Effects,
+    /// why this engine can't play it, if it can't
+    pub unsupported: Option<String>,
+}
+
+impl MoveData {
+    pub fn is_status(&self) -> bool {
+        self.category == "Status"
+    }
+}
+
+pub struct Species {
+    pub types: Vec<usize>,
+    /// base stats in LONG_STATS order
+    pub stats: [i64; 6],
+    pub abilities: Vec<Id>,
+}
+
+pub struct Data {
+    pub moves: HashMap<Id, MoveData>,
+    /// PP of every move the move data knows, modeled or not
+    pub move_pp: HashMap<Id, i64>,
+    pub species: HashMap<Id, Species>,
+    pub types: Vec<Id>,
+    chart: Vec<f64>,
+    pub mega_stones: HashSet<Id>,
+    /// stone -> species -> the Mega form it takes
+    pub megas: HashMap<Id, HashMap<Id, Id>>,
+    pub modeled_abilities: HashSet<Id>,
+    pub inert_abilities: HashSet<Id>,
+    pub modeled_items: HashSet<Id>,
+    pub inert_items: HashSet<Id>,
+    pub light_ball_species: Id,
+    /// nature -> (raised, lowered) as indexes into LONG_STATS, or none for a neutral one
+    pub natures: HashMap<Id, Option<(usize, usize)>>,
+}
+
+impl Data {
+    pub fn type_index(&self, name: &str) -> Option<usize> {
+        self.types.iter().position(|t| t.eq_ignore_ascii_case(name))
+    }
+    pub fn type_name(&self, index: usize) -> Id {
+        self.types[index]
+    }
+    pub fn chart(&self, attack: usize, defend: usize) -> f64 {
+        self.chart[attack * self.types.len() + defend]
+    }
+}
+
+static DATA: OnceLock<Data> = OnceLock::new();
+
+/// The loaded tables. `load` must have succeeded first.
+pub fn data() -> &'static Data {
+    DATA.get().expect("engine data is loaded before any game is played")
+}
+
+pub fn load(text: &str) -> Result<(), String> {
+    let parsed = build(&json::parse(text)?)?;
+    let _ = DATA.set(parsed);
+    Ok(())
+}
+
+fn field<'a>(v: &'a Json, key: &str) -> Result<&'a Json, String> {
+    v.get(key).ok_or_else(|| format!("the data has no '{key}'"))
+}
+fn text(v: &Json) -> Result<Id, String> {
+    v.as_str().map(intern).ok_or_else(|| "expected a string".to_string())
+}
+fn number(v: &Json) -> Result<i64, String> {
+    v.as_i64().ok_or_else(|| "expected a number".to_string())
+}
+fn list(v: &Json) -> Result<&[Json], String> {
+    v.as_arr().ok_or_else(|| "expected a list".to_string())
+}
+fn object(v: &Json) -> Result<&[(String, Json)], String> {
+    v.as_obj().ok_or_else(|| "expected an object".to_string())
+}
+fn texts(v: &Json) -> Result<Vec<Id>, String> {
+    list(v)?.iter().map(text).collect()
+}
+fn id_set(v: &Json) -> Result<HashSet<Id>, String> {
+    Ok(texts(v)?.into_iter().collect())
+}
+
+fn stages(v: &Json) -> Result<Vec<(usize, i64)>, String> {
+    object(v)?
+        .iter()
+        .map(|(k, n)| Ok((stage_index(k).ok_or_else(|| format!("unknown stat: {k}"))?, number(n)?)))
+        .collect()
+}
+
+fn pair(v: &Json) -> Result<(i64, i64), String> {
+    match list(v)? {
+        [a, b] => Ok((number(a)?, number(b)?)),
+        _ => Err("expected two numbers".into()),
+    }
+}
+
+const STATUSES: [&str; 6] = ["brn", "par", "psn", "tox", "slp", "frz"];
+const WEATHERS: [&str; 4] = ["sun", "rain", "sand", "snow"];
+const TERRAINS: [&str; 4] = ["electric", "grassy", "misty", "psychic"];
+const PROTECTS: [&str; 7] = ["protect", "kingsshield", "spikyshield", "banefulbunker", "endure", "wideguard", "quickguard"];
+const PIVOTS: [&str; 3] = ["plain", "baton", "shed"];
+const REDIRECTS: [&str; 2] = ["followme", "ragepowder"];
+const SIDES: [&str; 5] = ["reflect", "lightscreen", "auroraveil", "safeguard", "tailwind"];
+
+/// A setting this engine models, or an error naming it.
+fn known(what: &str, value: Id, modeled: &[&str]) -> Result<Id, String> {
+    if modeled.contains(&value) {
+        Ok(value)
+    } else {
+        Err(format!("{what} not modeled by the Rust engine: {value}"))
+    }
+}
+
+fn effects(v: &Json) -> Result<Effects, String> {
+    let mut e = Effects::default();
+    for (key, value) in object(v)? {
+        if !EFFECT_KEYS.contains(&key.as_str()) {
+            return Err(format!("effect not modeled by the Rust engine: {key}"));
+        }
+        e.keys.push(intern(key));
+        match key.as_str() {
+            "first_turn_only" => e.first_turn_only = true,
+            "volatile" => {
+                let name = text(value)?;
+                if !["confusion", "taunt", "encore", "disable", "leechseed"].contains(&name) {
+                    return Err(format!("volatile not modeled by the Rust engine: {name}"));
+                }
+                e.volatile = Some(name);
+            }
+            "target_boost" => e.target_boost = stages(value)?,
+            "trap" => {
+                let turns = match field(value, "turns")? {
+                    Json::Null => None,
+                    t => Some(pair(t)?),
+                };
+                e.trap = Some((turns, field(value, "dmg")?.as_bool().unwrap_or(false)));
+            }
+            "status" => e.status = Some(known("status", text(value)?, &STATUSES)?),
+            "secondary" => {
+                let mut all = Vec::new();
+                for sec in list(value)? {
+                    for (k, _) in object(sec)? {
+                        if !["chance", "volatile", "status", "boost"].contains(&k.as_str()) {
+                            return Err(format!("secondary effect not modeled by the Rust engine: {k}"));
+                        }
+                    }
+                    let volatile = sec.some("volatile").map(text).transpose()?;
+                    if volatile.is_some_and(|name| name != "flinch" && name != "confusion") {
+                        return Err("secondary volatile not modeled by the Rust engine".into());
+                    }
+                    all.push(Secondary {
+                        chance: field(sec, "chance")?.as_f64().ok_or("a chance is a number")?,
+                        volatile,
+                        status: sec.some("status").map(|v| known("status", text(v)?, &STATUSES)).transpose()?,
+                        boost: sec.some("boost").map(stages).transpose()?.unwrap_or_default(),
+                    });
+                }
+                e.secondary = Some(all);
+            }
+            "self_drop" => e.self_drop = stages(value)?,
+            "recoil" => e.recoil = Some(pair(value)?),
+            "drain" => e.drain = Some(pair(value)?),
+            "protect" => {
+                let kind = if value.as_bool() == Some(true) { "protect" } else { text(value)? };
+                e.protect = Some(known("protect", kind, &PROTECTS)?);
+            }
+            "crit_stage" => e.crit_stage = number(value)?,
+            "type_immunity" => e.type_immunity = true,
+            "weather" => e.weather = Some(known("weather", text(value)?, &WEATHERS)?),
+            "terrain" => e.terrain = Some(known("terrain", text(value)?, &TERRAINS)?),
+            "weather_ball" => e.weather_ball = true,
+            "weather_accuracy" => {
+                for (weather, pct) in object(value)? {
+                    let pct = if pct.as_bool() == Some(true) { None } else { Some(number(pct)?) };
+                    e.weather_accuracy.push((intern(weather), pct));
+                }
+            }
+            "side_condition" => e.side_condition = Some(known("side condition", text(value)?, &SIDES)?),
+            "break_screens" => e.break_screens = true,
+            "redirect" => e.redirect = Some(known("redirect", text(value)?, &REDIRECTS)?),
+            "pivot" => {
+                let kind = if value.as_bool() == Some(true) { "plain" } else { text(value)? };
+                e.pivot = Some(known("pivot", kind, &PIVOTS)?);
+            }
+            "force_switch" => e.force_switch = true,
+            "charge" => {
+                for (k, _) in object(value)? {
+                    if !["boost", "skip", "weak_in"].contains(&k.as_str()) {
+                        return Err(format!("charge setting not modeled by the Rust engine: {k}"));
+                    }
+                }
+                e.charge = Some(Charge {
+                    boost: value.some("boost").map(stages).transpose()?.unwrap_or_default(),
+                    skip: value.some("skip").map(text).transpose()?,
+                    weak_in: value.some("weak_in").map(texts).transpose()?.unwrap_or_default(),
+                });
+            }
+            // rest, cure_team, yawn, trick_room, weather_heal, substitute and shed_tail are flags: the key says it all
+            _ => {}
+        }
+    }
+    Ok(e)
+}
+
+fn build(root: &Json) -> Result<Data, String> {
+    let chart_json = object(field(root, "type_chart")?)?;
+    let types: Vec<Id> = chart_json.iter().map(|(k, _)| intern(k)).collect();
+    let mut chart = vec![1.0; types.len() * types.len()];
+    for (a, (_, row)) in chart_json.iter().enumerate() {
+        for (name, value) in object(row)? {
+            let d = types.iter().position(|t| *t == name).ok_or("unknown type in the chart")?;
+            chart[a * types.len() + d] = value.as_f64().ok_or("a chart entry is a number")?;
+        }
+    }
+    let type_of = |name: &str| -> Result<usize, String> {
+        types.iter().position(|t| t.eq_ignore_ascii_case(name)).ok_or_else(|| format!("unknown type: {name}"))
+    };
+
+    let mut moves = HashMap::new();
+    for (id, m) in object(field(root, "moves")?)? {
+        let (effects, mut unsupported) = match effects(field(m, "effects")?) {
+            Ok(e) => (e, None),
+            Err(why) => (Effects::default(), Some(why)),
+        };
+        let target = text(field(m, "target")?)?;
+        if !TARGET_KINDS.contains(&target) {
+            unsupported = Some(format!("target kind not modeled: {target}"));
+        }
+        let multihit = match field(m, "multihit")? {
+            Json::Null => None,
+            Json::Arr(_) => Some(None),
+            n => Some(Some(number(n)?)),
+        };
+        moves.insert(
+            intern(id),
+            MoveData {
+                kind: m.some("type").map(|t| type_of(t.as_str().unwrap_or(""))).transpose()?,
+                category: text(field(m, "category")?)?,
+                base_power: m.some("base_power").and_then(Json::as_i64).unwrap_or(0),
+                accuracy: field(m, "accuracy")?.as_i64(),
+                priority: number(field(m, "priority")?)?,
+                target,
+                flags: texts(field(m, "flags")?)?,
+                multihit,
+                grassy_halved: field(m, "grassy_halved")?.as_bool().unwrap_or(false),
+                effects,
+                unsupported,
+            },
+        );
+    }
+
+    let mut species = HashMap::new();
+    for s in list(field(root, "species")?)? {
+        let name = text(field(s, "name")?)?;
+        let base = field(s, "stats")?;
+        let mut stats = [0; 6];
+        for (i, long) in LONG_STATS.iter().enumerate() {
+            stats[i] = number(field(base, long)?)?;
+        }
+        let abilities = texts(field(s, "abilities")?)?.iter().map(|a| intern(&key(a))).collect();
+        species.insert(
+            name,
+            Species {
+                types: texts(field(s, "types")?)?.iter().map(|t| type_of(t)).collect::<Result<_, _>>()?,
+                stats,
+                abilities,
+            },
+        );
+    }
+
+    let mut megas = HashMap::new();
+    for (stone, forms) in object(field(root, "megas")?)? {
+        let mut by_species = HashMap::new();
+        for (name, form) in object(forms)? {
+            by_species.insert(intern(name), text(form)?);
+        }
+        megas.insert(intern(stone), by_species);
+    }
+
+    let move_pp = object(field(root, "move_pp")?)?
+        .iter()
+        .map(|(k, v)| Ok((intern(k), number(v)?)))
+        .collect::<Result<_, String>>()?;
+
+    let long = |v: &Json| -> Result<usize, String> {
+        let name = text(v)?;
+        LONG_STATS.iter().position(|s| *s == name).ok_or_else(|| format!("unknown stat: {name}"))
+    };
+    let mut natures = HashMap::new();
+    for (name, pair) in object(field(root, "natures")?)? {
+        let pair = match pair {
+            Json::Null => None,
+            p => match list(p)? {
+                [up, down] => Some((long(up)?, long(down)?)),
+                _ => return Err("a nature raises one stat and lowers one".into()),
+            },
+        };
+        natures.insert(intern(name), pair);
+    }
+
+    Ok(Data {
+        natures,
+        moves,
+        move_pp,
+        species,
+        types,
+        chart,
+        mega_stones: id_set(field(root, "mega_stones")?)?,
+        megas,
+        modeled_abilities: id_set(field(root, "modeled_abilities")?)?,
+        inert_abilities: id_set(field(root, "inert_abilities")?)?,
+        modeled_items: id_set(field(root, "modeled_items")?)?,
+        inert_items: id_set(field(root, "inert_items")?)?,
+        light_ball_species: text(field(root, "light_ball_species")?)?,
+    })
+}

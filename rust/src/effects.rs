@@ -1,0 +1,524 @@
+//! Every effect, ability and item handler, dispatched in the order the Python hook registry fires them
+//! (engine/hooks.py and engine/handlers/): by hook, then by source in the order the caller lists the sources.
+
+use crate::data::{data, intern, Id, ATK};
+use crate::game;
+use crate::moves::Ctx;
+use crate::rules::*;
+use crate::state::{Battle, Volatile, Who, V};
+
+/// The abilities with modeled behaviour. Anything else the data calls modeled is refused, per game.
+pub const ABILITIES: [&str; 77] = [
+    "intimidate", "innerfocus", "oblivious", "owntempo", "scrappy", "guarddog", "clearbody", "whitesmoke",
+    "hypercutter", "guts", "magicguard", "drizzle", "drought", "sandstream", "snowwarning", "electricsurge",
+    "grassysurge", "mistysurge", "psychicsurge", "chlorophyll", "swiftswim", "sandrush", "slushrush", "surgesurfer",
+    "sandforce", "sandveil", "snowcloak", "overcoat", "raindish", "icebody", "unnerve", "lightningrod", "stormdrain",
+    "sapsipper", "motordrive", "voltabsorb", "waterabsorb", "hugepower", "purepower", "toughclaws", "adaptability",
+    "megalauncher", "strongjaw", "ironfist", "sharpness", "technician", "pixilate", "aerilate", "refrigerate",
+    "dragonize", "thickfat", "multiscale", "filter", "shellarmor", "noguard", "skilllink", "speedboost",
+    "unseenfist", "piercingdrill", "infiltrator", "stalwart", "bulletproof", "eelevate", "regenerator", "contrary",
+    "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
+    "thermalexchange", "sheerforce", "berserk", "fairyaura",
+];
+pub const MORE_ABILITIES: [&str; 8] =
+    ["shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout"];
+
+// ---- on_switch_in ----
+
+pub fn on_switch_in(b: &mut Battle, mon: Who) {
+    let ability = b.mon(mon).ability;
+    match ability {
+        "intimidate" => {
+            for foe in b.foes(mon.0) {
+                if !b.mon(foe).has_vol("substitute") {
+                    change_stat(b, foe, ATK, -1, Some(mon), Cause::Intimidate);
+                }
+            }
+        }
+        "trace" => {
+            let copyable = |a: &str| !["trace", "noability", "forecast", "multitype", "imposter"].contains(&a);
+            let foes: Vec<Who> = b.foes(mon.0).into_iter().filter(|f| copyable(b.mon(*f).ability)).collect();
+            if foes.is_empty() {
+                return;
+            }
+            let foe = foes[b.choose(foes.len(), "trace")];
+            let taken = b.mon(foe).ability;
+            b.mon_mut(mon).ability = taken;
+            let from = V::S(b.mon(foe).id);
+            b.log_mon("ability", mon, vec![("ability", V::S(taken)), ("copied_from", from)]);
+            on_switch_in(b, mon);
+        }
+        "drizzle" => drop(set_weather(b, "rain", Some(mon), ability)),
+        "drought" => drop(set_weather(b, "sun", Some(mon), ability)),
+        "sandstream" => drop(set_weather(b, "sand", Some(mon), ability)),
+        "snowwarning" => drop(set_weather(b, "snow", Some(mon), ability)),
+        "electricsurge" => drop(set_terrain(b, "electric", Some(mon), ability)),
+        "grassysurge" => drop(set_terrain(b, "grassy", Some(mon), ability)),
+        "mistysurge" => drop(set_terrain(b, "misty", Some(mon), ability)),
+        "psychicsurge" => drop(set_terrain(b, "psychic", Some(mon), ability)),
+        _ => {}
+    }
+}
+
+// ---- on_try_boost: abilities that block or flip a stat change ----
+
+pub fn on_try_boost(b: &Battle, ctx: &mut StatChange) {
+    let ability = b.mon(ctx.mon).ability;
+    let foe_drop = ctx.cause != Cause::Own && ctx.n < 0;
+    match ability {
+        "innerfocus" | "oblivious" | "owntempo" | "scrappy" if ctx.cause == Cause::Intimidate => ctx.blocked = true,
+        "clearbody" | "whitesmoke" if foe_drop => ctx.blocked = true,
+        "hypercutter" if foe_drop && ctx.stat == ATK => ctx.blocked = true,
+        "guarddog" if ctx.cause == Cause::Intimidate => ctx.n = 1,
+        _ => {}
+    }
+}
+
+// ---- on_hit: the move's own effects, in the effects entry's order ----
+
+pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, current, id) = (ctx.user, ctx.current, ctx.mv.id);
+    for key in ctx.effect_keys() {
+        match key {
+            "status" => {
+                if let Some(status) = ctx.fx.status {
+                    try_set_status(b, current, status, Some(user), Some(id), true);
+                }
+            }
+            "rest" => rest(b, user, id),
+            "cure_team" => {
+                for i in 0..b.sides[user.0].team.len() {
+                    let who = (user.0, i);
+                    if !b.mon(who).fainted() && b.mon(who).status.is_some() {
+                        b.cure_status(who);
+                    }
+                }
+            }
+            "yawn" => yawn(b, current, user, id),
+            "target_boost" => {
+                if !b.mon(current).fainted() {
+                    let mut moved = 0;
+                    for (stat, n) in &ctx.fx.target_boost {
+                        moved += change_stat(b, current, *stat, *n, Some(user), Cause::Foe).abs();
+                    }
+                    if moved == 0 {
+                        ctx.failed = true;
+                    }
+                }
+            }
+            "volatile" => {
+                if let Some(name) = ctx.fx.volatile {
+                    apply_volatile(b, current, name, user, id, true);
+                }
+            }
+            "trap" => {
+                if let Some((turns, dmg)) = ctx.fx.trap {
+                    trap(b, current, user, id, turns, dmg);
+                }
+            }
+            "protect" => protect(b, ctx.fx.protect.unwrap_or("protect"), user, id),
+            "substitute" => substitute(b, user, id),
+            "shed_tail" => shed_tail(b, ctx),
+            "trick_room" => {
+                let mon = V::S(b.mon(user).id);
+                if b.arena.trick_room != 0 {
+                    b.arena.trick_room = 0;
+                    b.log("field", vec![("effect", V::S("trick_room")), ("end", V::B(true)), ("cause", V::S("reused")), ("mon", mon)]);
+                } else {
+                    b.arena.trick_room = 5;
+                    b.log("field", vec![("effect", V::S("trick_room")), ("start", V::B(true)), ("turns", V::I(5)), ("mon", mon)]);
+                }
+            }
+            "weather" => {
+                if let Some(kind) = ctx.fx.weather {
+                    if !set_weather(b, kind, Some(user), id) {
+                        fail(b, user, Some(id), intern(&format!("already_{kind}")));
+                        ctx.failed = true;
+                    }
+                }
+            }
+            "terrain" => {
+                if let Some(kind) = ctx.fx.terrain {
+                    if !set_terrain(b, kind, Some(user), id) {
+                        fail(b, user, Some(id), intern(&format!("already_{kind}")));
+                    }
+                }
+            }
+            "weather_heal" => {
+                if b.mon(user).hp == b.mon(user).max_hp {
+                    fail(b, user, Some(id), "full_hp");
+                } else {
+                    let amount = heal_amount(b.mon(user).max_hp, weather_for(b, user));
+                    b.heal(user, amount, None);
+                }
+            }
+            "redirect" => {
+                if let Some(name) = ctx.fx.redirect {
+                    let order = b.arena.moved.len() as i64 + 1;
+                    b.add_volatile(user, name, Volatile::Int(order));
+                }
+            }
+            "side_condition" => {
+                if let Some(name) = ctx.fx.side_condition {
+                    if let Some(reason) = set_condition(b, user.0, name, user, id) {
+                        let reason = if reason == "no_snow" { reason } else { intern(&format!("already_{name}")) };
+                        fail(b, user, Some(id), reason);
+                    }
+                }
+            }
+            "secondary" => secondary(b, ctx),
+            _ => {}
+        }
+    }
+}
+
+fn rest(b: &mut Battle, user: Who, id: Id) {
+    let m = b.mon(user);
+    let full = m.hp == m.max_hp;
+    if full || m.status == Some("slp") {
+        fail(b, user, Some(id), if full { "full_hp" } else { "already_asleep" });
+        return;
+    }
+    if let Some(reason) = blocks_status(b, user, "slp") {
+        fail(b, user, Some(id), reason);
+        return;
+    }
+    b.cure_status(user);
+    let max = b.mon(user).max_hp;
+    b.heal(user, max, None);
+    b.set_status(user, "slp", 3);
+}
+
+fn yawn(b: &mut Battle, t: Who, user: Who, id: Id) {
+    if b.sides[t.0].condition("safeguard") != 0 && t != user && b.mon(user).ability != "infiltrator" {
+        fail(b, t, Some(id), "safeguard");
+        return;
+    }
+    let status = b.mon(t).status.is_some();
+    if status || b.mon(t).has_vol("yawn") {
+        fail(b, t, Some(id), if status { "already_status" } else { "already_yawning" });
+        return;
+    }
+    if let Some(reason) = blocks_volatile(b, t, "yawn") {
+        fail(b, t, Some(id), reason);
+        return;
+    }
+    b.add_volatile(t, "yawn", Volatile::Int(2));
+}
+
+fn protect(b: &mut Battle, kind: Id, user: Who, id: Id) {
+    let chain = b.mon(user).vol("protect_chain").map_or(0, Volatile::int);
+    if b.arena.pending == Some(0) {
+        fail(b, user, Some(id), "last_to_move");
+        b.mon_mut(user).set_vol("protect_chain", Volatile::Int(0));
+        return;
+    }
+    let pct = 100.0 / 3f64.powi(chain as i32);
+    if !b.chance(pct, "protect") {
+        fail(b, user, Some(id), "protect_chain");
+        b.mon_mut(user).set_vol("protect_chain", Volatile::Int(0));
+        return;
+    }
+    b.mon_mut(user).set_vol("protect_chain", Volatile::Int(chain + 1));
+    if kind == "wideguard" || kind == "quickguard" {
+        b.sides[user.0].set_condition(kind, 1);
+        let mon = V::S(b.mon(user).id);
+        b.log("field", vec![("effect", V::S("side")), ("which", V::S(kind)), ("side", V::I(user.0 as i64)),
+                            ("start", V::B(true)), ("turns", V::I(1)), ("mon", mon), ("cause", V::S(id))]);
+    } else if kind == "endure" {
+        b.add_volatile(user, "endure", Volatile::True);
+    } else {
+        b.add_volatile(user, "protect", Volatile::Name(kind));
+    }
+}
+
+fn substitute(b: &mut Battle, user: Who, id: Id) {
+    let cost = b.mon(user).max_hp / 4;
+    if b.mon(user).has_vol("substitute") {
+        fail(b, user, Some(id), "already_substitute");
+        return;
+    }
+    if b.mon(user).hp <= cost {
+        fail(b, user, Some(id), "too_weak");
+        return;
+    }
+    b.take(user, cost, Some("substitute"));
+    b.add_volatile(user, "substitute", Volatile::Substitute { hp: cost });
+}
+
+fn shed_tail(b: &mut Battle, ctx: &mut Ctx) {
+    let user = ctx.user;
+    let cost = (b.mon(user).max_hp + 1) / 2;
+    let reason = if switch_candidates(b, user.0).is_empty() {
+        Some("no_bench")
+    } else if b.mon(user).has_vol("substitute") {
+        Some("already_substitute")
+    } else if b.mon(user).hp <= cost {
+        Some("too_weak")
+    } else {
+        None
+    };
+    if let Some(reason) = reason {
+        fail(b, user, Some(ctx.mv.id), reason);
+        ctx.failed = true;
+        return;
+    }
+    b.take(user, cost, Some("substitute"));
+    ctx.shed_hp = cost / 2;
+}
+
+fn secondary(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, target, id) = (ctx.user, ctx.current, ctx.mv.id);
+    if target == user || b.mon(target).fainted() {
+        return;
+    }
+    let Some(all) = &ctx.fx.secondary else { return };
+    let label = format!("secondary:{id}");
+    for sec in all {
+        if sec.volatile == Some("flinch")
+            && (b.arena.moved.contains(&b.mon(target).id) || b.mon(target).ability == "innerfocus")
+        {
+            continue;
+        }
+        if !b.chance(sec.chance, &label) {
+            continue;
+        }
+        match sec.volatile {
+            Some("confusion") => {
+                apply_volatile(b, target, "confusion", user, id, false);
+            }
+            Some(name) => b.add_volatile(target, name, Volatile::True),
+            None => {}
+        }
+        if let Some(status) = sec.status {
+            try_set_status(b, target, status, Some(user), Some(id), false);
+        }
+        for (stat, n) in &sec.boost {
+            change_stat(b, target, *stat, *n, Some(user), Cause::Foe);
+        }
+    }
+}
+
+// ---- on_after_all_hits: self-drops, recoil and drain, then the user's item ----
+
+pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
+    let user = ctx.user;
+    let item = b.mon(user).item;
+    for key in ctx.effect_keys() {
+        match key {
+            "self_drop" => {
+                if !ctx.damage.is_empty() {
+                    for (stat, n) in &ctx.fx.self_drop {
+                        change_stat(b, user, *stat, *n, None, Cause::Own);
+                    }
+                }
+            }
+            "recoil" => {
+                let total = ctx.dealt_total();
+                if let (true, Some((n, d))) = (total > 0, ctx.fx.recoil) {
+                    let amount = (total * n / d).max(1);
+                    b.log_mon("recoil", user, vec![("amount", V::I(amount))]);
+                    b.take(user, amount, Some("recoil"));
+                }
+            }
+            "drain" => {
+                let total = ctx.dealt_total();
+                if let (true, Some((n, d))) = (total > 0, ctx.fx.drain) {
+                    let mut amount = (total * n / d).max(1);
+                    if b.mon(user).item == Some("bigroot") {
+                        amount = amount * 5324 / 4096;
+                    }
+                    b.heal(user, amount, Some("drain"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let total = ctx.dealt_total();
+    match item {
+        Some("shellbell") => {
+            if total > 0 && !b.mon(user).fainted() {
+                b.heal(user, (total / 8).max(1), Some("shellbell"));
+            }
+        }
+        Some("lifeorb") => {
+            if total > 0 && !b.mon(user).fainted() && b.mon(user).ability != "magicguard" && !ctx.mv.sheer {
+                let amount = (b.mon(user).max_hp / 10).max(1);
+                b.take(user, amount, Some("lifeorb"));
+            }
+        }
+        _ => {}
+    }
+}
+
+// ---- when a hit lands ----
+
+/// The target was hit by a damaging move: its item, then its ability.
+pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, target) = (ctx.user, ctx.current);
+    let (item, ability) = (b.mon(target).item, b.mon(target).ability);
+    match item {
+        Some("rockyhelmet") => {
+            if ctx.mv.flag("contact") && !b.mon(user).fainted() && b.mon(user).ability != "magicguard" {
+                let amount = (b.mon(user).max_hp / 6).max(1);
+                b.take(user, amount, Some("rockyhelmet"));
+            }
+        }
+        Some("airballoon") => consume(b, target, "popped", None),
+        _ => {}
+    }
+    match ability {
+        "thermalexchange" => {
+            if ctx.mv.type_is("Fire") {
+                change_stat(b, target, ATK, 1, Some(target), Cause::Own);
+            }
+        }
+        "spicyspray" => {
+            if !b.mon(user).fainted() {
+                try_set_status(b, user, "brn", Some(target), Some(ctx.mv.id), false);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The user's move hit a target: the user's item.
+pub fn on_user_hit(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, t) = (ctx.user, ctx.current);
+    if b.mon(user).item != Some("kingsrock") || ctx.mv.is_status() || b.mon(t).fainted() || t == user {
+        return;
+    }
+    if ctx.secondary_flinches() || b.arena.moved.contains(&b.mon(t).id) || b.mon(t).ability == "innerfocus" {
+        return;
+    }
+    if b.chance(10.0, "kingsrock") {
+        b.add_volatile(t, "flinch", Volatile::True);
+    }
+}
+
+/// The target survived the move: Eject Button and Red Card.
+pub fn on_after_hit_target(b: &mut Battle, ctx: &mut Ctx) {
+    let (holder, attacker) = (ctx.current, ctx.user);
+    match b.mon(holder).item {
+        Some("ejectbutton") => {
+            let bench = switch_candidates(b, holder.0);
+            if !bench.is_empty() && !b.mon(holder).fainted() {
+                let slot = b.slot_of(holder);
+                consume(b, holder, "eject", None);
+                if let Some(slot) = slot {
+                    game::run_switch(b, holder.0, slot, bench[0], None, None);
+                }
+            }
+        }
+        Some("redcard") => {
+            if b.mon(attacker).fainted() || attacker.0 == holder.0 {
+                return;
+            }
+            let Some(slot) = b.slot_of(attacker) else { return };
+            let bench = switch_candidates(b, attacker.0);
+            if !bench.is_empty() {
+                consume(b, holder, "red_card", None);
+                let to = bench[b.choose(bench.len(), "redcard")];
+                game::run_switch(b, attacker.0, slot, to, None, None);
+            }
+        }
+        _ => {}
+    }
+}
+
+// ---- on_update: berries, herbs and seeds ----
+
+fn cures(item: &str) -> Option<&'static [&'static str]> {
+    Some(match item {
+        "cheriberry" => &["par"],
+        "chestoberry" => &["slp"],
+        "pechaberry" => &["psn", "tox"],
+        "rawstberry" => &["brn"],
+        "aspearberry" => &["frz"],
+        _ => return None,
+    })
+}
+
+pub fn on_update(b: &mut Battle, who: Who) {
+    let Some(item) = b.mon(who).item else { return };
+    let eat = can_eat(b, who);
+    let m = b.mon(who);
+    let (hp, max, status) = (m.hp, m.max_hp, m.status);
+    match item {
+        "sitrusberry" | "oranberry" => {
+            if eat && hp * 2 <= max {
+                consume(b, who, "eat", None);
+                let amount = if item == "sitrusberry" { (max / 4).max(1) } else { 10 };
+                b.heal(who, amount, Some(item));
+            }
+        }
+        "lumberry" => {
+            if eat && (status.is_some() || b.mon(who).has_vol("confusion")) {
+                consume(b, who, "eat", None);
+                b.cure_status(who);
+                b.remove_volatile(who, "confusion");
+            }
+        }
+        "persimberry" => {
+            if eat && b.mon(who).has_vol("confusion") {
+                consume(b, who, "eat", None);
+                b.remove_volatile(who, "confusion");
+            }
+        }
+        "leppaberry" => {
+            if eat {
+                if let Some(i) = b.mon(who).pp.iter().position(|pp| *pp == 0) {
+                    let mv = b.mon(who).moves[i];
+                    consume(b, who, "eat", Some(("move", V::S(mv))));
+                    b.mon_mut(who).pp[i] = data().move_pp.get(mv).copied().unwrap_or(10).min(10);
+                }
+            }
+        }
+        "whiteherb" => {
+            let low: Vec<usize> = (0..7).filter(|i| b.mon(who).stages[*i] < 0).collect();
+            if !low.is_empty() {
+                consume(b, who, "herb", None);
+                for i in low {
+                    b.mon_mut(who).stages[i] = 0;
+                }
+            }
+        }
+        "mentalherb" => {
+            let cured = ["taunt", "encore", "disable"];
+            if cured.iter().any(|v| b.mon(who).has_vol(v)) {
+                consume(b, who, "herb", None);
+                for v in cured {
+                    b.remove_volatile(who, v);
+                }
+            }
+        }
+        "electricseed" | "grassyseed" | "mistyseed" | "psychicseed" => {
+            let (kind, stat) = match item {
+                "electricseed" => ("electric", crate::data::DEF),
+                "grassyseed" => ("grassy", crate::data::DEF),
+                "mistyseed" => ("misty", crate::data::SPD),
+                _ => ("psychic", crate::data::SPD),
+            };
+            if terrain(b) == Some(kind) {
+                consume(b, who, "seed", None);
+                change_stat(b, who, stat, 1, Some(who), Cause::Own);
+            }
+        }
+        _ => {
+            if let Some(statuses) = cures(item) {
+                if eat && status.is_some_and(|s| statuses.contains(&s)) {
+                    consume(b, who, "eat", None);
+                    b.cure_status(who);
+                }
+            }
+        }
+    }
+}
+
+/// End of turn, the holder's item.
+pub fn on_residual(b: &mut Battle, who: Who) {
+    if b.mon(who).item == Some("leftovers") {
+        let amount = (b.mon(who).max_hp / 16).max(1);
+        b.heal(who, amount, Some("leftovers"));
+    }
+}
