@@ -151,3 +151,22 @@ after a Fake Out, 3 s): the shortlist had Night Slash at Golisopod (0.26), Fake 
 Slash at Tyranitar (0.13), and 94% of the mix was on actions with the failing Fake Out. After: Night Slash at both
 foes, no Fake Out, 96% of the mix on Night Slash actions.
 
+## 036 · A Rust engine that matches Python draw for draw
+
+Simulation is the limit on search. A second engine helps only if it is the same engine, so `rust/` is a port that must
+match the Python one exactly, and the gate checks that on every run (docs/ENGINE.md, "The Rust engine").
+
+- **Python leads.** It defines behaviour. Rust reads its tables through an export made at build time, names no move or
+  species in code, and has no crates.
+- **The check is equality:** the whole event log (each draw with its label and value) and a compact state digest after
+  every turn, over meta teams and random teams that draw from everything the engine models.
+- **What Rust can't play fails alone,** by name: one game, not the process.
+- **Rules Python keys by name became data** for the export: half power in Grassy Terrain, and Light Ball's species.
+- **One Python quirk is copied:** the move pipeline keeps damage per target under the target's name (`p1:skarmory`), so
+  two Pokemon of one species on a side share an entry, and Shell Bell or Berserk can read the wrong one. Real teams
+  can't have two of a species. Parity's random teams can, which is how it showed.
+
+**Measured** (one core, this machine): Python 0.171 ms a turn with the event log off (0.222 with it on), Rust
+0.0087 ms: 20 times as fast, about 7,150 games a second. The spec expected 49 times, from 0.44 ms a turn in Python;
+its Rust figure (0.009) matches, so the gap is in how fast Python ran. Reproduce: `python3 rust/compare.py bench`.
+
