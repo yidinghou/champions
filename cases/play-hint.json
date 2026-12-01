@@ -1,0 +1,95 @@
+{
+  "mode": "play",
+  "title": "A hint while I choose: MCTS's best play for me, and its score on each of my moves",
+  "look_for": [
+    "Preview: bring Grimmsnarl, Charizard, Archaludon and Basculegion Male, in that order. Start. The panel asks 'What will Grimmsnarl do?' and has a Hint button; no button shows a number.",
+    "Press Hint: 'as of 4,000 iterations (this case fixes it)', a value from your side, and 'MCTS would play for you': its top three pairs as bars with share and score, the best reply to its mix tagged.",
+    "Grimmsnarl's buttons now carry a share and a score; Light Screen, Reflect and Parting Shot keep 'not expected' and show no numbers. Pick Fake Out and a target: the targets carry their own numbers.",
+    "Charizard's buttons are now for pairing with Fake Out -> Charizard. Arming Mega Evolve changes them. The summary line shows the pair's share and score; Lock in.",
+    "The card is the same as it would have been with no hint, and the battle log's turn carries 'hint'. Turn 2: the panel shows no numbers until you press Hint again; click the best-reply bar and both picks fill in (Lock in stays yours)."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 4000
+}

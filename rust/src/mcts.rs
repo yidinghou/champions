@@ -1,7 +1,8 @@
 //! Simultaneous-move Monte Carlo tree search with regret matching (solver/mcts.py), draw for draw. Where Python
 //! uses sum(), this uses 3.12's compensated float sum; where it uses +=, plain addition.
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::data::Map;
@@ -42,6 +43,21 @@ static STOPPED_BY: AtomicU8 = AtomicU8::new(0);
 pub const BY_STOP: u8 = 1;
 pub const BY_NODES: u8 = 2;
 pub const BY_BUDGET: u8 = 3;
+
+/// Peeks asked for so far (stop mode): each worker deposits its root's statistics at its next iteration boundary.
+pub static PEEKS: AtomicU64 = AtomicU64::new(0);
+/// Workers still growing a tree.
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+/// The search has begun (a peek that arrives earlier waits for it).
+static BEGUN: AtomicBool = AtomicBool::new(false);
+/// Set (under the output lock) when the final reply is about to be written: no peek line may follow it.
+pub static ENDED: AtomicBool = AtomicBool::new(false);
+/// Each worker's latest deposit: (the peek it answers, its root's statistics).
+static SNAPS: Mutex<Vec<(u64, Option<Part>)>> = Mutex::new(Vec::new());
+/// The search's rows and columns, for assembling a peek.
+static CONTEXT: Mutex<Option<(Vec<Vec<Choice>>, Vec<Vec<Choice>>)>> = Mutex::new(None);
+/// Whoever writes a result line holds this, so a peek never follows the final reply.
+pub static OUT: Mutex<()> = Mutex::new(());
 
 pub fn stop_now(reason: u8) {
     let _ = STOPPED_BY.compare_exchange(0, reason, Ordering::SeqCst, Ordering::SeqCst);
@@ -369,7 +385,8 @@ fn iterate(battle: &Battle, tree: &mut Tree, s: &Settings, rnd: &mut Random) -> 
     Ok((path.len(), played))
 }
 
-struct Part {
+#[derive(Clone)]
+pub struct Part {
     total: Vec<f64>,
     n: Vec<u64>,
     strategy: [Vec<f64>; 2],
@@ -380,7 +397,15 @@ struct Part {
 }
 
 /// Grow one worker's tree and return its root's statistics.
-fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64) -> Result<Part, String> {
+fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64, index: usize) -> Result<Part, String> {
+    struct Done;
+    impl Drop for Done {
+        fn drop(&mut self) {
+            LIVE.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+    let _done = Done;
+    let mut seen_peek = 0u64;
     let mut rnd = Random::new(seed);
     let mut tree = Tree { nodes: vec![Node::new(battle, s.root)], index: Map::default() };
     tree.index.insert(node_key(battle), 0);
@@ -390,6 +415,23 @@ fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64) -> Re
     loop {
         if s.until_stopped {
             if done >= 1 {
+                let want = PEEKS.load(Ordering::SeqCst);
+                if want > seen_peek {
+                    seen_peek = want;
+                    let root = &tree.nodes[0];
+                    let part = Part {
+                        total: root.total.clone(),
+                        n: root.n.clone(),
+                        strategy: root.strategy.clone(),
+                        iterations: done,
+                        nodes: tree.nodes.len(),
+                        max_depth,
+                        playouts,
+                    };
+                    if let Ok(mut snaps) = SNAPS.lock() {
+                        snaps[index] = (want, Some(part));
+                    }
+                }
                 if STOP.load(Ordering::Relaxed) {
                     stop_now(BY_STOP);
                     break;
@@ -461,16 +503,27 @@ pub fn solve(battle: &Battle, s: &Settings) -> Result<Found, String> {
     let seeds: Vec<u64> = (0..workers)
         .map(|k| u64::try_from(seed_of(k)).map_err(|_| "the search seed is too large".to_string()))
         .collect::<Result<_, _>>()?;
+    if s.until_stopped {
+        if let Ok(mut snaps) = SNAPS.lock() {
+            *snaps = vec![(0, None); workers as usize];
+        }
+        if let Ok(mut context) = CONTEXT.lock() {
+            *context = Some((rows.clone(), cols.clone()));
+        }
+    }
+    LIVE.store(workers as usize, Ordering::SeqCst);
+    BEGUN.store(true, Ordering::SeqCst);
     let parts: Vec<Part> = if workers == 1 {
-        vec![grow(battle, s, each, seeds[0])?]
+        vec![grow(battle, s, each, seeds[0], 0)?]
     } else {
         // Each thread gets its own copy of the battle; the random stream in it is never drawn from.
         std::thread::scope(|scope| {
             let handles: Vec<_> = seeds
                 .iter()
-                .map(|seed| {
+                .enumerate()
+                .map(|(index, seed)| {
                     let (own, seed) = (battle.clone(), *seed);
-                    scope.spawn(move || grow(&own, s, each, seed))
+                    scope.spawn(move || grow(&own, s, each, seed, index))
                 })
                 .collect();
             handles
@@ -479,6 +532,11 @@ pub fn solve(battle: &Battle, s: &Settings) -> Result<Found, String> {
                 .collect::<Result<Vec<_>, _>>()
         })?
     };
+    Ok(assemble(rows, cols, &parts))
+}
+
+/// The root's table from each worker's statistics, summed in worker order.
+pub fn assemble(rows: Vec<Vec<Choice>>, cols: Vec<Vec<Choice>>, parts: &[Part]) -> Found {
     let (n, m) = (rows.len(), cols.len());
     let total: Vec<f64> = (0..n * m).map(|at| float_sum(parts.iter().map(|p| p.total[at]))).collect();
     let flat: Vec<u64> = (0..n * m).map(|at| parts.iter().map(|p| p.n[at]).sum()).collect();
@@ -504,7 +562,7 @@ pub fn solve(battle: &Battle, s: &Settings) -> Result<Found, String> {
     let value = float_sum(
         (0..n).flat_map(|i| (0..m).map(move |j| (i, j))).map(|(i, j)| row_mix[i] * col_mix[j] * matrix[i][j]),
     );
-    Ok(Found {
+    Found {
         value,
         counts: (0..n).map(|i| flat[i * m..(i + 1) * m].to_vec()).collect(),
         rows,
@@ -516,7 +574,30 @@ pub fn solve(battle: &Battle, s: &Settings) -> Result<Found, String> {
         nodes: parts.iter().map(|p| p.nodes).sum(),
         max_depth: parts.iter().map(|p| p.max_depth).max().unwrap_or(0),
         playouts: parts.iter().map(|p| p.playouts).sum(),
-    })
+    }
+}
+
+/// The search as it stands, for peek number `id`: waits for every worker to deposit its root at its next iteration
+/// boundary. None when the search has ended (the caller then reads the final reply).
+pub fn peek(id: u64) -> Option<Found> {
+    let waited = Instant::now();
+    loop {
+        if ENDED.load(Ordering::SeqCst) || (BEGUN.load(Ordering::SeqCst) && LIVE.load(Ordering::SeqCst) == 0) {
+            return None;
+        }
+        let begun = BEGUN.load(Ordering::SeqCst);
+        let parts: Option<Vec<Part>> = SNAPS.lock().ok().filter(|_| begun).and_then(|snaps| {
+            snaps.iter().map(|(at, part)| part.clone().filter(|_| *at >= id)).collect()
+        });
+        if let Some(parts) = parts {
+            let (rows, cols) = CONTEXT.lock().ok()?.clone()?;
+            return Some(assemble(rows, cols, &parts));
+        }
+        if waited.elapsed() > Duration::from_secs(10) {
+            return None;
+        }
+        std::thread::sleep(Duration::from_micros(200));
+    }
 }
 
 #[cfg(test)]

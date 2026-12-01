@@ -137,14 +137,11 @@ fn settings(item: &Json) -> Result<Settings, String> {
     Ok(Settings { budget, iterations, policy, seed, root, explore, workers, until_stopped, max_nodes })
 }
 
-/// One output line, and how many iterations it took.
-pub fn search(item: &Json) -> Result<(Json, u64), String> {
-    let battle = position(item)?;
-    let started = std::time::Instant::now();
-    let set = settings(item)?;
-    let stop_mode = set.until_stopped;
-    let found = mcts::solve(&battle, &set)?;
-    let seconds = started.elapsed().as_secs_f64();
+/// When the search started (stop mode has one search a process): a peek's line reports the time so far.
+pub static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// A result line. `reason`: how it ended, in stop mode ("peek" for a snapshot of a search still running).
+pub fn line(found: &mcts::Found, seconds: f64, reason: Option<&str>) -> Json {
     let numbers = |v: &[f64]| Json::Arr(v.iter().map(|n| Json::Num(*n)).collect());
     let actions = |all: &[Vec<Choice>]| Json::Arr(all.iter().map(|a| Json::Arr(a.iter().map(choice_json).collect())).collect());
     let int = |n: u64| Json::Int(n as i64);
@@ -162,8 +159,20 @@ pub fn search(item: &Json) -> Result<(Json, u64), String> {
         ("playouts", int(found.playouts)),
         ("seconds", Json::Num(seconds)),
     ];
-    if stop_mode {
-        out.push(("stopped_by", Json::Str(mcts::stopped_by().into())));
+    if let Some(reason) = reason {
+        out.push(("stopped_by", Json::Str(reason.into())));
     }
-    Ok((Json::Obj(out.into_iter().map(|(k, v)| (k.to_string(), v)).collect()), found.iterations))
+    Json::Obj(out.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+/// One output line, and how many iterations it took.
+pub fn search(item: &Json) -> Result<(Json, u64), String> {
+    let battle = position(item)?;
+    let started = *STARTED.get_or_init(std::time::Instant::now);
+    let set = settings(item)?;
+    let stop_mode = set.until_stopped;
+    let found = mcts::solve(&battle, &set)?;
+    let seconds = started.elapsed().as_secs_f64();
+    let reason = stop_mode.then(mcts::stopped_by);
+    Ok((line(&found, seconds, reason), found.iterations))
 }

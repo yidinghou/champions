@@ -123,8 +123,6 @@ fn run(items: &[Json], record: bool, repeat: i64) -> Result<(), String> {
 
 /// One search per item: a line each, then the timing line.
 fn mcts_command(items: &[Json]) -> Result<(), String> {
-    let stdout = std::io::stdout();
-    let mut stdout = stdout.lock();
     let (mut iterations, mut seconds) = (0u64, 0.0f64);
     for item in items {
         let started = Instant::now();
@@ -141,7 +139,9 @@ fn mcts_command(items: &[Json]) -> Result<(), String> {
                 Json::Obj(vec![("error".into(), Json::Str(error))])
             }
         };
-        writeln!(stdout, "{}", line.text()).map_err(|e| format!("can't write: {e}"))?;
+        let _guard = mcts::OUT.lock();
+        mcts::ENDED.store(true, std::sync::atomic::Ordering::SeqCst); // no peek line may follow the final reply
+        writeln!(std::io::stdout().lock(), "{}", line.text()).map_err(|e| format!("can't write: {e}"))?;
     }
     eprintln!(
         "iterations={iterations} seconds={seconds:.3} iterations/s={:.0}",
@@ -172,6 +172,21 @@ fn load_data() -> Result<(), String> {
     })
 }
 
+/// A "peek" line: write the search as it stands, as a result line, and carry on. Nothing after the search has ended.
+fn peek() {
+    let id = mcts::PEEKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let Some(found) = mcts::peek(id) else { return };
+    let started = search::STARTED.get().copied().unwrap_or_else(Instant::now);
+    let text = search::line(&found, started.elapsed().as_secs_f64(), Some("peek")).text();
+    let _guard = mcts::OUT.lock();
+    if !mcts::ENDED.load(std::sync::atomic::Ordering::SeqCst) {
+        let stdout = std::io::stdout();
+        let mut stdout = stdout.lock();
+        let _ = writeln!(stdout, "{text}");
+        let _ = stdout.flush();
+    }
+}
+
 /// The input text. For `mcts -`, the first line alone may be a complete input that asks for a search that runs until
 /// stopped: then the rest of standard input is left to a watcher, which raises the stop on a "stop" line or at EOF,
 /// and the search starts at once.
@@ -190,8 +205,11 @@ fn read_input(file: &str, search: bool) -> Result<String, String> {
         if stops {
             std::thread::spawn(|| {
                 for line in std::io::stdin().lock().lines() {
-                    if line.map_or(true, |l| l.trim() == "stop") {
-                        break;
+                    let Ok(text) = line else { break };
+                    match text.trim() {
+                        "peek" => peek(),
+                        "stop" => break,
+                        _ => {}
                     }
                 }
                 mcts::stop_now(mcts::BY_STOP);

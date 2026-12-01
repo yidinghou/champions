@@ -128,6 +128,7 @@ class Session:
             raise RustUnavailable(f"champions-rs can't be run ({e.strerror or e}): build it with "
                                   "python3 -m champions.rustbin") from None
         self.started = time.monotonic()
+        self.final = None                         # the final reply, if a peek met it first
         self._write(json.dumps([item]) + "\n")
 
     def _write(self, text):
@@ -136,6 +137,21 @@ class Session:
             self.proc.stdin.flush()
         except (BrokenPipeError, ValueError):       # it has already ended by itself
             pass
+
+    def peek(self):
+        """The search as it stands, left running. Returns (the result line, seconds so far). If the search has already
+        ended (the cap, the budget) the line is its final reply, whose "stopped_by" says so."""
+        if self.final is None:
+            self._write("peek\n")
+            line = self.proc.stdout.readline()
+            if not line:
+                raise RustUnavailable("champions-rs ended without answering a peek")
+            data = json.loads(line)
+            if data.get("stopped_by") != "peek":
+                self.final = data
+            else:
+                return data, time.monotonic() - self.started
+        return self.final, time.monotonic() - self.started
 
     def stop(self):
         """End the search. Returns (its output line, seconds it ran, this process's peak memory in bytes)."""
@@ -154,7 +170,8 @@ class Session:
             end = err.strip()[-STDERR_QUOTED:] or "(nothing on standard error)"
             raise RustUnavailable(f"champions-rs failed (exit {self.proc.returncode}): {end}")
         peak = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)      # bytes on macOS, KB on Linux
-        return json.loads(out.splitlines()[0]), seconds, peak
+        lines = [l for l in out.splitlines() if l.strip()]
+        return (json.loads(lines[-1]) if lines else self.final), seconds, peak
 
     def kill(self):
         """Drop the search without its result."""
