@@ -65,6 +65,7 @@ def fetch_species(name):
             "stats": {s["stat"]["name"]: s["base_stat"] for s in p["stats"]},
             "abilities": [a["ability"]["name"] for a in p["abilities"]],
             "hidden_ability": next((a["ability"]["name"] for a in p["abilities"] if a["is_hidden"]), None),
+            "weight": p["weight"] / 10,                  # PokeAPI gives hectograms; Low Kick reads kilograms
         })
     return forms
 
