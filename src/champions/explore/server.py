@@ -15,7 +15,7 @@ FILES = {"styles.css": "text/css", "chips.js": "text/javascript", "matrix.js": "
          "pose.js": "text/javascript", "weather.js": "text/javascript", "field.js": "text/javascript",
          "steplist.js": "text/javascript", "player.js": "text/javascript", "path.js": "text/javascript",
          "usage.js": "text/javascript", "draft.js": "text/javascript", "rows.js": "text/javascript",
-         "editor.js": "text/javascript"}
+         "editor.js": "text/javascript", "play.js": "text/javascript", "play.css": "text/css"}
 MAX_BODY = 20_000_000               # a state carries the whole event log
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
 
@@ -23,8 +23,8 @@ ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
 class Explorer:
     """What the server needs to answer: the start state, the default budget, the workers and the sprite cache."""
 
-    def __init__(self, opening, budget=3.0, workers=1):
-        self.budget, self.workers = budget, workers
+    def __init__(self, opening, budget=3.0, workers=1, play=None):
+        self.budget, self.workers, self.play = budget, workers, play
         self.sprites = board.Sprites()
         self.start = api.start_node(opening)
         self.sprites.add_boards(self.start["board"])
@@ -36,9 +36,24 @@ class Explorer:
         text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
         return (STATIC / "index.html").read_text().replace("__DATA__", text)
 
+    def play_page(self):
+        """The play page and its start-up data, or None when this server isn't playing."""
+        if self.play is None:
+            return None
+        data = self.play.page_data()
+        for team in (data["team"], data["vs"]):
+            for one in team["sets"]:
+                self.sprites.add(one.get("species", ""))
+        data.update({"sprites": dict(self.sprites.cache), "typeicons": self.type_icons, "stats": labels.STAT_SHORT,
+                     "catalog": catalog.catalog(), "max_turns": api.game.MAX_TURNS})
+        text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
+        return (STATIC / "play.html").read_text().replace("__DATA__", text)
+
     def post(self, path, request):
         mark = self.sprites.mark()
-        if path == "/api/analyze":
+        if path.startswith("/api/play/"):
+            reply = self.play.post(path, request) if self.play else None
+        elif path == "/api/analyze":
             reply = api.analyze(request, self.workers)
         elif path == "/api/step":
             reply = api.step(request)
@@ -81,6 +96,12 @@ def make_handler(app):
                 icon = ICON.match(path)
                 if path == "/":
                     self._send(200, app.page().encode(), "text/html; charset=utf-8")
+                elif path == "/play":
+                    page = app.play_page()
+                    if page is None:
+                        self._error(404, "not playing: start with champions play")
+                    else:
+                        self._send(200, page.encode(), "text/html; charset=utf-8")
                 elif path.startswith("/static/") and path[len("/static/"):] in FILES:
                     name = path[len("/static/"):]
                     self._send(200, (STATIC / name).read_bytes(), FILES[name] + "; charset=utf-8")

@@ -1,6 +1,7 @@
 //! Simultaneous-move Monte Carlo tree search with regret matching (solver/mcts.py), draw for draw. Where Python
 //! uses sum(), this uses 3.12's compensated float sum; where it uses +=, plain addition.
 
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::data::Map;
@@ -29,6 +30,30 @@ pub struct Settings {
     pub root: Root,
     pub explore: f64,
     pub workers: u64,
+    /// Stop mode: run until `STOP` is raised, a worker's tree reaches `max_nodes`, or the budget runs out.
+    pub until_stopped: bool,
+    pub max_nodes: usize,
+}
+
+/// Raised (by the stdin watcher, or by a worker that hits a limit) to end a search in stop mode.
+pub static STOP: AtomicBool = AtomicBool::new(false);
+/// Why a stop-mode search ended: 0 not yet, then the first reason any worker gave.
+static STOPPED_BY: AtomicU8 = AtomicU8::new(0);
+pub const BY_STOP: u8 = 1;
+pub const BY_NODES: u8 = 2;
+pub const BY_BUDGET: u8 = 3;
+
+pub fn stop_now(reason: u8) {
+    let _ = STOPPED_BY.compare_exchange(0, reason, Ordering::SeqCst, Ordering::SeqCst);
+    STOP.store(true, Ordering::SeqCst);
+}
+
+pub fn stopped_by() -> &'static str {
+    match STOPPED_BY.load(Ordering::SeqCst) {
+        BY_NODES => "nodes",
+        BY_BUDGET => "budget",
+        _ => "stop",
+    }
 }
 
 // ---- positions that share a node ----
@@ -363,10 +388,27 @@ fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64) -> Re
     let budget = Duration::from_secs_f64(s.budget);
     let (mut done, mut playouts, mut max_depth) = (0u64, 0u64, 0usize);
     loop {
-        match iterations {
-            Some(target) if done >= target => break,
-            None if done >= 1 && started.elapsed() >= budget => break,
-            _ => {}
+        if s.until_stopped {
+            if done >= 1 {
+                if STOP.load(Ordering::Relaxed) {
+                    stop_now(BY_STOP);
+                    break;
+                }
+                if tree.nodes.len() >= s.max_nodes {
+                    stop_now(BY_NODES);
+                    break;
+                }
+                if started.elapsed() >= budget {
+                    stop_now(BY_BUDGET);
+                    break;
+                }
+            }
+        } else {
+            match iterations {
+                Some(target) if done >= target => break,
+                None if done >= 1 && started.elapsed() >= budget => break,
+                _ => {}
+            }
         }
         let (depth, played) = iterate(battle, &mut tree, s, &mut rnd)?;
         done += 1;
@@ -475,4 +517,17 @@ pub fn solve(battle: &Battle, s: &Settings) -> Result<Found, String> {
         max_depth: parts.iter().map(|p| p.max_depth).max().unwrap_or(0),
         playouts: parts.iter().map(|p| p.playouts).sum(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stop_reasons_are_named() {
+        stop_now(BY_NODES);
+        stop_now(BY_STOP); // the first reason stays
+        assert_eq!(stopped_by(), "nodes");
+        assert!(STOP.load(Ordering::SeqCst));
+    }
 }

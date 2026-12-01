@@ -155,3 +155,18 @@ Layout, hover and animation are left for the owner's walk-through.
   opening "has none".
 - **Two steps became one screen,** by the owner's choice (see Choices). Not a contradiction in the spec, but its
   Behaviour "Team preview" and the case lines for it describe a separate step. The spec should follow the pick.
+
+## Rebuild notes (second build, from the spec)
+
+Built again from the spec and this build file's plan. Measured on this machine:
+
+| Measure | Measured |
+|---|---|
+| `play-tour` turn 1: picks / shortlist / engine options | 158 / 18 (tags) / see the walk |
+| `play-tour` turn 1 top option at 4k | 60.7%, value +0.32, bars 60.7 / 26.9 / 5.5 / 1.3, yours +0.35, best +0.40 (with the Double-Edge edit applied, as the spec's walk) |
+| `play-back-order` | draws 11.6%, value +0.23, Archaludon comes in; swapped, Basculegion Male (23%) |
+| Cap | a 30 MB cap stops by `nodes`, process peak under cap + 60 MB |
+| Page | driven in a real browser (Playwright): edit, save, bring, Mega toggle, aiming on the field, lock-in, drawer, log |
+
+Choices that differ: the case's team name is an optional `team_name` field; `start`/`think` carry the game's `seed`;
+`check` also returns per-set problems and the cards the page draws; `think` also returns `refusals`.

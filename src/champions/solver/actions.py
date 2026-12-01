@@ -27,21 +27,23 @@ def slot_choices(battle, side):
     return per_slot
 
 
-def _two_megas(combo):
-    """A side may Mega Evolve only one Pokemon per turn."""
-    return sum(1 for c in combo if isinstance(c, Move) and c.mega) > 1
+def refusal(battle, combo):
+    """Why `combo` (one choice per slot, one side) isn't a legal joint action, in words; None if it is. The one rule
+    for joint actions: `joint_actions` and the play page's lock-in both use it."""
+    targets = [c.to for c in combo if isinstance(c, Switch)]
+    for to in targets:
+        if targets.count(to) > 1:
+            mon = battle.sides[combo[0].side].team[to]
+            return f"Both can't switch to {mon.species.replace('-', ' ').title()}"
+    if sum(1 for c in combo if isinstance(c, Move) and c.mega) > 1:
+        return "Only one Pokémon can Mega Evolve a turn"
+    return None
 
 
 def joint_actions(battle, side):
     """Every legal combination of per-slot choices for `side` (two slots may not switch to the same mon)."""
     per_slot = slot_choices(battle, side)
-    out = []
-    for combo in itertools.product(*per_slot.values()):
-        targets = [c.to for c in combo if isinstance(c, Switch)]
-        if len(targets) != len(set(targets)) or _two_megas(combo):
-            continue
-        out.append(list(combo))
-    return out
+    return [list(combo) for combo in itertools.product(*per_slot.values()) if refusal(battle, combo) is None]
 
 
 def _name(species, base_names):

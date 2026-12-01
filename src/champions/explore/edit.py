@@ -5,6 +5,8 @@ seed, so the leads come in again. Later, only the Pokemon whose set changed are 
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from ..belief import reference
 from ..engine import game
 from ..engine.effects_table import check_ability, is_supported_move
@@ -115,6 +117,36 @@ def _problems(battle, teams):
                     texts.append("a side can't have the same species twice")
                 seen.add(entry["species"])
     return texts, broken
+
+
+def set_problems(sets, held=()):
+    """What is wrong with each of one side's sets, no battle needed: a list of texts per set, in the words `edit` uses.
+    held: the sets as they are now, by position: a move a held set already has is left alone, as in a case that gave it
+    a made-up one."""
+    out, seen = [], set()
+    for i, wanted in enumerate(sets):
+        try:
+            moves = [m for m in wanted["moves"] if m is not None]
+            if not all(isinstance(wanted[k], str) for k in TEXT) or not (wanted["item"] is None or isinstance(wanted["item"], str)):
+                raise TypeError
+        except (KeyError, TypeError):
+            out.append(["a set needs a species, ability, item, nature, sp and moves"])
+            continue
+        was = held[i] if i < len(held) and isinstance(held[i], dict) else {}
+        stand_in = SimpleNamespace(mega=False, species=was.get("species", wanted["species"]), moves=was.get("moves", []))
+        texts = [text for text, _ in _set_problems(stand_in, {**wanted, "moves": moves})]
+        entry = reference.species_table().get(wanted["species"])
+        if entry:
+            if entry["species"] in seen:
+                texts.append("a side can't have the same species twice")
+            seen.add(entry["species"])
+        out.append(texts)
+    return out
+
+
+def team_problems(sets, held=()):
+    """Every refusal for one side's sets, in set order (see `set_problems`)."""
+    return [text for texts in set_problems(sets, held) for text in texts]
 
 
 def _hp_share(old, new_max):
