@@ -67,6 +67,19 @@ class Search:
             self.result = _result(self.battle, line, self.policy)
         return self.result
 
+    def peek(self):
+        """The search as it stands, left running exactly as it was. Returns a Result with `iterations`, `seconds` and
+        `stopped_by` ("peek", or how it ended if it already had)."""
+        if self.result is not None:
+            return self.result, self.stopped_by, self.seconds
+        try:
+            line, seconds = self.session.peek()
+        except OSError as e:
+            raise rustbin.RustUnavailable(f"champions-rs can't be run ({e.strerror or e})") from None
+        if "error" in line:
+            raise Unsupported(line["error"])
+        return _result(self.battle, line, self.policy), line.get("stopped_by", "peek"), seconds
+
     def kill(self):
         self.session.kill()
 
