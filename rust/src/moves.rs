@@ -196,7 +196,7 @@ fn charge_turn(b: &mut Battle, ctx: &mut Ctx) -> bool {
 /// Can the user act at all? Sleep and freeze, then flinch, then Disable, Taunt and confusion.
 fn can_move(b: &mut Battle, ctx: &mut Ctx) -> bool {
     let (user, id) = (ctx.user, ctx.mv.id);
-    let reason = status_before_move(b, user)
+    let reason = status_before_move(b, user, &ctx.mv)
         .or_else(|| b.mon(user).has_vol("flinch").then_some("flinch"))
         .or_else(|| volatile_before_move(b, user, id, ctx.mv.is_status()))
         .or_else(|| fails_not_first_turn(b.mon(user), id).then_some("first_turn_only"));
@@ -383,8 +383,9 @@ fn stage_immunity(b: &mut Battle, ctx: &mut Ctx) {
 }
 
 /// The move's accuracy after stages and the chained modifiers.
-pub fn final_accuracy(u: &Mon, t: &Mon, base: i64, weather: Option<Id>, target_moved: bool) -> i64 {
-    let s = (u.stages[crate::data::ACC] - t.stages[crate::data::EVA]).clamp(-6, 6);
+pub fn final_accuracy(u: &Mon, t: &Mon, base: i64, weather: Option<Id>, target_moved: bool, ignore_eva: bool) -> i64 {
+    let eva = if ignore_eva { 0 } else { t.stages[crate::data::EVA] };
+    let s = (u.stages[crate::data::ACC] - eva).clamp(-6, 6);
     let mult = if s >= 0 { (3 + s) as f64 / 3.0 } else { 3.0 / (3 - s) as f64 };
     let acc = (base as f64 * mult) as i64;
     let mut value = 4096;
@@ -425,7 +426,7 @@ fn stage_accuracy(b: &mut Battle, ctx: &mut Ctx) {
         let sure = t == ctx.user || b.mon(ctx.user).ability == "noguard" || b.mon(t).ability == "noguard";
         let hits = sure || {
             let (u, tm) = (b.mon(ctx.user), b.mon(t));
-            let pct = final_accuracy(u, tm, acc, weather(b), b.arena.moved.contains(&tm.id));
+            let pct = final_accuracy(u, tm, acc, weather(b), b.arena.moved.contains(&tm.id), ctx.mv.ignore_stages);
             b.chance(pct as f64, &label)
         };
         if hits {
@@ -571,6 +572,9 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
             ctx.current = target;
             effects::on_hit(b, ctx);
             if damaging && dealt != 0 {
+                if ctx.mv.type_is("Fire") && b.mon(target).status == Some("frz") && !b.mon(target).fainted() {
+                    b.cure_status(target); // a damaging Fire hit thaws its target
+                }
                 effects::on_damaging_hit(b, ctx);
             }
             if b.mon(user).item.is_some() && !ctx.mv.sheer {

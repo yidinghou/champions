@@ -97,6 +97,36 @@ def random_games(count, rnd):
     return out
 
 
+def _spec(species, ability, *moves, **extra):
+    return {"species": species, "ability": ability, "moves": list(moves), **extra}
+
+
+RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rules of spec 012, in two-a-side games
+    ("flare blitz, thaw by move", [_spec("incineroar", "intimidate", "flareblitz", "protect", status="frz"),
+                                   _spec("arcanine-hisui", "rockhead", "flareblitz", "protect")],
+     [_spec("garchomp", "roughskin", "flamethrower", "protect"), _spec("garchomp", "sandveil", "flamethrower", "protect")]),
+    ("rough skin, multi-hit, recoil", [_spec("dragonite", "innerfocus", "dualwingbeat", "wavecrash", "bravebird"),
+                                       _spec("incineroar", "intimidate", "iciclespear", "wildcharge")],
+     [_spec("sharpedo", "roughskin", "poisonjab", "protect"), _spec("garchomp", "roughskin", "earthquake", "protect")]),
+    ("thaw a target", [_spec("houndoom", "unnerve", "flamethrower", "firelash"), _spec("charizard", "blaze", "heatwave", "fireblast")],
+     [_spec("garchomp", "sandveil", "dragonclaw", "protect", status="frz"), _spec("azumarill", "thickfat", "icebeam", "protect", status="frz")]),
+    ("darkest lariat", [_spec("incineroar", "intimidate", "darkestlariat", "nightslash"), _spec("salazzle", "oblivious", "firelash", "protect")],
+     [_spec("sharpedo", "roughskin", "poisonjab", "protect"), _spec("azumarill", "thickfat", "icebeam", "protect")]),
+    ("sound and spread", [_spec("sylveon", "pixilate", "hypervoice", "quickattack"), _spec("charizard", "blaze", "heatwave", "protect")],
+     [_spec("garchomp", "sandveil", "substitute", "flamethrower"), _spec("meganium", "overgrow", "gigadrain", "protect")]),
+    ("magic guard", [_spec("clefable", "magicguard", "flareblitz", "protect"), _spec("incineroar", "intimidate", "flareblitz", "protect")],
+     [_spec("garchomp", "roughskin", "flamethrower", "protect"), _spec("rotom", "levitate", "thunderbolt", "protect")]),
+    ("drain, drops, priority", [_spec("rillaboom", "grassysurge", "hornleech", "superpower", "aquajet"), _spec("gengar", "cursedbody", "drainpunch", "bulletpunch")],
+     [_spec("dragonite", "innerfocus", "dragonpulse", "protect"), _spec("gyarados", "intimidate", "waterfall", "protect")]),
+]
+
+
+def rule_games(per_set, rnd):
+    return [{"label": f"rules {name} {n}", "teams": [one, two], "seed": rnd.randrange(2 ** 31),
+             "policy_seed": rnd.randrange(2 ** 31), "max_turns": 30, "format": "doubles"}
+            for name, one, two in RULE_SETS for n in range(per_set)]
+
+
 def play(item, record=True):
     """One game in the Python engine, in the form of a `champions-rs run` line. Returns (line, turns played)."""
     battle, states, error = None, [], None
@@ -243,7 +273,7 @@ def parity(args):
         games = json.loads(Path(args.file).read_text())
     else:
         rnd = random.Random(args.seed)
-        games = meta_games(args.meta, rnd) + random_games(args.random, rnd)
+        games = meta_games(args.meta, rnd) + random_games(args.random, rnd) + rule_games(args.rules, rnd)
     started = time.perf_counter()
     binary = rustbin.build()
     lines, _ = rustbin.run("run", games, "--record", binary=binary)
@@ -368,6 +398,7 @@ def main(argv=None):
     p = sub.add_parser("parity")
     p.add_argument("--meta", type=int, default=200)
     p.add_argument("--random", type=int, default=800)
+    p.add_argument("--rules", type=int, default=25, help="games per rule set (the rules of spec 012)")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--show", type=int, default=3)
     p.add_argument("--dump")

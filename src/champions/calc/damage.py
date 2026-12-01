@@ -50,6 +50,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     a_stage, d_stage = attacker.stages[a_key], defender.stages[d_key]
     if crit:  # a crit ignores the attacker's drops and the defender's boosts
         a_stage, d_stage = max(a_stage, 0), min(d_stage, 0)
+    if move.get("ignore_stages"):
+        d_stage = 0                          # Darkest Lariat: the target's defending stat is taken at stage 0
     a = _stat(attacker.stats[a_key], a_stage) * (items.attack_stat_mod(attacker) if held else 1)
     if held:
         a = abilities.attack_stat(a, attacker, defender, move, weather)

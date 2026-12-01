@@ -16,10 +16,10 @@ def multiplier(stage):
 EVASION_WEATHER = {"sand": "sandveil", "snow": "snowcloak"}   # x0.8 accuracy (3277/4096) against the holder
 
 
-def final_accuracy(user, target, base, weather=None, target_moved=False):
+def final_accuracy(user, target, base, weather=None, target_moved=False, ignore_eva=False):
     """Stage-adjusted accuracy, then the chained modifiers: Sand Veil/Snow Cloak (x0.8), Wide Lens (x1.1),
     Zoom Lens (x1.2, if the target already moved), Bright Powder on the target (x0.9)."""
-    s = max(-6, min(6, user.stages["acc"] - target.stages["eva"]))
+    s = max(-6, min(6, user.stages["acc"] - (0 if ignore_eva else target.stages["eva"])))
     acc = int(base * multiplier(s))
     mod = 4096
     if weather and EVASION_WEATHER.get(weather) == target.ability and not breaks(user, target):
@@ -42,7 +42,7 @@ def check(ctx):
         return
     kept = []
     for t in ctx.targets:
-        if t is ctx.user or "noguard" in (ctx.user.ability, t.ability) or ctx.battle.rng.chance(final_accuracy(ctx.user, t, acc, arena.weather(ctx.battle), t.ref in ctx.battle.arena.get("moved", ())), f"accuracy:{ctx.move_id}"):
+        if t is ctx.user or "noguard" in (ctx.user.ability, t.ability) or ctx.battle.rng.chance(final_accuracy(ctx.user, t, acc, arena.weather(ctx.battle), t.ref in ctx.battle.arena.get("moved", ()), ctx.move.get("ignore_stages", False)), f"accuracy:{ctx.move_id}"):
             kept.append(t)
         else:
             ctx.battle.log_event("missed", mon=t.ref, move=ctx.move_id)

@@ -41,7 +41,7 @@ def pressure(battle, user, choice):
     total = 0.0
     for t in landed:
         acc = move["accuracy"]
-        hit = 1.0 if acc is True or acc is None else min(1.0, final_accuracy(user, t, acc) / 100)
+        hit = 1.0 if acc is True or acc is None else min(1.0, final_accuracy(user, t, acc, ignore_eva=move.get("ignore_stages", False)) / 100)
         frac = min(1.0, decisions.hit_damage(user, t, move, AVG_ROLL, spread) / max(1, t.hp)) * hit
         total += -frac if t.side == user.side else frac
     return total + (PRIORITY_BONUS if data["priority"] > 0 and landed else 0.0)

@@ -280,6 +280,7 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     if let Some(c) = &m.effects.charge {
         mv.weak_in = &c.weak_in;
     }
+    mv.ignore_stages = m.effects.ignore_stages;
     let kind = weather_for(b, user);
     if m.effects.weather_ball {
         if let Some(w) = kind {
@@ -433,7 +434,7 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
 }
 
 /// Sleep, freeze and full paralysis can stop a move. Returns why, if they do.
-pub fn status_before_move(b: &mut Battle, who: Who) -> Option<Id> {
+pub fn status_before_move(b: &mut Battle, who: Who, mv: &Used) -> Option<Id> {
     match b.mon(who).status {
         Some("slp") => {
             b.mon_mut(who).status_turns -= 1;
@@ -444,6 +445,10 @@ pub fn status_before_move(b: &mut Battle, who: Who) -> Option<Id> {
             Some("asleep")
         }
         Some("frz") => {
+            if mv.flag("defrost") {
+                b.cure_status(who); // a move that thaws its own user: no roll, no count
+                return None;
+            }
             b.mon_mut(who).status_turns += 1;
             if b.mon(who).status_turns >= 3 || b.chance(25.0, "thaw") {
                 b.cure_status(who);

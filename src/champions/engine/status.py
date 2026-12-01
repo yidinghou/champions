@@ -74,9 +74,11 @@ def before_move(battle, mon, move):
             return None
         return "asleep"
     if mon.status == "frz":
+        if "defrost" in move["flags"]:             # a move that thaws its own user: no roll, no count
+            mon.cure_status()
+            return None
         mon.status_turns += 1                      # counts move attempts while frozen
-        if move.get("thaws") or mon.status_turns >= FREEZE_MAX_TURNS \
-                or battle.rng.chance(FREEZE_THAW_PCT, "thaw"):
+        if mon.status_turns >= FREEZE_MAX_TURNS or battle.rng.chance(FREEZE_THAW_PCT, "thaw"):
             mon.cure_status()
             return None
         return "frozen"

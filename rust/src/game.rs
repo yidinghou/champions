@@ -87,7 +87,7 @@ fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
         },
         _ => {
             for (k, _) in spec.as_obj().ok_or("a team member is a name or an object")? {
-                if !["species", "ability", "item", "nature", "sp", "moves", "hp"].contains(&k.as_str()) {
+                if !["species", "ability", "item", "nature", "sp", "moves", "hp", "status", "status_turns"].contains(&k.as_str()) {
                     return Err(format!("team setting not read by the Rust engine: {k}"));
                 }
             }
@@ -112,6 +112,13 @@ fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
     let pp = moves.iter().map(|m| data().move_pp.get(m).copied().unwrap_or(0)).collect();
     let max_hp = stats[0];
     let hp = spec.some("hp").and_then(Json::as_i64).map_or(max_hp, |h| h.clamp(0, max_hp));
+    let status = match spec.some("status") {
+        None | Some(Json::Null) => None,
+        Some(v) => {
+            let text = v.as_str().ok_or("status is a name")?;
+            Some(*["brn", "par", "psn", "tox", "slp", "frz"].iter().find(|s| **s == text).ok_or_else(|| format!("unknown status: {text}"))?)
+        }
+    };
     Ok(Mon {
         species: intern(name),
         id: intern(&format!("p{}:{}", side + 1, name)),
@@ -123,9 +130,9 @@ fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
         hp,
         max_hp,
         stages: [0; 7],
-        status: None,
+        status,
         volatiles: Vec::new(),
-        status_turns: 0,
+        status_turns: spec.some("status_turns").and_then(Json::as_i64).unwrap_or(0),
         last_move: None,
         turns_out: 0,
         pp,

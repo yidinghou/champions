@@ -21,6 +21,8 @@ pub struct Used {
     pub multihit: Option<Option<i64>>,
     pub ate: bool,
     pub sheer: bool,
+    /// ignores the target's defending and evasion stages (Darkest Lariat)
+    pub ignore_stages: bool,
 }
 
 impl Used {
@@ -40,6 +42,7 @@ impl Used {
             multihit: m.multihit,
             ate: false,
             sheer: false,
+            ignore_stages: false,
         }
     }
     /// Confusion's self-hit.
@@ -58,6 +61,7 @@ impl Used {
             multihit: None,
             ate: false,
             sheer: false,
+            ignore_stages: false,
         }
     }
     pub fn flag(&self, name: &str) -> bool {
@@ -321,6 +325,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     if hit.crit {
         a_stage = a_stage.max(0);
         d_stage = d_stage.min(0);
+    }
+    if mv.ignore_stages {
+        d_stage = 0;
     }
     // stats are (hp, atk, def, spa, spd, spe): one past the stage index
     let mut a = stat_with_stage(attacker.stats[a_key + 1], a_stage);

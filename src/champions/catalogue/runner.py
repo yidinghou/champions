@@ -128,7 +128,8 @@ def evaluate(battle, chk):
         who, kind = (chk["recoil"], "recoil") if "recoil" in chk else (chk["heal"], "heal")
         dealt = sum(e.data["amount"] for e in battle.log if e.kind == "damage" and e.data["mon"] == chk["of_damage_to"])
         got = sum(e.data["amount"] for e in battle.log if e.kind == kind and e.data["mon"] == who)
-        want = max(1, dealt * chk["n"] // chk["d"]) if dealt else 0
+        scaled = (dealt * chk["n"] * 2 + chk["d"]) // (2 * chk["d"]) if kind == "recoil" else dealt * chk["n"] // chk["d"]   # recoil rounds, drain floors
+        want = max(1, scaled) if dealt else 0
         if got != want:
             return f"{kind} of {who} == {chk['n']}/{chk['d']} of {dealt} damage dealt to {chk['of_damage_to']} = {want}  (actual: {got})"
     elif "order" in chk:

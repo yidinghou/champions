@@ -84,6 +84,8 @@ def run(ctx):
             ctx.current = target
             fire(b, "on_hit", ctx, ctx.sources(user, target))
             if damaging and dealt:
+                if ctx.move["type"] == "Fire" and target.status == "frz" and not target.fainted:
+                    target.cure_status()                 # a damaging Fire hit thaws its target
                 fire(b, "on_damaging_hit", ctx, ([f"item:{target.item}"] if target.item else []) + [f"ability:{target.ability}"])
             if user.item and not ctx.move.get("sheer"):
                 fire(b, "on_user_hit", ctx, [f"item:{user.item}"])
