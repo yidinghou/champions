@@ -172,6 +172,39 @@ fn load_data() -> Result<(), String> {
     })
 }
 
+/// The input text. For `mcts -`, the first line alone may be a complete input that asks for a search that runs until
+/// stopped: then the rest of standard input is left to a watcher, which raises the stop on a "stop" line or at EOF,
+/// and the search starts at once.
+fn read_input(file: &str, search: bool) -> Result<String, String> {
+    use std::io::BufRead;
+    let cant = |e: std::io::Error| format!("can't read {file}: {e}");
+    if file != "-" {
+        return std::fs::read_to_string(file).map_err(cant);
+    }
+    let mut first = String::new();
+    std::io::stdin().lock().read_line(&mut first).map_err(cant)?;
+    if search {
+        let stops = json::parse(&first).ok().is_some_and(|v| {
+            v.as_arr().is_some_and(|items| items.iter().any(|i| i.some("until_stopped").and_then(Json::as_bool) == Some(true)))
+        });
+        if stops {
+            std::thread::spawn(|| {
+                for line in std::io::stdin().lock().lines() {
+                    if line.map_or(true, |l| l.trim() == "stop") {
+                        break;
+                    }
+                }
+                mcts::stop_now(mcts::BY_STOP);
+            });
+            return Ok(first);
+        }
+    }
+    let mut rest = String::new();
+    std::io::stdin().read_to_string(&mut rest).map_err(cant)?;
+    first.push_str(&rest);
+    Ok(first)
+}
+
 fn cli(args: &[String]) -> Result<(), String> {
     let [command, file, flags @ ..] = args else { return Err(USAGE.into()) };
     if command != "run" && command != "mcts" {
@@ -190,13 +223,7 @@ fn cli(args: &[String]) -> Result<(), String> {
         }
     }
     load_data()?;
-    let text = if file == "-" {
-        let mut text = String::new();
-        std::io::stdin().read_to_string(&mut text).map(|_| text)
-    } else {
-        std::fs::read_to_string(file)
-    }
-    .map_err(|e| format!("can't read {file}: {e}"))?;
+    let text = read_input(file, command == "mcts")?;
     let parsed = json::parse(&text).map_err(|e| format!("malformed input: {e}"))?;
     let items = parsed.as_arr().ok_or("malformed input: expected a list of games")?;
     match command.as_str() {

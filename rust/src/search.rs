@@ -10,6 +10,7 @@ use crate::state::Battle;
 
 const DEFAULT_ROOT: Root = Root { moves: 2, status: 0, switches: 2, protect: 1 };
 const MAX_WORKERS: u64 = 256;
+const MAX_STOP_BUDGET: f64 = 120.0;
 
 fn spot(v: &Json) -> Option<(usize, usize)> {
     match v.as_arr()? {
@@ -119,19 +120,35 @@ fn settings(item: &Json) -> Result<Settings, String> {
     if workers > MAX_WORKERS {
         return Err(format!("at most {MAX_WORKERS} workers"));
     }
-    Ok(Settings { budget, iterations, policy, seed, root, explore, workers })
+    let until_stopped = match item.some("until_stopped") {
+        None => false,
+        Some(v) => v.as_bool().ok_or("until_stopped is true or false")?,
+    };
+    let max_nodes = match item.some("max_nodes") {
+        None => usize::MAX,
+        Some(v) => usize::try_from(whole(v, "max_nodes")?).map_err(|_| "max_nodes can't be negative".to_string())?.max(1),
+    };
+    if until_stopped && iterations.is_some() {
+        return Err("until_stopped and iterations can't both be set".into());
+    }
+    if until_stopped && budget > MAX_STOP_BUDGET {
+        return Err(format!("a search that runs until stopped has a budget of at most {MAX_STOP_BUDGET} seconds"));
+    }
+    Ok(Settings { budget, iterations, policy, seed, root, explore, workers, until_stopped, max_nodes })
 }
 
 /// One output line, and how many iterations it took.
 pub fn search(item: &Json) -> Result<(Json, u64), String> {
     let battle = position(item)?;
     let started = std::time::Instant::now();
-    let found = mcts::solve(&battle, &settings(item)?)?;
+    let set = settings(item)?;
+    let stop_mode = set.until_stopped;
+    let found = mcts::solve(&battle, &set)?;
     let seconds = started.elapsed().as_secs_f64();
     let numbers = |v: &[f64]| Json::Arr(v.iter().map(|n| Json::Num(*n)).collect());
     let actions = |all: &[Vec<Choice>]| Json::Arr(all.iter().map(|a| Json::Arr(a.iter().map(choice_json).collect())).collect());
     let int = |n: u64| Json::Int(n as i64);
-    let out = vec![
+    let mut out = vec![
         ("value", Json::Num(found.value)),
         ("matrix", Json::Arr(found.matrix.iter().map(|row| numbers(row)).collect())),
         ("row_mix", numbers(&found.row_mix)),
@@ -145,5 +162,8 @@ pub fn search(item: &Json) -> Result<(Json, u64), String> {
         ("playouts", int(found.playouts)),
         ("seconds", Json::Num(seconds)),
     ];
+    if stop_mode {
+        out.push(("stopped_by", Json::Str(mcts::stopped_by().into())));
+    }
     Ok((Json::Obj(out.into_iter().map(|(k, v)| (k.to_string(), v)).collect()), found.iterations))
 }
