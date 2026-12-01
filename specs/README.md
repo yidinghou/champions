@@ -31,6 +31,7 @@ The explorer comes first, so every later spec has a place to be watched.
 | [010](010-tournaments-saved-games.md) | Tournaments and saved games in the explorer | 009 |
 | [011](011-play-vs-engine.md) | Play against the engine | 003, 004, 009 |
 | [012](012-common-sets.md) | Flare Blitz, Rough Skin and the common moves the engine already knows | 004, 008 |
+| [013](013-choose-replacement.md) | I choose who comes in after a faint; the turn panel over the field | 011 |
 
 ## Template
 
