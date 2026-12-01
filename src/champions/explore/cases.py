@@ -71,6 +71,8 @@ def load_case(name, starter=game.start):
     case = _read(path)
     if not isinstance(case, dict):
         raise CaseError(f"{path}: a case is a JSON object")
+    if case.get("mode") == "play":
+        raise CaseError(f"{path.stem} is a play case: open it with champions play --case {path.stem}")
     for key in ("title", "look_for", "teams"):
         if key not in case:
             raise CaseError(f"{path}: the case has no '{key}'")
