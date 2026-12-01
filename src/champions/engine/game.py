@@ -1,6 +1,8 @@
 """The turn loop. A game is a function of (teams, seed, choices): same inputs, same log."""
 from __future__ import annotations
 
+import itertools
+
 from . import handlers  # noqa: F401  (registers handlers)
 from .actions import Move, Switch
 from .decisions import locked_move
@@ -164,19 +166,67 @@ def check_winner(battle):
     return battle.winner
 
 
-def request_replacements(battle):
-    """KO'd actives are replaced by the first living bench mon (TODO: let the policy choose)."""
+def _empty_slots(battle, side):
+    """The slots of `side` whose Pokémon fainted this turn and that someone could fill."""
+    s = battle.sides[side]
+    waiting = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
+    slots = [slot for slot, idx in enumerate(s.active) if idx is not None and s.team[idx].fainted]
+    return slots, waiting
+
+
+def waiting_options(battle, side):
+    """What `side` can choose when its Pokémon have fainted and others wait on the bench: every way the waiting ones can
+    fill the empty slots, each a list of Switch choices (slot order). A side with fewer waiting than empty slots fills
+    the left slots only. None when there is nothing to choose: nobody fainted, or nobody waits."""
+    slots, waiting = _empty_slots(battle, side)
+    if not slots or not waiting:
+        return None
+    n = min(len(slots), len(waiting))
+    return [[Switch(side, slot, to) for slot, to in zip(slots, picked)]
+            for picked in itertools.permutations(waiting, n)]
+
+
+def request_replacements(battle, hold=None):
+    """KO'd actives are replaced by the first living bench mon. hold: a side that is to choose its own replacements:
+    while it has someone to choose, nobody comes in; `finish_replacement` then sends in both sides'. With hold=None, or
+    when the held side has nothing to choose, this is what it always was."""
+    if hold is not None and waiting_options(battle, hold) is not None:
+        return
+    for si in range(len(battle.sides)):
+        request_replacements_for(battle, si)
+
+
+def request_replacements_for(battle, si):
+    """One side's KO'd actives, replaced by the first living bench mon (or left empty when nobody is left)."""
+    s = battle.sides[si]
+    for slot, idx in enumerate(s.active):
+        if idx is not None and s.team[idx].fainted:
+            bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
+            if bench:
+                run_switch(battle, Switch(si, slot, bench[0]))
+            else:
+                s.active[slot] = None
+
+
+def finish_replacement(battle, side, pick):
+    """After a turn played with `hold=side`: send in `pick` (one of `waiting_options`) for that side and the next in
+    bring order for the other, in the order the game always sends them (Player 1 first)."""
+    if pick not in (waiting_options(battle, side) or []):
+        raise ValueError("not a legal replacement")
     for si, s in enumerate(battle.sides):
-        for slot, idx in enumerate(s.active):
-            if idx is not None and s.team[idx].fainted:
-                bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
-                if bench:
-                    run_switch(battle, Switch(si, slot, bench[0]))
-                else:
+        if si == side:
+            for choice in pick:
+                run_switch(battle, choice)
+            for slot, idx in enumerate(s.active):                 # a slot with nobody left to fill it
+                if idx is not None and s.team[idx].fainted:
                     s.active[slot] = None
+        else:
+            request_replacements_for(battle, si)
+    check_winner(battle)
+    return battle
 
 
-def play_turn(battle, choices):
+def play_turn(battle, choices, hold=None):
     validate(battle, choices)                         # refuse bad choices before anything changes
     battle.turn += 1
     battle.arena["moved"] = []
@@ -205,7 +255,7 @@ def play_turn(battle, choices):
     battle.arena.pop("pending", None)
     run_residuals(battle)
     update_all(battle)
-    request_replacements(battle)
+    request_replacements(battle, hold)
     check_winner(battle)
     return battle
 

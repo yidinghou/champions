@@ -126,12 +126,13 @@ def record_start(teams, seed=0, format="doubles"):
     return Opening(battle, before, tape.frames, tape.groups)
 
 
-def record_turn(battle, choices, seed=None):
+def record_turn(battle, choices, seed=None, hold=None):
     """Play one turn of `choices` on a recording copy of `battle`. seed: the turn's luck; None uses a copy of the
     battle's own. Returns (the battle after the turn, the frames, {group number: its kind}). `battle` is untouched.
 
     A frame is {kind, text, data, group, state}; a `move` frame adds `targets` [{mon, outcome}]. A group is `start`,
     `action` (a move and everything it causes; a Mega Evolution shares its move's), `residual` or `replace`.
+    hold: a side that chooses its own replacements (see `game.request_replacements`).
     """
     after = battle.clone(rng=Rng(seed) if seed is not None else None, record=True)
     tape = _Tape(after)
@@ -164,10 +165,26 @@ def record_turn(battle, choices, seed=None):
     try:
         for (module, name), fn in originals.items():
             setattr(module, name, wrap(fn, hooks[name]))
-        game.play_turn(after, choices)
+        game.play_turn(after, choices, hold)
     finally:
         for (module, name), fn in originals.items():
             setattr(module, name, fn)
+        tape.unwire()
+    tape.close()
+    return after, tape.frames, tape.groups
+
+
+def record_replace(battle, side, pick, seed=None):
+    """After a turn played with `hold=side`: send in `pick` for that side (and the other side's next in order) on a
+    recording copy of `battle`, as one `replace` group. Returns (the battle after, the frames, {group: kind}).
+    `battle` is untouched."""
+    after = battle.clone(rng=Rng(seed) if seed is not None else None, record=True)
+    tape = _Tape(after)
+    tape.wire()
+    try:
+        tape.new_group("replace")
+        game.finish_replacement(after, side, pick)
+    finally:
         tape.unwire()
     tape.close()
     return after, tape.frames, tape.groups
