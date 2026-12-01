@@ -204,7 +204,7 @@ async function begin() {
 async function think() {
   const g = G.game, node = g.node;
   if (over() || g.rep) { g.t = null; render(); return; }
-  g.t = null; g.picks = []; g.mega = []; g.tab = []; g.step = null; g.error = '';
+  g.t = null; g.picks = []; g.mega = []; g.tab = []; g.step = null; g.error = ''; g.hint = null; g.hinted = [];
   render();
   try {
     const t = await api('/api/play/think', {state: node.state, seed: G.seed});
@@ -302,6 +302,24 @@ function showAim() {                       // outline the foes the move can hit,
 }
 
 const neTag = ok => (ok ? '' : '<span class="notexp">not expected</span>');
+
+// ---- the hint: a snapshot of the engine's running search, read for my side on request ----
+const share = p => (p >= .1 ? `${Math.round(p * 100)}%` : `${(p * 100).toFixed(1)}%`);
+// the hint's pairs that agree with the picks made for my other Pokémon
+const rowsFor = s => G.game.hint.rows.filter(r => G.game.picks.every((k, i) => i === s || k == null || r.pick[i] === k));
+// the share and the best score of some options of slot s, or null if the search never scored them
+function statsOf(s, ks) {
+  if (!G.game.hint) return undefined;
+  const rows = rowsFor(s), total = rows.reduce((a, r) => a + r.p, 0), mine = rows.filter(r => ks.includes(r.pick[s]));
+  if (!mine.length) return null;
+  return {p: total ? mine.reduce((a, r) => a + r.p, 0) / total : 0, score: Math.max(...mine.map(r => r.score))};
+}
+// what a button shows: its numbers once a hint is read, else its "not expected" tag when it has no numbers
+function figures(s, ks) {
+  const st = statsOf(s, ks);
+  if (st === undefined) return neTag(anyExpected(s, ks));
+  return st === null ? neTag(false) : `<span class="sub2 nums">${share(st.p)} &middot; ${num(st.score)}</span>`;
+}
 function slotPanel(s) {
   const g = G.game, who = menu(s)[0].view.mon, user = menu(s)[0].view.user;
   const tab = g.tab[s] || 'fight', mega = canMega(s)
@@ -310,41 +328,82 @@ function slotPanel(s) {
   if (g.step && g.step.stage === 'target') {
     body = `<p class="tag">Click a foe on the field, or pick here</p><div class="cmd">${distinct(s, g.step.live, targetKey).map(k => {
       const o = menu(s)[k], same = g.step.live.filter(j => targetKey(menu(s)[j]) === targetKey(o));
-      return `<button class="opt ${anyExpected(s, same) ? '' : 'ne'}" data-act="aimat" data-key='${esc(targetKey(o))}'>${sprite(o.view.target_species)}<b>${esc(o.view.target)}</b>${neTag(anyExpected(s, same))}</button>`;
+      return `<button class="opt ${anyExpected(s, same) ? '' : 'ne'}" data-act="aimat" data-key='${esc(targetKey(o))}'>${sprite(o.view.target_species)}<b>${esc(o.view.target)}</b>${figures(s, same)}</button>`;
     }).join('')}</div>`;
   } else if (g.step && g.step.stage === 'pivot') {
     body = `<p class="tag">Then send in:</p><div class="cmd">${distinct(s, g.step.live, pivotKey).map(k => {
       const o = menu(s)[k], same = g.step.live.filter(j => pivotKey(menu(s)[j]) === pivotKey(o));
       const card = o.choice.pivot_to != null ? g.node.board[0][o.choice.pivot_to] : g.node.board[0].find(c => c.name === o.view.pivot_default);
       return `<button class="opt ${anyExpected(s, same) ? '' : 'ne'}" data-act="pivotto" data-k="${k}">${sprite(card.species)}<b>${esc(card.name)}</b>
-        <span class="sub2">${card.hp}/${card.max} HP</span>${neTag(anyExpected(s, same))}</button>`;
+        <span class="sub2">${card.hp}/${card.max} HP</span>${figures(s, same)}</button>`;
     }).join('')}</div>`;
   } else if (tab === 'switch') {
     const sw = menu(s).map((o, k) => [o, k]).filter(([o]) => o.choice.switch != null);
     body = `<div class="cmd">${sw.map(([o, k]) => {
       const card = g.node.board[0][o.choice.switch];
       return `<button class="opt ${o.expected ? '' : 'ne'}" data-act="pick" data-k="${k}">${sprite(card.species)}<b>${esc(card.name)}</b>
-        <span class="sub2">${card.hp}/${card.max} HP</span>${neTag(o.expected)}</button>`;
+        <span class="sub2">${card.hp}/${card.max} HP</span>${figures(s, [k])}</button>`;
     }).join('') || '<span class="tag">Nobody to switch to.</span>'}</div>`;
   } else {
     body = `<div class="cmd">${groups(s).map((gr, gi) => {
       const live = liveOpts(s, gr), v = gr.view;
       return `<button class="opt ${anyExpected(s, live) ? '' : 'ne'}" data-act="move" data-gi="${gi}">${moveChip({move: v.move, type: v.type, cat: v.cat, bp: v.bp})}
-        <span class="sub2">PP ${esc(ppOf(user, gr.id))}</span>${neTag(anyExpected(s, live))}</button>`;
+        <span class="sub2">PP ${esc(ppOf(user, gr.id))}</span>${figures(s, live)}</button>`;
     }).join('')}</div>`;
   }
   const tabs = g.step ? `<button class="btn ghost sm" data-act="cancel">&larr; back</button>`
     : `<span class="tabs"><button class="${tab === 'fight' ? 'on' : ''}" data-act="tab" data-s="${s}" data-v="fight">Fight</button><button class="${
       tab === 'switch' ? 'on' : ''}" data-act="tab" data-s="${s}" data-v="switch">Switch</button></span>`;
-  return `<h3>What will ${esc(who)} do?</h3><div class="cmd" style="align-items:center">${tabs}${g.step ? '' : mega}</div>${body}`;
+  const hintBtn = `<button class="btn ghost sm" data-act="hint" ${g.busy ? 'disabled' : ''}>${g.hint ? 'Hint again' : 'Hint'}</button>`;
+  return `<h3>What will ${esc(who)} do?</h3><div class="cmd" style="align-items:center">${tabs}${g.step ? '' : mega}${hintBtn}</div>${hintBlock()}${body}`;
+}
+
+const rowKey = pick => pick.join(',');
+const rowView = r => r.pick.map((k, s) => menu(s)[k].view);
+function hintBlock() {
+  const g = G.game, h = g.hint;
+  if (!h) return g.hinting ? '<p class="tag">Reading the search…</p>' : '';
+  const order = h.rows.map((r, i) => [r, i]).sort((a, b) => b[0].p - a[0].p || a[1] - b[1]).map(([r]) => r), top = order.slice(0, 3);
+  const best = h.rows.reduce((a, r) => (!a || r.score > a.score || (r.score === a.score && r.p > a.p) ? r : a), null);
+  const shown = best && !top.includes(best) ? [...top, best] : top;
+  const when = h.stopped_by === 'fixed' ? `as of ${h.iterations.toLocaleString('en-US')} iterations (this case fixes it)`
+    : h.stopped_by === 'peek' ? `as of ${kilo(h.iterations)} iterations &middot; ${h.seconds.toFixed(1)} s`
+    : `as of ${kilo(h.iterations)} iterations &middot; stopped at its cap`;
+  const bars = shown.map(r => `<button class="hbar" data-act="usepair" data-pair="${rowKey(r.pick)}"><span class="hp">${share(r.p)}</span>
+    <span class="hl">${esc(comboText(rowView(r)))}</span><span class="hs">${num(r.score)}${r === best ? ' <b class="star">&#9733; best reply to its mix</b>' : ''}</span></button>`).join('');
+  return `<div class="hint"><div class="hh"><b>MCTS would play for you</b><span class="tag">${when} &middot; value ${num(h.value)}</span></div>${bars}</div>`;
+}
+async function hint() {
+  const g = G.game;
+  g.hinting = true; g.error = ''; render();
+  try {
+    g.hint = await api('/api/play/hint', {search: g.t.search, state: g.node.state});
+    g.hinted.push(g.hint.iterations);
+  } catch (e) { g.error = e.message; }
+  g.hinting = false;
+  render();
+}
+function usePair(key) {
+  const g = G.game, row = g.hint.rows.find(r => rowKey(r.pick) === key);
+  if (!row) return;
+  g.picks = row.pick.slice();
+  g.mega = row.pick.map((k, s) => !!menu(s)[k].view.mega);
+  g.step = null;
+  render();
 }
 
 function picksLine() {
   const g = G.game;
   return g.picks.map((k, s) => {
     const o = menu(s)[k];
-    return `<div class="pk"><span>${esc(slotText(o.view))}</span>${neTag(o.expected)}<button data-act="change" data-s="${s}">change</button></div>`;
-  }).join('');
+    return `<div class="pk"><span>${esc(slotText(o.view))}</span>${g.hint ? '' : neTag(o.expected)}<button data-act="change" data-s="${s}">change</button></div>`;
+  }).join('') + summaryLine();
+}
+function summaryLine() {
+  const g = G.game;
+  if (!g.hint || g.picks.length < slots() || g.picks.some(k => k == null)) return '';
+  const row = g.hint.rows.find(r => rowKey(r.pick) === rowKey(g.picks));
+  return `<div class="pk sum"><b>${esc(comboText(g.picks.map((k, s) => menu(s)[k].view)))}</b>${row ? ` &middot; ${share(row.p)} &middot; ${num(row.score)}` : ' &middot; never searched'}</div>`;
 }
 
 // the question when one of mine fainted and others wait: one question per empty slot, a button per waiting Pokémon
@@ -417,10 +476,10 @@ async function lock() {
     const r = await api('/api/play/lock', {search: g.t.search, state: g.node.state, row: picked.map(o => o.choice)});
     const from = g.node.turn;
     g.node = nodeOf(r);
-    g.record.turns.push(r.record);
+    g.record.turns.push({...r.record, hints: g.hinted || []});
     const you = comboText(picked.map(o => o.view)), them = comboText(r.engine.view);
     g.last = {r, you, them};
-    g.log.push({turn: r.record.turn, you, them, lines: r.log});
+    g.log.push({turn: r.record.turn, you, them, lines: r.log, hint: !!(g.hinted && g.hinted.length)});
     g.busy = false; g.t = null;
     g.rep = r.replace ? {options: r.replace.options, chosen: []} : null;
     playTurn(g.node, nameOf(from), nameOf(r.turn), true);
@@ -451,7 +510,7 @@ function lastCard() {
 }
 function logCard() {
   const g = G.game;
-  return `<h2>Battle log</h2><div class="blog">${g.log.map(e => `<details><summary>Turn ${e.turn} · ${esc(e.you)} · vs · ${esc(e.them)}${e.comes ? ` · ${esc(e.comes)}` : ''}</summary><pre>${
+  return `<h2>Battle log</h2><div class="blog">${g.log.map(e => `<details><summary>Turn ${e.turn} · ${esc(e.you)} · vs · ${esc(e.them)}${e.comes ? ` · ${esc(e.comes)}` : ''}${e.hint ? ' · <span class="notexp">hint</span>' : ''}</summary><pre>${
     esc(e.lines.join('\n'))}</pre></details>`).join('')}</div>`;
 }
 
@@ -497,6 +556,7 @@ const act = {
   pivotto({k}) { const g = G.game, s = g.step.s; pick(s, +k); },
   pick({k}) { pick(current(), +k); },
   cancel() { G.game.step = null; render(); },
+  hint, usepair: ({pair}) => usePair(pair),
   fold() { G.game.hidden = !G.game.hidden; render(); },
   comesin: ({to}) => comesIn(to),
   change: ({s}) => change(+s),

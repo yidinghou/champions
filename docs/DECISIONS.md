@@ -274,3 +274,24 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - **Measured.** Moves 192 → 201; abilities 100 → 102; common move slots 79.3% → 84.2%; common ability picks 70.7% → 76.0%;
   species whose usual set plays 32.9% → 45.2%; species with a weight 0 → 380. Rust parity: 0 mismatches over 2,360
   games (including rule games built for these rules).
+
+## 042 · A hint while I choose: a snapshot of the running search, read for my side
+
+- **The peek.** In the Rust stop mode a "peek" line makes the search write its result at the next iteration boundary and
+  carry on (`stopped_by: "peek"`); with several workers each deposits its root at its own next boundary and the roots
+  are summed in worker order, as for the final reply. A one-worker peek at N iterations is exactly a fixed N-iteration
+  search, and a search peeked k times then stopped equals an unpeeked one (gate checks). A peek that arrives before the
+  search begins waits for it; one after the end gets no line (the final reply is always the last line, written under a
+  lock that sets `ENDED` first).
+- **A hint is a snapshot, on request.** `POST /api/play/hint` waits for the floor like lock-in, peeks, and replies with the
+  pairs the search scored for my side (`rows`: option indexes per slot, share of its mix for me, score against the
+  engine's mix) and the value. It never carries the engine's own options or mix. The engine's thinking, draw and choice
+  are the same with or without hints (a gate check); a record keeps the iterations of each hint and replays as before.
+- **Two kinds of "best", both shown.** Its mix for me (what it would play in my seat) as the top three bars, and the best
+  reply to its mix (highest score, ties to the higher share) tagged; the two can differ.
+- **Definitions, once.** A pair's share is its share of the row mix; its score is the sum over the engine's columns of
+  column share times the cell's mean. An option's share is the total share of the pairs it is in (after a partner pick,
+  over the pairs holding that pick, divided by their total); its score is the best of those pairs. An option no row
+  contains keeps "not expected" and shows no numbers. The page only adds up what the server sends.
+- **No mock-ups first.** The owner asked to go straight to the build; the Hint button sits in the panel, and the hint block
+  scrolls inside the panel when it must.

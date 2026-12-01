@@ -228,6 +228,9 @@ class Fixed:
             raise self.error
         return self.result
 
+    def peek(self):
+        return self.stop(), "fixed", self.seconds
+
     def kill(self):
         pass
 
@@ -256,7 +259,7 @@ class Searches:
             self._sweep()
             entry = self.items.get(key)
         if entry is None:
-            raise api.ApiError("that search is gone: the turn's choices need a new one")
+            raise api.ApiError("that search has gone: open the turn again")
         return entry
 
     def take(self, key):
@@ -446,7 +449,7 @@ class Play:
         key = request.get("search")
         entry = self.searches.get(key) if isinstance(key, str) else None
         if entry is None:
-            raise api.ApiError("that search is gone: the turn's choices need a new one")
+            raise api.ApiError("that search has gone: open the turn again")
         if request.get("state") != entry["state"]:
             raise api.ApiError("that search was for another position")
         mine = self._picked(entry, request.get("row"))                 # the engine's mix isn't read until this is settled
@@ -473,6 +476,35 @@ class Play:
         reply["record"] = {"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
                            "col": [c.to_dict() for c in theirs], "iterations": result.stats.iterations}
         return reply
+
+    def hint(self, request):
+        """The running search as it stands, for me: every pair it scored for my side, each with its share of its mix
+        for me and its score against the engine's mix. The search runs on, exactly as it was. The engine's own options
+        and mix are not in the reply."""
+        key = request.get("search")
+        entry = self.searches.get(key) if isinstance(key, str) else None
+        if entry is None:
+            raise api.ApiError("that search has gone: open the turn again")
+        if request.get("state") != entry["state"]:
+            raise api.ApiError("that search was for another position")
+        running = entry["search"]
+        if self.iterations is None:
+            wait = self.floor - (time.monotonic() - entry["born"])
+            if wait > 0:
+                time.sleep(wait)
+        try:
+            result, stopped_by, seconds = running.peek()
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            raise api.ApiError(str(e)) from None
+        mix, matrix = result.col_mix, result.matrix
+        rows = []
+        for i, combo in enumerate(result.row_actions):
+            pick = [entry["index"][s].get(c) for s, c in enumerate(sorted(combo, key=lambda c: c.slot))]
+            if None in pick or len(pick) != len(entry["per_slot"]):
+                continue                                    # a pair with no menu entry (an empty search): nothing to show
+            rows.append({"pick": pick, "p": result.row_mix[i], "score": sum(q * v for q, v in zip(mix, matrix[i]))})
+        return {"iterations": result.stats.iterations, "seconds": seconds, "stopped_by": stopped_by,
+                "value": result.value, "rows": rows}
 
     def replace(self, request):
         """Send in my pick (and the engine's waiting replacements, in the order the game sends them)."""
@@ -511,6 +543,8 @@ class Play:
             return self.think(request)
         if path == "/api/play/lock":
             return self.lock(request)
+        if path == "/api/play/hint":
+            return self.hint(request)
         if path == "/api/play/replace":
             return self.replace(request)
         return None

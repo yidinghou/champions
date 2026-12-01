@@ -308,6 +308,95 @@ class Turn(unittest.TestCase):
 
 
 @needs_rust
+class Hint(unittest.TestCase):
+    def setUp(self):
+        self.session = fresh()
+        self.start = self.session.start({"bring": [1, 0, 3, 4]})
+
+    def think(self, session=None):
+        return (session or self.session).think({"state": self.start["state"], "seed": 1})
+
+    def hint(self, thought, session=None):
+        return (session or self.session).hint({"search": thought["search"], "state": self.start["state"]})
+
+    def pick(self, thought, *wanted):
+        out = []
+        for slot, name in wanted:
+            out.append(next(o["choice"] for o in thought["menu"][slot] if (o["view"].get("move") or o["view"].get("switch")) == name
+                            and not o["view"].get("mega")))
+        return out
+
+    def test_the_rows_are_the_pairs_the_search_scored_for_me_and_have_numbers(self):
+        thought = self.think()
+        hint = self.hint(thought)
+        self.assertEqual(hint["stopped_by"], "fixed")
+        self.assertEqual(hint["iterations"], FAST)
+        self.assertAlmostEqual(sum(r["p"] for r in hint["rows"]), 1.0, places=6)
+        scored = {(s, k) for r in hint["rows"] for s, k in enumerate(r["pick"])}
+        expected = {(s, k) for s, slot in enumerate(thought["menu"]) for k, o in enumerate(slot) if o["expected"]}
+        self.assertEqual(scored, expected)                       # an option has numbers exactly when it is in a row
+        self.assertTrue(all(r["pick"] in thought["pairs"] for r in hint["rows"]))
+        self.assertTrue(all(isinstance(r["score"], float) for r in hint["rows"]))
+
+    def test_the_hint_equals_what_the_drawer_says_after_lock_in_in_a_case(self):
+        thought = self.think()
+        hint = self.hint(thought)
+        mine = self.pick(thought, (0, "Fake Out"), (1, "Protect"))
+        ks = [next(k for k, o in enumerate(thought["menu"][s]) if o["choice"] == c) for s, c in enumerate(mine)]
+        row = next(r for r in hint["rows"] if r["pick"] == ks)
+        reply = self.session.lock({"search": thought["search"], "state": self.start["state"], "row": mine})
+        self.assertAlmostEqual(reply["reveal"]["yours"]["score"], row["score"], places=9)
+        self.assertAlmostEqual(reply["reveal"]["value"], hint["value"], places=9)
+
+    def test_the_engine_never_sees_a_hint(self):
+        results = []
+        for hints in (0, 3):
+            session = fresh()
+            thought = self.think(session)
+            for _ in range(hints):
+                self.hint(thought, session)
+            reply = session.lock({"search": thought["search"], "state": self.start["state"],
+                                  "row": self.pick(thought, (0, "Fake Out"), (1, "Protect"))})
+            results.append((reply["engine"]["choices"], reply["engine"]["p"], [o["p"] for o in reply["reveal"]["options"]],
+                            reply["thought"]["iterations"], reply["state"]))
+        self.assertEqual(results[0], results[1])
+
+    def test_a_hint_on_a_gone_search_or_another_position_is_refused(self):
+        thought = self.think()
+        with self.assertRaisesRegex(api.ApiError, "that search has gone: open the turn again"):
+            self.session.hint({"search": "nope", "state": self.start["state"]})
+        with self.assertRaisesRegex(api.ApiError, "another position"):
+            self.session.hint({"search": thought["search"], "state": {"x": 1}})
+
+    def test_a_hint_waits_out_the_floor_in_a_real_game(self):
+        session = fresh(iterations=None, floor=0.6)
+        thought = self.think(session)
+        started = time.monotonic()
+        hint = self.hint(thought, session)
+        self.assertGreaterEqual(time.monotonic() - started, 0.5)
+        self.assertEqual(hint["stopped_by"], "peek")
+        self.assertGreater(hint["iterations"], 0)
+        later = self.hint(thought, session)
+        self.assertGreaterEqual(later["iterations"], hint["iterations"])
+        reply = session.lock({"search": thought["search"], "state": self.start["state"],
+                              "row": self.pick(thought, (0, "Fake Out"), (1, "Protect"))})
+        self.assertGreaterEqual(reply["thought"]["iterations"], later["iterations"])      # the search ran on
+
+    def test_a_hint_after_the_cap_answers_at_once_with_the_final_result_lock_in_then_uses(self):
+        session = fresh(iterations=None, floor=0, cap_mb=20)
+        thought = self.think(session)
+        time.sleep(4)
+        started = time.monotonic()
+        hint = self.hint(thought, session)
+        self.assertLess(time.monotonic() - started, 1.0)
+        self.assertEqual(hint["stopped_by"], "nodes")
+        reply = session.lock({"search": thought["search"], "state": self.start["state"],
+                              "row": self.pick(thought, (0, "Fake Out"), (1, "Protect"))})
+        self.assertEqual(reply["thought"]["iterations"], hint["iterations"])
+        self.assertEqual(reply["thought"]["stopped_by"], "cap")
+
+
+@needs_rust
 class Endpoints(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

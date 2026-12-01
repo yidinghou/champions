@@ -78,3 +78,14 @@
 .panelbox h3 { font-size: 15px; margin: 0 0 6px; padding-right: 60px; }
 .opt img { width: 28px; height: 28px; image-rendering: pixelated; }
 .opt { align-items: flex-start; }
+
+/* the hint: a snapshot, drawn inside the panel, which scrolls inside itself if it has to */
+.hint { margin: 4px 0 8px; display: flex; flex-direction: column; gap: 3px; }
+.hint .hh { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 13px; }
+.hbar { display: grid; grid-template-columns: 52px 1fr auto; gap: 8px; align-items: center; text-align: left; font: inherit; font-size: 12px;
+        padding: 3px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.hbar:hover { border-color: var(--ink); }
+.hbar .hp { font-weight: 700; } .hbar .hs { font-weight: 700; white-space: nowrap; }
+.hbar .star { color: var(--warn); font-weight: 700; font-size: 11px; }
+.nums { font-weight: 700; color: var(--ink) !important; }
+.picks .sum { border-top: 1px dashed var(--line); padding-top: 3px; }
