@@ -12,6 +12,7 @@ marked "to be confirmed"; **guess** = no Champions source found, Showdown value 
 |---|---|---|---|---|
 | Paralysis full-para | 12.5% | 25% | likely | Serebii, Smogon research thread (1/8) |
 | Freeze thaw | 25% per move attempt, forced on 3rd attempt | 20%, no cap | likely | Serebii, Smogon changelog (timing "to be confirmed") |
+| A damaging Fire hit thaws a frozen target; a move with the defrost flag thaws its own user | yes | no | likely | the Champions mod's `frz` inherits the main game's `onDamagingHit` (spec 012) |
 | Sleep length | asleep on attempt 1; wakes on attempt 2 with 1/3 chance, else attempt 3 | 1-3 turns uniform | likely | Serebii, Pokémon Zone. A Smogon post says "1-2 turns", so not settled |
 | Sun blocks freeze | yes | yes | confirmed | Pokémon Zone (already modeled) |
 | Electric Terrain blocks sleep, Misty Terrain blocks status and confusion | yes | yes | confirmed | Pokémon Zone (already modeled) |

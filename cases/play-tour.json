@@ -8,8 +8,8 @@
     "Start: Grimmsnarl and Charizard against Charizard and Farigiraf, Archaludon, Basculegion Male, Garchomp and Incineroar on the benches. Nothing happens in the opening and the field still shows the position.",
     "'What will Grimmsnarl do?': Light Screen, Reflect and Parting Shot carry 'not expected', Fake Out doesn't; Archaludon and Basculegion Male are not tagged. Click Fake Out, then Player 2's Charizard.",
     "'What will Charizard do?' with a Mega Evolve toggle. Weather Ball and Solar Beam carry 'not expected'. Arm Mega Evolve: Protect now carries it too. Click Flamethrower, aim at Farigiraf (aiming at Charizard carries 'not expected'). Lock in.",
-    "The card reads 'MCTS: Charizard (Mega) Flamethrower -> Grimmsnarl + Farigiraf <-> Incineroar, drawn from its mix (60.7%)' and 'MCTS thought for 4,000 iterations (this case fixes it)'. The field plays Incineroar in with Intimidate, both Megas, Fake Out (16, flinch) and Flamethrower on Incineroar (69).",
-    "Open 'What MCTS was thinking': value +0.32, bars 60.7% (starred), 26.9%, 5.5% and 1.3%, and 'Your pick scores +0.35 against its mix; the best reply it found for you, Grimmsnarl <-> Basculegion Male + Charizard <-> Archaludon, scores +0.40.'",
+    "The card reads 'MCTS: Charizard (Mega) Flamethrower -> Grimmsnarl + Farigiraf Thunderbolt -> Grimmsnarl, drawn from its mix (42.2%)' and 'MCTS thought for 4,000 iterations (this case fixes it)'. The field plays both Megas, Fake Out (24, flinch), Flamethrower on Farigiraf (181, its Sitrus Berry), then Thunderbolt on Grimmsnarl (41).",
+    "Open 'What MCTS was thinking': value +0.32, bars 42.2% (starred), 23.8%, 19.0% and 7.0%, and 'Your pick scores +0.39 against its mix; the best reply it found for you, Fake Out + Flamethrower, scores +0.41.'",
     "Turn 2 asks for Grimmsnarl and Charizard has no Mega Evolve toggle; the battle log reads 'Turn 1 · Grimmsnarl Fake Out -> Charizard + Charizard (Mega) Flamethrower -> Farigiraf · vs · ...'."
   ],
   "seed": 1,

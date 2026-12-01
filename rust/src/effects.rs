@@ -20,8 +20,10 @@ pub const ABILITIES: [&str; 77] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 8] =
-    ["shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout"];
+pub const MORE_ABILITIES: [&str; 10] = [
+    "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
+    "rockhead",
+];
 
 // ---- on_switch_in ----
 
@@ -316,8 +318,9 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
             }
             "recoil" => {
                 let total = ctx.dealt_total();
-                if let (true, Some((n, d))) = (total > 0, ctx.fx.recoil) {
-                    let amount = (total * n / d).max(1);
+                let ability = b.mon(user).ability;
+                if let (true, Some((n, d)), false) = (total > 0, ctx.fx.recoil, ability == "rockhead" || ability == "magicguard") {
+                    let amount = ((total * n * 2 + d) / (2 * d)).max(1); // the game rounds, at least 1
                     b.log_mon("recoil", user, [("amount", V::I(amount))]);
                     b.take(user, amount, Some("recoil"));
                 }
@@ -369,6 +372,12 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
         _ => {}
     }
     match ability {
+        "roughskin" => {
+            if ctx.mv.flag("contact") && !b.mon(user).fainted() && b.mon(user).ability != "magicguard" {
+                let amount = (b.mon(user).max_hp / 8).max(1);
+                b.take(user, amount, Some("roughskin"));
+            }
+        }
         "thermalexchange" => {
             if ctx.mv.type_is("Fire") {
                 change_stat(b, target, ATK, 1, Some(target), Cause::Own);

@@ -66,8 +66,8 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 29] = [
-    "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "pivot",
+const EFFECT_KEYS: [&str; 30] = [
+    "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "secondary", "self_drop", "shed_tail", "side_condition", "status",
     "substitute", "target_boost", "terrain", "trap", "trick_room", "type_immunity", "volatile", "weather",
     "weather_accuracy", "weather_ball", "weather_heal", "yawn",
@@ -120,6 +120,7 @@ pub struct Effects {
     /// "plain", "baton" or "shed"
     pub pivot: Option<Id>,
     pub force_switch: bool,
+    pub ignore_stages: bool,
     pub charge: Option<Charge>,
 }
 
@@ -328,6 +329,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
                 e.pivot = Some(known("pivot", kind, &PIVOTS)?);
             }
             "force_switch" => e.force_switch = true,
+            "ignore_stages" => e.ignore_stages = true,
             "charge" => {
                 for (k, _) in object(value)? {
                     if !["boost", "skip", "weak_in"].contains(&k.as_str()) {

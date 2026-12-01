@@ -113,17 +113,19 @@ def blocks_priority(battle, user, target, priority):
 WEATHER_BALL_TYPE = {"sun": "Fire", "rain": "Water", "sand": "Rock", "snow": "Ice"}
 
 
-def with_weakness(move, effects):
-    """The move marked with the weathers that halve its power (Solar Beam in rain), for the calc to read."""
+def marked(move, effects):
+    """The move marked with what the calc reads from its effects: the weathers that halve its power (Solar Beam in rain)
+    and `ignore_stages` (Darkest Lariat ignores the target's Defense and evasion stages)."""
     weak = effects.get("charge", {}).get("weak_in")
-    return {**move, "weak_in": weak} if weak else move
+    out = {**move, "weak_in": weak} if weak else move
+    return {**out, "ignore_stages": True} if effects.get("ignore_stages") else out
 
 
 def adjust_move(battle, move, effects, user=None):
     """The move as it is used right now. Weather Ball: 100 power and a weather type while weather is on.
     An -ate ability (Pixilate, Aerilate, Refrigerate, Dragonize) turns a damaging Normal move into its type; the
     calc then adds its x1.2 because of the `ate` mark."""
-    move = with_weakness(move, effects)
+    move = marked(move, effects)
     kind = weather_for(battle, user)
     if effects.get("weather_ball") and kind:
         return {**move, "type": WEATHER_BALL_TYPE[kind], "base_power": move["base_power"] * 2}

@@ -153,6 +153,12 @@ and secondaries, Rest, Heal Bell, Yawn, Guts (Attack x1.5, ignores the burn halv
 burn halving physical damage, and sleep/freeze stopping the move. The numbers in `engine/status.py`
 (sleep 1-3 turns, 20% thaw) are Showdown's, not yet checked against Champions.
 
+Spec 012 added: Rough Skin (a contact hit costs the attacker 1/8 of its max HP, at least 1, on every hit; the
+item and then the ability run, as on a Rocky Helmet hit), Rock Head and Magic Guard (no recoil), recoil rounded as the
+game rounds (`round(dealt × n / d)`, at least 1, "33%" moves use 33/100), a move with the `defrost` flag thawing its
+own frozen user with no roll, a damaging Fire hit thawing a frozen target, and Darkest Lariat ignoring the target's
+Defense and evasion stages (the `ignore_stages` effect). 96 more moves are listed, all with effects the engine already had.
+
 Volatile status (20 of 34 stubs): confusion (2-5 turns, 1/3 self-hit, 40-power typeless), Taunt, Encore,
 Disable, Leech Seed (Grass immune), Fire Spin and Mean Look trapping (Ghost immune), cleared on switch or
 faint, several at once, and a repeat application changes nothing. Timers and chances live in

@@ -60,7 +60,7 @@ pub fn pressure(b: &Battle, user: Who, choice: &Choice) -> Option<f64> {
     for t in &landed {
         let hit = match mv.accuracy {
             None => 1.0,
-            Some(acc) => (final_accuracy_plain(b, user, *t, acc) as f64 / 100.0).min(1.0),
+            Some(acc) => (final_accuracy_plain(b, user, *t, acc, mv.ignore_stages) as f64 / 100.0).min(1.0),
         };
         let share = share_removed(b, *t, hit_damage(b, user, *t, &mv, spread)) * hit;
         total += if t.0 == user.0 { -share } else { share };
@@ -69,8 +69,8 @@ pub fn pressure(b: &Battle, user: Who, choice: &Choice) -> Option<f64> {
 }
 
 /// Accuracy with stages and held items only: the estimate asks without weather or who has moved.
-fn final_accuracy_plain(b: &Battle, user: Who, target: Who, base: i64) -> i64 {
-    final_accuracy(b.mon(user), b.mon(target), base, None, false)
+fn final_accuracy_plain(b: &Battle, user: Who, target: Who, base: i64, ignore_eva: bool) -> i64 {
+    final_accuracy(b.mon(user), b.mon(target), base, None, false, ignore_eva)
 }
 
 /// The biggest share of a foe's HP any of the user's moves removes.

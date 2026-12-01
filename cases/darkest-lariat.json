@@ -1,0 +1,48 @@
+{
+  "title": "Darkest Lariat ignores the target's stat stages",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "incineroar",
+        "ability": "intimidate",
+        "moves": [
+          "darkestlariat",
+          "nightslash"
+        ]
+      },
+      {
+        "species": "salazzle",
+        "ability": "oblivious",
+        "moves": [
+          "firelash",
+          "protect"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "sharpedo",
+        "ability": "roughskin",
+        "moves": [
+          "poisonjab",
+          "protect"
+        ]
+      },
+      {
+        "species": "azumarill",
+        "ability": "thickfat",
+        "moves": [
+          "icebeam",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: Analyze. Intimidate lowered both foes' Attack on entry.",
+    "Open a cell where Salazzle uses Fire Lash and Incineroar uses Darkest Lariat, both at Sharpedo, and Sharpedo doesn't Protect. Fire Lash does 36-42 and Sharpedo's Defense falls 1; Rough Skin costs Salazzle 17. Darkest Lariat then does 54-64, the same as at full Defense; Rough Skin costs Incineroar 21.",
+    "Open the cell that has Night Slash instead: after the drop it does 66-78; without the drop 45-53. If Darkest Lariat didn't ignore the drop, line 2 would read 81-96.",
+    "In any cell, Poison Jab does 26-31 to Incineroar or 17-21 to Salazzle. Salazzle can't be poisoned."
+  ]
+}

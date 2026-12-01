@@ -60,10 +60,10 @@ class Errors(unittest.TestCase):
         return subprocess.run([str(binary), "run", "-", "--record"], input=text, capture_output=True, text=True)
 
     def test_a_game_it_cannot_play_fails_alone_naming_the_thing(self):
-        games = [game(), game({**GOOD, "moves": ["tackle"]}), game({**GOOD, "ability": "rough-skin"})]
+        games = [game(), game({**GOOD, "moves": ["tackle"]}), game({**GOOD, "ability": "unburden"})]
         lines, timing = rustbin.run("run", games, "--record", binary=self.binary)
         self.assertEqual([line["error"] for line in lines],
-                         [None, "move not modeled: tackle", "ability not modeled: roughskin"])
+                         [None, "move not modeled: tackle", "ability not modeled: unburden"])
         self.assertGreater(len(lines[0]["states"]), 1)
         self.assertIn("games=3 ", timing)
 

@@ -11,6 +11,12 @@ def thermal_exchange(battle, ctx):
         change_stat(battle, ctx.current, "atk", 1, source=ctx.current, cause="self")
 
 
+@on("on_damaging_hit", "ability:roughskin")
+def rough_skin(battle, ctx):
+    if "contact" in ctx.move["flags"] and not ctx.user.fainted and ctx.user.ability != "magicguard":
+        ctx.user.take(max(1, ctx.user.max_hp // 8), cause="roughskin")
+
+
 @on("on_damaging_hit", "ability:spicyspray")
 def spicy_spray(battle, ctx):
     if not ctx.user.fainted:

@@ -205,7 +205,7 @@ def _rolls(a, d, move, weather, spread):
 
 def _hit(a, d, mid, weather):
     """The calc for one attacker, move and target: percent range and the chance to OHKO and 2HKO."""
-    move = arena.with_weakness(teams.moves_data()[mid], MOVES.get(mid, {}))     # Solar Beam is weaker in rain
+    move = arena.marked(teams.moves_data()[mid], MOVES.get(mid, {}))     # Solar Beam is weaker in rain
     spread = move["target"] in decisions.SPREAD
     rolls = _rolls(a, d, move, weather, spread)
     if not rolls[-1]:

@@ -1,0 +1,51 @@
+{
+  "title": "Thawing: Flare Blitz thaws its frozen user, and a Fire hit thaws a frozen target",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "incineroar",
+        "ability": "intimidate",
+        "moves": [
+          "flareblitz",
+          "protect"
+        ],
+        "status": "frz"
+      },
+      {
+        "species": "houndoom",
+        "ability": "unnerve",
+        "moves": [
+          "flamethrower",
+          "protect"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "garchomp",
+        "ability": "sandveil",
+        "moves": [
+          "flamethrower",
+          "protect"
+        ],
+        "status": "frz"
+      },
+      {
+        "species": "azumarill",
+        "ability": "thickfat",
+        "moves": [
+          "icebeam",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: the cards show Incineroar and Garchomp frozen.",
+    "Open a cell where Incineroar uses Flare Blitz. Its step shows it thawing by its own move, then the hit lands (39-47 to Garchomp, 23-27 to Azumarill) followed by recoil. No Flare Blitz cell shows 'couldn't move · frozen'.",
+    "Open a cell where Incineroar Protects: it stays frozen ('couldn't move · frozen') unless it wins the 25% thaw roll.",
+    "Open a cell where Houndoom uses Flamethrower at Garchomp, and Garchomp 'couldn't move · frozen' earlier in the turn: Flamethrower does 32-38 and Garchomp thaws.",
+    "Go to State 1 from that cell: Garchomp's card no longer shows it frozen."
+  ]
+}

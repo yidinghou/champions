@@ -3,9 +3,9 @@
   "title": "Play against the engine: who comes in when mine faints is the number 3",
   "look_for": [
     "Preview: bring Grimmsnarl, Charizard, Archaludon, Basculegion Male. Under the numbers it reads '3 and 4 come in in this order'.",
-    "Turn 1: pick Grimmsnarl Light Screen (carrying 'not expected') and Charizard Protect, without Mega. Lock in. MCTS draws Charizard (Mega) Flamethrower -> Grimmsnarl + Farigiraf <-> Garchomp (11.6%). Grimmsnarl faints, and Archaludon, the number 3, comes in, not Basculegion Male.",
-    "'What MCTS was thinking' ends with 'Your pick wasn't on its shortlist for you, so it never searched it.' The value is +0.23.",
-    "Play again returns to Preview. Swap 3 and 4 and replay the same picks: Basculegion Male comes in instead (MCTS draws Flamethrower + Protect, 23%)."
+    "Turn 1: pick Grimmsnarl Light Screen (carrying 'not expected') and Charizard Protect, without Mega. Lock in. MCTS draws Charizard (Mega) Flamethrower -> Grimmsnarl + Farigiraf Protect (76.2%). Grimmsnarl faints, and Archaludon, the number 3, comes in, not Basculegion Male.",
+    "'What MCTS was thinking' ends with 'Your pick wasn't on its shortlist for you, so it never searched it.' The value is +0.17.",
+    "Play again returns to Preview. Swap 3 and 4 and replay the same picks: Basculegion Male comes in instead (MCTS draws Flamethrower + Thunderbolt, 57.1%)."
   ],
   "seed": 1,
   "team_name": "LexiconVGC",
