@@ -15,11 +15,12 @@ function setSpeed(v) {
 }
 
 export class Player {
-  // turn: {before, arena_before, steps}; ends: the names of the states it starts from and leads to
-  constructor(box, turn, ends, autoplay) {
+  // turn: {before, arena_before, steps}; ends: the names of the states it starts from and leads to; onEnd: called once
+  // when the turn has been played to its end, by watching it or by skipping there (at once for a turn parked at its end)
+  constructor(box, turn, ends, autoplay, onEnd = null) {
     const T = this.T = prepTurn(turn);
-    Object.assign(this, {box, ends, t: 0, playing: false, stopAt: null, last: 0, field: null});
-    if (!T.steps.length) { box.innerHTML = '<p class="tag">Nothing happened this turn.</p>'; return; }
+    Object.assign(this, {box, ends, t: 0, playing: false, stopAt: null, last: 0, field: null, onEnd, ended: false});
+    if (!T.steps.length) { box.innerHTML = '<p class="tag">Nothing happened this turn.</p>'; queueMicrotask(() => this.finish()); return; }
     const short = name => esc(name.replace(/^State /, ''));
     box.innerHTML = `<div class="anim"><div><div class="fieldbox"></div>
       <div class="player">
@@ -46,7 +47,12 @@ export class Player {
     scrub.addEventListener('pointermove', e => { if (scrub.hasPointerCapture(e.pointerId)) at(e); });
     this.onFrame = now => this.tick(now);
     if (autoplay) this.play();
-    else { this.t = T.total; this.draw(); }                       // show where the turn ended
+    else { this.t = T.total; this.draw(); queueMicrotask(() => this.finish()); }   // show where the turn ended
+  }
+  finish() {
+    if (this.ended) return;
+    this.ended = true;
+    if (this.onEnd) this.onEnd();
   }
   draw() {
     if (!this.field) return;
@@ -70,6 +76,7 @@ export class Player {
     if (this.t >= this.T.total) this.playing = false;
     this.draw();
     if (this.playing) this.frame = requestAnimationFrame(this.onFrame);
+    else if (this.t >= this.T.total) this.finish();
   }
   play(until = null) {
     if (!this.field) return;
@@ -81,7 +88,7 @@ export class Player {
   }
   stop() { this.playing = false; this.stopAt = null; cancelAnimationFrame(this.frame); }
   toggle() { if (this.playing) { this.stop(); this.draw(); } else this.play(); }
-  seek(t) { if (!this.field) return; this.stop(); this.t = clamp(t, 0, this.T.total); this.draw(); }
+  seek(t) { if (!this.field) return; this.stop(); this.t = clamp(t, 0, this.T.total); this.draw(); if (this.t >= this.T.total) this.finish(); }
   stepEnds() { return [0, ...this.T.start.map((s, i) => s + this.T.dur[i])]; }
   back() { this.seek(Math.max(0, ...this.stepEnds().filter(b => b < this.t - 1))); }
   forward() { const next = this.stepEnds().find(b => b > this.t + 1); if (next != null) this.play(next); }

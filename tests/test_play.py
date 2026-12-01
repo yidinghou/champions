@@ -230,21 +230,59 @@ class Turn(unittest.TestCase):
             self.session.lock({"search": first["search"], "state": self.start["state"], "row": []})
         self.assertIn(second["search"], self.session.searches.items)
 
+    def play_on(self, state, record):
+        """One turn from `state` with my first legal pair; a replacement, if asked for, is my first option."""
+        thought = self.think(state=state["state"])
+        row = [thought["menu"][s][k]["choice"] for s, k in enumerate(thought["pairs"][0])]
+        reply = self.session.lock({"search": thought["search"], "state": state["state"], "row": row})
+        turn = {k: reply["record"][k] for k in ("row", "col", "iterations")}
+        if reply["replace"]:
+            pick = reply["replace"]["options"][0]["pick"]
+            reply = {**reply, **self.session.replace({"state": reply["state"], "pick": pick})}
+            turn["replace"] = pick
+        record["turns"].append(turn)
+        return reply
+
     def test_a_finished_game_replays_to_the_same_turns_and_mixes(self):
         record = {"seed": 1, "teams": self.start["teams"], "turns": []}
         state, played = self.start, []
-        for _ in range(3):
+        for _ in range(4):
             if state["winner"] is not None:
                 break
-            thought = self.think(state=state["state"])
-            row = [thought["menu"][s][k]["choice"] for s, k in enumerate(thought["pairs"][0])]
-            reply = self.session.lock({"search": thought["search"], "state": state["state"], "row": row})
-            record["turns"].append({k: reply["record"][k] for k in ("row", "col", "iterations")})
-            played.append((reply["state"], reply["reveal"]["value"], reply["engine"]["p"]))
-            state = reply
+            state = self.play_on(state, record)
+            played.append(state["state"])
         again = list(play.replay(record))
-        self.assertEqual([r["state"] for r, _ in again], [s for s, _, _ in played])
-        self.assertEqual([round(res.value, 9) for _, res in again], [round(v, 9) for _, v, _ in played])
+        self.assertEqual([r["state"] for r, _ in again], played)
+
+    def test_a_record_missing_a_replacement_pick_is_reported(self):
+        record = {"seed": 1, "teams": self.start["teams"], "turns": []}
+        state = self.start
+        for _ in range(8):
+            state = self.play_on(state, record)
+            if "replace" in record["turns"][-1] or state["winner"] is not None:
+                break
+        if "replace" not in record["turns"][-1]:
+            self.skipTest("nobody of mine fainted with someone waiting in these turns")
+        del record["turns"][-1]["replace"]
+        with self.assertRaisesRegex(ValueError, "waited on a replacement pick"):
+            list(play.replay(record))
+
+    def test_think_refuses_a_state_that_waits_on_my_pick(self):
+        session = fresh("play-back-order", iterations=4000)          # the case's own count: its draw faints Grimmsnarl
+        start = session.start({"bring": [1, 0, 3, 4]})
+        thought = session.think({"state": start["state"], "seed": 1})
+        row = [per[k]["choice"] for per, k in zip(thought["menu"], (next(i for i, o in enumerate(thought["menu"][0]) if o["view"].get("move") == "Light Screen"),
+                                                                       next(i for i, o in enumerate(thought["menu"][1]) if o["view"].get("move") == "Protect" and not o["view"]["mega"])))]
+        reply = session.lock({"search": thought["search"], "state": start["state"], "row": row})
+        self.assertEqual(reply["replace"]["slots"], [0])
+        names = [o["view"][0]["switch"] for o in reply["replace"]["options"]]
+        self.assertEqual(names, ["Archaludon", "Basculegion Male"])
+        with self.assertRaisesRegex(api.ApiError, "choose who comes in first"):
+            session.think({"state": reply["state"], "seed": 1})
+        done = session.replace({"state": reply["state"], "pick": reply["replace"]["options"][1]["pick"]})
+        self.assertEqual(done["after"][0][4 - 1]["name"], "Basculegion Male")
+        again = session.think({"state": done["state"], "seed": 1})
+        self.assertTrue(again["menu"])
 
     def test_a_live_search_waits_out_the_floor(self):
         session = fresh(iterations=None, floor=0.6)

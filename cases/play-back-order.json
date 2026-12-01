@@ -1,11 +1,12 @@
 {
   "mode": "play",
-  "title": "Play against the engine: who comes in when mine faints is the number 3",
+  "title": "Play against the engine: I choose who comes in when mine faints, and the panel sits over the field",
   "look_for": [
-    "Preview: bring Grimmsnarl, Charizard, Archaludon, Basculegion Male. Under the numbers it reads '3 and 4 come in in this order'.",
-    "Turn 1: pick Grimmsnarl Light Screen (carrying 'not expected') and Charizard Protect, without Mega. Lock in. MCTS draws Charizard (Mega) Flamethrower -> Grimmsnarl + Farigiraf Protect (76.2%). Grimmsnarl faints, and Archaludon, the number 3, comes in, not Basculegion Male.",
+    "Before turn 1 the turn panel sits over the field, docked over my side; the last-turn card and the log are below. Hide shrinks it to a pill and Show brings it back, and the field doesn't move.",
+    "Turn 1: Grimmsnarl Light Screen (carrying 'not expected'), Charizard Protect, no Mega. Lock in. The field replays the turn (MCTS draws Charizard (Mega) Flamethrower -> Grimmsnarl + Farigiraf Protect, 76.2%): Grimmsnarl faints. Then the panel asks 'Who comes in for Grimmsnarl?' with two buttons: Archaludon (197/197) and Basculegion Male (197/197). There's no Lock in, and the engine's side doesn't change while I choose.",
+    "Click Archaludon: it enters Grimmsnarl's slot (one switch-in on the field, 'replaces the fainted Pokémon'). The last-turn card reads 'Archaludon comes in for Grimmsnarl' and the turn-1 log ends with it. The next panel asks 'What will Archaludon do?', then Charizard; Basculegion Male is on the bench.",
     "'What MCTS was thinking' ends with 'Your pick wasn't on its shortlist for you, so it never searched it.' The value is +0.17.",
-    "Play again returns to Preview. Swap 3 and 4 and replay the same picks: Basculegion Male comes in instead (MCTS draws Flamethrower + Thunderbolt, 57.1%)."
+    "Reload and play the same turn 1, but click Basculegion Male: it comes in for Grimmsnarl, and Archaludon is the one left on the bench (the engine's draw and the turn's rolls are unchanged, since my pick comes after them)."
   ],
   "seed": 1,
   "team_name": "LexiconVGC",

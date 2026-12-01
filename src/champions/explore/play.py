@@ -17,7 +17,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .. import rustbin
+from ..engine import game
 from ..engine.actions import Move, Switch, from_dict
+from ..engine.effects_table import move_effects
 from ..engine.errors import Unsupported
 from ..engine.replay import restore
 from ..engine.steps import board_mon, species_name
@@ -278,8 +280,12 @@ def shown(path):
 def _view(battle, choice):
     view = board.slot_view(battle, choice)
     pivot = battle.sides[choice.side].team[choice.pivot_to].species if getattr(choice, "pivot_to", None) is not None else None
-    return {**view, "pivot": species_name(pivot) if pivot else None,
-            "pivot_to": getattr(choice, "pivot_to", None)}
+    out = {**view, "pivot": species_name(pivot) if pivot else None, "pivot_to": getattr(choice, "pivot_to", None)}
+    if isinstance(choice, Move) and move_effects(choice.move).get("pivot") and choice.pivot_to is None:
+        side = battle.sides[choice.side]                    # the one waiting Pokémon that a pivot move sends in
+        waiting = [m for i, m in enumerate(side.team) if not m.fainted and i not in side.active]
+        out["pivot_default"] = species_name(waiting[0].species) if waiting else None
+    return out
 
 
 def _same(a, b):
@@ -387,6 +393,8 @@ class Play:
 
     def think(self, request):
         battle = api.load(request)
+        if game.waiting_options(battle, 0) is not None:
+            raise api.ApiError("choose who comes in first")
         seed = request.get("seed", self.seed)
         if isinstance(seed, bool) or not isinstance(seed, int):
             raise api.ApiError("seed must be an integer")
@@ -455,7 +463,7 @@ class Play:
         seed = turn_seed(entry["seed"], entry["turn"])
         k = draw(result.col_mix, seed)
         theirs = result.col_actions[k]
-        reply = api.play(battle, mine + list(theirs), seed)
+        reply = api.play(battle, mine + list(theirs), seed, hold=0)
         stopped = {"stop": "you", "nodes": "cap", "budget": "cap", "fixed": "fixed"}[running.stopped_by]
         reply["engine"] = {"choices": [c.to_dict() for c in theirs], "view": [_view(battle, c) for c in theirs],
                            "p": result.col_mix[k]}
@@ -465,6 +473,14 @@ class Play:
         reply["record"] = {"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
                            "col": [c.to_dict() for c in theirs], "iterations": result.stats.iterations}
         return reply
+
+    def replace(self, request):
+        """Send in my pick (and the engine's waiting replacements, in the order the game sends them)."""
+        battle = api.load(request)
+        pick = request.get("pick")
+        if not isinstance(pick, list):
+            raise api.ApiError("send the pick as a list of choices")
+        return api.replace(battle, 0, pick)
 
     @staticmethod
     def _reveal(battle, result, mine, played):
@@ -495,6 +511,8 @@ class Play:
             return self.think(request)
         if path == "/api/play/lock":
             return self.lock(request)
+        if path == "/api/play/replace":
+            return self.replace(request)
         return None
 
 
@@ -508,7 +526,11 @@ def replay(record, search=native.solve_mcts):
     for turn in record["turns"]:
         result = search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED, root=ROOT, workers=1)
         choices = [from_dict(d) for d in turn["row"]] + [from_dict(d) for d in turn["col"]]
-        reply = api.play(battle, choices, turn_seed(record["seed"], battle.turn + 1))
+        reply = api.play(battle, choices, turn_seed(record["seed"], battle.turn + 1), hold=0)
+        if reply["replace"] is not None:
+            if "replace" not in turn:
+                raise ValueError(f"turn {battle.turn + 1} waited on a replacement pick that the record doesn't have")
+            reply = api.replace(restore(reply["state"]), 0, turn["replace"])
         yield reply, result
         battle = restore(reply["state"])
 

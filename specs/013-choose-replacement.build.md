@@ -112,3 +112,16 @@ field's switch-in animation after a pick. These need the owner's walk of `champi
 3. **Two-empty-slots case** has no seeded browser walk (see Choices) — only the unit test
    `test_two_slots_is_a_choice_of_who_goes_where`. If a person needs to see it happen, it needs a new case (and the
    vs-side HP limitation would need a small fixture team file).
+
+## Rebuild notes (second build, from the spec)
+
+- Built as described above: `waiting_options`, `request_replacements(hold=)`, `finish_replacement`, `record_replace`,
+  `api.replace`, `Play.replace`, the panel inside the field's `.fd`, the Player's `onEnd`.
+- **Order of the engine's own replacements:** with `hold` and a waiting side, neither side's replacement happens in the
+  turn; `finish_replacement` sends in my pick then the engine's next in bring order, so a pick equal to bring order gives
+  the exact game of a turn with no hold (a test pins it).
+- `play-back-order`'s next panel asks Archaludon (now in slot 0) and then Charizard; the case text says so.
+- The page was driven in a real browser (Playwright) through `play-back-order`: Hide/Show leaves the field's box
+  unchanged, the replacement question appears after the replay, picking Archaludon puts it in Grimmsnarl's slot, the card
+  and log add "Archaludon comes in for Grimmsnarl".
+- The two-empty-slots question and the "asked left, then right" flow are covered by unit tests only.

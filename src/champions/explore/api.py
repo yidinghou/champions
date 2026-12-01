@@ -7,7 +7,7 @@ from .. import rustbin
 from ..engine import game, pretty
 from ..engine.actions import from_dict
 from ..engine.errors import Unsupported
-from ..engine.recorder import frame_state, record_turn
+from ..engine.recorder import frame_state, record_replace, record_turn
 from ..engine.replay import restore, snapshot
 from ..engine.steps import arena_view, board_view, turn_steps
 from ..solver.native import solve_mcts
@@ -102,21 +102,59 @@ def _choices(request, name):
         raise ApiError(f"bad choices ({type(e).__name__}: {e})") from None
 
 
-def play(battle, choices, seed=None):
+def replace_view(battle, side):
+    """What `side` must choose before the game goes on: {slots: its empty slots, options: each {pick (Switch choices),
+    view (one slot view per switch)}}, or None when there is nothing to choose."""
+    options = game.waiting_options(battle, side)
+    if options is None:
+        return None
+    return {"slots": [c.slot for c in options[0]],
+            "options": [{"pick": [c.to_dict() for c in pick], "view": [board.slot_view(battle, c) for c in pick]}
+                        for pick in options]}
+
+
+def _reply(before, boards, after, frames, groups, start, seed, hold=None):
+    reply = {"state": snapshot(after), "before": boards, "arena_before": arena_view(before["arena"]),
+             "after": board.board(after), "field": board.field(after), "steps": turn_steps(before, frames, groups),
+             "log": log_lines(after.log[start:]), "winner": after.winner, "turn": after.turn, "seed": seed}
+    if hold is not None:
+        reply["replace"] = replace_view(after, hold)
+    return reply
+
+
+def play(battle, choices, seed=None, hold=None):
     """Play one turn from `battle` and return the step reply. The one place that reply is built. `battle` is left as
-    it was. seed: the turn's luck; None uses the battle's own."""
+    it was. seed: the turn's luck; None uses the battle's own. hold: a side that chooses its own replacements; the reply
+    then has `replace` (what it must choose, or None)."""
     before, start = frame_state(battle), len(battle.log)
     boards = board.board(battle)
     with RECORDER_LOCK:
         try:
-            after, frames, groups = record_turn(battle, choices, seed)
+            after, frames, groups = record_turn(battle, choices, seed, hold)
         except ValueError as e:
             raise ApiError(str(e)) from None
         except (KeyError, TypeError, IndexError, AttributeError) as e:
             raise ApiError(f"bad choices ({type(e).__name__}: {e})") from None
-    return {"state": snapshot(after), "before": boards, "arena_before": arena_view(before["arena"]),
-            "after": board.board(after), "field": board.field(after), "steps": turn_steps(before, frames, groups),
-            "log": log_lines(after.log[start:]), "winner": after.winner, "turn": after.turn, "seed": seed}
+    return _reply(before, boards, after, frames, groups, start, seed, hold)
+
+
+def replace(battle, side, pick, seed=None):
+    """Send in `side`'s chosen replacements after a turn played with that side held, and the other side's in order.
+    Replies in the step shape. A pick that isn't one of `replace_view`'s options is refused."""
+    options = game.waiting_options(battle, side)
+    if options is None:
+        raise ApiError("nobody is waiting to come in")
+    try:
+        wanted = [from_dict(d) for d in pick]
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        raise ApiError(f"bad pick ({type(e).__name__}: {e})") from None
+    if wanted not in options:
+        raise ApiError("not a legal replacement")
+    before, start = frame_state(battle), len(battle.log)
+    boards = board.board(battle)
+    with RECORDER_LOCK:
+        after, frames, groups = record_replace(battle, side, wanted, seed)
+    return _reply(before, boards, after, frames, groups, start, seed)
 
 
 def step(request):

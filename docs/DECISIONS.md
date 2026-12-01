@@ -229,3 +229,23 @@ thinks while they choose and is stopped at lock-in.
   rule waits for its own spec. 96 moves were added (192 now) plus Rough Skin and Rock Head.
 - **Measured.** Moves played 96 → 192; abilities 98 → 100; common move slots 53.8% → 79.3%; common ability picks
   66.0% → 70.7%. Rust parity: 0 mismatches over 575 games, including 175 rule games for the new rules.
+
+## 040 · A side can choose its replacements
+
+Playing against the engine, a faint of mine ends the turn with my slot empty and asks who comes in. The engine's side
+still takes the next in bring order.
+
+- **The engine decision.** `play_turn(hold=side)`: when the held side has fainted Pokémon *and* someone waiting, nobody
+  comes in at the end of the turn (neither side). `waiting_options` lists the ways its waiting Pokémon can fill the
+  empty slots (with fewer waiting than empty slots, the left slots are filled); `finish_replacement(side, pick)` then
+  sends in the held side's pick and the other side's next in order, Player 1 first, as it always happened. With no
+  held side, or nothing to choose, the turn is exactly what it was: the same digest, and Rust is untouched, because a
+  waiting state is never sent to a search (`think` refuses it).
+- **Nothing comes in unseen.** Anyone waiting means a question, even with one button. Pivot moves (U-turn, Flip Turn,
+  Parting Shot) always show "Then send in:" the same way: the server's slot view carries `pivot_default`, the one
+  Pokémon a pivot with no named replacement would send in, so the engine's choice list does not change.
+- **Reply.** The lock reply and `POST /api/play/replace` are the explorer's step shape; the lock reply adds `replace`
+  (my empty slots and each option with its slot views). The game record keeps my pick per turn; a record missing one
+  is reported on replay.
+- **Static mock-ups of the panel's dock were not made** (the owner asked to go straight to the build). The panel is
+  docked at the bottom over my side; the dock is CSS only (`#panelbox` in `play.css`).
