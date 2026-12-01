@@ -10,8 +10,9 @@ const moveRow = (mv, attrs, edited) => `<span class="mrow ${edited ? 'ed' : ''}"
   mv.bad ? '<span class="badtag">can\'t learn</span>' : mv.pp < mv.max ? `<span class="pp" title="PP left">${mv.pp}/${mv.max}</span>` : ''}`}</span>`;
 
 // m: what to show. was: the same Pokémon in the state. set: its draft set, or null. ghost: it before the turn that led
-// here, or null. at: {s, i} when the card can be edited, else null.
-function monCard(m, was, side, set, ghost, at) {
+// here, or null. at: {s, i} when the card can be edited, else null. extra (play's team screen): {cls: more classes,
+// badge: html drawn on the card, tip: its title}.
+export function monCard(m, was, side, set, ghost, at, extra = {}) {
   const changes = set ? changesOf(setOf(was), set) : [];
   const swapped = changes.some(c => c.kind === 'species');
   const marked = (kind, k) => !swapped && changes.some(c => c.kind === kind && (k == null || c.k === k));
@@ -22,11 +23,11 @@ function monCard(m, was, side, set, ghost, at) {
   const lost = g > f ? `<i class="ghost" style="width:${g * 100}%"></i>` : '';
   const lostText = ghost && ghost.hp > m.hp ? ` <span style="color:var(--bad)">&minus;${ghost.hp - m.hp}</span>` : '';
   const open = at ? `data-s="${at.s}" data-i="${at.i}"` : '';
-  const tip = was.mega ? 'title="It has Mega Evolved, so its set can\'t change now."' : '';
+  const tip = extra.tip ? `title="${esc(extra.tip)}"` : was.mega ? 'title="It has Mega Evolved, so its set can\'t change now."' : '';
   const rows = [0, 1, 2, 3].filter(k => m.moves[k] || (swapped || marked('move', k)))
     .map(k => moveRow(m.moves[k], part('move', k), marked('move', k))).join('');
   return `<div class="mon-card ${SIDE[side]} ${m.active ? 'active' : 'bench'} ${m.hp <= 0 ? 'fainted' : ''} ${at ? 'click' : ''} ${
-      swapped ? 'swapped' : ''}" ${open} ${tip}><span ${part('species')}>${sprite(m.species)}</span>
+      swapped ? 'swapped' : ''} ${extra.cls || ''}" ${open} ${tip}>${extra.badge || ''}<span ${part('species')}>${sprite(m.species)}</span>
     <div><div class="mon-top"><span><b ${part('species')}>${esc(m.name)}</b>${swapped ? ` <span class="was">was ${esc(was.name)}</span>` : ''} ${
         m.types.map(typeChip).join(' ')}${m.status ? ` <span class="status">${esc(m.status)}</span>` : ''} ${
         m.effects.map(e => `<span class="fchip">${esc(e)}</span>`).join(' ')}

@@ -192,3 +192,21 @@ expected 62 and 300 times, from 160 a second in Python; its Rust figures (10,300
 cell of a position is within 0.01 of the others, the mix no longer stays even: regret matching leans on the tiny
 differences, and options fold under 5% that a short search left level. Shares in such a position mean little.
 
+
+## 038 · The play page: one server that holds the searches that are running
+
+`champions play` serves `/play` on the explorer's server. A person plays Player 1 against the engine's search, which
+thinks while they choose and is stopped at lock-in.
+
+- **The one exception to a stateless server (§8).** The server keeps `{id: running search}` and nothing else: a search
+  is dropped when it is locked, when the page starts another, and 12 minutes after it began. The page still holds every
+  state, so a restarted server loses only the thinking in progress.
+- **The engine never sees my pick.** Lock-in checks the pick, ends the search, draws the engine's column from its mix
+  and only then plays the turn. The draw is the first random number of `random.Random(S × 100 + t)`.
+- **A stop is exact.** In stop mode the Rust search runs the same loop; stopped after N iterations on one worker it
+  equals a fixed N-iteration search. Each worker's tree is capped by node count (cap ÷ 27 KB, the worst node measured),
+  and the reply says why it ended (`stop`, `nodes`, `budget`).
+- **One rule for joint actions.** `solver.actions.refusal` gives the reason a pair of choices is illegal; `joint_actions`
+  and the page's lock-in use it. The page works out no rule.
+- **Team and bring on one screen** (owner's pick of mock-up C), built from the explorer's own cards and editor.
+- **Left for later.** Choosing who comes in after a faint (013), the engine's own preview, saved games (010).
