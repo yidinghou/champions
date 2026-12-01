@@ -140,7 +140,7 @@ function teamScreen() {
   }).join('');
   const names = D.vs.bring.map(i => D.vs.cards[i].name);
   const lead = names.length === 4 ? `${names[0]} and ${names[1]} to lead, then ${names[2]} and ${names[3]}` : joinNames(names);
-  const under = ready ? '3 and 4 come in in this order' : `bring ${4 - G.bring.length} more: click your Pokémon in the order you want them`;
+  const under = ready ? '1 and 2 lead · you choose who comes in when one faints · MCTS sends in its 3, then 4' : `bring ${4 - G.bring.length} more: click your Pokémon in the order you want them`;
   const why = G.busy ? G.busy : draftChanged() ? 'Save or discard your changes first.'
     : problems.length ? '' : ready ? '' : 'Bring 4 of your Pokémon.';
   return `<div class="card"><h2>Your team and who you bring</h2>${teamBar()}
@@ -166,14 +166,20 @@ const over = () => G.game.node.winner != null || G.game.node.turn >= D.max_turns
 
 function skeleton() {
   $('#view').innerHTML = `<div class="card"><div class="turnhead"><h2 id="turntitle"></h2><span class="explore-bar"><button class="ghost" data-act="teams">Back to teams</button></span></div>
-    <div id="field"></div></div><div class="card" id="panel"></div><div class="card" id="last" hidden></div>
+    <div id="field"></div></div><div class="card" id="last" hidden></div>
     <div class="card" id="log" hidden></div>`;
 }
 
+// The turn panel is drawn over the field, inside its own box, so that showing, hiding or changing it never moves
+// anything. It comes up when the turn has been played to its end (or skipped to it).
 function playTurn(node, from, to, autoplay) {
   const g = G.game;
   if (g.player) g.player.stop();
-  g.player = new Player($('#field'), asTurn(node), [from, to], autoplay);
+  g.shown = false;
+  g.player = new Player($('#field'), asTurn(node), [from, to], autoplay, () => { if (G.game === g) { g.shown = true; render(); } });
+  const box = document.createElement('div');
+  box.id = 'panelbox';
+  ($('#field .fd') || $('#field')).appendChild(box);
   $('#field').onclick = e => {
     const slot = e.target.closest('.fslot.aim');
     if (slot && g.step) aim(+slot.dataset.n);
@@ -197,7 +203,7 @@ async function begin() {
 
 async function think() {
   const g = G.game, node = g.node;
-  if (over()) { g.t = null; render(); return; }
+  if (over() || g.rep) { g.t = null; render(); return; }
   g.t = null; g.picks = []; g.mega = []; g.tab = []; g.step = null; g.error = '';
   render();
   try {
@@ -249,7 +255,7 @@ function advance() {
   const g = G.game, {s, live} = g.step, first = menu(s)[live[0]];
   const targets = distinct(s, live, targetKey);
   if (targets.length > 1 && first.view.target) g.step.stage = 'target';
-  else if (distinct(s, live, pivotKey).length > 1) g.step.stage = 'pivot';
+  else if (distinct(s, live, pivotKey).length > 1 || (first.view.pivot_default && first.choice.pivot_to == null)) g.step.stage = 'pivot';
   else return pick(s, live[0]);
   render();
 }
@@ -302,13 +308,14 @@ function slotPanel(s) {
     ? `<label class="megat ${g.mega[s] ? 'on' : ''}" data-act="mega" data-s="${s}" title="Mega Evolve this Pokémon as it moves">${g.mega[s] ? '✔' : '○'} Mega Evolve</label>` : '';
   let body;
   if (g.step && g.step.stage === 'target') {
-    body = `<p class="tag">Aim it: click a foe on the field, or here.</p><div class="cmd">${distinct(s, g.step.live, targetKey).map(k => {
+    body = `<p class="tag">Click a foe on the field, or pick here</p><div class="cmd">${distinct(s, g.step.live, targetKey).map(k => {
       const o = menu(s)[k], same = g.step.live.filter(j => targetKey(menu(s)[j]) === targetKey(o));
       return `<button class="opt ${anyExpected(s, same) ? '' : 'ne'}" data-act="aimat" data-key='${esc(targetKey(o))}'>${sprite(o.view.target_species)}<b>${esc(o.view.target)}</b>${neTag(anyExpected(s, same))}</button>`;
     }).join('')}</div>`;
   } else if (g.step && g.step.stage === 'pivot') {
     body = `<p class="tag">Then send in:</p><div class="cmd">${distinct(s, g.step.live, pivotKey).map(k => {
-      const o = menu(s)[k], card = g.node.board[0][o.choice.pivot_to], same = g.step.live.filter(j => pivotKey(menu(s)[j]) === pivotKey(o));
+      const o = menu(s)[k], same = g.step.live.filter(j => pivotKey(menu(s)[j]) === pivotKey(o));
+      const card = o.choice.pivot_to != null ? g.node.board[0][o.choice.pivot_to] : g.node.board[0].find(c => c.name === o.view.pivot_default);
       return `<button class="opt ${anyExpected(s, same) ? '' : 'ne'}" data-act="pivotto" data-k="${k}">${sprite(card.species)}<b>${esc(card.name)}</b>
         <span class="sub2">${card.hp}/${card.max} HP</span>${neTag(anyExpected(s, same))}</button>`;
     }).join('')}</div>`;
@@ -340,8 +347,50 @@ function picksLine() {
   }).join('');
 }
 
+// the question when one of mine fainted and others wait: one question per empty slot, a button per waiting Pokémon
+function replacePanel() {
+  const g = G.game, rep = g.rep, k = rep.chosen.length;
+  if (k >= rep.options[0].pick.length) return '<p class="tag">Sending in…</p>';
+  const left = rep.options.filter(o => rep.chosen.every((c, i) => o.pick[i].switch === c.switch));
+  const seen = new Map(left.map(o => [o.pick[k].switch, o]));
+  const who = left[0].view[k].mon;
+  const done = rep.chosen.map((c, i) => `<div class="pk"><span>${esc(left[0].view[i].switch)} comes in for ${esc(left[0].view[i].mon)}</span></div>`).join('');
+  return `<h3>Who comes in for ${esc(who)}?</h3><div class="cmd">${[...seen.values()].map(o => {
+    const card = g.node.board[0][o.pick[k].switch];
+    return `<button class="opt" data-act="comesin" data-to="${o.pick[k].switch}">${sprite(card.species)}<b>${esc(card.name)}</b>
+      <span class="sub2">${card.hp}/${card.max} HP</span><span class="sub2">comes in</span></button>`;
+  }).join('')}</div>${done ? `<div class="picks">${done}</div>` : ''}${g.error ? `<p class="err">${esc(g.error)}</p>` : ''}`;
+}
+function comesIn(to) {
+  const g = G.game, rep = g.rep;
+  rep.chosen.push({switch: +to});
+  const left = rep.options.filter(o => rep.chosen.every((c, i) => o.pick[i].switch === c.switch));
+  if (left.length === 1 && rep.chosen.length === left[0].pick.length) return sendReplace(left[0]);
+  render();
+}
+async function sendReplace(option) {
+  const g = G.game;
+  g.busy = true; g.error = ''; render();
+  try {
+    const r = await api('/api/play/replace', {state: g.node.state, pick: option.pick});
+    const from = g.node.turn;
+    g.node = nodeOf(r);
+    g.rep = null; g.busy = false;
+    g.record.turns[g.record.turns.length - 1].replace = option.pick;
+    const line = option.view.map(v => `${v.switch} comes in for ${v.mon}`).join(' + ');
+    g.last.comes = line;
+    g.log[g.log.length - 1].lines.push(...r.log);
+    g.log[g.log.length - 1].comes = line;
+    $('#last').dataset.turn = ''; $('#log').dataset.n = '';          // redraw the two cards with it
+    playTurn(g.node, nameOf(from), nameOf(from), true);
+    render();
+    think();
+  } catch (e) { g.busy = false; g.error = e.message; g.rep.chosen = []; render(); }
+}
+
 function panel() {
   const g = G.game;
+  if (g.rep) return replacePanel();
   if (over()) {
     const w = g.node.winner;
     return `<div class="over">${w === 0 ? 'Player 1 wins' : w === 1 ? 'Player 2 wins' : w === -1 ? 'A draw' : 'No winner (turn limit)'}</div>
@@ -373,6 +422,7 @@ async function lock() {
     g.last = {r, you, them};
     g.log.push({turn: r.record.turn, you, them, lines: r.log});
     g.busy = false; g.t = null;
+    g.rep = r.replace ? {options: r.replace.options, chosen: []} : null;
     playTurn(g.node, nameOf(from), nameOf(r.turn), true);
     render();
     think();
@@ -393,7 +443,7 @@ function lastCard() {
     <div class="track"><i style="width:${Math.min(100, o.p * 100)}%"></i><span>${esc(comboText(o.view))}</span></div></div>`).join('');
   const yours = rv.yours ? `Your pick scores ${num(rv.yours.score)} against its mix; the best reply it found for you, ${esc(comboText(rv.best.view))}, scores ${num(rv.best.score)}.`
     : "Your pick wasn't on its shortlist for you, so it never searched it.";
-  return `<h2>Turn ${r.record.turn}</h2><div class="said"><b>You:</b> ${esc(L.you)}</div>
+  return `<h2>Turn ${r.record.turn}</h2><div class="said"><b>You:</b> ${esc(L.you)}</div>${L.comes ? `<div class="said"><b></b>${esc(L.comes)}</div>` : ''}
     <div class="said"><b>MCTS:</b> ${esc(L.them)}, drawn from its mix (${pctText(r.engine.p)})</div>
     <div class="thought">${esc(thoughtLine(r.thought))}</div>
     <details><summary>What MCTS was thinking</summary><p class="said">Its value from your side: <b>${num(rv.value)}</b></p>
@@ -401,7 +451,7 @@ function lastCard() {
 }
 function logCard() {
   const g = G.game;
-  return `<h2>Battle log</h2><div class="blog">${g.log.map(e => `<details><summary>Turn ${e.turn} · ${esc(e.you)} · vs · ${esc(e.them)}</summary><pre>${
+  return `<h2>Battle log</h2><div class="blog">${g.log.map(e => `<details><summary>Turn ${e.turn} · ${esc(e.you)} · vs · ${esc(e.them)}${e.comes ? ` · ${esc(e.comes)}` : ''}</summary><pre>${
     esc(e.lines.join('\n'))}</pre></details>`).join('')}</div>`;
 }
 
@@ -410,7 +460,14 @@ function render() {
   if (G.game) {
     const g = G.game;
     $('#turntitle').textContent = over() ? 'Game over' : `Turn ${g.node.turn + 1} · Player 1 (you) vs Player 2 (MCTS)`;
-    $('#panel').innerHTML = panel();
+    const box = $('#panelbox');
+    if (box) {
+      const compact = !!(g.step && g.step.stage === 'target') && !g.rep;
+      box.hidden = !g.shown;
+      box.className = `panelbox ${compact ? 'compact' : ''} ${g.hidden ? 'folded' : ''}`;
+      const toggle = `<button class="pill" data-act="fold">${g.hidden ? 'Show' : 'Hide'}</button>`;
+      box.innerHTML = g.shown ? `<div class="phead">${toggle}</div>${g.hidden ? '' : panel()}` : '';
+    }
     const last = $('#last'), log = $('#log');
     last.hidden = !g.last; if (g.last && last.dataset.turn !== String(g.last.r.record.turn)) { last.dataset.turn = g.last.r.record.turn; last.innerHTML = lastCard(); }
     log.hidden = !g.log.length; if (g.log.length) { const n = String(g.log.length); if (log.dataset.n !== n) { log.dataset.n = n; log.innerHTML = logCard(); } }
@@ -440,6 +497,8 @@ const act = {
   pivotto({k}) { const g = G.game, s = g.step.s; pick(s, +k); },
   pick({k}) { pick(current(), +k); },
   cancel() { G.game.step = null; render(); },
+  fold() { G.game.hidden = !G.game.hidden; render(); },
+  comesin: ({to}) => comesIn(to),
   change: ({s}) => change(+s),
 };
 $('#view').addEventListener('click', e => {

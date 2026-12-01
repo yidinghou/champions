@@ -61,3 +61,20 @@
 .blog details { margin: 0; } .blog summary { color: var(--ink); }
 .blog pre { margin: 4px 0 6px 14px; font-size: 12px; white-space: pre-wrap; color: var(--muted); }
 .over { font-size: 18px; font-weight: 700; margin: 4px 0 8px; }
+
+/* the turn panel, over the field: absolute inside .fd, so it never moves the page */
+.panelbox { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 6; max-height: 72%; overflow: auto; padding: 8px 12px 10px;
+            border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25);
+            background: color-mix(in srgb, var(--panel) 94%, transparent); }
+.panelbox[hidden] { display: none; }
+.panelbox .phead { display: flex; justify-content: flex-end; margin: -2px 0 -22px; position: relative; z-index: 2; }
+.pill { font: inherit; font-size: 11px; font-weight: 600; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--line);
+        background: var(--panel); color: var(--muted); cursor: pointer; }
+.panelbox.folded { padding: 2px 6px; width: auto; left: auto; border-radius: 999px; }
+.panelbox.folded .phead { margin: 0; }
+.panelbox.compact { padding: 4px 10px; }
+.panelbox.compact .cmd { margin: 2px 0; } .panelbox.compact .tag { margin: 0 0 2px; }
+.panelbox.compact .opt { min-width: 0; padding: 3px 10px; flex-direction: row; align-items: center; gap: 6px; }
+.panelbox h3 { font-size: 15px; margin: 0 0 6px; padding-right: 60px; }
+.opt img { width: 28px; height: 28px; image-rendering: pixelated; }
+.opt { align-items: flex-start; }
