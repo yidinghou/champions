@@ -1,0 +1,50 @@
+{
+  "title": "Mirror Armor, Bulk Up, Coaching, Power Trip, Roost and Dire Claw",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "corviknight",
+        "ability": "mirrorarmor",
+        "moves": [
+          "bulkup",
+          "powertrip",
+          "roost"
+        ],
+        "hp": 86
+      },
+      {
+        "species": "sneasler",
+        "ability": "unburden",
+        "moves": [
+          "direclaw",
+          "coaching"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "salamence",
+        "ability": "intimidate",
+        "moves": [
+          "dracometeor",
+          "protect"
+        ]
+      },
+      {
+        "species": "tyranitar",
+        "ability": "sandstream",
+        "moves": [
+          "earthquake",
+          "rockslide"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: Salamence's Intimidate lowers Sneasler's Attack. Corviknight's doesn't fall: a 'Mirror Armor' line lowers Salamence's Attack instead.",
+    "Open a cell where Corviknight uses Bulk Up and Sneasler uses Coaching: Corviknight ends the turn at +2 Attack and +2 Defense (Bulk Up, then Coaching), and Sneasler's own stats don't change. In State 1, Power Trip shows 100 power: 20 plus 20 x 4.",
+    "Open a cell where Corviknight uses Roost and Tyranitar uses Earthquake: Corviknight is faster (87 against 81), so Roost comes first. It heals half its max HP and loses its Flying type for the turn; Earthquake then hits it, super effective on Steel. In a cell without Roost, Earthquake doesn't affect Corviknight.",
+    "Open a cell where Sneasler uses Dire Claw at Salamence. Over the cell's rolls about 30% end with a status, split about evenly among poison, paralysis and sleep."
+  ]
+}

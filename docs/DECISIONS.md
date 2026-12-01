@@ -249,3 +249,28 @@ still takes the next in bring order.
   is reported on replay.
 - **Static mock-ups of the panel's dock were not made** (the owner asked to go straight to the build). The panel is
   docked at the bottom over my side; the dock is CSS only (`#panelbox` in `play.css`).
+
+## 041 · Knock Off, Trick, Unburden and the rest of the sand team
+
+Nine moves and two abilities that each needed a rule the engine lacked, in both engines, draw for draw.
+
+- **Items leave a holder in one place.** `items.take` (Knock Off) and `items.consume` (used up) both call `left_empty`,
+  which starts Unburden; Trick swaps and does the same for whoever ends up empty. Whether an item can be lost or given
+  is `can_lose`/`can_get`, shared by Knock Off and Trick: not a Mega Stone held by its own species, before or after it
+  Mega Evolves. Unburden is a volatile on the holder that doubles Speed while it holds nothing, read in `speed()` like
+  Tailwind; it clears on a switch. A Choice lock goes when the Choice item leaves, and a Scarf given locks on the next move.
+- **Knock Off** takes the item after the whole hit (after Rocky Helmet and Rough Skin), only if its user is still
+  standing, and never from a Substitute. Its x1.5 is a `bp_mod` in the power chain, chosen per target (`arena.against`).
+- **Power that depends on the target or the user** goes through `against` in both engines: Low Kick's weight bands
+  (from new `weight` in the species data, Showdown's `weightkg`; a Mega has its own), Power Trip's 20 + 20 per raised
+  stage. Moves with no base power in the data get a placeholder so nothing mistakes them for a status move.
+- **Expanding Force** in Psychic Terrain with a grounded user is `allAdjacentFoes` with x1.5; its menu entry follows
+  (`decisions.target_kind`), one option when it spreads.
+- **Roost** heals half (`heal_amount`) and removes Flying until the end of the turn or a switch; a pure Flying type is
+  Normal. **Dire Claw** draws its 30% and then the status (`status_pick`) in the same order in both engines.
+- **Mirror Armor** sends a foe-caused drop back through the stat-change hook (not self-caused, not already sent back,
+  not at -6, nothing if the source fainted); Mold Breaker ignores it. The sent-back drop counts as foe-caused for its
+  new target, so Defiant and Competitive react to it.
+- **Measured.** Moves 192 → 201; abilities 100 → 102; common move slots 79.3% → 84.2%; common ability picks 70.7% → 76.0%;
+  species whose usual set plays 32.9% → 45.2%; species with a weight 0 → 380. Rust parity: 0 mismatches over 2,360
+  games (including rule games built for these rules).

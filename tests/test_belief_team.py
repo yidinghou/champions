@@ -10,7 +10,7 @@ from champions.belief import cli as belief_cli
 from champions.belief.reference import species_table
 from champions.engine import game
 
-SIX = ["garchomp", "incineroar", "gholdengo", "rillaboom", "sneasler", "salamence"]
+SIX = ["garchomp", "incineroar", "gholdengo", "rillaboom", "golisopod", "salamence"]
 
 
 def base(spec):
@@ -40,10 +40,10 @@ class Team(unittest.TestCase):
     def test_appeared_species_were_brought(self):
         tb = self.tb().appeared("garchomp")
         self.assertAlmostEqual(tb.p_brought("garchomp"), 1.0)
-        self.assertAlmostEqual(tb.p_brought("sneasler"), 3 / 5)       # 3 more slots over the other 5
+        self.assertAlmostEqual(tb.p_brought("golisopod"), 3 / 5)       # 3 more slots over the other 5
         tb = tb.appeared("incineroar", "gholdengo", "rillaboom")
         self.assertEqual(len(tb.subsets), 1)
-        self.assertAlmostEqual(tb.p_brought("sneasler"), 0.0)
+        self.assertAlmostEqual(tb.p_brought("golisopod"), 0.0)
 
     def test_too_many_appearances(self):
         with self.assertRaises(ValueError):
@@ -84,12 +84,12 @@ class Team(unittest.TestCase):
         self.assertAlmostEqual(sum(tb.subsets.values()), 1.0)
 
     def test_sample_team_shape_and_leads_first(self):
-        tb = self.tb(leads=["sneasler", "salamence"])
+        tb = self.tb(leads=["golisopod", "salamence"])
         rng = random.Random(5)
         for _ in range(30):
             team = tb.sample_team(rng)
             self.assertEqual(len(team), 4)
-            self.assertEqual([base(t) for t in team[:2]], ["sneasler", "salamence"])
+            self.assertEqual([base(t) for t in team[:2]], ["golisopod", "salamence"])
             self.assertEqual(len({base(t) for t in team}), 4)
 
     def test_sampled_teams_start_a_game(self):
@@ -105,7 +105,7 @@ class Team(unittest.TestCase):
         rng = random.Random(4)
         picks = [base(t) for _ in range(400) for t in tb.sample_team(rng)]
         self.assertEqual(picks.count("garchomp"), 400)
-        self.assertEqual(sum(picks.count(s) for s in ("rillaboom", "sneasler", "salamence")), 400)
+        self.assertEqual(sum(picks.count(s) for s in ("rillaboom", "golisopod", "salamence")), 400)
 
     def test_strict_view_may_have_no_simulable_team(self):
         with self.assertRaises(RuntimeError):

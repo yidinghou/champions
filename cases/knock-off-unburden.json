@@ -1,0 +1,51 @@
+{
+  "title": "Knock Off, Low Kick and Unburden: an item knocked off or used up doubles Sneasler's Speed",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "tyranitar",
+        "ability": "sandstream",
+        "moves": [
+          "knockoff",
+          "lowkick"
+        ]
+      },
+      {
+        "species": "excadrill",
+        "ability": "sandrush",
+        "moves": [
+          "ironhead",
+          "protect"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "sneasler",
+        "ability": "unburden",
+        "moves": [
+          "closecombat",
+          "protect"
+        ],
+        "item": "whiteherb"
+      },
+      {
+        "species": "salamence",
+        "ability": "intimidate",
+        "moves": [
+          "dracometeor",
+          "protect"
+        ],
+        "item": "salamencite"
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: sand from Tyranitar; Salamence's Intimidate lowers both Player 1 Attacks. Analyze: Tyranitar offers Knock Off and Low Kick at either foe. Before this case it refused: 'move not modeled: knockoff'.",
+    "Open a cell where Tyranitar uses Knock Off at Sneasler, and Sneasler doesn't Protect: Knock Off hits for 1.5x power, and Sneasler's White Herb is knocked off. Its Unburden doubles its Speed from then on.",
+    "Open a cell where Tyranitar uses Knock Off at Salamence: the hit is 65 power and the Salamencite stays (no 'knocked off' line). In State 1 Salamence can still Mega Evolve.",
+    "Low Kick at Sneasler (43 kg) has 60 power; at Salamence (102.6 kg) 100, and still 100 at Mega Salamence (112.6 kg).",
+    "Open a cell where Sneasler uses Close Combat and Tyranitar doesn't Knock Off: Sneasler's Defense and Sp. Def fall, White Herb restores them and is used up, and Unburden doubles its Speed. In State 0 Excadrill moved before Sneasler (216 against 140 in the sand); go to State 1 and Analyze: now Sneasler moves first (280 against 216)."
+  ]
+}
