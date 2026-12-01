@@ -43,6 +43,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
         chain = items.chain(chain, items.base_power_mod(attacker, move))
         chain = items.chain(chain, abilities.base_power_mod(attacker, move, fairy_aura))
         chain = items.chain(chain, hit_mod)                # Parental Bond's second hit
+    if move.get("bp_mod"):
+        chain = items.chain(chain, move["bp_mod"])         # Knock Off's x1.5, Expanding Force's x1.5
     if chain != 4096:
         bp = max(1, modify(bp, chain))
     special = move["category"] == "Special"

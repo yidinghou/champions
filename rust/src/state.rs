@@ -169,6 +169,9 @@ impl Mon {
         if let Some(Volatile::Types(types)) = self.vol("protean") {
             self.types = types.clone();
         }
+        if let Some(Volatile::Types(types)) = self.vol("roost") {
+            self.types = types.clone();
+        }
         self.stages = [0; 7];
         self.volatiles.clear();
         self.last_move = None;
@@ -456,9 +459,9 @@ mod tests {
         "moves": {}, "move_pp": {"earthquake": 12, "protect": 8},
         "species": [
             {"name": "garchomp", "types": ["dragon", "ground"], "abilities": ["sand-veil"],
-             "stats": {"hp": 108, "attack": 130, "defense": 95, "special-attack": 80, "special-defense": 85, "speed": 102}},
+             "stats": {"hp": 108, "attack": 130, "defense": 95, "special-attack": 80, "special-defense": 85, "speed": 102}, "weight": 95.0},
             {"name": "torkoal", "types": ["fire"], "abilities": ["white-smoke"],
-             "stats": {"hp": 70, "attack": 85, "defense": 140, "special-attack": 85, "special-defense": 70, "speed": 20}}
+             "stats": {"hp": 70, "attack": 85, "defense": 140, "special-attack": 85, "special-defense": 70, "speed": 20}, "weight": 80.4}
         ],
         "type_chart": {"Dragon": {}, "Ground": {}, "Fire": {}},
         "mega_stones": [], "megas": {}, "modeled_abilities": [], "inert_abilities": [], "modeled_items": [],

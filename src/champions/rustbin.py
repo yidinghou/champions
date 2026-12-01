@@ -50,7 +50,7 @@ def engine_data():
         megas[stone] = {name: form for name, form in forms.items() if form}
     return {"moves": moves, "move_pp": {k: v["pp"] for k, v in teams.moves_data().items()},
             "species": [{"name": p["name"], "species": p["species"], "types": p["types"], "stats": p["stats"],
-                         "abilities": p["abilities"], "is_mega": p["is_mega"]} for p in species],
+                         "abilities": p["abilities"], "is_mega": p["is_mega"], "weight": p["weight"]} for p in species],
             "type_chart": typechart.chart(), "mega_stones": stones, "megas": megas,
             "modeled_abilities": sorted(MODELED_ABILITIES), "inert_abilities": sorted(INERT_ABILITIES),
             "modeled_items": sorted(items.MODELED_ITEMS), "inert_items": sorted(items.INERT_ITEMS),

@@ -14,7 +14,7 @@ def slot_choices(battle, side):
     without any move the engine says is sure to fail, unless that would leave the slot with nothing."""
     per_slot, seen = {}, set()
     for c in game.legal_choices(battle, side):
-        if isinstance(c, Move) and moves_data()[c.move]["target"] not in CHOOSES_TARGET:
+        if isinstance(c, Move) and decisions.target_kind(battle, battle.sides[side].mon_at(c.slot), c.move) not in CHOOSES_TARGET:
             key = (c.slot, c.move, c.mega)
             if key in seen:
                 continue
@@ -65,7 +65,7 @@ def describe(battle, combo, base_names=False):
             parts.append(f"{name}switch to {battle.sides[c.side].team[c.to].species.title()}")
             continue
         text = c.move
-        if moves_data()[c.move]["target"] in CHOOSES_TARGET and len(battle.sides[1 - c.side].alive_active()) > 1:
+        if decisions.target_kind(battle, mon, c.move) in CHOOSES_TARGET and len(battle.sides[1 - c.side].alive_active()) > 1:
             foe = battle.mon(*c.target)
             text += "->" + (_name(foe.species, base_names) if foe else "?")
         parts.append(name + text)

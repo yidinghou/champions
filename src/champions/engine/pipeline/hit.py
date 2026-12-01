@@ -52,7 +52,7 @@ def run(ctx):
                     b.log_event("crit", mon=target.ref, move=ctx.move_id)
                 roll = b.rng.randint(85, 100, "damage_roll")
                 ignore = decisions.ignore_for(user, ctx.move, target)
-                dmg = damage(user, target, ctx.move, crit=crit, roll=roll, spread=spread,
+                dmg = damage(user, target, arena.against(ctx.move, user, target), crit=crit, roll=roll, spread=spread,
                              ignore_immunity_to=ignore, weather=arena.weather_for(b, user), terrain=arena.terrain(b),
                              hit_mod=1024 if parental and hits == 2 else 4096,
                              fairy_aura=any(m.ability == "fairyaura" for s in b.sides for _, m in s.alive_active()),

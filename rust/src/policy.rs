@@ -4,7 +4,7 @@
 use crate::few::Few;
 use crate::game::{legal_choices, Choice};
 use crate::rng::Random;
-use crate::rules::{checked, fails_not_first_turn, SINGLE_TARGET};
+use crate::rules::{checked, fails_not_first_turn, move_used, SINGLE_TARGET};
 use crate::state::Battle;
 
 /// The engine's legal choices per slot, without duplicates and without moves that are sure to fail (unless that
@@ -14,7 +14,8 @@ pub fn slot_choices(b: &Battle, side: usize) -> Vec<(usize, Vec<Choice>)> {
     let mut seen: Vec<(usize, &str, bool)> = Vec::with_capacity(8);
     for c in legal_choices(b, side) {
         if let Choice::Move { slot, mv, mega, .. } = c {
-            if !SINGLE_TARGET.contains(&checked(mv).target) {
+            let kind = b.at(side, slot).map_or(checked(mv).target, |user| move_used(b, user, mv).target);
+            if !SINGLE_TARGET.contains(&kind) {
                 if seen.contains(&(slot, mv, mega)) {
                     continue;
                 }

@@ -118,7 +118,29 @@ def marked(move, effects):
     and `ignore_stages` (Darkest Lariat ignores the target's Defense and evasion stages)."""
     weak = effects.get("charge", {}).get("weak_in")
     out = {**move, "weak_in": weak} if weak else move
-    return {**out, "ignore_stages": True} if effects.get("ignore_stages") else out
+    marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off") if effects.get(k)}
+    if marks.get("weight_power"):
+        marks["base_power"] = 20                       # a placeholder: the real power comes with the target (`against`)
+    return {**out, **marks} if marks else out
+
+
+def weight_power(kg):
+    """Low Kick's power from the target's weight."""
+    return 120 if kg >= 200 else 100 if kg >= 100 else 80 if kg >= 50 else 60 if kg >= 25 else 40 if kg >= 10 else 20
+
+
+def against(move, user, target):
+    """The move as it hits one target: Low Kick's power from the target's weight, Power Trip's from the user's raised
+    stages, and Knock Off's x1.5 against an item that can be lost (`bp_mod`, in 4096ths, joins the power chain)."""
+    from . import items
+    from .teams import weight
+    if move.get("weight_power"):
+        return {**move, "base_power": weight_power(weight(target.species))}
+    if move.get("stage_power"):
+        return {**move, "base_power": 20 + 20 * sum(max(0, s) for s in user.stages.values())}
+    if move.get("knock_off") and target.item and items.can_lose(target):
+        return {**move, "bp_mod": 6144}
+    return move
 
 
 def adjust_move(battle, move, effects, user=None):
@@ -126,6 +148,9 @@ def adjust_move(battle, move, effects, user=None):
     An -ate ability (Pixilate, Aerilate, Refrigerate, Dragonize) turns a damaging Normal move into its type; the
     calc then adds its x1.2 because of the `ate` mark."""
     move = marked(move, effects)
+    if effects.get("terrain_spread") and user is not None and terrain(battle) == effects["terrain_spread"] \
+            and is_grounded(user):
+        move = {**move, "target": "allAdjacentFoes", "bp_mod": 6144}     # Expanding Force: both foes, x1.5
     kind = weather_for(battle, user)
     if effects.get("weather_ball") and kind:
         return {**move, "type": WEATHER_BALL_TYPE[kind], "base_power": move["base_power"] * 2}

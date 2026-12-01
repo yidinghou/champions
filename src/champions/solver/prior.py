@@ -35,9 +35,9 @@ def pressure(battle, user, choice):
     """Expected damage, as a fraction of target HP, of a move choice. Allies hit by a spread move count against it.
     None for a status move."""
     data = moves_data()[choice.move]
-    if data["category"] == "Status" or not data["base_power"]:
-        return None
     move, landed, spread = reach(battle, user, choice)
+    if move["category"] == "Status" or not move["base_power"]:
+        return None
     total = 0.0
     for t in landed:
         acc = move["accuracy"]
@@ -52,10 +52,9 @@ def _best_attack(battle, user, foes):
     switch in, who holds what on the field would be wrong."""
     best = 0.0
     for mv in user.moves:
-        data = moves_data()[mv]
-        if data["category"] == "Status" or not data["base_power"] or data["target"] not in decisions.HITS_A_FOE:
-            continue
         move = decisions.move_used(battle, user, mv)
+        if move["category"] == "Status" or not move["base_power"] or move["target"] not in decisions.HITS_A_FOE:
+            continue
         for t in foes:
             best = max(best, min(1.0, decisions.hit_damage(user, t, move, AVG_ROLL) / max(1, t.hp)))
     return best

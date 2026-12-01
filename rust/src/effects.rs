@@ -20,9 +20,9 @@ pub const ABILITIES: [&str; 77] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 10] = [
+pub const MORE_ABILITIES: [&str; 12] = [
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
-    "rockhead",
+    "rockhead", "mirrorarmor", "unburden",
 ];
 
 // ---- on_switch_in ----
@@ -72,6 +72,15 @@ pub fn on_try_boost(b: &Battle, ctx: &mut StatChange) {
         "clearbody" | "whitesmoke" if foe_drop => ctx.blocked = true,
         "hypercutter" if foe_drop && ctx.stat == ATK => ctx.blocked = true,
         "guarddog" if ctx.cause == Cause::Intimidate => ctx.n = 1,
+        "mirrorarmor"
+            if foe_drop
+                && ctx.cause != Cause::MirrorArmor
+                && ctx.source.is_some_and(|s| s != ctx.mon)
+                && b.mon(ctx.mon).stages[ctx.stat] > -6 =>
+        {
+            ctx.bounce_to = ctx.source;
+            ctx.blocked = true;
+        }
         _ => {}
     }
 }
@@ -100,8 +109,9 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
             "target_boost" => {
                 if !b.mon(current).fainted() {
                     let mut moved = 0;
+                    let cause = if current == user { Cause::Own } else { Cause::Foe };
                     for (stat, n) in &ctx.fx.target_boost {
-                        moved += change_stat(b, current, *stat, *n, Some(user), Cause::Foe).abs();
+                        moved += change_stat(b, current, *stat, *n, Some(user), cause).abs();
                     }
                     if moved == 0 {
                         ctx.failed = true;
@@ -154,6 +164,8 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                     b.heal(user, amount, None);
                 }
             }
+            "roost" => roost(b, ctx),
+            "trick" => trick(b, ctx),
             "redirect" => {
                 if let Some(name) = ctx.fx.redirect {
                     let order = b.arena.moved.len() as i64 + 1;
@@ -170,6 +182,64 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
             }
             "secondary" => secondary(b, ctx),
             _ => {}
+        }
+    }
+}
+
+/// Heal half the max HP, and lose the Flying type until the end of the turn (a pure Flying type is Normal).
+fn roost(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, id) = (ctx.user, ctx.mv.id);
+    if b.mon(user).hp == b.mon(user).max_hp {
+        fail(b, user, Some(id), "full_hp");
+        ctx.failed = true;
+        return;
+    }
+    let amount = heal_amount(b.mon(user).max_hp, None);
+    b.heal(user, amount, None);
+    let (flying, normal) = (data().type_index("Flying"), data().type_index("Normal"));
+    let types = b.mon(user).types.clone();
+    if flying.is_some_and(|f| types.contains(&f)) && !b.mon(user).has_vol("roost") {
+        let m = b.mon_mut(user);
+        m.set_vol("roost", Volatile::Types(types.clone()));
+        let kept: Vec<usize> = types.into_iter().filter(|t| Some(*t) != flying).collect();
+        m.types = if kept.is_empty() { normal.into_iter().collect() } else { kept };
+    }
+}
+
+/// The user's item and the target's swap. It fails if neither holds one, if either can't be lost, or if either can't
+/// go to its new holder.
+fn trick(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, target, id) = (ctx.user, ctx.current, ctx.mv.id);
+    if target == user || b.mon(target).fainted() {
+        return;
+    }
+    let (mine, theirs) = (b.mon(user).item, b.mon(target).item);
+    if mine.is_none() && theirs.is_none() {
+        fail(b, user, Some(id), "no_items");
+        ctx.failed = true;
+        return;
+    }
+    let ok = (mine.is_none() || can_lose(b.mon(user)))
+        && (theirs.is_none() || can_lose(b.mon(target)))
+        && theirs.is_none_or(|item| can_get(b.mon(user), item))
+        && mine.is_none_or(|item| can_get(b.mon(target), item));
+    if !ok {
+        fail(b, user, Some(id), "cannot_swap");
+        ctx.failed = true;
+        return;
+    }
+    b.mon_mut(user).item = theirs;
+    b.mon_mut(target).item = mine;
+    for (who, got, gave) in [(user, theirs, mine), (target, mine, theirs)] {
+        let (item, cause) = if got.is_some() { (got, "trick") } else { (gave, "trick_gave") };
+        b.log_mon("item", who, [("item", V::opt(item)), ("cause", V::S(cause))]);
+        if b.mon(who).item.is_none() {
+            left_empty(b.mon_mut(who));
+        }
+    }
+    for who in [user, target] {
+        if b.mon(who).item != Some("choicescarf") {
+            b.mon_mut(who).pop_vol("choicelock");
         }
     }
 }
@@ -293,7 +363,13 @@ fn secondary(b: &mut Battle, ctx: &mut Ctx) {
             Some(name) => b.add_volatile(target, name, Volatile::True),
             None => {}
         }
-        if let Some(status) = sec.status {
+        let picked = if sec.status_one_of.is_empty() {
+            sec.status
+        } else {
+            let label = if b.record { intern(&format!("status_pick:{id}")) } else { "" };
+            Some(sec.status_one_of[b.choose(sec.status_one_of.len(), label)])
+        };
+        if let Some(status) = picked {
             try_set_status(b, target, status, Some(user), Some(id), false);
         }
         for (stat, n) in &sec.boost {
@@ -323,6 +399,19 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
                     let amount = ((total * n * 2 + d) / (2 * d)).max(1); // the game rounds, at least 1
                     b.log_mon("recoil", user, [("amount", V::I(amount))]);
                     b.take(user, amount, Some("recoil"));
+                }
+            }
+            "knock_off" => {
+                let by = b.mon(user).id;
+                for target in ctx.targets.clone() {
+                    if b.mon(user).fainted() {
+                        break;
+                    }
+                    let name = b.mon(target).id;
+                    let dealt = ctx.damage.iter().find(|(n, _)| *n == name).map_or(0, |(_, d)| *d);
+                    if dealt != 0 && !b.mon(target).fainted() && can_lose(b.mon(target)) {
+                        take_item(b, target, "knockoff", by);
+                    }
                 }
             }
             "drain" => {

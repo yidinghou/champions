@@ -8,7 +8,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from ..engine import labels
+from ..engine import decisions, labels
 from ..engine.actions import Switch
 from ..engine.recorder import mon_record
 from ..engine.steps import board_mon, move_view, species_name
@@ -50,7 +50,7 @@ def _living_active(battle, side):
 def aimed_at(battle, choice):
     """[side, team index] of each Pokemon a move is aimed at, from the move data alone."""
     user = battle.mon(choice.side, choice.slot)
-    kind = moves_data()[choice.move]["target"]
+    kind = decisions.target_kind(battle, user, choice.move)
     foes = _living_active(battle, 1 - choice.side)
     partner = [m for m in _living_active(battle, choice.side) if m is not user]
     if kind in PICKS_TARGET:
@@ -74,17 +74,17 @@ def slot_view(battle, choice):
     if isinstance(choice, Switch):
         coming = battle.sides[choice.side].team[choice.to]
         return {**view, "switch": species_name(coming.species), "to": coming.species}
-    data = moves_data()[choice.move]
+    kind = decisions.target_kind(battle, user, choice.move)
     hits = aimed_at(battle, choice)
     target = target_side = target_species = None
-    if data["target"] in PICKS_TARGET and hits:
+    if kind in PICKS_TARGET and hits:
         side, idx = hits[0]
         if len(_living_active(battle, side)) > 1:
             mon = battle.sides[side].team[idx]
             target, target_side, target_species = species_name(mon.species), side, mon.species
-    elif data["target"] == "allAdjacentFoes":
+    elif kind == "allAdjacentFoes":
         target, target_side = "both foes", 1 - choice.side
-    elif data["target"] == "allAdjacent":
+    elif kind == "allAdjacent":
         target = "everyone else"
     info = move_view(choice.move, None)
     return {**view, "move": info["move"], "type": info["type"], "cat": info["cat"], "bp": info["bp"],

@@ -134,7 +134,9 @@ def _describe(e):
         who, name = mon_name(d["mon"]), item_name(d["item"])
         return {"eat": f"{who} ate its {name}", "weaken": f"{name} weakened the damage to {who}",
                 "survive": f"{who} hung on using its {name}", "popped": f"{who}'s {name} popped",
-                "eject": f"{who} was switched out by its {name}", "red_card": f"{who} held up its {name}"
+                "eject": f"{who} was switched out by its {name}", "red_card": f"{who} held up its {name}",
+                "knockoff": f"{who}'s {name} was knocked off!", "trick": f"{who} obtained its {name}",
+                "trick_gave": f"{who} gave up its {name}"
                 }.get(d.get("cause"), f"{who} used its {name}")
     if k == "field" and d["effect"] == "side":
         who, name = f"P{d['side'] + 1}'s side", SIDE_WORDS[d["which"]]

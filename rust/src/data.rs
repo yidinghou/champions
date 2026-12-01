@@ -66,11 +66,11 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 30] = [
+const EFFECT_KEYS: [&str; 36] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
-    "protect", "recoil", "redirect", "rest", "secondary", "self_drop", "shed_tail", "side_condition", "status",
-    "substitute", "target_boost", "terrain", "trap", "trick_room", "type_immunity", "volatile", "weather",
-    "weather_accuracy", "weather_ball", "weather_heal", "yawn",
+    "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
+    "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
+    "volatile", "weather", "weather_accuracy", "weather_ball", "weather_heal", "weight_power", "yawn", "knock_off",
 ];
 
 const TARGET_KINDS: [&str; 9] =
@@ -81,6 +81,8 @@ pub struct Secondary {
     pub chance: f64,
     pub volatile: Option<Id>,
     pub status: Option<Id>,
+    /// one of these, picked evenly (Dire Claw)
+    pub status_one_of: Vec<Id>,
     pub boost: Vec<(usize, i64)>,
 }
 
@@ -121,6 +123,12 @@ pub struct Effects {
     pub pivot: Option<Id>,
     pub force_switch: bool,
     pub ignore_stages: bool,
+    pub knock_off: bool,
+    pub weight_power: bool,
+    pub stage_power: bool,
+    pub terrain_spread: Option<Id>,
+    pub trick: bool,
+    pub roost: bool,
     pub charge: Option<Charge>,
 }
 
@@ -147,10 +155,6 @@ impl MoveData {
     pub fn is_status(&self) -> bool {
         self.category == "Status"
     }
-    /// Does it deal damage by the formula?
-    pub fn damaging(&self) -> bool {
-        !self.is_status() && self.base_power != 0
-    }
 }
 
 pub struct Species {
@@ -158,6 +162,8 @@ pub struct Species {
     /// base stats in LONG_STATS order
     pub stats: [i64; 6],
     pub abilities: Vec<Id>,
+    /// kilograms (Low Kick)
+    pub weight: f64,
 }
 
 pub struct Data {
@@ -286,7 +292,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
                 let mut all = Vec::new();
                 for sec in list(value)? {
                     for (k, _) in object(sec)? {
-                        if !["chance", "volatile", "status", "boost"].contains(&k.as_str()) {
+                        if !["chance", "volatile", "status", "status_one_of", "boost"].contains(&k.as_str()) {
                             return Err(format!("secondary effect not modeled by the Rust engine: {k}"));
                         }
                     }
@@ -298,6 +304,11 @@ fn effects(v: &Json) -> Result<Effects, String> {
                         chance: field(sec, "chance")?.as_f64().ok_or("a chance is a number")?,
                         volatile,
                         status: sec.some("status").map(|v| known("status", text(v)?, &STATUSES)).transpose()?,
+                        status_one_of: sec
+                            .some("status_one_of")
+                            .map(|v| texts(v)?.iter().map(|s| known("status", s, &STATUSES)).collect::<Result<Vec<_>, _>>())
+                            .transpose()?
+                            .unwrap_or_default(),
                         boost: sec.some("boost").map(stages).transpose()?.unwrap_or_default(),
                     });
                 }
@@ -330,6 +341,12 @@ fn effects(v: &Json) -> Result<Effects, String> {
             }
             "force_switch" => e.force_switch = true,
             "ignore_stages" => e.ignore_stages = true,
+            "knock_off" => e.knock_off = true,
+            "weight_power" => e.weight_power = true,
+            "stage_power" => e.stage_power = true,
+            "terrain_spread" => e.terrain_spread = Some(known("terrain", text(value)?, &TERRAINS)?),
+            "trick" => e.trick = true,
+            "roost" => e.roost = true,
             "charge" => {
                 for (k, _) in object(value)? {
                     if !["boost", "skip", "weak_in"].contains(&k.as_str()) {
@@ -411,6 +428,7 @@ fn build(root: &Json) -> Result<Data, String> {
                 types: texts(field(s, "types")?)?.iter().map(|t| type_of(t)).collect::<Result<_, _>>()?,
                 stats,
                 abilities,
+                weight: field(s, "weight")?.as_f64().ok_or("a weight is a number")?,
             },
         );
     }

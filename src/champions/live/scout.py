@@ -276,7 +276,8 @@ def scout(req, team):
                 continue
             row = []
             for mid in a.moves:
-                if mv[mid]["category"] == "Status" or not mv[mid]["base_power"]:
+                used = arena.marked(mv[mid], MOVES.get(mid, {}))
+                if used["category"] == "Status" or not used["base_power"]:
                     continue
                 h = _hit(a, d, mid, weather)
                 ko, chance = _ko(h)

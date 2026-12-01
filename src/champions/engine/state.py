@@ -119,6 +119,8 @@ class Mon:
             self.status_turns = 0
         if "protean" in self.volatiles:
             self.types = list(self.volatiles["protean"])        # Protean's type change ends when it leaves
+        if "roost" in self.volatiles:
+            self.types = list(self.volatiles["roost"])
         self.stages = {k: 0 for k in STAT_KEYS}
         self.volatiles = {}
         self.last_move = None

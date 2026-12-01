@@ -281,6 +281,16 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         mv.weak_in = &c.weak_in;
     }
     mv.ignore_stages = m.effects.ignore_stages;
+    mv.weight_power = m.effects.weight_power;
+    mv.stage_power = m.effects.stage_power;
+    mv.knock_off = m.effects.knock_off;
+    if mv.weight_power {
+        mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
+    }
+    if m.effects.terrain_spread.is_some() && m.effects.terrain_spread == terrain(b) && is_grounded(b.mon(user), None) {
+        mv.target = "allAdjacentFoes"; // Expanding Force: both foes, x1.5
+        mv.bp_mod = 6144;
+    }
     let kind = weather_for(b, user);
     if m.effects.weather_ball {
         if let Some(w) = kind {
@@ -302,6 +312,65 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         }
     }
     mv
+}
+
+/// Low Kick's power from the target's weight.
+pub fn weight_power(kg: f64) -> i64 {
+    if kg >= 200.0 {
+        120
+    } else if kg >= 100.0 {
+        100
+    } else if kg >= 50.0 {
+        80
+    } else if kg >= 25.0 {
+        60
+    } else if kg >= 10.0 {
+        40
+    } else {
+        20
+    }
+}
+
+/// The move as it hits one target: Low Kick's power from its weight, Power Trip's from the user's raised stages, and
+/// Knock Off's x1.5 against an item that can be lost.
+pub fn against(user: &Mon, target: &Mon, mv: &Used) -> Used {
+    if mv.weight_power {
+        let mut m = mv.clone();
+        m.base_power = weight_power(data().species.get(target.species).map_or(0.0, |s| s.weight));
+        return m;
+    }
+    if mv.stage_power {
+        let mut m = mv.clone();
+        m.base_power = 20 + 20 * user.stages.iter().map(|s| (*s).max(0)).sum::<i64>();
+        return m;
+    }
+    if mv.knock_off && can_lose(target) {
+        let mut m = mv.clone();
+        m.bp_mod = 6144;
+        return m;
+    }
+    mv.clone()
+}
+
+/// Is `item` the Mega Stone of `species` itself? It can't be taken from it, or given to it.
+pub fn own_stone(species: Id, item: Id) -> bool {
+    data().megas.get(item).is_some_and(|forms| forms.contains_key(species) || forms.values().any(|form| *form == species))
+}
+
+/// Can the holder's item be taken from it (Knock Off, Trick)?
+pub fn can_lose(mon: &Mon) -> bool {
+    mon.item.is_some_and(|item| !own_stone(mon.species, item))
+}
+
+pub fn can_get(mon: &Mon, item: Id) -> bool {
+    !own_stone(mon.species, item)
+}
+
+/// The holder's item is gone (used or taken): Unburden starts.
+pub fn left_empty(m: &mut Mon) {
+    if m.ability == "unburden" && m.vol("unburden").is_none() {
+        m.set_vol("unburden", Volatile::True);
+    }
 }
 
 pub fn heal_amount(max_hp: i64, kind: Option<Id>) -> i64 {
@@ -745,6 +814,7 @@ pub enum Cause {
     Own,
     Foe,
     Intimidate,
+    MirrorArmor,
 }
 
 impl Cause {
@@ -753,6 +823,7 @@ impl Cause {
             Cause::Own => "self",
             Cause::Foe => "foe",
             Cause::Intimidate => "intimidate",
+            Cause::MirrorArmor => "mirrorarmor",
         }
     }
 }
@@ -762,15 +833,19 @@ pub struct StatChange {
     pub stat: usize,
     pub n: i64,
     pub cause: Cause,
+    pub source: Option<Who>,
     pub blocked: bool,
+    /// Mirror Armor: the drop goes to this Pokémon instead
+    pub bounce_to: Option<Who>,
 }
 
 /// Apply a stage change through the abilities that block or flip it. Returns the change applied.
 pub fn change_stat(b: &mut Battle, mon: Who, stat: usize, n: i64, source: Option<Who>, cause: Cause) -> i64 {
     let n = if b.mon(mon).ability == "contrary" { -n } else { n };
-    let mut ctx = StatChange { mon, stat, n, cause, blocked: false };
+    let original = n;
+    let mut ctx = StatChange { mon, stat, n, cause, source, blocked: false, bounce_to: None };
     let by = match source {
-        Some(s) if cause == Cause::Intimidate => Some(b.mon(s).id),
+        Some(s) if cause == Cause::Intimidate || cause == Cause::MirrorArmor => Some(b.mon(s).id),
         _ => None,
     };
     let ignored = source.is_some_and(|s| breaks(b.mon(s), b.mon(mon)));
@@ -787,6 +862,12 @@ pub fn change_stat(b: &mut Battle, mon: Who, stat: usize, n: i64, source: Option
         let ability = b.mon(mon).ability;
         let data = extra(vec![("stat", V::S(crate::data::STAGE_NAMES[stat])), ("cause", V::S(cause.name())), ("ability", V::S(ability))]);
         b.log_mon("blocked", mon, data);
+        if let Some(to) = ctx.bounce_to {
+            if !b.mon(to).fainted() {
+                // a fainted source: the drop just doesn't happen
+                change_stat(b, to, stat, original, Some(mon), Cause::MirrorArmor);
+            }
+        }
         return 0;
     }
     let change = b.boost(mon, stat, ctx.n, extra(vec![("cause", V::S(cause.name()))]));
@@ -827,6 +908,15 @@ pub fn consume(b: &mut Battle, who: Who, cause: Id, extra: Option<(Id, V)>) {
     let mut data = vec![("item", V::opt(item)), ("cause", V::S(cause))];
     data.extend(extra);
     b.log_mon("item", who, data);
+    left_empty(b.mon_mut(who));
+}
+
+/// An item leaves its holder without being used (Knock Off).
+pub fn take_item(b: &mut Battle, who: Who, cause: Id, by: Id) {
+    let item = b.mon_mut(who).item.take();
+    b.mon_mut(who).pop_vol("choicelock");
+    b.log_mon("item", who, [("item", V::opt(item)), ("cause", V::S(cause)), ("by", V::S(by))]);
+    left_empty(b.mon_mut(who));
 }
 
 pub fn can_eat(b: &Battle, who: Who) -> bool {
