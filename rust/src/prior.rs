@@ -30,7 +30,7 @@ fn hit_damage(b: &Battle, user: Who, target: Who, mv: &Used, spread: bool) -> i6
         return 0;
     }
     let ignore = ignored_immunities(u, mv, t);
-    calc::damage(u, t, mv, &Hit { roll: AVG_ROLL, spread, ignore, ..Hit::default() })
+    calc::damage(u, t, &against(u, t, mv), &Hit { roll: AVG_ROLL, spread, ignore, ..Hit::default() })
 }
 
 fn share_removed(b: &Battle, target: Who, damage: i64) -> f64 {
@@ -41,10 +41,10 @@ fn share_removed(b: &Battle, target: Who, damage: i64) -> f64 {
 pub fn pressure(b: &Battle, user: Who, choice: &Choice) -> Option<f64> {
     let Choice::Move { mv: id, target, .. } = choice else { return None };
     let data = checked(id);
-    if !data.damaging() {
+    let mv = move_used(b, user, id);
+    if !mv.damaging() {
         return None;
     }
-    let mv = move_used(b, user, id);
     let landed: Vec<Who> = targets(b, user, *target, &mv)
         .mons
         .into_iter()
@@ -77,11 +77,10 @@ fn final_accuracy_plain(b: &Battle, user: Who, target: Who, base: i64, ignore_ev
 fn best_attack(b: &Battle, user: Who, foes: &[Who]) -> f64 {
     let mut best = 0.0f64;
     for id in &b.mon(user).moves {
-        let data = checked(id);
-        if !data.damaging() || !(SINGLE_TARGET.contains(&data.target) || SPREAD.contains(&data.target)) {
+        let mv = move_used(b, user, id);
+        if !mv.damaging() || !(SINGLE_TARGET.contains(&mv.target) || SPREAD.contains(&mv.target)) {
             continue;
         }
-        let mv = move_used(b, user, id);
         for t in foes {
             best = best.max(share_removed(b, *t, hit_damage(b, user, *t, &mv, false)));
         }

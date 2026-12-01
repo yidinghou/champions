@@ -159,6 +159,11 @@ game rounds (`round(dealt × n / d)`, at least 1, "33%" moves use 33/100), a mov
 own frozen user with no roll, a damaging Fire hit thawing a frozen target, and Darkest Lariat ignoring the target's
 Defense and evasion stages (the `ignore_stages` effect). 96 more moves are listed, all with effects the engine already had.
 
+Spec 014 added Knock Off, Low Kick, Expanding Force, Trick, Power Trip, Bulk Up, Coaching, Roost and Dire Claw, and
+the abilities Mirror Armor and Unburden: items taken, swapped and lost in one place (`items.take`, `consume`,
+`can_lose`), Unburden's Speed doubling, power that depends on the target's weight or the user's raised stages, Expanding
+Force's terrain spread, Roost's one-turn type loss and Mirror Armor's bounce (see decision 041).
+
 Volatile status (20 of 34 stubs): confusion (2-5 turns, 1/3 self-hit, 40-power typeless), Taunt, Encore,
 Disable, Leech Seed (Grass immune), Fire Spin and Mean Look trapping (Ghost immune), cleared on switch or
 faint, several at once, and a repeat application changes nothing. Timers and chances live in

@@ -24,7 +24,10 @@ def secondary(battle, ctx):
             volatiles.apply(battle, target, vol, ctx.user, ctx.move_id, announce=False)
         elif vol:
             target.add_volatile(vol)
-        if sec.get("status"):
-            try_set_status(battle, target, sec["status"], ctx.user, ctx.move_id, announce=False)
+        status = sec.get("status")
+        if sec.get("status_one_of"):
+            status = battle.rng.choice(sec["status_one_of"], f"status_pick:{ctx.move_id}")     # one, picked evenly
+        if status:
+            try_set_status(battle, target, status, ctx.user, ctx.move_id, announce=False)
         for stat, n in sec.get("boost", {}).items():
             change_stat(battle, target, stat, n, source=ctx.user, cause="foe")

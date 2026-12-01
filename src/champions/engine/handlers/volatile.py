@@ -8,7 +8,8 @@ from ..stages import change_stat
 def target_boost(battle, ctx):
     t = ctx.current
     if not t.fainted:
-        moved = sum(abs(change_stat(battle, t, stat, n, source=ctx.user, cause="foe"))
+        cause = "self" if t is ctx.user else "foe"                # Bulk Up is the user's own; Coaching comes from a partner
+        moved = sum(abs(change_stat(battle, t, stat, n, source=ctx.user, cause=cause))
                     for stat, n in ctx.effects["target_boost"].items())
         if not moved:
             ctx.failed = True                  # nothing changed: Parting Shot's user stays in

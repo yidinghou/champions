@@ -1,0 +1,51 @@
+{
+  "title": "Expanding Force in Psychic Terrain, and Trick passing a Choice Scarf",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "indeedee-male",
+        "ability": "psychicsurge",
+        "moves": [
+          "expandingforce",
+          "trick"
+        ],
+        "item": "choicescarf"
+      },
+      {
+        "species": "corviknight",
+        "ability": "mirrorarmor",
+        "moves": [
+          "bulkup",
+          "roost"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "excadrill",
+        "ability": "sandrush",
+        "moves": [
+          "ironhead",
+          "protect"
+        ],
+        "item": "focussash"
+      },
+      {
+        "species": "sneasler",
+        "ability": "unburden",
+        "moves": [
+          "closecombat",
+          "protect"
+        ],
+        "item": "whiteherb"
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: Psychic Terrain is up. Analyze: Expanding Force is one option with no target. Trick is offered at either foe. (Corviknight has no Intimidate on purpose: it would use up Sneasler's White Herb before Trick could take it.)",
+    "Open a cell where Indeedee uses Expanding Force and neither foe Protects: it hits both foes with 1.5x power, the terrain's 1.3x and the spread move's 0.75. Sneasler takes four times the damage (Fighting and Poison), and Excadrill resists.",
+    "Open a cell where Indeedee uses Trick at Excadrill. Indeedee is faster (172 against 108), so the swap happens first: Indeedee holds the Focus Sash and Excadrill the Choice Scarf. Excadrill then uses Iron Head. In State 1 Excadrill can only pick Iron Head (locked by the Scarf); Indeedee, no longer holding the Scarf, can pick either move.",
+    "Open a cell where Indeedee uses Trick at Sneasler: Sneasler loses its White Herb and gets the Choice Scarf, and its card shows no Unburden doubling, because it holds an item again."
+  ]
+}

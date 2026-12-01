@@ -172,7 +172,7 @@ class SetHypSpec(unittest.TestCase):
         self.assertEqual(teams.build_mon(h.spec("garchomp")).species, "garchomp-mega-z")
 
     def test_project_set(self):
-        h = SetHyp(("swordsdance", "protect"), None, "unburden", "jolly", "0/32/0/0/2/32")
+        h = SetHyp(("swordsdance", "protect"), None, "emergencyexit", "jolly", "0/32/0/0/2/32")
         p = project_set(h)
         self.assertEqual(p.moves, ("protect",))
         self.assertEqual(p.ability, "noability")
@@ -181,7 +181,7 @@ class SetHypSpec(unittest.TestCase):
 class Coverage(unittest.TestCase):
     def test_numbers_on_a_small_table(self):
         moves = {("earthquake", "protect"): 0.5, ("earthquake", "swordsdance"): 0.5}
-        ia = {(None, "intimidate", None): 0.5, (None, "unburden", None): 0.5}
+        ia = {(None, "intimidate", None): 0.5, (None, "emergencyexit", None): 0.5}
         c = S.coverage(moves, ia, {"moves": 0.1, "spreads": 0.2})
         self.assertAlmostEqual(c.strict_mass, 0.25)
         self.assertAlmostEqual(c.move_share, 0.75)

@@ -49,6 +49,14 @@ def move_used(battle, user, move_id):
     return arena.adjust_move(battle, moves_data()[move_id], move_effects(move_id), user)
 
 
+def target_kind(battle, user, move_id):
+    """The move's target kind as `user` would use it now (Expanding Force hits both foes in Psychic Terrain)."""
+    try:
+        return move_used(battle, user, move_id)["target"]
+    except Unsupported:                                     # a move the engine doesn't play: the data's own kind
+        return moves_data()[move_id]["target"]
+
+
 def ignore_for(user, move, target=None):
     """The type immunities this hit ignores."""
     if user.ability == "scrappy" and move["type"] in ("Normal", "Fighting"):
@@ -152,5 +160,6 @@ def hit_damage(user, target, move, roll, spread=False, weather=None, doubles=Fal
     estimate, switch scoring, position scoring and the live calc get damage."""
     if blocked(user, move, target):
         return 0
-    return damage(user, target, move, roll=roll, spread=spread, ignore_immunity_to=ignore_for(user, move, target),
+    return damage(user, target, arena.against(move, user, target), roll=roll, spread=spread,
+                  ignore_immunity_to=ignore_for(user, move, target),
                   weather=weather, doubles=doubles)

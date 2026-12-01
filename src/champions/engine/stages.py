@@ -20,6 +20,7 @@ class StatChange:
     source: Optional[Any] = None
     cause: str = "self"
     blocked: bool = False
+    bounce_to: Optional[Any] = None             # Mirror Armor: the drop goes to this Pokémon instead
 
     @property
     def foe_caused(self):
@@ -37,6 +38,8 @@ def change_stat(battle, mon, stat, n, source=None, cause="self"):
     fire(battle, "on_try_boost", ctx, [] if ignored else [f"ability:{mon.ability}"])
     if ctx.blocked or ctx.n == 0:
         battle.log_event("blocked", mon=mon.ref, stat=stat, cause=cause, ability=mon.ability, **by)
+        if ctx.bounce_to is not None and not ctx.bounce_to.fainted:      # a fainted source: the drop just doesn't happen
+            change_stat(battle, ctx.bounce_to, stat, n, source=mon, cause="mirrorarmor")
         return 0
     change = mon.boost(stat, ctx.n, cause=cause, **by)
     punish = {"defiant": ("atk", 2), "competitive": ("spa", 2)}.get(mon.ability)

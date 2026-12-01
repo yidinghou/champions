@@ -243,6 +243,9 @@ pub fn speed(b: &Battle, who: Who) -> i64 {
         s *= 2;
     }
     s *= rules::weather_speed(b, who);
+    if m.has_vol("unburden") && m.item.is_none() && m.ability == "unburden" {
+        s *= 2;
+    }
     match m.item {
         Some("choicescarf") => s * 3 / 2,
         Some("ironball") => s / 2,
@@ -457,6 +460,9 @@ fn run_residuals(b: &mut Battle) {
         let m = b.mon(who);
         if m.ability == "speedboost" && m.turns_out > 0 && !m.fainted() {
             b.boost(who, SPE, 1, vec![("cause", V::S("speedboost"))]);
+        }
+        if let Some(Volatile::Types(types)) = b.mon_mut(who).pop_vol("roost") {
+            b.mon_mut(who).types = types; // Roost's type loss lasts the turn
         }
         for name in ["flinch", "protect", "endure", "followme", "ragepowder"] {
             b.mon_mut(who).pop_vol(name);

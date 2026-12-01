@@ -531,7 +531,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                     hit_mod: if parental && n == 2 { 1024 } else { 4096 },
                     fairy_aura: b.all_active().iter().any(|w| b.mon(*w).ability == "fairyaura"),
                 };
-                let mut dmg = calc::damage(b.mon(user), b.mon(target), &ctx.mv, &hit);
+                let mut dmg = calc::damage(b.mon(user), b.mon(target), &against(b.mon(user), b.mon(target), &ctx.mv), &hit);
                 if dmg != 0 && can_eat(b, target) {
                     let eff = ctx.mv.kind.map_or(1.0, |k| effectiveness(k, &b.mon(target).types, ignore));
                     if berry_halves(b.mon(target).item, ctx.mv.kind, eff) {

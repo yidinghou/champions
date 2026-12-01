@@ -24,6 +24,11 @@ def _species():
     return {p["name"]: p for p in json.loads((DATA / "champions.json").read_text())["pokemon"]}
 
 
+def weight(species):
+    """The species' weight in kg (a Mega Evolved Pokémon is its Mega form's species, with its own weight)."""
+    return _species()[species]["weight"]
+
+
 @lru_cache(maxsize=None)
 def moves_data():
     return json.loads((DATA / "moves.json").read_text())["moves"]

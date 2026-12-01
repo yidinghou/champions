@@ -26,6 +26,8 @@ def speed(battle, mon):
     if battle.sides[mon.side].conditions.get("tailwind"):
         s *= 2
     s *= arena.speed_multiplier(battle, mon)
+    if "unburden" in mon.volatiles and not mon.item and mon.ability == "unburden":
+        s *= 2
     if mon.item == "choicescarf":
         s = s * 3 // 2
     elif mon.item == "ironball":
@@ -94,6 +96,8 @@ def run_residuals(battle):
                     ally.cure_status()                                        # 30% per ailing adjacent ally
         if m.ability == "speedboost" and m.turns_out > 0 and not m.fainted:
             m.boost("spe", 1, cause="speedboost")
+        if "roost" in m.volatiles:
+            m.types = list(m.volatiles.pop("roost"))                    # Roost's type loss lasts the turn
         m.volatiles.pop("flinch", None)
         m.volatiles.pop("protect", None)
         m.volatiles.pop("endure", None)

@@ -52,6 +52,20 @@ def weather_heal(battle, ctx):
     user.heal(arena.heal_amount(user.max_hp, arena.weather_for(battle, user)))
 
 
+@on("on_hit", "effect:roost")
+def roost(battle, ctx):
+    """Heal half the max HP, and lose the Flying type until the end of the turn (a pure Flying type is Normal)."""
+    user = ctx.user
+    if user.hp == user.max_hp:
+        battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="full_hp")
+        ctx.failed = True
+        return
+    user.heal(arena.heal_amount(user.max_hp, None))
+    if "flying" in user.types and "roost" not in user.volatiles:
+        user.volatiles["roost"] = list(user.types)          # remembered so the end of the turn, or a switch, undoes it
+        user.types = [t for t in user.types if t != "flying"] or ["normal"]
+
+
 WEATHER_SETTERS = {"drizzle": "rain", "drought": "sun", "sandstream": "sand", "snowwarning": "snow"}
 TERRAIN_SETTERS = {"electricsurge": "electric", "grassysurge": "grassy", "mistysurge": "misty",
                    "psychicsurge": "psychic"}

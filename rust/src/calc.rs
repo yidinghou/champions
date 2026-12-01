@@ -23,6 +23,11 @@ pub struct Used {
     pub sheer: bool,
     /// ignores the target's defending and evasion stages (Darkest Lariat)
     pub ignore_stages: bool,
+    /// 4096ths on the move's power chain (Knock Off, Expanding Force)
+    pub bp_mod: i64,
+    pub weight_power: bool,
+    pub stage_power: bool,
+    pub knock_off: bool,
 }
 
 impl Used {
@@ -43,6 +48,10 @@ impl Used {
             ate: false,
             sheer: false,
             ignore_stages: false,
+            bp_mod: 4096,
+            weight_power: false,
+            stage_power: false,
+            knock_off: false,
         }
     }
     /// Confusion's self-hit.
@@ -62,6 +71,10 @@ impl Used {
             ate: false,
             sheer: false,
             ignore_stages: false,
+            bp_mod: 4096,
+            weight_power: false,
+            stage_power: false,
+            knock_off: false,
         }
     }
     pub fn flag(&self, name: &str) -> bool {
@@ -84,7 +97,7 @@ const BREAKABLE: [&str; 21] = [
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard",
 ];
-const BREAKABLE_TOO: [&str; 3] = ["contrary", "defiant", "competitive"];
+const BREAKABLE_TOO: [&str; 4] = ["contrary", "defiant", "competitive", "mirrorarmor"];
 
 /// Does `user`'s Mold Breaker switch off `target`'s ability against this move?
 pub fn breaks(user: &Mon, target: &Mon) -> bool {
@@ -315,6 +328,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     if held {
         let (with_item, ability_mod) = attacker_bp_mods(attacker, mv, hit.fairy_aura, bp_chain);
         bp_chain = chain(chain(with_item, ability_mod), hit.hit_mod);
+    }
+    if mv.bp_mod != 4096 {
+        bp_chain = chain(bp_chain, mv.bp_mod);
     }
     if bp_chain != 4096 {
         bp = modify(bp, bp_chain).max(1);

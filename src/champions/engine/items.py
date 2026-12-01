@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from functools import lru_cache
 from pathlib import Path
+from types import SimpleNamespace
 
 from ..calc.items import RESIST_BERRY, TYPE_BOOST
 from .errors import Unsupported
@@ -64,10 +65,42 @@ def check_item(item_id):
         raise Unsupported(f"item not modeled: {item_id}")
 
 
+def own_stone(species, item):
+    """Is `item` the Mega Stone of `species` itself? It can't be taken from it, or given to it."""
+    from . import mega
+    return bool(item) and mega.form_for(SimpleNamespace(item=item, species=species)) is not None
+
+
+def can_lose(mon):
+    """Can the holder's item be taken from it (Knock Off, Trick)? Not a Mega Stone held by its own species."""
+    return bool(mon.item) and not own_stone(mon.species, mon.item)
+
+
+def can_get(mon, item):
+    """Can `mon` be given `item` by Trick? Not its own species' Mega Stone."""
+    return not own_stone(mon.species, item)
+
+
+def left_empty(mon):
+    """The holder's item is gone (used or taken): Unburden starts."""
+    if mon.ability == "unburden" and "unburden" not in mon.volatiles:
+        mon.volatiles["unburden"] = True
+
+
 def consume(battle, mon, cause=None, **extra):
     """The holder uses its item up."""
     item, mon.item = mon.item, None
     battle.log_event("item", mon=mon.ref, item=item, cause=cause, **extra)
+    left_empty(mon)
+    return item
+
+
+def take(battle, mon, cause, **extra):
+    """An item leaves its holder without being used (Knock Off). Returns it."""
+    item, mon.item = mon.item, None
+    mon.volatiles.pop("choicelock", None)                  # a Choice item that left no longer locks its holder
+    battle.log_event("item", mon=mon.ref, item=item, cause=cause, **extra)
+    left_empty(mon)
     return item
 
 

@@ -1,0 +1,93 @@
+{
+  "mode": "play",
+  "title": "Play the owner's sand team",
+  "seed": 1,
+  "team_name": "Sand team",
+  "team": [
+    {
+      "species": "excadrill",
+      "ability": "sandrush",
+      "item": "focussash",
+      "nature": "adamant",
+      "sp": "0/32/0/0/2/32",
+      "moves": [
+        "highhorsepower",
+        "ironhead",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "salamence",
+      "ability": "intimidate",
+      "item": "salamencite",
+      "nature": "timid",
+      "sp": "0/0/0/32/2/32",
+      "moves": [
+        "dracometeor",
+        "flamethrower",
+        "earthquake",
+        "protect"
+      ]
+    },
+    {
+      "species": "tyranitar",
+      "ability": "sandstream",
+      "item": "lumberry",
+      "nature": "adamant",
+      "sp": "0/32/0/0/2/32",
+      "moves": [
+        "knockoff",
+        "lowkick",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "indeedee-male",
+      "ability": "psychicsurge",
+      "item": "choicescarf",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "expandingforce",
+        "trick",
+        "dazzlinggleam",
+        "protect"
+      ]
+    },
+    {
+      "species": "corviknight",
+      "ability": "mirrorarmor",
+      "item": "leftovers",
+      "nature": "impish",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "powertrip",
+        "bulkup",
+        "roost",
+        "ironhead"
+      ]
+    },
+    {
+      "species": "sneasler",
+      "ability": "unburden",
+      "item": "whiteherb",
+      "nature": "adamant",
+      "sp": "0/32/0/0/2/32",
+      "moves": [
+        "direclaw",
+        "coaching",
+        "closecombat",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "03-ayushxd",
+  "think_iterations": 4000,
+  "look_for": [
+    "The team screen shows the six with no set problems.",
+    "Bring Tyranitar and Indeedee to lead, then Sneasler and Corviknight. Start. The game starts, and turn 1's menu offers Knock Off, Low Kick, Expanding Force and Trick.",
+    "Play two turns."
+  ]
+}

@@ -32,7 +32,7 @@ class Catalog(unittest.TestCase):
         can = self.c["can"]
         self.assertIn("sandveil", can["abilities"])
         self.assertIn(NO_ABILITY, can["abilities"])
-        self.assertNotIn("unburden", can["abilities"])
+        self.assertNotIn("emergencyexit", can["abilities"])
         self.assertFalse([i for i in can["items"] if i in self.species["garchomp"]["stones"]])
         self.assertTrue(set(can["moves"]) <= set(self.c["moves"]))
         self.assertTrue(set(can["abilities"]) <= set(self.c["abilities"]))
@@ -154,7 +154,7 @@ class Edits(unittest.TestCase):
         node = start()
         for change, words in [
                 (swap(0, 1, species="garchomp", ability="sandveil", moves=["protect"]), "a side can't have the same species twice"),
-                (swap(0, 0, ability="unburden"), "ability not modeled: unburden"),
+                (swap(0, 0, ability="emergencyexit"), "ability not modeled: emergencyexit"),
                 (swap(0, 0, moves=[]), "each Pokémon needs a set with 1 to 4 moves"),
                 (swap(0, 0, moves=["protect", "protect"]), "Garchomp has the same move twice"),
                 (swap(0, 0, moves=["nosuchmove"]), "unknown move: nosuchmove"),
@@ -207,8 +207,8 @@ class Edits(unittest.TestCase):
 
     def test_a_preview_shows_a_set_it_cannot_build_as_it_is(self):
         node = start()
-        reply = edited(node, swap(0, 0, ability="unburden"), preview=True)
-        self.assertEqual((reply["problems"], reply["board"][0][0]), (["ability not modeled: unburden"], node["board"][0][0]))
+        reply = edited(node, swap(0, 0, ability="emergencyexit"), preview=True)
+        self.assertEqual((reply["problems"], reply["board"][0][0]), (["ability not modeled: emergencyexit"], node["board"][0][0]))
 
 
 class EditServer(unittest.TestCase):

@@ -144,3 +144,17 @@ first, ahead of anything that reads it.
    `basculegion-female` or `maushold-family-of-four`) were matched by the lookup that built the one-off backfill,
    not re-derived here; a species added later needs the fetch script's own PokeAPI weight, which needs no such
    mapping.
+
+## Rebuild notes (second build, from the spec)
+
+- **Measured** (the same way as the spec): moves 192 → 201, abilities 100 → 102, common move slots 79.3% → 84.2%,
+  common ability picks 70.7% → 76.0%, usual sets 32.9% → 45.2%, species with a weight 0 → 380 (from Showdown's
+  `pokedex.ts` `weightkg`; the fetch script now also reads PokeAPI's `weight`). Rust parity: 0 mismatches over 2,360 games
+  (`rust/compare.py parity --meta 200 --random 1500 --rules 60`), restore parity 154, MCTS parity 20. Playout speed:
+  Rust 0.0049 ms a turn, Python 0.180 ms (37 times), not rebenched back to back against the base.
+- **Gaps.** `mine.json` (the owner's file, saved 2026-12-01) was not in the checkout, so `play-sand-team` uses a
+  reconstruction of the six from the spec's table (its moves and items are mine where the spec gave none). Swap in the
+  owner's real file before the walk. The cases' damage numbers were not all re-walked; the engine rules are covered by
+  `tests/test_sand_team.py` and the catalogue.
+- Tests that used Unburden as "the ability the engine can't play" now use Emergency Exit; belief team tests use
+  Golisopod in place of Sneasler.

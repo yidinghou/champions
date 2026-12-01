@@ -17,7 +17,8 @@ Terms, each as a fraction of "one healthy Pokemon" (so a full Pokemon up is wort
 """
 import math
 
-from ..engine import decisions
+from ..engine import arena, decisions
+from ..engine.effects_table import move_effects
 from ..engine.teams import moves_data
 from ..engine.turn import speed
 
@@ -52,14 +53,14 @@ def _hit_frac(user, target):
     """Best expected damage of any of user's moves on target, as a fraction of target's current HP (cached)."""
     best = 0.0
     for mv in user.moves:
-        data = moves_data()[mv]
+        data = arena.marked(moves_data()[mv], move_effects(mv))       # Low Kick's placeholder power, Knock Off's mark
         if data["category"] == "Status" or not data["base_power"]:
             continue
         # everything the damage reads (Multiscale reads whether the target is at full HP)
         k = (user.species, tuple(user.types), user.stats["atk"], user.stats["spa"], user.stages["atk"],
              user.stages["spa"], user.status, user.ability, user.item, target.species, tuple(target.types),
              target.stats["def"], target.stats["spd"], target.stages["def"], target.stages["spd"], target.ability,
-             target.item, target.hp == target.max_hp, mv)
+             target.item, target.hp == target.max_hp, tuple(user.stages.values()), mv)
         d = _cache.get(k)
         if d is None:
             d = decisions.hit_damage(user, target, data, AVG_ROLL)

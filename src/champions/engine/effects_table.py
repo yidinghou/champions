@@ -6,7 +6,7 @@ Effect keys: first_turn_only, volatile, target_boost, trap, status, rest, cure_t
 drain [n, d], protect (True | kingsshield | spikyshield | banefulbunker | endure | wideguard | quickguard), crit_stage, trick_room, weather (sun|rain|sand|snow), terrain (electric|grassy|misty|psychic),
 weather_heal, weather_ball, weather_accuracy {weather: True | percent}, side_condition (reflect|lightscreen|auroraveil|tailwind),
 break_screens, redirect (followme|ragepowder), pivot (True | "baton" | "shed"), force_switch, substitute, shed_tail,
-ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power}.
+knock_off (1.5x against an item that can be lost, then takes it), weight_power (Low Kick), stage_power (Power Trip), terrain_spread (a terrain that makes the move hit both foes with 1.5x), trick, roost, secondary status_one_of [statuses] (one picked evenly), ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power}.
 """
 from __future__ import annotations
 
@@ -201,6 +201,16 @@ MOVES = {
     "iciclespear": {},
     "flareblitz": {"recoil": [33, 100], "secondary": [{"chance": 10, "status": "brn"}]},
     "darkestlariat": {"ignore_stages": True},
+    # moves that need a rule of their own (spec 014)
+    "knockoff": {"knock_off": True},
+    "lowkick": {"weight_power": True},
+    "expandingforce": {"terrain_spread": "psychic"},
+    "trick": {"trick": True},
+    "powertrip": {"stage_power": True},
+    "bulkup": {"target_boost": {"atk": 1, "def": 1}},
+    "coaching": {"target_boost": {"atk": 1, "def": 1}},
+    "roost": {"roost": True},
+    "direclaw": {"secondary": [{"chance": 30, "status_one_of": ["psn", "par", "slp"]}]},
     # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
     "electroshot": {"charge": {"boost": {"spa": 1}, "skip": "rain"}},
     "meteorbeam": {"charge": {"boost": {"spa": 1}}},
@@ -229,7 +239,7 @@ MODELED_ABILITIES = {
     "eelevate", "regenerator", "contrary", "defiant", "competitive", "solarpower",
     "magicbounce", "trace", "moldbreaker", "healer", "prankster", "thermalexchange", "sheerforce", "berserk", "fairyaura",
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout",
-    "roughskin", "rockhead",
+    "roughskin", "rockhead", "mirrorarmor", "unburden",
 }
 
 

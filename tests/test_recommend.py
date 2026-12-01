@@ -156,7 +156,7 @@ class RequireMoves(unittest.TestCase):
         self.assertIsNotNone(h)
 
     def test_empty_mass_in_coverage(self):
-        c = S.coverage({("swordsdance",): 0.4, ("swordsdance", "protect"): 0.6}, {(None, "unburden", None): 1.0}, {})
+        c = S.coverage({("swordsdance",): 0.4, ("swordsdance", "protect"): 0.6}, {(None, "emergencyexit", None): 1.0}, {})
         self.assertAlmostEqual(c.empty_mass, 0.4)
 
 
