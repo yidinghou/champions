@@ -29,6 +29,7 @@ The explorer comes first, so every later spec has a place to be watched.
 | [008](008-rust-engine.md) | Rust engine, matching Python draw for draw | 006, 007 |
 | [009](009-rust-search.md) | Rust search behind the explorer's Analyze | 008 |
 | [010](010-tournaments-saved-games.md) | Tournaments and saved games in the explorer | 009 |
+| [011](011-play-vs-engine.md) | Play against the engine | 003, 004, 009 |
 
 ## Template
 
