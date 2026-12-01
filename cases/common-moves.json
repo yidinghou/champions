@@ -1,0 +1,47 @@
+{
+  "title": "The two most used moves the engine didn't play: Hyper Voice and Heat Wave",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "sylveon",
+        "ability": "pixilate",
+        "moves": [
+          "hypervoice",
+          "protect"
+        ]
+      },
+      {
+        "species": "charizard",
+        "ability": "blaze",
+        "moves": [
+          "heatwave",
+          "protect"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "garchomp",
+        "ability": "sandveil",
+        "moves": [
+          "flamethrower",
+          "protect"
+        ]
+      },
+      {
+        "species": "meganium",
+        "ability": "overgrow",
+        "moves": [
+          "gigadrain",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: Analyze. Both moves hit both foes, so each is one option with no target. Before this case it refused: 'move not modeled: hypervoice'.",
+    "Open a cell where neither foe Protects. Heat Wave (Charizard moves first) does 24-29 to Garchomp and 84-102 to Meganium, with a 10% burn each; if it misses one foe the other takes more (a spread move that hits one target isn't reduced). Hyper Voice (Fairy through Pixilate) does 114-134 to Garchomp and 49-58 to Meganium.",
+    "Click one of Sylveon's moves: Hyper Voice and Quick Attack are offered. Hyper Beam is still behind 'Show the N moves the engine can't simulate yet'."
+  ]
+}

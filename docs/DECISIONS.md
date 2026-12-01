@@ -210,3 +210,22 @@ thinks while they choose and is stopped at lock-in.
   and the page's lock-in use it. The page works out no rule.
 - **Team and bring on one screen** (owner's pick of mock-up C), built from the explorer's own cards and editor.
 - **Left for later.** Choosing who comes in after a faint (013), the engine's own preview, saved games (010).
+
+## 039 · Recoil rounds, two thaw rules, and which common moves the engine plays
+
+- **Recoil follows the game.** `round(damage × n / d)`, at least 1, half rounding up, in both engines. "33%" moves
+  (Double-Edge, Wood Hammer, Flare Blitz, Wave Crash, Brave Bird) use 33/100, as Showdown does: a 47 hit gives 16
+  where the floored third gave 15. This moves some recoil numbers and the MCTS numbers that depend on them (spec 011's
+  play cases). Rock Head and Magic Guard take no recoil; Life Orb still costs HP.
+- **Thawing, both ways.** A move whose data has the `defrost` flag thaws its frozen user with no thaw roll and no tick
+  of the freeze count; before, the check read a field nothing set, and Rust had none. A damaging Fire hit that lands on
+  the Pokémon (not a Substitute) thaws a frozen target. A status Fire move does not.
+- **Rough Skin** hooks where Rocky Helmet does. The engine runs the item first and the ability second. From memory
+  Showdown runs Rough Skin first; the HP lost is the same, only the order of two log lines differs. Left open in the
+  catalogue (`rough-skin-rocky-helmet`, `verify`).
+- **Darkest Lariat** ignores the target's Defense and evasion stages through the move mark `ignore_stages`, which the
+  calculator and the accuracy check read in both engines; the solver's estimate gets it from the same move.
+- **The rule for the list.** A common move whose effects the engine already has is listed; a move that needs a new
+  rule waits for its own spec. 96 moves were added (192 now) plus Rough Skin and Rock Head.
+- **Measured.** Moves played 96 → 192; abilities 98 → 100; common move slots 53.8% → 79.3%; common ability picks
+  66.0% → 70.7%. Rust parity: 0 mismatches over 575 games, including 175 rule games for the new rules.

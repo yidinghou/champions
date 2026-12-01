@@ -156,3 +156,15 @@ tables over, so Rust only needs code for the new rules.
 6. **Not mine, seen while building:** another session is writing `specs/013-choose-replacement.md` in this checkout.
    It edited `specs/011-play-vs-engine.md` and `specs/README.md`, and the README now repeats the 011 and 012 rows.
    This branch's commits leave those files alone.
+
+## Rebuild notes (second build, from the spec)
+
+- **Measured:** moves 96 → 192; abilities 98 → 100; common move slots 53.8% → 79.3%; common ability picks 66.0% → 70.7%.
+  Rust parity: 0 mismatches over 575 games (400 meta/random plus 175 rule games for the new rules, added to
+  `rust/compare.py parity`), restore parity 156, MCTS parity 20. Catalogue 625 → 636 runnable cases, all passing.
+- Rust team specs now read `status` and `status_turns`, as Python's do.
+- Spec 011's play cases were walked again: recoil rounding moved their MCTS numbers, so their `look_for` lines carry the
+  new draws (`play-tour`: 42.2%, `play-back-order`: 76.2%, value +0.17).
+- The `flare-blitz-rough-skin` control is Dragonite, for the reason in the first build.
+- Tests that used Rough Skin or Power Gem as "the engine can't play this" now use Unburden or Swords Dance (belief,
+  recommend, edit, engine turn, Rust errors).

@@ -1,0 +1,48 @@
+{
+  "title": "Flare Blitz and Rough Skin: recoil, the contact chip, and Rock Head",
+  "seed": 1,
+  "teams": [
+    [
+      {
+        "species": "incineroar",
+        "ability": "intimidate",
+        "moves": [
+          "flareblitz",
+          "protect"
+        ]
+      },
+      {
+        "species": "arcanine-hisui",
+        "ability": "rockhead",
+        "moves": [
+          "flareblitz",
+          "protect"
+        ]
+      }
+    ],
+    [
+      {
+        "species": "garchomp",
+        "ability": "roughskin",
+        "moves": [
+          "flamethrower",
+          "protect"
+        ]
+      },
+      {
+        "species": "dragonite",
+        "ability": "innerfocus",
+        "moves": [
+          "flamethrower",
+          "protect"
+        ]
+      }
+    ]
+  ],
+  "look_for": [
+    "State 0: Analyze. Each Player 1 Pokémon offers Flare Blitz at either foe, and Protect. Before this case the game refused: 'move not modeled: flareblitz'. (The control is Dragonite, not a second Garchomp: the grid names targets by species. Inner Focus blocks Intimidate.)",
+    "Open a cell where both Player 1 Pokémon use Flare Blitz at Garchomp (Rough Skin), and it doesn't Protect. Arcanine-Hisui hits for 39-47 and 'Rough Skin' costs it 21 HP, with no recoil line (Rock Head). Incineroar's Flare Blitz does 39-47, Rough Skin costs it 21, then recoil costs it 13-16.",
+    "Open a cell where Incineroar uses Flare Blitz at Dragonite (no Rough Skin): it does 39-47 and Incineroar takes 13-16 recoil, with no Rough Skin line.",
+    "Click Garchomp's ability: Sand Veil and Rough Skin can both be picked. Click one of Incineroar's moves: Flare Blitz and Darkest Lariat are offered."
+  ]
+}
