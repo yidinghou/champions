@@ -8,9 +8,11 @@ time the binary is built or used, so a change to a Python table reaches Rust wit
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -112,6 +114,55 @@ def run(command, items_in, *flags, binary=BINARY):
         end = done.stderr.strip()[-STDERR_QUOTED:] or "(nothing on standard error)"
         raise RustUnavailable(f"champions-rs failed (exit {done.returncode}): {end}")
     return [json.loads(line) for line in done.stdout.splitlines()], done.stderr.strip()
+
+
+class Session:
+    """A search running in its own process, ended by `stop`. The item must set `until_stopped`: the process then starts
+    at once, and ends when told to, when a worker's tree reaches the item's `max_nodes`, or when its budget runs out."""
+
+    def __init__(self, command, item, binary=BINARY):
+        try:
+            self.proc = subprocess.Popen([str(binary), command, "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.PIPE, text=True)
+        except OSError as e:
+            raise RustUnavailable(f"champions-rs can't be run ({e.strerror or e}): build it with "
+                                  "python3 -m champions.rustbin") from None
+        self.started = time.monotonic()
+        self._write(json.dumps([item]) + "\n")
+
+    def _write(self, text):
+        try:
+            self.proc.stdin.write(text)
+            self.proc.stdin.flush()
+        except (BrokenPipeError, ValueError):       # it has already ended by itself
+            pass
+
+    def stop(self):
+        """End the search. Returns (its output line, seconds it ran, this process's peak memory in bytes)."""
+        self._write("stop\n")
+        try:
+            self.proc.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
+        out, err = self.proc.stdout.read(), self.proc.stderr.read()
+        seconds = time.monotonic() - self.started
+        self.proc.stdout.close()
+        self.proc.stderr.close()
+        _, status, usage = os.wait4(self.proc.pid, 0)       # this child's own peak; Popen's wait would drop it
+        self.proc.returncode = os.waitstatus_to_exitcode(status)
+        if self.proc.returncode:
+            end = err.strip()[-STDERR_QUOTED:] or "(nothing on standard error)"
+            raise RustUnavailable(f"champions-rs failed (exit {self.proc.returncode}): {end}")
+        peak = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)      # bytes on macOS, KB on Linux
+        return json.loads(out.splitlines()[0]), seconds, peak
+
+    def kill(self):
+        """Drop the search without its result."""
+        if self.proc.returncode is None:
+            self.proc.kill()
+            self.proc.communicate()
+        for pipe in (self.proc.stdout, self.proc.stderr):
+            pipe.close()
 
 
 def main():
