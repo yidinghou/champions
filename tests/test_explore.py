@@ -13,7 +13,7 @@ from champions.engine import game, labels
 from champions.engine.actions import Move
 from champions.engine.replay import restore, snapshot
 from champions.engine.teams import build_battle
-from champions.explore import api, board, cases
+from champions.explore import api, board, cases, play
 from champions.explore.server import FILES, STATIC, Explorer, serve
 from tests.rust_support import needs_rust, why_not
 
@@ -74,7 +74,7 @@ class Server(unittest.TestCase):
             with self.subTest(name):
                 code, headers, _ = self.get(f"/static/{name}")
                 self.assertEqual((code, headers["Cache-Control"]), (200, "no-store"))
-        self.assertEqual(sorted(FILES), sorted(p.name for p in STATIC.iterdir() if p.name != "index.html"))
+        self.assertEqual(sorted(FILES), sorted(p.name for p in STATIC.iterdir() if p.name not in ("index.html", "play.html")))
 
     def test_start_data_cannot_close_the_script(self):
         text = self.app.page()
@@ -353,6 +353,8 @@ class SeededCases(unittest.TestCase):
     def test_every_case_opens(self):
         self.assertIn("explorer-tour", cases.names())
         for name in cases.names():
+            if play.is_play_case(name):
+                continue                                    # opened by champions play
             with self.subTest(name):
                 case, opening = cases.load_case(name, record_start)
                 Explorer(opening)
