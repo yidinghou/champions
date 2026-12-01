@@ -33,6 +33,7 @@ The explorer comes first, so every later spec has a place to be watched.
 | [012](012-common-sets.md) | Flare Blitz, Rough Skin and the common moves the engine already knows | 004, 008 |
 | [013](013-choose-replacement.md) | I choose who comes in after a faint; the turn panel over the field | 011 |
 | [014](014-knock-off-trick-unburden.md) | Knock Off, Trick, Unburden and the rest of the owner's sand team | 008, 012 |
+| [015](015-hint-while-choosing.md) | A hint while I choose: MCTS's best play for me, and its score on each of my moves | 011, 013 |
 
 ## Template
 
