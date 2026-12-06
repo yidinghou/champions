@@ -173,6 +173,9 @@ pub fn is_slot(item: &Json) -> bool {
 
 /// One output line, and how many iterations it took.
 pub fn search(item: &Json) -> Result<(Json, u64), String> {
+    if item.some("engine").and_then(Json::as_str) == Some("preview") {
+        return crate::preview::run(item);
+    }
     let battle = position(item)?;
     let started = *STARTED.get_or_init(std::time::Instant::now);
     let set = settings(item)?;

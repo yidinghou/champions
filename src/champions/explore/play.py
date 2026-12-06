@@ -26,11 +26,12 @@ from ..engine.steps import board_mon, species_name
 from ..engine.recorder import mon_record
 from ..engine.teams import build_mon
 from ..solver import native, slot
+from ..solver import preview as previewing
 from ..solver.actions import refusal, slot_choices
 from . import api, board, cases, edit
 
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
-FLOOR, CAP_MB, PORT = 1.0, 2000, 8003
+FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 60.0
 MAX_THINK = 120.0               # a live search that nobody stops ends itself after this many seconds
 KEEP_SECONDS = 600              # a stopped search is kept this long, then dropped
 LISTED = 4                      # the engine's options the reveal shows
@@ -289,11 +290,13 @@ class Play:
     """One play session: the team, the opponent, and how the engine thinks. Held by the explorer's server."""
 
     def __init__(self, team_path, team, vs_path, vs, seed=1, floor=FLOOR, cap_mb=CAP_MB, iterations=None, case=None,
-                 new=False, search=None):
+                 new=False, search=None, preview=PREVIEW, preview_iterations=None):
         self.team_path, self.team, self.vs_path, self.vs = Path(team_path), team, vs_path, vs
         self.seed, self.floor, self.cap_mb, self.iterations = seed, floor, cap_mb, iterations
         self.case, self.new = case, new
         self.searches = Searches()
+        self.preview_seconds, self.preview_iterations = preview, preview_iterations
+        self._preview = None                                    # {key, search, born}: the engine's bring, being searched
         self.fixed_search = search or native.solve_slot
 
     # -- what the page starts with
@@ -303,10 +306,66 @@ class Play:
         return {"team": {"path": shown(self.team_path), "name": self.team.get("name") or "Your team", "sets": sets,
                          "bring": prefill(self.team), "new": self.new,
                          "problems": edit.team_problems(sets, sets) if sets else [], "cards": cards_for(sets, 0, sets)},
-                "vs": {"name": self.vs.get("name") or "MCTS", "sets": self.vs["team"], "bring": brought(self.vs),
+                "vs": {"name": self.vs.get("name") or "MCTS", "sets": self.vs["team"],
+                       "bring": [] if self.searching else brought(self.vs), "hidden": self.searching,
                        "cards": cards_for(self.vs["team"], 1)},
                 "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"]} if self.case else None,
                 "think": {"floor": self.floor, "cap_mb": self.cap_mb, "iterations": self.iterations}}
+
+    # -- the engine's bring
+
+    @property
+    def searching(self):
+        """True when the engine chooses its bring by search (the file's bring is shown otherwise)."""
+        return bool(self.preview_iterations or self.preview_seconds)
+
+    def _ensure_preview(self, sets):
+        key = json.dumps(sets, sort_keys=True)
+        if self._preview and self._preview["key"] == key:
+            return self._preview
+        if self._preview:
+            self._preview["search"].kill()
+        try:
+            found = previewing.PreviewSearch(sets, self.vs["team"], budget=self.preview_seconds or PREVIEW,
+                                             iterations=self.preview_iterations, seed=api.SEARCH_SEED)
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            raise api.ApiError(str(e)) from None
+        self._preview = {"key": key, "search": found, "born": time.monotonic(), "sets": sets}
+        return self._preview
+
+    def preview(self, request):
+        """Start (or keep) the engine's bring search on my six as they are. Replies at once with the seconds left."""
+        sets = request.get("sets", self.team["team"])
+        if not (isinstance(sets, list) and all(isinstance(s, dict) for s in sets)):
+            raise api.ApiError("send the sets as a list")
+        if not self.searching:
+            return {"left": None}
+        problems = edit.team_problems(sets, self.team["team"])
+        if problems:
+            raise api.ApiError(problems[0])
+        entry = self._ensure_preview(sets)
+        if self.preview_iterations:
+            return {"left": 0 if entry["search"].result else 1}
+        return {"left": max(0.0, self.preview_seconds - (time.monotonic() - entry["born"]))}
+
+    def _engine_bring(self, sets, seed):
+        """(the engine's four in bring order, what the search thought), or the file's four and None."""
+        if not self.searching:
+            return [dict(self.vs["team"][i]) for i in brought(self.vs)], None
+        entry = self._ensure_preview(sets)
+        try:
+            result = entry["search"].wait()
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            raise api.ApiError(str(e)) from None
+        self._preview = None
+        k, contending = slot.plays([c.p for c in result.cols], seed)
+        top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:SHOWN]
+        six = self.vs["team"]
+        thought = {"iterations": result.iterations, "seconds": result.seconds, "seed": api.SEARCH_SEED, "teams": [sets, six],
+                   "top": [{"bring": [six[i]["species"] for i in result.cols[j].bring], "p": result.cols[j].p} for j in top],
+                   "played": {"bring": [six[i]["species"] for i in result.cols[k].bring], "p": result.cols[k].p,
+                              "contenders": contending}}
+        return [dict(six[i]) for i in result.cols[k].bring], thought
 
     # -- the team
 
@@ -340,7 +399,7 @@ class Play:
 
     # -- a game
 
-    def teams_for(self, bring, sets=None):
+    def teams_for(self, bring, sets=None, theirs=None):
         """([my sets, then the opponent's], in bring order). The sets I send win over the file's, but a case-only hp
         stays with its Pokémon."""
         mine = sets if sets is not None else self.team["team"]
@@ -354,7 +413,7 @@ class Play:
             if "hp" in held.get(spec.get("species"), {}) and "hp" not in spec:
                 spec["hp"] = held[spec["species"]]["hp"]
             picked.append(spec)
-        theirs = [dict(self.vs["team"][i]) for i in brought(self.vs)]
+        theirs = theirs if theirs is not None else [dict(self.vs["team"][i]) for i in brought(self.vs)]
         return [picked, theirs]
 
     def start(self, request):
@@ -367,13 +426,14 @@ class Play:
         seed = request.get("seed", self.seed)
         if isinstance(seed, bool) or not isinstance(seed, int):
             raise api.ApiError("seed must be an integer")
-        teams = self.teams_for(request.get("bring"), sets)
+        theirs, thought = self._engine_bring(sets, seed)
+        teams = self.teams_for(request.get("bring"), sets, theirs)
         try:
             from ..engine.recorder import record_start
             opening = cases.build(teams, turn_seed(seed, 0), "the teams", record_start)
         except cases.CaseError as e:
             raise api.ApiError(str(e)) from None
-        return {**api.start_node(opening), "seed": seed, "teams": teams}
+        return {**api.start_node(opening), "seed": seed, "teams": teams, "preview": thought}
 
     # -- a turn
 
@@ -560,6 +620,8 @@ class Play:
             return self.check(request)
         if path == "/api/play/save":
             return self.save(request)
+        if path == "/api/play/preview":
+            return self.preview(request)
         if path == "/api/play/start":
             return self.start(request)
         if path == "/api/play/think":
@@ -578,6 +640,13 @@ def replay(record, search=native.solve_slot):
     iterations}]}. Yields (the turn's step reply, the search's result) for each turn: the same turns, and each search
     rerun at the iterations it reached gives the same mix."""
     from ..engine.recorder import record_start
+    thought = record.get("preview")
+    if thought:                                  # the engine's bring, searched again at its count, must be the same four
+        again = previewing.solve_preview(*thought["teams"], iterations=thought["iterations"], seed=thought["seed"])
+        k, _ = slot.plays([c.p for c in again.cols], record["seed"])
+        six = thought["teams"][1]
+        if [six[i]["species"] for i in again.cols[k].bring] != thought["played"]["bring"]:
+            raise ValueError("the engine's bring has drifted: searched again, it brings other Pokémon")
     opening = cases.build(record["teams"], turn_seed(record["seed"], 0), "the record", record_start)
     battle = opening.battle
     for turn in record["turns"]:
@@ -602,7 +671,8 @@ def make_play(team_arg=None, case=None, vs=None, seed=1, **think):
         if saved.exists():                                      # a saved edit: the case file itself is never written
             mine = read_team(saved)
         vs_path = find_team(data["vs"])
-        think = {**think, "iterations": data.get("think_iterations")}
+        think = {**think, "iterations": data.get("think_iterations"), "preview_iterations": data.get("preview_iterations"),
+                 "preview": 0}
         return Play(saved, mine, vs_path, read_team(vs_path), seed, case=data, **think)
     path = Path(team_arg)
     if path.exists():

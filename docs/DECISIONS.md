@@ -318,3 +318,17 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   six when outside them. Buttons carry no numbers and no "not expected"; 042's option shares and second view are gone.
 - **Gone:** `champions play --engine` and `--workers`, `expected` on menu options.
 - **Tree size.** A node here is about 12 KB at most; the 2,000 MB cap is about 160,000 nodes (`BYTES_PER_SLOT_NODE`).
+
+## 044 · Team preview: the engine's bring is searched, and hidden until Start
+
+- **180 brings a side** (`solver/preview.brings`, defined once and sent to Rust): four of six, two of them lead, one of the
+  other two first. The Rust search (`rust/src/preview.rs`) learns a mix over its brings against a mix over mine by regret
+  matching over the bring × bring table, playing each pairing out from its opening with the greedy playout. Rust only
+  (constitution 2); the same seed and count give the same result.
+- **It searches my six as they are** (`POST /api/play/preview`), never my bring; other sixes drop it and start again.
+  `start` waits for the search's budget (60 s, `--preview`), plays its bring by 016's rule with the game's seed, and keeps
+  `preview` with the game: iterations, seconds, seed, the six brings with the biggest shares, and the one played.
+- **Hidden:** the page shows its six cards without bring numbers and "MCTS is choosing its four."; pressed early, Start
+  counts down. `--preview 0`, and a case with no `preview_iterations`, bring the team file's four, shown.
+- **Replay** searches again at the recorded count and reports "drifted" when it brings other Pokémon.
+- **Speed.** Playouts are short, so 50,000 iterations take about 3 s: a 60 s budget runs about a million.

@@ -1,0 +1,61 @@
+# 017 Team preview: the engine's bring stays hidden, and a minute of search chooses it
+
+Depends on 011 (play against the engine) and 016 (the play rule). The owner, 2026-12-02: team preview gave the
+engine's plan away, and its four should be chosen, "maybe 1 minute".
+
+## What
+
+- **At team preview I see the engine's six, but not which four it brings, or which two lead.** Its cards carry no
+  bring numbers, and the bring row reads "MCTS is choosing its four." They show on the field when the game starts.
+- **The engine chooses by search, for a minute, while I choose mine.**
+  - Each side has 180 brings: which four of six (15), which two of them lead (6), and which of the other two comes in
+    first (2).
+  - The search learns a mix over its brings against a mix over mine, playing each pairing out from its opening.
+- **It searches my six as they are, never my bring.** Other sixes start it again.
+- **If I press Start early, the button counts down:** "Start · MCTS is still choosing its four (23 s)".
+- **It plays its choice by 016's rule,** with the game's seed.
+- **What it thought is kept with the game:** its top brings, and the one it brought.
+
+## Why
+
+- **Team preview gave the engine's plan away.** It read "MCTS brings: Charizard and Farigiraf to lead, then Garchomp
+  and Incineroar", so I chose my four knowing its four. In a real game, both sides choose blind.
+- **The engine's bring wasn't chosen at all.** It was the team file's four, the ones a tournament player happened to
+  bring, whatever six I had.
+- **Searched, its leads depend on mine:** Charizard + Venusaur against `mine.json`, and Charizard + Incineroar against
+  `mine-sand.json`.
+
+## Default
+
+In a 40-game screen, with seats swapped and both sides using the same search for their turns, the searched bring beat
+the team file's bring 26–14. So the search is the default. It runs for 60 seconds (`--preview 60`), the owner's
+"maybe 1 minute". `--preview 0` brings the team file's four, shown.
+
+## Case
+
+`play-preview`: `python3 -m champions play --case play-preview`. Seed 1, 20,000 iterations a turn, and the preview
+search fixed at 50,000 iterations. Its look-for lines are in `cases/play-preview.json`. Watch:
+- the engine's six, with no bring numbers, and "MCTS is choosing its four.";
+- at Start, leads that aren't its file's: Charizard and Venusaur;
+- `play-hint`, which fixes no preview count, still shows the file's bring.
+
+## Contracts
+
+- **`POST /api/play/preview`** {`sets`} starts the preview search on my six as they are. It replies at once with
+  `left`, the seconds left, or null when there is no search. The same six keep their search; other sixes drop it.
+- **`POST /api/play/start`** waits for that search's budget, starting it on my six if nothing asked first, then plays
+  the engine's bring by 016's rule. The game keeps what it thought as `preview`:
+  - `iterations`, `seconds` and `seed`;
+  - `top`: its 6 brings with the biggest shares;
+  - `played`: {`bring`, `p`, `contenders`}.
+- **Replay** reruns the preview search at its count, and checks it brings the same four.
+- **`champions play --preview SECONDS`:** 60 by default, and 0 for the file's bring. A play case has
+  `preview_iterations`.
+- **The preview search lives in Rust only.** The list of 180 brings is defined once, in Python, and sent to it.
+
+## Non-goals
+
+- Hiding the engine's back two on the field until they come in.
+- Hiding the engine's sets: both teams stay open, as a team sheet is.
+- A hint at preview, for my own bring.
+- Showing what the preview search thought on the page: it is kept in the game and its saved file (020).

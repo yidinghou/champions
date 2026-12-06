@@ -79,7 +79,7 @@ fn parse_sp(v: Option<&Json>) -> Result<[i64; 6], String> {
     Ok(out)
 }
 
-fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
+pub fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
     let (name, short_ability): (&str, Option<&str>) = match spec {
         Json::Str(s) => match s.split_once(':') {
             Some((a, b)) => (a, Some(b)),
@@ -211,6 +211,25 @@ pub fn build_battle(teams: &Json, seed: u64, format: &str) -> Result<Battle, Str
         winner: None,
         record: true,
     })
+}
+
+/// A doubles battle from two teams already built, in bring order: the first two of each lead.
+pub fn battle_of(teams: [Vec<Mon>; 2], seed: u64) -> Battle {
+    let [mine, theirs] = teams;
+    let side = |team: Vec<Mon>| {
+        let active = (0..2).map(|i| (i < team.len()).then_some(i)).collect();
+        Side { team, active, conditions: Vec::new(), mega_used: false }
+    };
+    Battle {
+        sides: [side(mine), side(theirs)],
+        rng: Random::new(seed),
+        doubles: true,
+        arena: Arena::default(),
+        turn: 0,
+        log: Vec::new(),
+        winner: None,
+        record: false,
+    }
 }
 
 /// Check the teams, then bring the leads in: all are on the field, then what their arrival sets off, fastest first.

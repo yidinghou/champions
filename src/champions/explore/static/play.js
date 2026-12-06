@@ -41,6 +41,16 @@ async function setDraft(sets) {
   const r = await api('/api/play/check', {sets, side: 0});
   Object.assign(G.mine, {sets, cards: r.cards, problems: r.problems, each: r.each});
   G.bring = G.bring.filter(i => i < sets.length);
+  await searchBring();
+}
+// the engine chooses its four by search while I choose mine: ask for it on my six as they are
+async function searchBring() {
+  const {sets, problems} = G.mine;
+  if (!D.vs.hidden || problems.length || sets.length < 4) return;
+  try {
+    const r = await api('/api/play/preview', {sets});
+    G.previewEnd = r.left == null ? 0 : Date.now() + r.left * 1000;
+  } catch (e) { G.error = e.message; }
 }
 function randomTeam() {
   const picked = [], sets = [];
@@ -123,6 +133,12 @@ function teamBar() {
 }
 const joinNames = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
+// pressing Start before the engine has chosen: the button counts down what is left
+const waiting = () => {
+  const left = Math.ceil((G.previewEnd - Date.now()) / 1000);
+  return G.busy === 'Starting…' && D.vs.hidden && left > 0 ? ` · MCTS is still choosing its four (${left} s)` : '';
+};
+
 function teamScreen() {
   const {cards, savedCards, sets, problems} = G.mine, ready = G.bring.length === 4;
   const full = G.bring.length >= 4;
@@ -135,6 +151,7 @@ function teamScreen() {
   }).join('');
   const theirs = D.vs.cards.map((m, i) => {
     const n = D.vs.bring.indexOf(i) + 1;
+    if (D.vs.hidden) return monCard(m, m, 1, null, null, null, {badge: '', cls: ''});
     return monCard(m, m, 1, null, null, null, {badge: n ? `<span class="bnum foe on">${n}</span>` : '<span class="bnum foe off">not bringing</span>',
       cls: n ? 'foebring' : 'out'});
   }).join('');
@@ -149,8 +166,8 @@ function teamScreen() {
         <button class="btn ghost sm random" data-act="random" ${G.busy ? 'disabled' : ''} title="a common Pokémon for each slot, each with a common set">${DIE} Random team</button></div>
       <p class="brings">${esc(under)}</p>${mineHtml || '<p class="tag">No team yet: draw one.</p>'}</div>
       <div><div class="side-head"><div class="side-title foe">Player 2 · ${esc(D.vs.name)} <span class="tag">MCTS</span></div></div>
-      <p class="brings">MCTS brings: <b>${esc(lead)}</b></p>${theirs}</div></div>
-    <div class="startbar"><button class="btn" data-act="start" ${ready && !problems.length && !draftChanged() && !G.busy && G.mine.sets.length >= 4 ? '' : 'disabled'}>Start</button>
+      <p class="brings">${D.vs.hidden ? 'MCTS is choosing its four.' : `MCTS brings: <b>${esc(lead)}</b>`}</p>${theirs}</div></div>
+    <div class="startbar"><button class="btn" data-act="start" ${ready && !problems.length && !draftChanged() && !G.busy && G.mine.sets.length >= 4 ? '' : 'disabled'}>Start${waiting()}</button>
       <span class="tag">${esc(why)}</span><span class="err">${esc(G.error)}</span></div></div>`;
 }
 
@@ -190,14 +207,16 @@ function playTurn(node, from, to, autoplay) {
 async function begin() {
   G.error = '';
   G.mine.sets = clone(G.mine.sets);
+  const tick = setInterval(() => { if (!G.game) render(); }, 1000);
   await run('Starting…', async () => {
     const start = await api('/api/play/start', {bring: G.bring, seed: G.seed});
-    G.game = {node: nodeOf(start), record: {seed: G.seed, teams: start.teams, turns: []}, t: null, picks: [], mega: [], tab: [],
+    G.game = {node: nodeOf(start), record: {seed: G.seed, teams: start.teams, preview: start.preview, turns: []}, t: null, picks: [], mega: [], tab: [],
       step: null, last: null, log: [], player: null, busy: false, error: ''};
     skeleton();
     view.key = 'game';
     playTurn(G.game.node, 'Leads', nameOf(0), true);
   });
+  clearInterval(tick);
   if (G.game) { render(); think(); }
 }
 
@@ -533,10 +552,11 @@ function again() {
   G.seed += SEED_NEXT;
   G.game = null; view.key = null; G.saved = '';
   render();
+  searchBring().then(render);
 }
 const act = {
   random: () => randomTeam(), start: begin, save, discard, undo: ({i}) => undo(+i),
-  teams: () => { G.game = null; view.key = null; render(); },
+  teams: () => { G.game = null; view.key = null; render(); searchBring().then(render); },
   again, retry: () => think(), lock,
   mega({s}) { const g = G.game; g.mega[+s] = !g.mega[+s]; render(); },
   tab({s, v}) { G.game.tab[+s] = v; render(); },
@@ -569,4 +589,4 @@ addEventListener('keydown', e => {
 addEventListener('resize', () => { if (G.game && G.game.player) G.game.player.relayout(); });
 
 renderCase();
-if (D.team.new && !D.team.sets.length) randomTeam(); else render();
+if (D.team.new && !D.team.sets.length) randomTeam(); else { render(); searchBring().then(render); }

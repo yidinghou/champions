@@ -10,6 +10,7 @@ mod json;
 mod mcts;
 mod moves;
 mod policy;
+mod preview;
 mod prior;
 mod restore;
 mod rng;
