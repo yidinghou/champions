@@ -1,0 +1,95 @@
+{
+  "mode": "play",
+  "title": "Every attack is searched: Head Smash, Flip Turn and each Pokémon a pivot can send in have rows of their own",
+  "look_for": [
+    "Preview: bring Basculegion Male, Archaludon, Grimmsnarl and Charizard, in that order. Start. 'What will Basculegion Male do?' offers Flip Turn, Protect, Psychic Fangs and Head Smash, each aimable at either foe, and no button carries a number or a tag.",
+    "Click Flip Turn, then Player 2's Farigiraf: the panel asks 'Then send in:' with Grimmsnarl and Charizard, one button each. Press Back.",
+    "Press Hint: 'as of 20,000 iterations (this case fixes it)', 'value +0.56', six bars. The first is Basculegion Male Head Smash -> Charizard + Archaludon Electro Shot -> Charizard, 60% · +0.65, '★ best reply'; then Head Smash -> Charizard + Archaludon ⇄ Charizard (36% · +0.57), Head Smash -> Charizard + Protect (1.4% · +0.33), and Flip Turn -> Charizard, sending in Charizard + Electro Shot -> Charizard (1.2% · +0.46), + Archaludon ⇄ Charizard (0.7% · +0.51), and Head Smash -> Charizard + Draco Meteor -> Farigiraf (0.3% · +0.54).",
+    "The two Flip Turn rows read 'sending in Charizard': the pivot's send-in is in the label, as it is on the buttons, so 'sending in Grimmsnarl' would be a different row.",
+    "Open 'Matrix: my rows against its': its first column is Charizard (Mega) Protect + Farigiraf Thunderbolt -> Archaludon (41%), then Thunderbolt -> Basculegion Male (18%), the same without the Mega (17% and 7.3%), Trick Room (6.0%) and Charizard (Mega) Weather Ball -> Archaludon + Thunderbolt -> Archaludon (2.6%). Lock in the first row: the field plays the Mega's sun, Protect, Head Smash (blocked by Protect, so Basculegion Male is locked into it), Electro Shot charging and Thunderbolt on Archaludon (23)."
+  ],
+  "seed": 3,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000
+}

@@ -1,0 +1,95 @@
+{
+  "mode": "play",
+  "title": "The owner's line: Parting Shot sends in Pelipper, and the search finds it among every move",
+  "look_for": [
+    "Preview: bring Grimmsnarl, Archaludon, Pelipper and Charizard, in that order. Start. The panel asks 'What will Grimmsnarl do?' with Fight and Switch tabs; Light Screen, Reflect, Parting Shot and Fake Out are all offered, and no button carries a number or a tag.",
+    "Press Hint: 'as of 20,000 iterations (this case fixes it)', 'value +0.70', and six bars. The first is Grimmsnarl Parting Shot -> Charizard, sending in Pelipper + Archaludon Electro Shot -> Charizard, 98% · +0.77, tagged '★ best reply'; then the same Parting Shot with Draco Meteor -> Farigiraf (0.9% · +0.58) and with Protect (0.7% · +0.60), Fake Out -> Charizard + Electro Shot -> Charizard (0.5% · +0.73), Parting Shot -> Farigiraf, sending in Pelipper + Electro Shot -> Charizard (0.1% · +0.68), and Reflect + Electro Shot -> Charizard (0.1% · +0.55).",
+    "Click Parting Shot on Grimmsnarl's own panel: it asks for a foe, then 'Then send in:' with Pelipper and Charizard; press '← back'. Click the first bar instead: both Pokémon's picks fill in, the summary line reads 'Grimmsnarl Parting Shot → Charizard, sending in Pelipper + Archaludon Electro Shot → Charizard · 98% · +0.77', and sending in Charizard would be a different row.",
+    "Open 'Matrix: my rows against its': its columns are Charizard ⇄ Incineroar + Farigiraf Thunderbolt -> Grimmsnarl (70%), Charizard (Mega) Weather Ball -> Archaludon + Thunderbolt -> Grimmsnarl (20%), the same switch with Protect (6.7%), the Mega with Protect (1.9%), Solar Beam (0.8%) and Mega Solar Beam (0.3%). The first row against the first column reads +0.66 over 7198 tries, and against the second column +0.97.",
+    "Lock in. The card reads 'MCTS: Charizard ⇄ Incineroar + Farigiraf Thunderbolt -> Grimmsnarl, its top pick (69.7%)'. The field plays the switch (Incineroar is sent out), Parting Shot (Incineroar's Dark type blocks a Prankster move, so nobody is sent in), Electro Shot charging (no rain: Archaludon's Sp. Atk rises by 1) and Thunderbolt on Grimmsnarl (44). The card reads 'Your pick scores +0.77 against its mix', the best reply it found for you."
+  ],
+  "seed": 3,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000
+}

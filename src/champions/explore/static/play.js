@@ -1,5 +1,5 @@
 // The play page: my team and the bring on one screen, then a battle against the engine's search. The page works out
-// no rule: the menu, the legal pairs, the "not expected" tags, who comes in after a faint and what the engine did all
+// no rule: the menu, the legal pairs, who comes in after a faint and what the engine did all
 // come from /api/play/*. The cards, the set editor and the turn player are the explorer's own.
 import {$, D, esc, num, sprite, moveChip} from './chips.js';
 import {monCard, DIE} from './board.js';
@@ -27,7 +27,7 @@ async function api(path, body) {
 // ---- words the page uses for choices (the engine's slot views) ----
 export function slotText(v) {
   if (v.switch) return `${v.mon} ⇄ ${v.switch}`;
-  return `${v.mon}${v.mega ? ' (Mega)' : ''} ${v.move}${v.target ? ` → ${v.target}` : ''}${v.pivot ? `, then ${v.pivot}` : ''}`;
+  return `${v.mon}${v.mega ? ' (Mega)' : ''} ${v.move}${v.target ? ` → ${v.target}` : ''}${v.pivot ? `, sending in ${v.pivot}` : ''}`;
 }
 export const comboText = views => views.map(slotText).join(' + ');
 const pctText = p => `${(p * 100).toFixed(1)}%`;
@@ -241,7 +241,6 @@ const liveOpts = (s, g) => {
   const want = !!G.game.mega[s] && canMega(s), live = g.opts.filter(k => !!menu(s)[k].view.mega === want);
   return live.length ? live : g.opts;
 };
-const anyExpected = (s, ks) => ks.some(k => menu(s)[k].expected);
 const distinct = (s, ks, key) => [...new Map(ks.map(k => [key(menu(s)[k]), k])).values()];
 const targetKey = o => JSON.stringify(o.choice.target);
 const pivotKey = o => String(o.choice.pivot_to);
@@ -288,38 +287,17 @@ function showAim() {                       // outline the foes the move can hit,
   const g = G.game, box = $('#field');
   if (!box) return;
   box.querySelectorAll('.fslot.aim').forEach(e => e.classList.remove('aim'));
-  box.querySelectorAll('.aimtag').forEach(e => e.remove());
   if (!g || !g.step || g.step.stage !== 'target') return;
   const {s, live} = g.step;
   for (const k of distinct(s, live, targetKey)) {
     const t = menu(s)[k].choice.target, el = t && box.querySelector(`.fslot[data-s="${t[0]}"][data-n="${t[1]}"]`);
     if (!el) continue;
     el.classList.add('aim');
-    if (!anyExpected(s, live.filter(j => targetKey(menu(s)[j]) === targetKey(menu(s)[k])))) {
-      el.insertAdjacentHTML('beforeend', '<span class="notexp aimtag">not expected</span>');
-    }
   }
 }
 
-const neTag = ok => (ok ? '' : '<span class="notexp">not expected</span>');
-
 // ---- the hint: a snapshot of the engine's running search, read for my side on request ----
 const share = p => (p >= .1 ? `${Math.round(p * 100)}%` : `${(p * 100).toFixed(1)}%`);
-// the hint's pairs that agree with the picks made for my other Pokémon
-const rowsFor = s => G.game.hint.rows.filter(r => G.game.picks.every((k, i) => i === s || k == null || r.pick[i] === k));
-// the share and the best score of some options of slot s, or null if the search never scored them
-function statsOf(s, ks) {
-  if (!G.game.hint) return undefined;
-  const rows = rowsFor(s), total = rows.reduce((a, r) => a + r.p, 0), mine = rows.filter(r => ks.includes(r.pick[s]));
-  if (!mine.length) return null;
-  return {p: total ? mine.reduce((a, r) => a + r.p, 0) / total : 0, score: Math.max(...mine.map(r => r.score))};
-}
-// what a button shows: its numbers once a hint is read, else its "not expected" tag when it has no numbers
-function figures(s, ks) {
-  const st = statsOf(s, ks);
-  if (st === undefined) return neTag(anyExpected(s, ks));
-  return st === null ? neTag(false) : `<span class="sub2 nums">${share(st.p)} &middot; ${num(st.score)}</span>`;
-}
 function slotPanel(s) {
   const g = G.game, who = menu(s)[0].view.mon, user = menu(s)[0].view.user;
   const tab = g.tab[s] || 'fight', mega = canMega(s)
@@ -328,27 +306,27 @@ function slotPanel(s) {
   if (g.step && g.step.stage === 'target') {
     body = `<p class="tag">Click a foe on the field, or pick here</p><div class="cmd">${distinct(s, g.step.live, targetKey).map(k => {
       const o = menu(s)[k], same = g.step.live.filter(j => targetKey(menu(s)[j]) === targetKey(o));
-      return `<button class="opt ${anyExpected(s, same) ? '' : 'ne'}" data-act="aimat" data-key='${esc(targetKey(o))}'>${sprite(o.view.target_species)}<b>${esc(o.view.target)}</b>${figures(s, same)}</button>`;
+      return `<button class="opt" data-act="aimat" data-key='${esc(targetKey(o))}'>${sprite(o.view.target_species)}<b>${esc(o.view.target)}</b></button>`;
     }).join('')}</div>`;
   } else if (g.step && g.step.stage === 'pivot') {
     body = `<p class="tag">Then send in:</p><div class="cmd">${distinct(s, g.step.live, pivotKey).map(k => {
       const o = menu(s)[k], same = g.step.live.filter(j => pivotKey(menu(s)[j]) === pivotKey(o));
       const card = o.choice.pivot_to != null ? g.node.board[0][o.choice.pivot_to] : g.node.board[0].find(c => c.name === o.view.pivot_default);
-      return `<button class="opt ${anyExpected(s, same) ? '' : 'ne'}" data-act="pivotto" data-k="${k}">${sprite(card.species)}<b>${esc(card.name)}</b>
-        <span class="sub2">${card.hp}/${card.max} HP</span>${figures(s, same)}</button>`;
+      return `<button class="opt" data-act="pivotto" data-k="${k}">${sprite(card.species)}<b>${esc(card.name)}</b>
+        <span class="sub2">${card.hp}/${card.max} HP</span></button>`;
     }).join('')}</div>`;
   } else if (tab === 'switch') {
     const sw = menu(s).map((o, k) => [o, k]).filter(([o]) => o.choice.switch != null);
     body = `<div class="cmd">${sw.map(([o, k]) => {
       const card = g.node.board[0][o.choice.switch];
-      return `<button class="opt ${o.expected ? '' : 'ne'}" data-act="pick" data-k="${k}">${sprite(card.species)}<b>${esc(card.name)}</b>
-        <span class="sub2">${card.hp}/${card.max} HP</span>${figures(s, [k])}</button>`;
+      return `<button class="opt" data-act="pick" data-k="${k}">${sprite(card.species)}<b>${esc(card.name)}</b>
+        <span class="sub2">${card.hp}/${card.max} HP</span></button>`;
     }).join('') || '<span class="tag">Nobody to switch to.</span>'}</div>`;
   } else {
     body = `<div class="cmd">${groups(s).map((gr, gi) => {
       const live = liveOpts(s, gr), v = gr.view;
-      return `<button class="opt ${anyExpected(s, live) ? '' : 'ne'}" data-act="move" data-gi="${gi}">${moveChip({move: v.move, type: v.type, cat: v.cat, bp: v.bp})}
-        <span class="sub2">PP ${esc(ppOf(user, gr.id))}</span>${figures(s, live)}</button>`;
+      return `<button class="opt" data-act="move" data-gi="${gi}">${moveChip({move: v.move, type: v.type, cat: v.cat, bp: v.bp})}
+        <span class="sub2">PP ${esc(ppOf(user, gr.id))}</span></button>`;
     }).join('')}</div>`;
   }
   const tabs = g.step ? `<button class="btn ghost sm" data-act="cancel">&larr; back</button>`
@@ -359,19 +337,28 @@ function slotPanel(s) {
 }
 
 const rowKey = pick => pick.join(',');
-const rowView = r => r.pick.map((k, s) => menu(s)[k].view);
+const rowView = r => r.combo.map((k, s) => menu(s)[k].view);
+const cellText = v => (v == null ? '·' : num(v));
+const shade = v => (v == null ? '' : `style="background:color-mix(in srgb, ${v >= 0 ? 'var(--me)' : 'var(--foe)'} ${Math.round(Math.min(1, Math.abs(v)) * 45)}%, transparent)"`);
+// the turn's Matrix: my rows against its columns, the mean result of each cell (its tries beneath), my pick's row and its
+// played column marked
+function matrixTable(t) {
+  const {row, col} = t.played;
+  const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(comboText(c.view))}">${share(c.p)}<span>${esc(comboText(c.view))}</span></th>`).join('');
+  const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th>${share(r.p)}<span>${esc(comboText(r.view))}</span></th>${
+    t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" ${shade(v)}>${cellText(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
+  return `<div class="mxwrap"><table class="mx"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
 function hintBlock() {
   const g = G.game, h = g.hint;
   if (!h) return g.hinting ? '<p class="tag">Reading the search…</p>' : '';
-  const order = h.rows.map((r, i) => [r, i]).sort((a, b) => b[0].p - a[0].p || a[1] - b[1]).map(([r]) => r), top = order.slice(0, 3);
-  const best = h.rows.reduce((a, r) => (!a || r.score > a.score || (r.score === a.score && r.p > a.p) ? r : a), null);
-  const shown = best && !top.includes(best) ? [...top, best] : top;
   const when = h.stopped_by === 'fixed' ? `as of ${h.iterations.toLocaleString('en-US')} iterations (this case fixes it)`
     : h.stopped_by === 'peek' ? `as of ${kilo(h.iterations)} iterations &middot; ${h.seconds.toFixed(1)} s`
     : `as of ${kilo(h.iterations)} iterations &middot; stopped at its cap`;
-  const bars = shown.map(r => `<button class="hbar" data-act="usepair" data-pair="${rowKey(r.pick)}"><span class="hp">${share(r.p)}</span>
-    <span class="hl">${esc(comboText(rowView(r)))}</span><span class="hs">${num(r.score)}${r === best ? ' <b class="star">&#9733; best reply to its mix</b>' : ''}</span></button>`).join('');
-  return `<div class="hint"><div class="hh"><b>MCTS would play for you</b><span class="tag">${when} &middot; value ${num(h.value)}</span></div>${bars}</div>`;
+  const bars = h.options.map((r, i) => `<button class="hbar" data-act="usepair" data-pair="${rowKey(r.combo)}"><span class="hp">${share(r.p)}</span>
+    <span class="hl">${esc(comboText(rowView(r)))}</span><span class="hs">${num(r.score)}${i === h.best ? ' <b class="star">&#9733; best reply</b>' : ''}</span></button>`).join('');
+  return `<div class="hint"><div class="hh"><b>MCTS would play for you</b><span class="tag">${when} &middot; value ${num(h.value)}</span></div>${bars}
+    <details class="mxbox"><summary>Matrix: my rows against its</summary>${matrixTable(h.table)}</details></div>`;
 }
 async function hint() {
   const g = G.game;
@@ -384,10 +371,10 @@ async function hint() {
   render();
 }
 function usePair(key) {
-  const g = G.game, row = g.hint.rows.find(r => rowKey(r.pick) === key);
+  const g = G.game, row = g.hint.options.find(r => rowKey(r.combo) === key);
   if (!row) return;
-  g.picks = row.pick.slice();
-  g.mega = row.pick.map((k, s) => !!menu(s)[k].view.mega);
+  g.picks = row.combo.slice();
+  g.mega = row.combo.map((k, s) => !!menu(s)[k].view.mega);
   g.step = null;
   render();
 }
@@ -396,14 +383,14 @@ function picksLine() {
   const g = G.game;
   return g.picks.map((k, s) => {
     const o = menu(s)[k];
-    return `<div class="pk"><span>${esc(slotText(o.view))}</span>${g.hint ? '' : neTag(o.expected)}<button data-act="change" data-s="${s}">change</button></div>`;
+    return `<div class="pk"><span>${esc(slotText(o.view))}</span><button data-act="change" data-s="${s}">change</button></div>`;
   }).join('') + summaryLine();
 }
 function summaryLine() {
   const g = G.game;
   if (!g.hint || g.picks.length < slots() || g.picks.some(k => k == null)) return '';
-  const row = g.hint.rows.find(r => rowKey(r.pick) === rowKey(g.picks));
-  return `<div class="pk sum"><b>${esc(comboText(g.picks.map((k, s) => menu(s)[k].view)))}</b>${row ? ` &middot; ${share(row.p)} &middot; ${num(row.score)}` : ' &middot; never searched'}</div>`;
+  const row = g.hint.options.find(r => rowKey(r.combo) === rowKey(g.picks));
+  return `<div class="pk sum"><b>${esc(comboText(g.picks.map((k, s) => menu(s)[k].view)))}</b>${row ? ` &middot; ${share(row.p)} &middot; ${num(row.score)}` : ' &middot; not among its top six'}</div>`;
 }
 
 // the question when one of mine fainted and others wait: one question per empty slot, a button per waiting Pokémon
@@ -497,16 +484,18 @@ function thoughtLine(t) {
 function lastCard() {
   const g = G.game, L = g.last;
   if (!L) return '';
-  const {r} = L, rv = r.reveal;
+  const {r} = L, rv = r.reveal, e = r.engine;
   const bars = rv.options.map(o => `<div class="bar2 ${o.played ? 'played' : ''}"><span>${pctText(o.p)}${o.played ? ' ★' : ''}</span>
     <div class="track"><i style="width:${Math.min(100, o.p * 100)}%"></i><span>${esc(comboText(o.view))}</span></div></div>`).join('');
-  const yours = rv.yours ? `Your pick scores ${num(rv.yours.score)} against its mix; the best reply it found for you, ${esc(comboText(rv.best.view))}, scores ${num(rv.best.score)}.`
-    : "Your pick wasn't on its shortlist for you, so it never searched it.";
+  const yours = rv.yours ? `Your pick scores ${num(rv.yours.score)} against its mix` : 'Your pick was never tried, so it has no score';
+  const best = rv.best ? `; the best reply it found for you, ${esc(comboText(rv.best.view))}, scores ${num(rv.best.score)}.` : '.';
+  const how = e.contenders === 1 ? `its top pick (${pctText(e.p)})` : `drawn from its top ${e.contenders} (${pctText(e.p)})`;
   return `<h2>Turn ${r.record.turn}</h2><div class="said"><b>You:</b> ${esc(L.you)}</div>${L.comes ? `<div class="said"><b></b>${esc(L.comes)}</div>` : ''}
-    <div class="said"><b>MCTS:</b> ${esc(L.them)}, drawn from its mix (${pctText(r.engine.p)})</div>
+    <div class="said"><b>MCTS:</b> ${esc(L.them)}, ${how}</div>
     <div class="thought">${esc(thoughtLine(r.thought))}</div>
     <details><summary>What MCTS was thinking</summary><p class="said">Its value from your side: <b>${num(rv.value)}</b></p>
-      <div class="bars">${bars}</div><p class="said">${yours}</p></details>`;
+      <div class="bars">${bars}</div><p class="said">${yours}${best}</p>
+      <p class="tag">The Matrix: my rows against its columns, the mean result of each cell and how often it was tried.</p>${matrixTable(rv.table)}</details>`;
 }
 function logCard() {
   const g = G.game;

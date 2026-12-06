@@ -15,7 +15,7 @@ from champions.engine.recorder import record_start
 from champions.engine.replay import restore
 from champions.explore import api, cases, edit, play
 from champions.explore.server import Explorer, serve
-from champions.solver import actions
+from champions.solver import actions, slot
 from tests.rust_support import needs_rust
 
 FAST = 300                  # the engine's iterations in these tests
@@ -33,9 +33,9 @@ def fresh(case="play-tour", iterations=FAST, **kw):
 class Rules(unittest.TestCase):
     def test_the_draw_follows_the_seed_rule(self):
         self.assertAlmostEqual(__import__("random").Random(play.turn_seed(1, 1)).random(), 0.5812, places=4)
-        self.assertEqual(play.draw([0.5, 0.5], play.turn_seed(1, 1)), 1)             # 0.5812 passes the first 0.5
-        self.assertEqual(play.draw([0.7, 0.3], play.turn_seed(1, 1)), 0)
-        self.assertEqual(play.draw([0.1, 0.2, 0.7], 5), play.draw([0.1, 0.2, 0.7], 5))
+        self.assertEqual(slot.plays([0.5, 0.5], play.turn_seed(1, 1)), (1, 2))        # 0.5812 passes the first 0.5
+        self.assertEqual(slot.plays([0.7, 0.3], play.turn_seed(1, 1)), (0, 1))        # 0.3 is under half of 0.7
+        self.assertEqual(slot.plays([0.4, 0.6], 5), slot.plays([0.4, 0.6], 5))
 
     def test_a_team_file_is_checked_when_the_command_starts(self):
         with tempfile.TemporaryDirectory() as d:
@@ -167,14 +167,11 @@ class Turn(unittest.TestCase):
         self.assertEqual(pairs, legal)
         self.assertEqual(len(thought["pairs"]), 158)
 
-    def test_expected_is_exactly_what_the_search_has_for_me(self):
+    def test_every_option_is_a_real_option_with_no_expected_tag(self):
         thought = self.think()
-        by = {(o["view"].get("move") or o["view"].get("switch"), o["view"]["mega"] if "mega" in o["view"] else None): o["expected"]
-              for slot in thought["menu"] for o in slot}
-        for name in ("Light Screen", "Reflect", "Weather Ball", "Solar Beam"):
-            self.assertFalse(any(o["expected"] for slot in thought["menu"] for o in slot if o["view"].get("move") == name))
-        self.assertTrue(by[("Fake Out", False)])
-        self.assertTrue(all(o["expected"] for o in thought["menu"][0] if "switch" in o["view"]))
+        self.assertTrue(all("expected" not in o for slot in thought["menu"] for o in slot))
+        for name in ("Light Screen", "Reflect", "Weather Ball", "Solar Beam"):          # 015's search cut these
+            self.assertTrue(any(o["view"].get("move") == name for slot in thought["menu"] for o in slot))
 
     def test_a_pick_outside_the_menu_or_the_pairs_is_refused(self):
         thought = self.think()
@@ -214,14 +211,22 @@ class Turn(unittest.TestCase):
         self.assertEqual(len(self.session.searches), 0)                  # dropped once locked
         self.assertEqual(sum(1 for o in reply["reveal"]["options"] if o["played"]), 1)
         self.assertEqual(reply["engine"]["choices"], reply["record"]["col"])
+        self.assertGreaterEqual(reply["engine"]["contenders"], 1)
+        self.assertGreater(reply["engine"]["p"], 0)
         with self.assertRaisesRegex(api.ApiError, "gone"):
             self.session.lock({"search": thought["search"], "state": self.start["state"], "row": row})
 
-    def test_a_pick_off_the_shortlist_has_no_score(self):
+    def test_my_pick_and_its_played_column_are_marked_in_the_matrix(self):
         thought = self.think()
         row = self.pick(thought, (0, "Light Screen"), (1, "Protect"))
         reply = self.session.lock({"search": thought["search"], "state": self.start["state"], "row": row})
-        self.assertIsNone(reply["reveal"]["yours"])
+        table = reply["reveal"]["table"]
+        self.assertLessEqual(len(table["rows"]) - (table["played"]["row"] >= 6), 7)
+        self.assertEqual(table["rows"][table["played"]["row"]]["choices"], row)
+        self.assertEqual(table["cols"][table["played"]["col"]]["choices"], reply["engine"]["choices"])
+        self.assertEqual(len(table["cells"]), len(table["rows"]))
+        self.assertEqual(len(table["cells"][0]), len(table["cols"]))
+        self.assertEqual(len(table["tries"][0]), len(table["cols"]))
 
     def test_the_page_starts_one_search_at_a_time(self):
         first, second = self.think(), self.think()
@@ -326,27 +331,33 @@ class Hint(unittest.TestCase):
                             and not o["view"].get("mega")))
         return out
 
-    def test_the_rows_are_the_pairs_the_search_scored_for_me_and_have_numbers(self):
+    def test_the_hint_has_up_to_six_rows_biggest_share_first_and_the_best_reply(self):
         thought = self.think()
         hint = self.hint(thought)
         self.assertEqual(hint["stopped_by"], "fixed")
         self.assertEqual(hint["iterations"], FAST)
-        self.assertAlmostEqual(sum(r["p"] for r in hint["rows"]), 1.0, places=6)
-        scored = {(s, k) for r in hint["rows"] for s, k in enumerate(r["pick"])}
-        expected = {(s, k) for s, slot in enumerate(thought["menu"]) for k, o in enumerate(slot) if o["expected"]}
-        self.assertEqual(scored, expected)                       # an option has numbers exactly when it is in a row
-        self.assertTrue(all(r["pick"] in thought["pairs"] for r in hint["rows"]))
-        self.assertTrue(all(isinstance(r["score"], float) for r in hint["rows"]))
+        options = hint["options"]
+        self.assertTrue(1 <= len(options) <= 6)
+        self.assertEqual([o["p"] for o in options], sorted((o["p"] for o in options), reverse=True))
+        self.assertTrue(all(o["combo"] in thought["pairs"] for o in options))
+        self.assertTrue(all(isinstance(o["score"], float) for o in options))
+        self.assertTrue(all(len(o["choices"]) == 2 for o in options))
+        top = max(range(len(options)), key=lambda k: (options[k]["score"], options[k]["p"], -k))
+        self.assertEqual(hint["best"], top)
+        self.assertEqual(hint["table"]["value"], hint["value"])
+        self.assertEqual([r["choices"] for r in hint["table"]["rows"]], [o["choices"] for o in options])
+        self.assertEqual(hint["table"]["played"], {"row": None, "col": None})
 
     def test_the_hint_equals_what_the_drawer_says_after_lock_in_in_a_case(self):
         thought = self.think()
         hint = self.hint(thought)
-        mine = self.pick(thought, (0, "Fake Out"), (1, "Protect"))
-        ks = [next(k for k, o in enumerate(thought["menu"][s]) if o["choice"] == c) for s, c in enumerate(mine)]
-        row = next(r for r in hint["rows"] if r["pick"] == ks)
+        row = hint["options"][0]
+        mine = [thought["menu"][s][k]["choice"] for s, k in enumerate(row["combo"])]
         reply = self.session.lock({"search": thought["search"], "state": self.start["state"], "row": mine})
         self.assertAlmostEqual(reply["reveal"]["yours"]["score"], row["score"], places=9)
         self.assertAlmostEqual(reply["reveal"]["value"], hint["value"], places=9)
+        self.assertEqual(reply["reveal"]["best"]["choices"], hint["options"][hint["best"]]["choices"])
+        self.assertEqual(reply["reveal"]["table"]["rows"][:len(hint["table"]["rows"])], hint["table"]["rows"])
 
     def test_the_engine_never_sees_a_hint(self):
         results = []

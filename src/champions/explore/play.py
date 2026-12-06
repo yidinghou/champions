@@ -25,16 +25,16 @@ from ..engine.replay import restore
 from ..engine.steps import board_mon, species_name
 from ..engine.recorder import mon_record
 from ..engine.teams import build_mon
-from ..solver import native, prior
+from ..solver import native, slot
 from ..solver.actions import refusal, slot_choices
-from ..solver.rollout import ROOT
 from . import api, board, cases, edit
 
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
-FLOOR, CAP_MB, WORKERS, PORT = 1.0, 2000, 1, 8003
+FLOOR, CAP_MB, PORT = 1.0, 2000, 8003
 MAX_THINK = 120.0               # a live search that nobody stops ends itself after this many seconds
 KEEP_SECONDS = 600              # a stopped search is kept this long, then dropped
-LISTED = 4                      # the options the reveal shows
+LISTED = 4                      # the engine's options the reveal shows
+SHOWN = 6                       # my rows the hint and the Matrix show, and its columns
 ROOT_DIR = Path(__file__).resolve().parents[3]
 META = ROOT_DIR / "teams" / "meta"
 PLAY_DIR = ROOT_DIR / ".tmp" / "play"
@@ -192,29 +192,19 @@ def turn_seed(game_seed, turn):
     return game_seed * SEED_STRIDE + turn
 
 
-def draw(mix, seed):
-    """The column the engine plays: the first whose running total of `mix` passes the seed's first random number."""
-    x, total = random.Random(seed).random(), 0.0
-    for k, share in enumerate(mix):
-        total += share
-        if x < total:
-            return k
-    return len(mix) - 1
-
-
 # ---- searches that are running ----
 
 class Fixed:
     """A search that runs to a fixed number of iterations on its own thread (a case fixes the engine's thinking)."""
     stopped_by, tree_mb = "fixed", None
 
-    def __init__(self, battle, iterations, workers, search=native.solve_mcts):
+    def __init__(self, battle, iterations, search=native.solve_slot):
         self.result = self.error = self.seconds = None
         self._started = time.monotonic()
 
         def run():
             try:
-                self.result = search(battle, iterations=iterations, seed=api.SEARCH_SEED, root=ROOT, workers=workers)
+                self.result = search(battle, iterations=iterations, seed=api.SEARCH_SEED)
             except Exception as e:                                  # reported when the turn is locked
                 self.error = e
             self.seconds = time.monotonic() - self._started
@@ -298,13 +288,13 @@ def _same(a, b):
 class Play:
     """One play session: the team, the opponent, and how the engine thinks. Held by the explorer's server."""
 
-    def __init__(self, team_path, team, vs_path, vs, seed=1, floor=FLOOR, cap_mb=CAP_MB, workers=WORKERS,
-                 iterations=None, case=None, new=False, search=None):
+    def __init__(self, team_path, team, vs_path, vs, seed=1, floor=FLOOR, cap_mb=CAP_MB, iterations=None, case=None,
+                 new=False, search=None):
         self.team_path, self.team, self.vs_path, self.vs = Path(team_path), team, vs_path, vs
-        self.seed, self.floor, self.cap_mb, self.workers, self.iterations = seed, floor, cap_mb, workers, iterations
+        self.seed, self.floor, self.cap_mb, self.iterations = seed, floor, cap_mb, iterations
         self.case, self.new = case, new
         self.searches = Searches()
-        self.fixed_search = search or native.solve_mcts
+        self.fixed_search = search or native.solve_slot
 
     # -- what the page starts with
 
@@ -316,8 +306,7 @@ class Play:
                 "vs": {"name": self.vs.get("name") or "MCTS", "sets": self.vs["team"], "bring": brought(self.vs),
                        "cards": cards_for(self.vs["team"], 1)},
                 "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"]} if self.case else None,
-                "think": {"floor": self.floor, "cap_mb": self.cap_mb, "workers": self.workers,
-                          "iterations": self.iterations}}
+                "think": {"floor": self.floor, "cap_mb": self.cap_mb, "iterations": self.iterations}}
 
     # -- the team
 
@@ -388,12 +377,6 @@ class Play:
 
     # -- a turn
 
-    def _options(self, battle):
-        """([the options per active slot of mine], the set of choices the engine's search for me contains)."""
-        per_slot = [per for _, per in sorted(slot_choices(battle, 0).items())]
-        rows = prior.candidate_joint_actions(battle, 0, **ROOT)
-        return per_slot, {c for row in rows for c in row}
-
     def think(self, request):
         battle = api.load(request)
         if game.waiting_options(battle, 0) is not None:
@@ -401,7 +384,7 @@ class Play:
         seed = request.get("seed", self.seed)
         if isinstance(seed, bool) or not isinstance(seed, int):
             raise api.ApiError("seed must be an integer")
-        per_slot, expected = self._options(battle)
+        per_slot = [per for _, per in sorted(slot_choices(battle, 0).items())]
         if not per_slot or any(not per for per in per_slot):
             raise api.ApiError("nobody of yours can choose")
         index = [{c: k for k, c in enumerate(per)} for per in per_slot]
@@ -411,16 +394,14 @@ class Play:
                 pairs.append(list(ks))
         try:
             if self.iterations:
-                running = Fixed(battle, self.iterations, self.workers, self.fixed_search)
+                running = Fixed(battle, self.iterations, self.fixed_search)
             else:
-                running = native.start_mcts(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=api.SEARCH_SEED,
-                                            root=ROOT, workers=self.workers)
+                running = native.start_slot(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=api.SEARCH_SEED)
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
         key = self.searches.add({"search": running, "state": request["state"], "per_slot": per_slot, "pairs": pairs,
                                  "index": index, "seed": seed, "turn": battle.turn + 1, "battle": battle})
-        menu = [[{"choice": c.to_dict(), "view": _view(battle, c), "expected": c in expected} for c in per]
-                for per in per_slot]
+        menu = [[{"choice": c.to_dict(), "view": _view(battle, c)} for c in per] for per in per_slot]
         legal = {tuple(ks) for ks in pairs}
         refusals = {",".join(map(str, ks)): refusal(battle, [per_slot[s][k] for s, k in enumerate(ks)])
                     for ks in itertools.product(*[range(len(per)) for per in per_slot]) if ks not in legal}
@@ -464,23 +445,23 @@ class Play:
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
         seed = turn_seed(entry["seed"], entry["turn"])
-        k = draw(result.col_mix, seed)
-        theirs = result.col_actions[k]
+        k, contending = slot.plays([c.p for c in result.cols], seed)
+        theirs = result.cols[k].choices
         reply = api.play(battle, mine + list(theirs), seed, hold=0)
         stopped = {"stop": "you", "nodes": "cap", "budget": "cap", "fixed": "fixed"}[running.stopped_by]
         reply["engine"] = {"choices": [c.to_dict() for c in theirs], "view": [_view(battle, c) for c in theirs],
-                           "p": result.col_mix[k]}
-        reply["thought"] = {"seconds": running.seconds, "iterations": result.stats.iterations,
+                           "p": result.cols[k].p, "contenders": contending}
+        reply["thought"] = {"seconds": running.seconds, "iterations": result.iterations,
                             "tree_mb": running.tree_mb, "stopped_by": stopped}
-        reply["reveal"] = self._reveal(battle, result, mine, k)
+        reply["reveal"] = self._reveal(battle, result, entry, mine, k)
         reply["record"] = {"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
-                           "col": [c.to_dict() for c in theirs], "iterations": result.stats.iterations}
+                           "col": [c.to_dict() for c in theirs], "iterations": result.iterations}
         return reply
 
     def hint(self, request):
-        """The running search as it stands, for me: every pair it scored for my side, each with its share of its mix
-        for me and its score against the engine's mix. The search runs on, exactly as it was. The engine's own options
-        and mix are not in the reply."""
+        """The running search as it stands, for me: up to six of the pairs it tried for my side, biggest share first, each
+        with its share and its score, the best reply among them, and the turn's Matrix as it stands. The search runs on,
+        exactly as it was. The engine's own pairs are in the Matrix only."""
         key = request.get("search")
         entry = self.searches.get(key) if isinstance(key, str) else None
         if entry is None:
@@ -496,15 +477,10 @@ class Play:
             result, stopped_by, seconds = running.peek()
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
-        mix, matrix = result.col_mix, result.matrix
-        rows = []
-        for i, combo in enumerate(result.row_actions):
-            pick = [entry["index"][s].get(c) for s, c in enumerate(sorted(combo, key=lambda c: c.slot))]
-            if None in pick or len(pick) != len(entry["per_slot"]):
-                continue                                    # a pair with no menu entry (an empty search): nothing to show
-            rows.append({"pick": pick, "p": result.row_mix[i], "score": sum(q * v for q, v in zip(mix, matrix[i]))})
-        return {"iterations": result.stats.iterations, "seconds": seconds, "stopped_by": stopped_by,
-                "value": result.value, "rows": rows}
+        order = self._top(result.rows)
+        return {"iterations": result.iterations, "seconds": seconds, "stopped_by": stopped_by, "value": result.value,
+                "options": self._rows(result, entry, order), "best": self._best(result.rows, order),
+                "table": self._table(entry["battle"], result, order)}
 
     def replace(self, request):
         """Send in my pick (and the engine's waiting replacements, in the order the game sends them)."""
@@ -515,20 +491,67 @@ class Play:
         return api.replace(battle, 0, pick)
 
     @staticmethod
-    def _reveal(battle, result, mine, played):
-        mix, matrix = result.col_mix, result.matrix
-        scores = [sum(q * v for q, v in zip(mix, matrix[i])) for i in range(len(result.row_actions))]
-        order = sorted(range(len(mix)), key=lambda j: -mix[j])[:LISTED]
-        shown = order if played in order else order + [played]
-        options = [{"choices": [c.to_dict() for c in result.col_actions[j]],
-                    "view": [_view(battle, c) for c in result.col_actions[j]], "p": mix[j], "played": j == played}
+    def _top(pairs):
+        """The pairs shown: the ones the search tried, biggest share first (the search's order breaks a tie), at most six."""
+        return sorted((i for i, p in enumerate(pairs) if p.n), key=lambda i: (-pairs[i].p, i))[:SHOWN]
+
+    @staticmethod
+    def _best(rows, order):
+        """The best reply: the highest score of the pairs shown, then the higher share, then the search's order. Its
+        position in `order`; None when nothing was tried."""
+        if not order:
+            return None
+        return max(range(len(order)), key=lambda k: (rows[order[k]].score, rows[order[k]].p, -order[k]))
+
+    @staticmethod
+    def _rows(result, entry, order):
+        out = []
+        for i in order:
+            pair = result.rows[i]
+            out.append({"combo": [entry["index"][s][c] for s, c in enumerate(pair.choices)],
+                        "choices": [c.to_dict() for c in pair.choices], "p": pair.p, "score": pair.score})
+        return out
+
+    @staticmethod
+    def _table(battle, result, order, mine=None, played=None):
+        """The turn's Matrix: my top rows against its top columns, the mean result and the tries of each cell, and where
+        my pick's row and its played column sit (added after the six when they fall outside them)."""
+        rows = list(order) + ([mine] if mine is not None and mine not in order else [])
+        top = sorted((j for j, p in enumerate(result.cols) if p.n), key=lambda j: (-result.cols[j].p, j))[:SHOWN]
+        cols = top + ([played] if played is not None and played not in top else [])
+
+        def mean(i, j):
+            n, total = result.cells.get((i, j), (0, 0.0))
+            return total / n if n else None
+
+        def shown(pair):
+            return {"choices": [c.to_dict() for c in pair.choices], "view": [_view(battle, c) for c in pair.choices],
+                    "p": pair.p}
+        return {"value": result.value,
+                "rows": [{**shown(result.rows[i]), "score": result.rows[i].score} for i in rows],
+                "cols": [shown(result.cols[j]) for j in cols],
+                "cells": [[mean(i, j) for j in cols] for i in rows],
+                "tries": [[result.cells.get((i, j), (0, 0.0))[0] for j in cols] for i in rows],
+                "played": {"row": rows.index(mine) if mine is not None else None,
+                           "col": cols.index(played) if played is not None else None}}
+
+    def _reveal(self, battle, result, entry, mine, played):
+        """What MCTS thought, once the turn is locked: its mix, my pick's score, the best reply among my shown rows, and
+        the Matrix."""
+        order = self._top(result.rows)
+        row = next((i for i, r in enumerate(result.rows) if _same(r.choices, mine)), None)
+        top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:LISTED]
+        shown = top if played in top else top + [played]
+        options = [{"choices": [c.to_dict() for c in result.cols[j].choices],
+                    "view": [_view(battle, c) for c in result.cols[j].choices], "p": result.cols[j].p, "played": j == played}
                    for j in shown]
-        row = next((i for i, r in enumerate(result.row_actions) if _same(r, mine)), None)
-        best = max(range(len(scores)), key=scores.__getitem__)
+        best = self._best(result.rows, order)
+        best_row = result.rows[order[best]] if best is not None else None
         return {"value": result.value, "options": options,
-                "yours": {"score": scores[row]} if row is not None else None,
-                "best": {"choices": [c.to_dict() for c in result.row_actions[best]],
-                         "view": [_view(battle, c) for c in result.row_actions[best]], "score": scores[best]}}
+                "yours": {"score": result.rows[row].score} if row is not None and result.rows[row].n else None,
+                "best": {"choices": [c.to_dict() for c in best_row.choices], "view": [_view(battle, c) for c in best_row.choices],
+                         "score": best_row.score} if best_row else None,
+                "table": self._table(battle, result, order, row, played)}
 
     # -- the endpoints
 
@@ -550,7 +573,7 @@ class Play:
         return None
 
 
-def replay(record, search=native.solve_mcts):
+def replay(record, search=native.solve_slot):
     """A finished game's record played again. record: {seed, teams: [my sets, theirs] in bring order, turns: [{row, col,
     iterations}]}. Yields (the turn's step reply, the search's result) for each turn: the same turns, and each search
     rerun at the iterations it reached gives the same mix."""
@@ -558,7 +581,7 @@ def replay(record, search=native.solve_mcts):
     opening = cases.build(record["teams"], turn_seed(record["seed"], 0), "the record", record_start)
     battle = opening.battle
     for turn in record["turns"]:
-        result = search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED, root=ROOT, workers=1)
+        result = search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED)
         choices = [from_dict(d) for d in turn["row"]] + [from_dict(d) for d in turn["col"]]
         reply = api.play(battle, choices, turn_seed(record["seed"], battle.turn + 1), hold=0)
         if reply["replace"] is not None:

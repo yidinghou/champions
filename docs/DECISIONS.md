@@ -295,3 +295,26 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   contains keeps "not expected" and shows no numbers. The page only adds up what the server sends.
 - **No mock-ups first.** The owner asked to go straight to the build; the Hint button sits in the panel, and the hint block
   scrolls inside the panel when it must.
+
+## 043 · One engine in play: the per-slot search, and what it plays
+
+- **Every option, slot by slot.** `rust/src/slot.rs` searches the engine's legal choices per slot (`policy::slot_choices`:
+  every move on every target, each Pokémon a pivot can send in, every switch, Mega), for both sides. Each slot keeps its own
+  regrets and learns from the turn's result whoever its partner chose; no two slots of a side switch to one Pokémon or both
+  Mega Evolve. Nodes are shared by position as in the joint search. Nothing in it knows a move, a weather or a pivot.
+- **Rust only, one tree, one worker** (constitution 2). Its gate checks are properties: same seed and count give the same
+  result, a stop or a peek at N iterations equals an N-iteration search, a peek changes nothing, only legal pairs are
+  offered (`tests/test_slot.py`, plus unit tests in `slot.rs`). The joint search and its Python reference stay, checked
+  by parity; nothing in play uses them.
+- **Pairs.** A pair's share is the product of its slots' mixes (summed strategy, normalised) over the legal pairs; its
+  score is the mean result over the iterations that played it; the search's value is the mean result at the root. The
+  root keeps a sparse table of my pairs against its pairs: that is the Matrix.
+- **What the engine plays** (`solver/slot.py`, the one definition): its top pair; when other pairs have at least half its
+  share, a draw among those by share with the turn's seed. Lock-in replies `p` (the played pair's share) and
+  `contenders`. A draw from the whole mix played pairs of a few percent; 042's "drawn from its mix" is gone.
+- **One view of what MCTS thought: the Matrix.** The hint is up to six of my tried pairs, biggest share first (`options`),
+  with the best reply among them (highest score, then share, then the search's order) and the Matrix as it stands
+  (`table`). The turn's analysis adds the same `table`, with my pick's row and its played column marked and added after the
+  six when outside them. Buttons carry no numbers and no "not expected"; 042's option shares and second view are gone.
+- **Gone:** `champions play --engine` and `--workers`, `expected` on menu options.
+- **Tree size.** A node here is about 12 KB at most; the 2,000 MB cap is about 160,000 nodes (`BYTES_PER_SLOT_NODE`).

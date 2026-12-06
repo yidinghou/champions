@@ -18,23 +18,21 @@ def main(argv=None):
                     "(default: the seed draws one)")
     ap.add_argument("--seed", type=int, default=1, help="the game's seed (a case uses its own)")
     ap.add_argument("--floor", type=float, default=play.FLOOR, help="the fewest seconds the engine thinks")
-    ap.add_argument("--cap-mb", type=int, default=play.CAP_MB, help="the engine's tree, in MB per worker, at most")
-    ap.add_argument("--workers", type=int, default=play.WORKERS, help="the search's workers (1 replays exactly)")
+    ap.add_argument("--cap-mb", type=int, default=play.CAP_MB, help="the engine's tree, in MB, at most")
     ap.add_argument("--port", type=int, default=play.PORT)
     ap.add_argument("--no-open", action="store_true", help="don't open the browser")
     args = ap.parse_args(argv)
     if bool(args.team) == bool(args.case):
         ap.error("give a team file, or --case NAME")
-    if args.floor < 0 or args.cap_mb < 1 or args.workers < 1:
-        ap.error("--floor can't be negative, and --cap-mb and --workers must be at least 1")
+    if args.floor < 0 or args.cap_mb < 1:
+        ap.error("--floor can't be negative, and --cap-mb must be at least 1")
     try:
-        session = play.make_play(args.team, args.case, args.vs, args.seed, floor=args.floor, cap_mb=args.cap_mb,
-                                 workers=args.workers)
+        session = play.make_play(args.team, args.case, args.vs, args.seed, floor=args.floor, cap_mb=args.cap_mb)
         mine = session.team["team"]
         teams = [[mine[i] for i in play.brought(session.team)] if mine else None,
                  [session.vs["team"][i] for i in play.brought(session.vs)]]
         opening = cases.build(teams if mine else cases.DEFAULT_TEAMS, session.seed, "the teams", record_start)
-        app = Explorer(opening, workers=args.workers, play=session)
+        app = Explorer(opening, play=session)
         rustbin.build()                         # the engine thinks in Rust: don't open a page where it can only fail
         server = serve(app, args.port)
     except (play.PlayError, cases.CaseError, rustbin.RustUnavailable) as e:

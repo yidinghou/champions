@@ -40,4 +40,32 @@ tree cap, since a node here is smaller than a joint node; the case look-for line
 
 ## Measures
 
+All at `pivot-rain`'s turn 1 (`play-hint`'s teams, Grimmsnarl and Archaludon leading), the search seeds 0 to 7.
+
+| Measure | Expected | Measured |
+|---|---|---|
+| Owner's line (Parting Shot sending in Pelipper + Electro Shot) at 20,000 iterations, seed 3 | 65% of my mix | 98% (97.6%); on top in 7 of 8 search seeds at both 4,000 and 20,000 |
+| My top pair's share, 8 seeds | flat (pairs under 2% drawn on 5 of 8 at 4,000) | 4,000: 41% to 92%; 20,000: 35% to 98%. The engine's played pair was under 2% on 0 of 8 |
+| Pairs for me, `play-hint` turn 1 | 148 | 158 legal pairs, each searched |
+| Search speed, turn 1 | not given | 4,000 iterations 0.35 s; 20,000 iterations 1.7 s (about 11,500 a second) |
+| Node size | not given | 12.0 KB at most (130k nodes = 1.57 GB); cap 2,000 MB is about 160,000 nodes |
+| Gate | 0 mismatches | parity 675 games, 0 mismatches; 708 tests pass |
+
+The 40-game screens against the joint search (default section of the spec) were not rerun: the spec gives them as the
+reason for the default, and the joint search is not in play to compare with here.
+
 ## Gaps
+
+1. **`pivot-rain`'s field doesn't play the spec's line.** The spec says the field plays sun, Parting Shot, rain, Electro
+   Shot without charging, and Charizard faints. Here the engine's top pair is Charizard ⇄ Incineroar (69.7%): a Dark type
+   blocks Prankster Parting Shot, so nobody is sent in, Electro Shot charges, and nothing faints. The hint's top row is the
+   owner's line, as the spec asks. Its mix is much less flat than the spec's (see Measures), which is why the engine
+   answers the line instead of drawing a loose pair. The case's lines say what happens.
+2. **`play-back-order` needed a lower Charizard.** At 20,000 iterations the engine no longer hits Grimmsnarl (1 HP) on turn
+   1 with full-HP Charizard; the case gives my Charizard 100 HP, and the engine then plays Flamethrower and Thunderbolt at
+   Grimmsnarl (50.1%).
+3. **The page was walked in a real browser for `pivot-rain` and `play-hint`** (hint, Matrix, best-reply fill, lock, card);
+   `play-tour`, `play-back-order` and `pivot-every-attack` were walked through the server's calls, their lines about
+   animation and layout want the owner's eyes.
+4. **`pivot-every-attack`'s "Flip Turn → Farigiraf" row** is not among the six the hint shows (Flip Turn → Charizard,
+   sending in Charizard, is), so the case says that.
