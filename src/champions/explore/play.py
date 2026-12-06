@@ -28,7 +28,7 @@ from ..engine.teams import build_mon, moves_data
 from ..solver import native, slot
 from ..solver import preview as previewing
 from ..solver.actions import refusal, slot_choices
-from . import api, board, cases, edit
+from . import api, board, cases, edit, saved
 
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
 FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 60.0
@@ -273,6 +273,8 @@ class Game:
         self.nodes, self.snaps = [opening], [snap]
         self.entry = self.waiting = None
         self.record = {"seed": seed, "teams": teams, "preview": preview, "turns": []}
+        self.analysis = []                      # per searched turn, what MCTS thought (020)
+        self.started, self.saved = time.time(), None
 
 
 class Play:
@@ -366,6 +368,9 @@ class Play:
             raise api.ApiError(f"bring exactly {BRING} different Pokémon of your {len(mine)}, leads first")
         picked = [dict(mine[i]) for i in bring]
         theirs = theirs if theirs is not None else [dict(self.vs["team"][i]) for i in brought(self.vs)]
+        for spec in theirs:                      # a case may leave some of theirs hurt
+            if spec["species"] in (self.case or {}).get("vs_hp", {}):
+                spec["hp"] = self.case["vs_hp"][spec["species"]]
         return [picked, theirs]
 
     def start(self, request):
@@ -416,6 +421,9 @@ class Play:
             g.record["turns"].append({"turn": battle.turn + 1, "seed": seed, "row": [c.to_dict() for c in mine],
                                       "col": [c.to_dict() for c in theirs], "iterations": 0, "preplayed": True})
 
+    def shown_team(self):
+        return shown(self.team_path)
+
     def drop(self):
         """End the game and its search."""
         if self.game and self.game.entry:
@@ -428,7 +436,8 @@ class Play:
 
     def view(self, at):
         g = self.game
-        return {"at": at, "nodes": g.nodes[at:], "now": self._now(), "seed": g.seed, "bring": g.bring, "preview": g.preview}
+        return {"at": at, "nodes": g.nodes[at:], "now": self._now(), "seed": g.seed, "bring": g.bring, "preview": g.preview,
+                "saved": g.saved}
 
     def _now(self):
         g = self.game
@@ -533,12 +542,36 @@ class Play:
         at = len(g.nodes)
         g.nodes.append(node)
         g.snaps.append(reply["state"])
+        g.analysis.append(self._analysis(entry, result, running, mine, theirs, k, reveal, node))
         g.entry = None
         if reply["replace"]:
             g.waiting = reply["replace"]
         else:
             self._open()
+            self._finish()
         return {"game": self.view(at)}
+
+    def _analysis(self, entry, result, running, mine, theirs, played, reveal, node):
+        """What MCTS thought this turn, for the saved game (020)."""
+        battle = entry["battle"]
+        top = lambda pairs: [[saved.label([_view(battle, c) for c in pairs[j].choices]), pairs[j].p]
+                             for j in sorted(range(len(pairs)), key=lambda j: (-pairs[j].p, j))[:3]]
+        best = reveal["best"]
+        row = reveal["yours"]
+        return {"turn": entry["turn"], "value": result.value, "iterations": result.iterations, "seconds": running.seconds,
+                "stopped_by": node["thought"]["stopped_by"], "played_p": node["engine"]["p"], "p1": top(result.rows),
+                "p2": top(result.cols), "played": saved.label(node["engine"]["view"]),
+                "mine": ({"p": next(r.p for r in result.rows if r.choices == mine), "score": row["score"]} if row else None),
+                "mine_label": saved.label(node["mine"]["view"]),
+                "best": {"label": saved.label(best["view"]), "score": best["score"]} if best else None,
+                "table": reveal["table"]}
+
+    def _finish(self):
+        """When the game has ended, write it to runs/play."""
+        g = self.game
+        last = g.nodes[-1]
+        if g.saved is None and (last["winner"] is not None or last["turn"] >= api.game.MAX_TURNS):
+            g.saved = saved.save(self, g)
 
     def replace(self, request):
         """Send in my pick (and the engine's waiting replacements, in the order the game sends them)."""
@@ -559,6 +592,7 @@ class Play:
         g.record["turns"][-1]["replace"] = chosen["pick"]
         g.waiting = None
         self._open()
+        self._finish()
         return {"game": self.view(len(g.nodes) - 1)}
 
     @staticmethod

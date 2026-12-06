@@ -1,0 +1,107 @@
+{
+  "mode": "play",
+  "title": "Saving a game I win: Hurricane finishes MCTS, the game is written, and a report lists where MCTS was surprised",
+  "look_for": [
+    "The team screen has Pelipper, Archaludon, Charizard and Grimmsnarl brought, and Start opens turn 1 against Charizard and Farigiraf at 1 HP each, with Garchomp and Incineroar already fainted: one knockout from losing, as the case sets it up.",
+    "Press H: the first row is Pelipper Weather Ball -> Farigiraf + Archaludon Draco Meteor -> Charizard at 12.7% · +1.00, and every row scores +1.00 or close: MCTS sees the win. Lock it in.",
+    "The panel reads 'You win', and under it 'Saved to runs/play/<time>-lexiconvgc-vs-joeux9-case-save-a-win-won.json'. The file is the record: its play block says won, per-slot, this case, and the commit it was played on.",
+    "In a terminal, `python3 -m champions games` reads runs/play: '1 games: 1 won, 0 lost, 0 drawn', then the file, then 'surprise after turn 1: value +1.00 → +1.00' only when MCTS's value rose by 0.3 or more (here it was already +1.00, so 'no surprises').",
+    "`python3 -m champions games --replay` reruns the turn's search at its 20,000 iterations and says 'replays exactly'. Change the saved value of turn 1 in the file by 0.01 and it says 'drifted at turn 1'."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000,
+  "bring": [
+    2,
+    3,
+    0,
+    1
+  ],
+  "vs_hp": {
+    "charizard": 1,
+    "farigiraf": 1,
+    "garchomp": 0,
+    "incineroar": 0
+  }
+}

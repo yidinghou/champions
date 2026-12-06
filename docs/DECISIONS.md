@@ -350,3 +350,18 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - **Ratings.** Any part of the page can be rated 👍 or 👎 with a why; `POST /api/feedback` writes `.tmp/ui-feedback.md`.
 - **A case can pre-play turns** (`preplay`: rows and cols as choice dicts) for one `bring`; they are marked `preplayed` and
   replay without a search.
+
+## 046 · Every game I play is saved, and a report lists where MCTS was surprised
+
+- **Saved by the server when the game ends** (`explore/saved.py`), won, lost or drawn, to `runs/play/` (git ignores `runs/`):
+  `<start time>-<my team>-vs-<theirs>[-case-NAME]-<result>.json`. The file has the replayable record (`seed`, `teams`, `turns`),
+  `title`, `look_for`, each searched turn's `analysis` (value, iterations, top 3 pairs a side, the pair played, my pick's share
+  and score, the best reply, and the Matrix) and `play` (the teams, the six, the bring, the engine, the settings, the commit,
+  the times and the result). The game's `saved` says where, or why it couldn't.
+- **A game saves only once its record plays again to the same end**: the choices are replayed (no search rerun) and must end
+  on the same state.
+- **`champions games [--dir DIR] [--replay]`** prints won and lost, then each game, games I won first, with its surprises:
+  the turns after which the value moved toward me by 0.3 or more over one turn, the last turn judged against how the game
+  ended. `--replay` reruns each turn's search at its count and names the first turn that drifted; a game another engine
+  played is "not rerun". Pre-played turns of a case count as no search.
+- A case may leave some of the engine's Pokémon hurt (`vs_hp`).

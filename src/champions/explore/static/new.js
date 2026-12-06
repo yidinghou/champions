@@ -334,6 +334,7 @@ function choosePanel() {
   if (n.kind === 'over') {
     const w = n.winner;
     return `<div class="over">${w === 0 ? 'You win' : w === 1 ? 'MCTS wins' : w === -1 ? 'A draw' : 'No winner (turn limit)'}</div>
+      ${G.game.saved ? `<p class="tag" data-rate="saved line">${G.game.saved.at ? `Saved to ${esc(G.game.saved.at)}` : esc(G.game.saved.error)}</p>` : ''}
       <div class="explore-bar"><button data-act="again">Play again</button><span class="tag">the same teams, the next seed (${G.seed + SEED_NEXT})</span></div>`;
   }
   if (n.kind === 'replace') return replacePanel();
