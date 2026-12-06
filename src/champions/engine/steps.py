@@ -6,7 +6,8 @@ Pokemon are [side, team index]. The page computes no battle rule: it only moves 
 """
 from __future__ import annotations
 
-from . import labels
+from . import decisions, labels
+from .effects_table import move_effects
 from .pretty import HIDDEN_VOLATILES
 from .teams import moves_data
 
@@ -103,6 +104,8 @@ class _Turn:
             info = move_view(data["move"], None)
             step = self.add({"k": "move", "user": mon, "move": {k: info[k] for k in ("move", "type", "cat", "bp")},
                              "hits": [], "self": [], "notes": []}, state)
+            if move_effects(data["move"]).get("protect") in decisions.SELF_SHIELDS:
+                step["guard"] = True                            # the page draws a shield
             self.move = {"step": step, "frame": frame, "faints": []}
         elif kind == "switch":
             self.close()

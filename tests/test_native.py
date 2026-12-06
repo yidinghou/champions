@@ -11,7 +11,7 @@ from unittest import mock
 from champions import rustbin
 from champions.engine import game
 from champions.engine.errors import Unsupported
-from champions.explore import cases, cli
+from champions.explore import cases, play_cli
 from champions.solver import mcts, native
 from champions.solver.rollout import ROOT, TOURNAMENT_ROOT, random_choices
 from tests.rust_support import needs_rust
@@ -98,14 +98,15 @@ class Failures(unittest.TestCase):
 
 
 class Startup(unittest.TestCase):
-    def test_the_explorer_does_not_open_without_a_search(self):
+    def test_the_play_page_does_not_open_without_a_search(self):
         why = rustbin.RustUnavailable("champions-rs isn't built and cargo isn't installed")
-        with mock.patch.object(rustbin, "build", side_effect=why), mock.patch.object(cli, "serve") as serve, \
-                mock.patch.object(cli.webbrowser, "open") as browser, \
+        with mock.patch.object(rustbin, "build", side_effect=why), mock.patch.object(play_cli, "serve") as serve, \
+                mock.patch.object(play_cli.webbrowser, "open") as browser, \
                 self.assertRaisesRegex(SystemExit, "isn't built and cargo isn't installed"):
-            cli.main(["--port", "0"])
+            play_cli.main(["--case", "play-hint", "--port", "0"])
         serve.assert_not_called()
         browser.assert_not_called()
+
 
 
 if __name__ == "__main__":

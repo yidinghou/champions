@@ -332,3 +332,21 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   counts down. `--preview 0`, and a case with no `preview_iterations`, bring the team file's four, shown.
 - **Replay** searches again at the recorded count and reports "drifted" when it brings other Pokémon.
 - **Speed.** Playouts are short, so 50,000 iterations take about 3 s: a 60 s budget runs about a million.
+
+## 045 · The server holds the game (018) and the page at /new is the only page (019)
+
+- **The server holds the game.** `Play.game` keeps the states (`nodes`, as a page draws them, and `snaps`, the engine's own,
+  which never leave), the open turn's search and menu, or the question of who comes in, and the record. `GET /api/play`
+  returns what a page starts from, including the game; `start`, `lock`, `replace` reply `{game}` with the nodes from `at`
+  on, and `hint`, `value`, `preview` and `new` as the spec says. A lock-in is `{picks: [one option number per slot]}`.
+  A reload opens where the game was and MCTS's search runs on; the hint on screen and picks not yet locked are the page's.
+- **One page.** `champions play` serves `/new`; `/` and `/play` redirect there. `champions explore`, `champions live`,
+  `/api/analyze`, `/api/step`, `/api/edit`, `/api/play/check`, `/api/play/save` and `/api/play/think` are gone, with the
+  explorer's static files, the live tracker and their tests. The explorer's cases stay in `cases/` as data.
+- **The engine says how effective a move is and why one can't be chosen.** `decisions.type_multiplier` (the move's type as
+  used now, 0 when the foe is immune or absorbs it) and `volatiles.refusal` (Encore, Disable, Taunt, a Choice lock; a charge is
+  `game.locked_move`) answer the menu's `eff` and `unusable`, so the page computes no rule. A move step has `guard` for a
+  Protect-like move (`decisions.SELF_SHIELDS`, one list).
+- **Ratings.** Any part of the page can be rated 👍 or 👎 with a why; `POST /api/feedback` writes `.tmp/ui-feedback.md`.
+- **A case can pre-play turns** (`preplay`: rows and cols as choice dicts) for one `bring`; they are marked `preplayed` and
+  replay without a search.

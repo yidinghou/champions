@@ -17,14 +17,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .. import rustbin
-from ..engine import game
+from ..engine import decisions, game, volatiles
 from ..engine.actions import Move, Switch, from_dict
 from ..engine.effects_table import move_effects
 from ..engine.errors import Unsupported
 from ..engine.replay import restore
 from ..engine.steps import board_mon, species_name
 from ..engine.recorder import mon_record
-from ..engine.teams import build_mon
+from ..engine.teams import build_mon, moves_data
 from ..solver import native, slot
 from ..solver import preview as previewing
 from ..solver.actions import refusal, slot_choices
@@ -231,6 +231,34 @@ def _view(battle, choice):
     return out
 
 
+def _effects(battle, side, slot):
+    """{move id: one entry per foe on the field, left to right, {i: the foe's team index, x: the multiplier}, or None for a
+    move with no matchup}: the engine's own rule, asked of the battle as it stands."""
+    user = battle.sides[side].mon_at(slot)
+    foes = [(slot_, battle.sides[1 - side].team[idx]) for slot_, idx in enumerate(battle.sides[1 - side].active)
+            if idx is not None and not battle.sides[1 - side].team[idx].fainted]
+    out = {}
+    for mv in user.moves:
+        mults = [decisions.type_multiplier(battle, user, mv, foe) for _, foe in foes]
+        out[mv] = None if all(m is None for m in mults) else [{"i": foe.idx, "x": m} for (_, foe), m in zip(foes, mults)]
+    return out
+
+
+def _unusable(battle, side, slot):
+    """{move id: why the engine won't let it be chosen} for the moves the Pokémon knows and can't choose now."""
+    mon = battle.sides[side].mon_at(slot)
+    locked = game.locked_move(mon)
+    out = {}
+    for mv in mon.moves:
+        if locked and mv != locked[0]:
+            out[mv] = f"charging {locked[0].replace('-', ' ').title()}: it must use it"
+            continue
+        why = volatiles.refusal(mon, mv, moves_data()[mv])
+        if why:
+            out[mv] = why
+    return out
+
+
 def _same(a, b):
     return all(x == y for x, y in zip(a, b)) and len(a) == len(b)
 
@@ -251,10 +279,10 @@ class Play:
     """One play session: the team, the opponent, and how the engine thinks. Held by the explorer's server."""
 
     def __init__(self, team_path, team, vs_path, vs, seed=1, floor=FLOOR, cap_mb=CAP_MB, iterations=None, case=None,
-                 new=False, search=None, preview=PREVIEW, preview_iterations=None):
+                 search=None, preview=PREVIEW, preview_iterations=None):
         self.team_path, self.team, self.vs_path, self.vs = Path(team_path), team, vs_path, vs
         self.seed, self.floor, self.cap_mb, self.iterations = seed, floor, cap_mb, iterations
-        self.case, self.new = case, new
+        self.case = case
         self.game = None
         self.preview_seconds, self.preview_iterations = preview, preview_iterations
         self._preview = None                                    # {key, search, born}: the engine's bring, being searched
@@ -265,7 +293,7 @@ class Play:
     def page_data(self):
         sets = self.team["team"]
         return {"team": {"path": shown(self.team_path), "name": self.team.get("name") or "Your team", "sets": sets,
-                         "bring": prefill(self.team), "new": self.new,
+                         "bring": prefill(self.team),
                          "problems": edit.team_problems(sets, sets) if sets else [], "cards": cards_for(sets, 0, sets)},
                 "vs": {"name": self.vs.get("name") or "MCTS", "sets": self.vs["team"],
                        "bring": [] if self.searching else brought(self.vs), "hidden": self.searching,
@@ -349,6 +377,10 @@ class Play:
         if problems:
             raise api.ApiError(problems[0])
         self.drop()
+        want = (self.case or {}).get("bring")
+        if (self.case or {}).get("preplay") and list(request.get("bring") or []) != list(want or []):
+            names = [sets[i]["species"] for i in want or []]
+            raise api.ApiError(f"this case plays turns for one bring: {', '.join(names)}, in that order")
         theirs, thought = self._engine_bring(sets, seed)
         teams = self.teams_for(request.get("bring"), theirs)
         try:
@@ -359,8 +391,30 @@ class Play:
         first = api.start_node(opening)
         snap = first.pop("state")
         self.game = Game(seed, list(request["bring"]), teams, thought, first, snap)
+        self._preplay()
         self._open()
         return {"game": self.view(0)}
+
+    def _preplay(self):
+        """A case's pre-played turns: each is played from the choices the case gives, with the engine's own, and marked so."""
+        g = self.game
+        for turn in (self.case or {}).get("preplay", []):
+            battle = restore(g.snaps[-1])
+            mine, theirs = ([from_dict(d) for d in turn[side]] for side in ("row", "col"))
+            seed = turn_seed(g.seed, battle.turn + 1)
+            try:
+                reply = api.play(battle, mine + theirs, seed, hold=0)
+            except ValueError as e:
+                raise api.ApiError(f"the case's pre-played turn {battle.turn + 1}: {e}") from None
+            if reply["replace"]:
+                raise api.ApiError(f"the case's pre-played turn {battle.turn + 1} leaves someone to replace")
+            g.nodes.append(self._node(reply, mine={"choices": [c.to_dict() for c in mine], "view": [_view(battle, c) for c in mine]},
+                                      engine={"choices": [c.to_dict() for c in theirs], "view": [_view(battle, c) for c in theirs],
+                                              "p": None, "contenders": None},
+                                      thought=None, reveal=None, analysis=None, hinted=[], preplayed=True))
+            g.snaps.append(reply["state"])
+            g.record["turns"].append({"turn": battle.turn + 1, "seed": seed, "row": [c.to_dict() for c in mine],
+                                      "col": [c.to_dict() for c in theirs], "iterations": 0, "preplayed": True})
 
     def drop(self):
         """End the game and its search."""
@@ -383,7 +437,8 @@ class Play:
         if g.waiting is not None:
             return {"kind": "replace", **g.waiting}
         e = g.entry
-        return {"kind": "choose", "menu": e["menu"], "pairs": e["pairs"], "refused": e["refusals"]}
+        return {"kind": "choose", "menu": e["menu"], "pairs": e["pairs"], "refused": e["refusals"], "eff": e["eff"],
+                "unusable": e["unusable"]}
 
     # -- a turn
 
@@ -414,9 +469,11 @@ class Play:
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
         legal = {tuple(ks) for ks in pairs}
-        g.entry = {"search": running, "per_slot": per_slot, "pairs": pairs, "index": index, "turn": battle.turn + 1,
+        g.entry = {"search": running, "eff_of": None, "per_slot": per_slot, "pairs": pairs, "index": index, "turn": battle.turn + 1,
                    "battle": battle, "born": time.monotonic(), "hinted": [],
                    "menu": [[{"choice": c.to_dict(), "view": _view(battle, c)} for c in per] for per in per_slot],
+                   "eff": [_effects(battle, 0, slot) for slot, _ in sorted(slot_choices(battle, 0).items())],
+                   "unusable": [_unusable(battle, 0, slot) for slot, _ in sorted(slot_choices(battle, 0).items())],
                    "refusals": {",".join(map(str, ks)): refusal(battle, [per_slot[s][k] for s, k in enumerate(ks)])
                                 for ks in itertools.product(*[range(len(per)) for per in per_slot]) if ks not in legal}}
 
@@ -641,7 +698,7 @@ def replay(record, search=native.solve_slot):
     opening = cases.build(record["teams"], turn_seed(record["seed"], 0), "the record", record_start)
     battle = opening.battle
     for turn in record["turns"]:
-        result = search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED)
+        result = None if turn.get("preplayed") else search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED)
         choices = [from_dict(d) for d in turn["row"]] + [from_dict(d) for d in turn["col"]]
         reply = api.play(battle, choices, turn_seed(record["seed"], battle.turn + 1), hold=0)
         if reply["replace"] is not None:
@@ -657,18 +714,14 @@ def make_play(team_arg=None, case=None, vs=None, seed=1, **think):
     if case:
         data = load_case(case)
         seed = data.get("seed", seed)
-        mine = {"name": data.get("team_name"), "team": data["team"]}
-        saved = PLAY_DIR / f"{data['_name']}.json"
-        if saved.exists():                                      # a saved edit: the case file itself is never written
-            mine = read_team(saved)
+        mine = {"name": data.get("team_name"), "team": data["team"],
+                "bring": [data["team"][i]["species"] for i in data["bring"]] if data.get("bring") else None}
         vs_path = find_team(data["vs"])
         think = {**think, "iterations": data.get("think_iterations"), "preview_iterations": data.get("preview_iterations"),
                  "preview": 0}
-        return Play(saved, mine, vs_path, read_team(vs_path), seed, case=data, **think)
+        return Play(cases.CASES / f"{data['_name']}.json", mine, vs_path, read_team(vs_path), seed, case=data, **think)
     path = Path(team_arg)
-    if path.exists():
-        mine, new = read_team(path), False
-    else:
-        mine, new = {"name": path.stem, "team": []}, True
+    if not path.is_file():
+        raise PlayError(f"{path}: no such team file")
     vs_path = find_team(vs) if vs else draw_team(seed)
-    return Play(path, mine, vs_path, read_team(vs_path), seed, new=new, **think)
+    return Play(path, read_team(path), vs_path, read_team(vs_path), seed, **think)

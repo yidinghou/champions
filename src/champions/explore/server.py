@@ -1,4 +1,4 @@
-"""The explorer's one server: the page, its files, species icons and the JSON endpoints. It is stateless."""
+"""The play server: the page at /new, its files, species icons and the JSON endpoints. The game is the play session's."""
 from __future__ import annotations
 
 import json
@@ -7,39 +7,28 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from ..engine import labels
-from . import api, board, catalog, edit
+from . import api, board, catalog
 
 STATIC = Path(__file__).resolve().parent / "static"
-FILES = {"styles.css": "text/css", "chips.js": "text/javascript", "matrix.js": "text/javascript",
-         "board.js": "text/javascript", "preview.js": "text/javascript", "state.js": "text/javascript",
-         "pose.js": "text/javascript", "weather.js": "text/javascript", "field.js": "text/javascript",
-         "steplist.js": "text/javascript", "player.js": "text/javascript", "path.js": "text/javascript",
-         "usage.js": "text/javascript", "draft.js": "text/javascript", "rows.js": "text/javascript",
-         "editor.js": "text/javascript", "play.js": "text/javascript", "play.css": "text/css"}
-MAX_BODY = 20_000_000               # a state carries the whole event log
+FILES = {"styles.css": "text/css", "chips.js": "text/javascript", "board.js": "text/javascript", "draft.js": "text/javascript",
+         "usage.js": "text/javascript", "pose.js": "text/javascript", "weather.js": "text/javascript",
+         "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
+         "new.js": "text/javascript", "new.css": "text/css"}
+MAX_BODY = 20_000_000               # a request can carry a rating's markdown
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
+FEEDBACK = Path(__file__).resolve().parents[3] / ".tmp" / "ui-feedback.md"
 
 
-class Explorer:
-    """What the server needs to answer: the start state, the default budget, the workers and the sprite cache."""
+class Server:
+    """What the server needs to answer: the play session and the sprite cache. The game is the session's."""
 
-    def __init__(self, opening, budget=3.0, workers=1, play=None):
-        self.budget, self.workers, self.play = budget, workers, play
+    def __init__(self, play):
+        self.play = play
         self.sprites = board.Sprites()
-        self.start = api.start_node(opening)
-        self.sprites.add_boards(self.start["board"])
         self.type_icons = board.type_icons()
 
-    def page(self):
-        data = {"budget": self.budget, "max_turns": api.game.MAX_TURNS, "sprites": dict(self.sprites.cache), "typeicons": self.type_icons,
-                "stats": labels.STAT_SHORT, "start": self.start, "catalog": catalog.catalog()}
-        text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
-        return (STATIC / "index.html").read_text().replace("__DATA__", text)
-
     def _play_data(self):
-        """What a play page starts from: GET /api/play, and what the page embeds."""
-        if self.play is None:
-            return None
+        """What the play page starts from: GET /api/play, and what the page embeds."""
         data = self.play.start_data()
         for team in (data["team"], data["vs"]):
             for one in team["sets"]:
@@ -54,37 +43,41 @@ class Explorer:
             self.sprites.add_boards(node.get("board"), node.get("before"), (node.get("replaced") or {}).get("before"))
 
     def play_data(self):
-        """The reply to GET /api/play, or None when this server isn't playing."""
-        data = self._play_data()
-        return None if data is None else {**data, "catalog": None}
+        """The reply to GET /api/play."""
+        return {**self._play_data(), "catalog": None}
 
-    def play_page(self):
-        """The play page with its start-up data embedded, or None when this server isn't playing."""
+    def page(self):
+        """The play page with its start-up data embedded."""
         data = self._play_data()
-        if data is None:
-            return None
         data["catalog"] = catalog.catalog()
         text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
-        return (STATIC / "play.html").read_text().replace("__DATA__", text)
+        return (STATIC / "new.html").read_text().replace("__DATA__", text)
 
     def post(self, path, request):
+        if path == "/api/feedback":
+            markdown, state = request.get("markdown"), request.get("state")
+            if not isinstance(markdown, str):
+                raise api.ApiError("send the markdown as text")
+            FEEDBACK.parent.mkdir(parents=True, exist_ok=True)
+            FEEDBACK.write_text(markdown)
+            FEEDBACK.with_suffix(".json").write_text(json.dumps(state))
+            return {"saved": True}
+        if not path.startswith("/api/play/"):
+            return None
         mark = self.sprites.mark()
-        if path.startswith("/api/play/"):
-            reply = self.play.post(path, request) if self.play else None
-        elif path == "/api/analyze":
-            reply = api.analyze(request, self.workers)
-        elif path == "/api/step":
-            reply = api.step(request)
-        elif path == "/api/edit":
-            reply = edit.edit(request)
-        else:
-            reply = None
+        reply = self.play.post(path, request)
         if reply is None:
             return None
-        self.sprites.add_boards(reply.get("board"), reply.get("before"), reply.get("after"))
         self._sprites_of(reply.get("game"))
         reply["sprites"] = self.sprites.since(mark)
         return reply
+
+    def feedback(self):
+        path = FEEDBACK.with_suffix(".json")
+        try:
+            return {"state": json.loads(path.read_text())}
+        except (OSError, ValueError):
+            return {"state": None}
 
 
 def make_handler(app):
@@ -113,20 +106,16 @@ def make_handler(app):
             path = self.path.split("?")[0]
             try:
                 icon = ICON.match(path)
-                if path == "/":
+                if path in ("/", "/play"):
+                    self.send_response(302)
+                    self.send_header("Location", "/new")
+                    self.end_headers()
+                elif path == "/new":
                     self._send(200, app.page().encode(), "text/html; charset=utf-8")
                 elif path == "/api/play":
-                    data = app.play_data()
-                    if data is None:
-                        self._error(404, "not playing: start with champions play")
-                    else:
-                        self._json(200, data)
-                elif path == "/play":
-                    page = app.play_page()
-                    if page is None:
-                        self._error(404, "not playing: start with champions play")
-                    else:
-                        self._send(200, page.encode(), "text/html; charset=utf-8")
+                    self._json(200, app.play_data())
+                elif path == "/api/feedback":
+                    self._json(200, app.feedback())
                 elif path.startswith("/static/") and path[len("/static/"):] in FILES:
                     name = path[len("/static/"):]
                     self._send(200, (STATIC / name).read_bytes(), FILES[name] + "; charset=utf-8")

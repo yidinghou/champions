@@ -3,8 +3,8 @@
   "title": "Play against the engine: a whole turn, with a Mega Evolution, and every option searched",
   "look_for": [
     "The Team step reads 'Player 1 · LexiconVGC' over six cards in file order.",
-    "Click Head Smash on Basculegion Male's card: the editor opens on Move 4. Last Respects, Wave Crash and Aqua Jet sit behind 'Show the N moves the engine can't simulate yet'. Pick Double-Edge, Done, Save: 'Saved to .tmp/play/play-tour.json'. Reload: the card shows Double-Edge.",
-    "Next, then click Grimmsnarl, Charizard, Archaludon, Basculegion Male: they read 1-4; Pelipper and Venusaur dim ('not bringing'). The right side reads 'MCTS brings: Charizard and Farigiraf to lead, then Garchomp and Incineroar'. Start is enabled; clicking Venusaur changes nothing.",
+    "Team sets are a file: the cards have no editor. Bring Grimmsnarl, Charizard, Archaludon and Basculegion Male with the number keys 2, 1, 4, 5 (they read 1-4 on the cards); Pelipper and Venusaur dim ('not bringing'). The right side reads 'MCTS brings: Charizard and Farigiraf to lead, then Garchomp and Incineroar'.",
+    "Press Enter: Start is enabled once four are brought, and Enter starts the game. Grimmsnarl and Charizard face Charizard and Farigiraf, with Archaludon, Basculegion Male, Garchomp and Incineroar on the benches. Nothing happens in the opening and the field still shows the position.",
     "Start: Grimmsnarl and Charizard against Charizard and Farigiraf, Archaludon, Basculegion Male, Garchomp and Incineroar on the benches. Nothing happens in the opening and the field still shows the position.",
     "'What will Grimmsnarl do?': Light Screen, Reflect, Parting Shot and Fake Out are all offered, and no button carries a number or a tag; Archaludon and Basculegion Male are offered too. Click Fake Out, then Player 2's Charizard.",
     "'What will Charizard do?' with a Mega Evolve toggle. Weather Ball, Solar Beam, Flamethrower and Protect are all offered, with no tag. Arm Mega Evolve and click Flamethrower, then aim at Farigiraf. Lock in.",

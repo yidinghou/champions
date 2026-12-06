@@ -1,12 +1,11 @@
-"""`champions play`: a game against the engine's search, on the explorer's server at /play."""
+"""`champions play`: a game against the engine's search, at /new."""
 import argparse
 import sys
 import webbrowser
 
 from .. import rustbin
-from ..engine.recorder import record_start
 from . import cases, play
-from .server import Explorer, serve
+from .server import Server, serve
 
 
 def main(argv=None):
@@ -32,11 +31,7 @@ def main(argv=None):
     try:
         session = play.make_play(args.team, args.case, args.vs, args.seed, floor=args.floor, cap_mb=args.cap_mb,
                                  preview=args.preview)
-        mine = session.team["team"]
-        teams = [[mine[i] for i in play.brought(session.team)] if mine else None,
-                 [session.vs["team"][i] for i in play.brought(session.vs)]]
-        opening = cases.build(teams if mine else cases.DEFAULT_TEAMS, session.seed, "the teams", record_start)
-        app = Explorer(opening, play=session)
+        app = Server(session)
         rustbin.build()                         # the engine thinks in Rust: don't open a page where it can only fail
         server = serve(app, args.port)
     except (play.PlayError, cases.CaseError, rustbin.RustUnavailable) as e:
@@ -45,7 +40,7 @@ def main(argv=None):
         sys.exit(f"cannot serve on port {args.port}: {e.strerror or e}")
     if session.case:
         print(cases.describe(session.case), file=sys.stderr)
-    url = f"http://127.0.0.1:{server.server_address[1]}/play"
+    url = f"http://127.0.0.1:{server.server_address[1]}/new"
     print(f"play at {url}  (Ctrl-C to stop)", file=sys.stderr)
     if not args.no_open:
         webbrowser.open(url)

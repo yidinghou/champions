@@ -64,44 +64,6 @@ def load(request):
     return battle
 
 
-def _options(battle, combos, mix, scores):
-    """The LISTED options with the biggest shares, biggest first, and their indexes in the search's table."""
-    order = sorted(range(len(combos)), key=lambda k: -mix[k])[:LISTED]
-    return order, [{"combo": [board.slot_view(battle, c) for c in combos[k]],
-                    "choices": [c.to_dict() for c in combos[k]], "p": mix[k], "score": scores[k]} for k in order]
-
-
-def analyze(request, workers=1, search=solve_mcts):
-    budget = request.get("budget", 3)
-    if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 < budget <= MAX_BUDGET:
-        raise ApiError(f"budget must be between 0 and {MAX_BUDGET} seconds")
-    battle = load(request)
-    try:
-        r = search(battle, budget=budget, seed=SEARCH_SEED, root=ROOT, workers=workers)
-    except (Unsupported, rustbin.RustUnavailable) as e:
-        raise ApiError(str(e)) from None
-    if not r.row_actions or not r.col_actions or not r.row_actions[0] + r.col_actions[0]:
-        raise ApiError("no choices to analyze")
-    x, y, matrix, counts = r.row_mix, r.col_mix, r.matrix, r.stats.counts
-    row_scores = [sum(q * v for q, v in zip(y, matrix[i])) for i in range(len(x))]
-    col_scores = [-sum(x[i] * matrix[i][j] for i in range(len(x))) for j in range(len(y))]
-    rows, options = _options(battle, r.row_actions, x, row_scores)
-    cols, col_options = _options(battle, r.col_actions, y, col_scores)
-    return {"value": r.value, "iterations": r.stats.iterations, "options": options,
-            "table": {"cols": col_options, "cells": [[matrix[i][j] for j in cols] for i in rows],
-                      "tries": [[counts[i][j] for j in cols] for i in rows]}}
-
-
-def _choices(request, name):
-    value = request.get(name)
-    try:
-        if not isinstance(value, list):
-            raise TypeError(f"{name} must be a list")
-        return [from_dict(d) for d in value]
-    except (KeyError, TypeError, ValueError, AttributeError) as e:
-        raise ApiError(f"bad choices ({type(e).__name__}: {e})") from None
-
-
 def replace_view(battle, side):
     """What `side` must choose before the game goes on: {slots: its empty slots, options: each {pick (Switch choices),
     view (one slot view per switch)}}, or None when there is nothing to choose."""
@@ -155,11 +117,3 @@ def replace(battle, side, pick, seed=None):
     with RECORDER_LOCK:
         after, frames, groups = record_replace(battle, side, wanted, seed)
     return _reply(before, boards, after, frames, groups, start, seed)
-
-
-def step(request):
-    seed = request.get("seed")
-    if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ApiError("bad choices (seed must be an integer)")
-    choices = _choices(request, "row") + _choices(request, "col")
-    return play(load(request), choices, seed)

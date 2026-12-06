@@ -11,10 +11,9 @@ from pathlib import Path
 from unittest import mock
 
 from champions.engine.actions import Move, Switch
-from champions.engine.recorder import record_start
 from champions.engine.replay import restore
 from champions.explore import api, cases, edit, play
-from champions.explore.server import Explorer, serve
+from champions.explore.server import Server, serve
 from champions.solver import actions, slot
 from tests.rust_support import needs_rust
 
@@ -347,9 +346,7 @@ class Hint(unittest.TestCase):
 class Endpoints(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        session = fresh()
-        opening = cases.build([[session.team["team"][i] for i in (0, 1, 3, 4)], session.vs["team"][:4]], 1, "t", record_start)
-        cls.app = Explorer(opening, play=session)
+        cls.app = Server(fresh())
         cls.srv = serve(cls.app, 0)
         cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
@@ -395,12 +392,30 @@ class Endpoints(unittest.TestCase):
         self.assertEqual(self.call("/api/play/think", {})[0], 404)               # gone
 
 
-class NotPlaying(unittest.TestCase):
-    def test_the_explorer_alone_has_no_play_page(self):
-        app = Explorer(cases.build(cases.DEFAULT_TEAMS, 1, "d", record_start))
-        self.assertIsNone(app.play_page())
-        self.assertIsNone(app.play_data())
-        self.assertIsNone(app.post("/api/play/start", {}))
+class Refusals(unittest.TestCase):
+    def test_a_team_file_that_does_not_exist_is_refused_naming_it(self):
+        with self.assertRaisesRegex(play.PlayError, "nowhere.json: no such team file"):
+            play.make_play("nowhere.json")
+
+    def test_the_old_pages_lead_to_new(self):
+        app = Server(fresh())
+        srv = serve(app, 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            import http.client
+            for path in ("/", "/play"):
+                conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+                conn.request("GET", path)
+                reply = conn.getresponse()
+                self.assertEqual((reply.status, reply.getheader("Location")), (302, "/new"))
+            conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+            conn.request("GET", "/new")
+            body = conn.getresponse().read()
+            self.assertIn(b"Play against MCTS", body)
+            self.assertNotIn(b"__DATA__", body)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":
