@@ -13,9 +13,34 @@ names a command, flag, endpoint, file or field, because other specs or the user 
 (`explore/rust-engine` at `39bf69c`), never to your clone. A problem described as "today" is one the spec asks you
 not to repeat.
 
+**From 016 on, the specs build the MVP:** play against MCTS, and a real game, on one page at `/new`. They start
+from 015 and describe the final shape, folding in what a first build of the same work learned (`mvp/trim`), so
+nothing is built only to be removed.
+
+## Defaults
+
+Every setting a person meets, what it is unless they change it, and why. A spec that adds or changes a default
+updates its row here. The spec itself keeps the one sentence that says why.
+
+| Setting | Default | Why | Spec |
+|---|---|---|---|
+| The engine, playing against you | The per-slot search, over every legal option, for both sides. It is the only engine in play. | Two 40-game screens against the joint search, at 20,000 iterations a decision, didn't show it losing. With seats swapped it was even, per-slot 19 and joint 20. With one team on both sides, per-slot won 26–12. | [016](016-one-engine.md) |
+| What the engine plays | Its top pair. When other pairs have at least half its share, it draws among those, by share, with the turn's seed. | Drawing from the whole mix played pairs under 2% of it on 5 of 8 seeds. Solving the table exactly gave a pure answer in 1 of 24 runs, and chased noise in thin cells. | [016](016-one-engine.md) |
+| A play case's search | 20,000 iterations a turn, fixed, so its look-for lines hold. | At 4,000 the per-slot search drew among its top 5 to 13 pairs. | [016](016-one-engine.md) |
+| How long the engine thinks | At least 1 s (the floor), then until you lock in. Its search tree is capped at 2,000 MB, about 8 s. It runs one tree. | A search stopped at N iterations is exactly an N-iteration search, so the record replays whenever you lock in. The floor gives a turn locked in at once a real search. | [011](011-play-vs-engine.md), [016](016-one-engine.md) |
+| The hint | Only when you press Hint: this turn's Matrix rows for you, up to 6, with the best reply starred. | The owner, 2026-11-30: nothing unasked while I choose. | [015](015-hint-while-choosing.md), [016](016-one-engine.md) |
+| The engine's bring | A 60-second search at team preview, hidden from you until Start (`--preview 60`). `--preview 0` brings the team file's four, shown. | In a 40-game screen, with seats swapped and both sides using the same search for their turns, the searched bring beat the team file's bring 26–14. | [017](017-preview-bring.md) |
+| The live evaluation and the live Matrix | On. After the floor, the bar and the turn's Matrix read the running search once a second, and the thinking line ticks the time and iterations. | The owner, 2026-12-02 and 2026-12-04, overriding "no running numbers" for these. A read costs 0.6 ms and changes nothing the engine does. | [019](019-play-page-new.md) |
+| Saving a game | Every finished game, to `runs/play/`, which git ignores. | The owner, 2026-12-02: "when I beat the computer we should write the history". | [020](020-saved-games.md) |
+| A surprise, in `champions games` | The value moved toward you by 0.3 or more over one turn. | The report's one flag. | [020](020-saved-games.md) |
+| The opponent | vs MCTS; the browser keeps the last choice. | Play as before unless I say it's a real game. | [021](021-real-game.md) |
+| What a real game's record assumes | A chance I don't tell goes its likely way (50% or more happens), a damage roll is 93 and a 2–5 hit move hits 3 times. | The owner, 2026-12-04, chose the engine replaying the record, with anything not entered going the likely way. | [021](021-real-game.md) |
+| Where a charge pending at the search's root is aimed | Drawn at random among the foes' slots, each iteration, when two foes stand. | The aim was chosen by the other side, unseen; there's nothing better to go on. | [022](022-hidden-charge-aim.md) |
+
 ## Order
 
-The explorer comes first, so every later spec has a place to be watched.
+The explorer comes first, so every spec up to 015 has a place to be watched. From 016 on, the play page is that
+place, and 019 removes the explorer.
 
 | Spec | Title | Depends on |
 |---|---|---|
@@ -34,21 +59,33 @@ The explorer comes first, so every later spec has a place to be watched.
 | [013](013-choose-replacement.md) | I choose who comes in after a faint; the turn panel over the field | 011 |
 | [014](014-knock-off-trick-unburden.md) | Knock Off, Trick, Unburden and the rest of the owner's sand team | 008, 012 |
 | [015](015-hint-while-choosing.md) | A hint while I choose: MCTS's best play for me, and its score on each of my moves | 011, 013 |
+| [016](016-one-engine.md) | One engine in play: it searches every move, slot by slot, and plays its top pair unless its search can't tell | 011, 015 |
+| [017](017-preview-bring.md) | Team preview: the engine's bring stays hidden, and a minute of search chooses it | 011, 016 |
+| [018](018-server-holds-the-game.md) | The server holds the game: a page only draws it and sends my picks | 011, 013, 016, 017 |
+| [019](019-play-page-new.md) | The play page at /new, and the only page: the explorer, the old play page and the live tracker go | 011, 013, 016–018 |
+| [020](020-saved-games.md) | Every game I play is saved, and a report lists where MCTS was surprised | 016–018 |
+| [021](021-real-game.md) | A real game: after I lock in, I say what happened, in the order it happened | 013, 018–020 |
+| [022](022-hidden-charge-aim.md) | Nobody sees where a charge is aimed: not MCTS, and not my record of a real game | 006, 016, 019, 021 |
 
 ## Template
 
-Every spec has these sections, in this order. Leave a section out only by writing "None".
+From spec 016 on, a spec fits on one page, about 60 lines. It has these sections, in this order. Leave a section out
+only by writing "None".
 
-1. **Why.** The problem, with the evidence and numbers that show it.
-2. **Behaviour.** What a person can do or see when it's done, as short user stories ("Studying a position, I can …").
-3. **Acceptance.**
-   - **Cases:** one or more seeded cases. For each, give its name, title, the teams as a table (species, ability,
-     item, moves), the seed and any pre-played turns, and the numbered look-for lines with exact text and damage
-     ranges. The builder writes them to `cases/NAME.json` and walks them before hand-off.
-   - **Automated:** checks the gate runs, such as a parity run with 0 mismatches or a fuzz with its invariants.
-4. **Contracts.** Anything another spec or the user depends on: commands and flags, endpoints with their request and
-   reply fields, file formats, and shared engine decisions (named by role).
-5. **Constraints.** Rules from the constitution and the audit that bind this spec in particular.
+1. **What.** What a person can do or see when it's done, in a few bullets.
+2. **Why.** The problem, with the one or two numbers that show it.
+3. **Default.** When the spec adds or changes a setting: the default, and the screen that chose it, in one sentence.
+   The spec also updates the Defaults table above.
+4. **Case.** The case's name and the command that opens it, and in a few bullets what to watch. The exact look-for
+   lines, with their numbers, live in `cases/NAME.json`, not in the spec. The builder walks them before hand-off.
+5. **Contracts.** Only what another spec or the user depends on: commands and flags, endpoints with their fields,
+   and file formats.
 6. **Non-goals.** What this spec deliberately leaves out.
-7. **Measures.** Numbers to record, each with the value the original build measured ("expect about").
-8. **Open questions.** Choices left to the builder or to the user, each with a default.
+
+Some things don't go in the spec:
+- **Open questions** are asked of the owner before the spec is written. The spec records the answer.
+- **Measures, the builder's automated checks and the plan** go in the build file.
+- **Rules from the constitution** aren't repeated. Only an exception to one is written, under Why.
+
+Specs 001–015 follow the longer template they were written with: Why, Behaviour, Acceptance, Contracts, Constraints,
+Non-goals, Measures and Open questions.

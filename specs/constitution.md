@@ -12,8 +12,8 @@ engine and the solver do the right thing, without reading code.
 
 ## 1. One copy of every rule
 
-The engine is the only place a battle rule lives. The solver, the explorer, the live page and the tournament **ask the
-engine**. They never re-implement a rule.
+The engine is the only place a battle rule lives. The solver, the play server and its page **ask the engine**. They
+never re-implement a rule.
 - If the solver needs to know "is this move blocked, and by what?", "who does this move really hit?" or "will this
   move fail?", the engine answers with a pure function that has no side effects. The engine's own move steps call
   that same function.
@@ -25,13 +25,16 @@ engine**. They never re-implement a rule.
 *Why:* before this rule, four copies of "no damage if blocked" drifted apart. Two target-picking copies disagreed with
 the engine. And the Fake Out check was copied out of the engine.
 
-## 2. The Python engine is the reference; Rust is the fast path
+## 2. The Python engine is the reference for the rules; Rust is the fast path
 
 - The Python engine defines correct behaviour. Its tests and the mechanic catalogue are the source of truth.
-- The Rust engine and search must match Python **draw for draw**: the same seed gives the same event log, the same
-  random draws and the same search result at a fixed iteration count. A difference is a bug in whichever side broke
+- The Rust engine must match Python **draw for draw**: the same seed gives the same event log and the same random
+  draws. So must the joint search (009), at a fixed iteration count. A difference is a bug in whichever side broke
   parity, not a tolerance to widen.
-- Parity is checked by the gate, not by hand, once the Rust engine exists.
+- **A search that only play uses** (the per-slot search, the preview search) lives in Rust alone. The gate checks it
+  by its own properties: it gives the same result for the same seed and count, a stop at N iterations equals an
+  N-iteration search, a peek changes nothing, and it only plays legal options. Nothing ports it to Python to compare.
+- Parity is checked by the gate, not by hand.
 
 ## 3. Deterministic and seeded
 
@@ -41,24 +44,22 @@ says so ("drifted") rather than showing wrong numbers.
 
 ## 4. Acceptance a person can watch
 
-Every behaviour change ships with at least one **seeded case**: a file in `cases/` that the explorer opens with
-`python3 -m champions explore --case NAME`.
+Every behaviour change ships with at least one **seeded case**: a file in `cases/` that the play page opens with
+`python3 -m champions play --case NAME`. (Up to 019 the explorer opened its own cases with `champions explore --case
+NAME`; they stay in `cases/` as data.)
 - A case has a title, the two teams, an optional seed and optional pre-played turns, and numbered **look-for**
-  lines. Each line says what to click and the exact text or damage range to expect.
-- **The builder walks every line before hand-off,** through the explorer's own analyze and step calls, and fixes any
-  line that isn't true. A case is never handed over unchecked.
-- **Keep it clickable.** Player 1 has 6 or fewer joint options at each state the case visits. Opponents are dummies:
-  Protect plus a damaging move that barely hurts. (A status-only dummy leaves Protect as its only option.)
-- **Only ask for cells that exist.** The search's root keeps no status move except Protect, so a look-for line never
-  asks for a Matrix cell where Sunny Day, a terrain move or another status move is used. Show those effects through
-  abilities on entry, or through a pre-played turn.
-- **Weather comes from a lead's ability,** so editing a set at State 0 brings it back.
+  lines. Each line says what to click or press and the exact text or damage range to expect.
+- **The builder walks every line before hand-off,** through the play server's own endpoints, and through the page
+  itself for a line about the page, and fixes any line that isn't true. A case is never handed over unchecked.
+- **A case fixes its search's iterations** (`think_iterations`), so its look-for lines hold.
 - Automated checks (unit tests, parity runs) are the builder's gate. They don't replace the case.
 
 ## 5. Measure, then choose
 
-- **Record numbers.** Speed, win rates, disagreement counts and mix shares are recorded in the spec's measures,
-  next to the expected values. A conclusion that differs from the spec's expectation is written down, not hidden.
+- **Record numbers.** Speed, win rates, disagreement counts and mix shares are recorded in the build file's
+  Measures. A conclusion that differs from the spec's expectation is written down, not hidden.
+- **Every default names its screen.** A setting's default is chosen by a measured screen, or by the owner. The specs
+  README's Defaults table says which, in one sentence a person can check.
 - **Prefer search-decided options.** Widening the options and letting the search decide beats a hand-tuned rule.
   Compare variants head to head before picking one.
 
@@ -71,27 +72,25 @@ Python 3.12 or newer is required, because Rust parity reproduces 3.12's float su
 
 Unsupported content (an unmodelled move, ability or item, a malformed case, a stale binary) produces a clear error
 that names the thing. It never aborts a process, hangs a page or silently plays something else.
-- The explorer shows the error.
-- The tournament records it against the game.
+- The play page shows the error.
 - Tests that need a built Rust binary skip with a reason when there is none.
 
 ## 8. The user interface
 
-- **The sides are "Player 1" and "Player 2",** never "MCTS" vs "opponent", because both sides can be MCTS. The
-  policy is a small tag.
-- **Side identity is carried by the Pokémon chips:** solid side colour, sprite on a white disc. Moves are never
-  solid-filled chips, because type colours would be mistaken for a side.
+- **In play, my side is "You" and the engine's "MCTS",** or "Them" in a real game (019, 021). Each side has one
+  colour, used for everything of that side.
 - **One visual element per idea.** The main complaint is always clutter.
 - **Never hide a number the user reads** (base power, category, damage) behind hover just to declutter.
 - **Field-wide effects cover the whole field evenly.** Prefer animations that only change opacity, so the first and
   last frames match.
-- **One command, one server.** No second terminal and no cross-origin API.
-- **The explorer's server is stateless:** the page holds every state it has visited.
-- **Design new UI from static mock-ups first.** Two or three options on toy data, the user picks, then wire it in.
+- **One command, one server, one page.** No second terminal and no cross-origin API.
+- **The server holds the game:** the page only draws it and sends my picks (018).
+- **New UI is built on the real page, then rated part by part** with 👍 or 👎 and a why (019); the owner's ratings
+  choose the next round. Static mock-ups come first only when the owner asks to compare options.
 
 ## 9. Generated files stay out of git
 
-- Scratch scripts and measurements go in `.tmp/`; tournament runs go in `runs/`. Both are ignored.
+- Scratch scripts and measurements go in `.tmp/`; saved games go in `runs/`. Both are ignored.
 - Data derived from other tracked files (the Rust engine's data export) is generated at build time, not committed.
 - Data that can't be regenerated from a fresh clone (meta teams built from a cache the clone doesn't have) is
   committed as data.
