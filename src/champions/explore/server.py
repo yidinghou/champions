@@ -36,16 +36,34 @@ class Explorer:
         text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
         return (STATIC / "index.html").read_text().replace("__DATA__", text)
 
-    def play_page(self):
-        """The play page and its start-up data, or None when this server isn't playing."""
+    def _play_data(self):
+        """What a play page starts from: GET /api/play, and what the page embeds."""
         if self.play is None:
             return None
-        data = self.play.page_data()
+        data = self.play.start_data()
         for team in (data["team"], data["vs"]):
             for one in team["sets"]:
                 self.sprites.add(one.get("species", ""))
+        self._sprites_of(data.get("game"))
         data.update({"sprites": dict(self.sprites.cache), "typeicons": self.type_icons, "stats": labels.STAT_SHORT,
-                     "catalog": catalog.catalog(), "max_turns": api.game.MAX_TURNS})
+                     "max_turns": api.game.MAX_TURNS})
+        return data
+
+    def _sprites_of(self, game):
+        for node in (game or {}).get("nodes", []):
+            self.sprites.add_boards(node.get("board"), node.get("before"), (node.get("replaced") or {}).get("before"))
+
+    def play_data(self):
+        """The reply to GET /api/play, or None when this server isn't playing."""
+        data = self._play_data()
+        return None if data is None else {**data, "catalog": None}
+
+    def play_page(self):
+        """The play page with its start-up data embedded, or None when this server isn't playing."""
+        data = self._play_data()
+        if data is None:
+            return None
+        data["catalog"] = catalog.catalog()
         text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
         return (STATIC / "play.html").read_text().replace("__DATA__", text)
 
@@ -64,6 +82,7 @@ class Explorer:
         if reply is None:
             return None
         self.sprites.add_boards(reply.get("board"), reply.get("before"), reply.get("after"))
+        self._sprites_of(reply.get("game"))
         reply["sprites"] = self.sprites.since(mark)
         return reply
 
@@ -96,6 +115,12 @@ def make_handler(app):
                 icon = ICON.match(path)
                 if path == "/":
                     self._send(200, app.page().encode(), "text/html; charset=utf-8")
+                elif path == "/api/play":
+                    data = app.play_data()
+                    if data is None:
+                        self._error(404, "not playing: start with champions play")
+                    else:
+                        self._json(200, data)
                 elif path == "/play":
                     page = app.play_page()
                     if page is None:

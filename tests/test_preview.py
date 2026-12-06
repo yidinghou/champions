@@ -57,8 +57,6 @@ class PreviewSearch(unittest.TestCase):
 def session(iterations=300, preview_iterations=300):
     s = play.make_play(case="play-hint")
     s.iterations, s.preview_iterations, s.preview_seconds = iterations, preview_iterations, 0
-    s.searches = play.Searches()
-    s.team_path = Path(tempfile.mkdtemp()) / "team.json"
     return s
 
 
@@ -77,11 +75,11 @@ class InPlay(unittest.TestCase):
 
     def test_start_plays_the_searched_bring_by_the_play_rule_and_keeps_what_it_thought(self):
         s = session()
-        start = s.start({"bring": [1, 0, 3, 4], "seed": 1})
+        start = s.start({"bring": [1, 0, 3, 4], "seed": 1})["game"]
         thought = start["preview"]
         self.assertEqual(thought["iterations"], 300)
         self.assertEqual(len(thought["top"]), 6)
-        self.assertEqual([m["species"] for m in start["teams"][1]], thought["played"]["bring"])
+        self.assertEqual([m["name"].lower() for m in start["nodes"][0]["board"][1]], thought["played"]["bring"])
         again = preview.solve_preview(*thought["teams"], iterations=300, seed=thought["seed"])
         k, contending = slot.plays([c.p for c in again.cols], 1)
         self.assertEqual(thought["played"]["contenders"], contending)
@@ -89,9 +87,10 @@ class InPlay(unittest.TestCase):
 
     def test_it_searches_my_six_never_my_bring(self):
         a, b = session(), session()
-        one = a.start({"bring": [1, 0, 3, 4], "seed": 1})
-        two = b.start({"bring": [0, 1, 2, 5], "seed": 1})
+        one = a.start({"bring": [1, 0, 3, 4], "seed": 1})["game"]
+        two = b.start({"bring": [0, 1, 2, 5], "seed": 1})["game"]
         self.assertEqual(one["preview"]["played"], two["preview"]["played"])
+        a.drop(); b.drop()
 
     def test_the_preview_call_keeps_the_search_for_the_same_six_and_drops_it_for_other_sixes(self):
         s = session(preview_iterations=100)
@@ -105,10 +104,10 @@ class InPlay(unittest.TestCase):
 
     def test_a_record_replays_and_a_drifted_bring_is_reported(self):
         s = session()
-        start = s.start({"bring": [1, 0, 3, 4], "seed": 1})
-        record = {"seed": 1, "teams": start["teams"], "preview": start["preview"], "turns": []}
+        s.start({"bring": [1, 0, 3, 4], "seed": 1})
+        record = s.game.record
         self.assertEqual(list(play.replay(record)), [])
-        record["preview"] = {**start["preview"], "played": {**start["preview"]["played"], "bring": ["x", "y", "z", "w"]}}
+        record["preview"] = {**record["preview"], "played": {**record["preview"]["played"], "bring": ["x", "y", "z", "w"]}}
         with self.assertRaisesRegex(ValueError, "drifted"):
             list(play.replay(record))
 

@@ -2,7 +2,7 @@
 comes from here, and from the engine through here: the page works out no rule.
 
 A game is the page's state, as in the explorer. The one thing this module keeps is the searches that are running
-(`Searches`): the engine thinks while its opponent chooses, and `lock` ends the search and plays the turn.
+(`Game`): the engine thinks while its opponent chooses, and `lock` ends the search and plays the turn.
 """
 from __future__ import annotations
 
@@ -33,7 +33,6 @@ from . import api, board, cases, edit
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
 FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 60.0
 MAX_THINK = 120.0               # a live search that nobody stops ends itself after this many seconds
-KEEP_SECONDS = 600              # a stopped search is kept this long, then dropped
 LISTED = 4                      # the engine's options the reveal shows
 SHOWN = 6                       # my rows the hint and the Matrix show, and its columns
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -97,21 +96,6 @@ def draw_team(seed):
     if not stems:
         raise PlayError(f"no teams in {META}")
     return META / f"{random.Random(seed).choice(stems)}.json"
-
-
-def save_team(path, sets):
-    """Write `sets` as the file's `team`, keeping every other field and the key order. Atomic: the file is whole or
-    unchanged. Only ever called with the one path the command allows."""
-    path = Path(path)
-    data = json.loads(path.read_text()) if path.exists() else {}
-    data["team"] = sets
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
-    try:
-        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def prefill(data):
@@ -226,41 +210,6 @@ class Fixed:
         pass
 
 
-class Searches:
-    """{id: a running search and what it was asked}. The only state the server keeps."""
-
-    def __init__(self, keep=KEEP_SECONDS):
-        self.items, self.keep, self.lock = {}, keep, threading.Lock()
-
-    def _sweep(self):
-        now = time.monotonic()
-        for key in [k for k, e in self.items.items() if now - e["born"] > self.keep + MAX_THINK]:
-            self.items.pop(key)["search"].kill()
-
-    def add(self, entry):
-        with self.lock:
-            for key in list(self.items):
-                self.items.pop(key)["search"].kill()            # one person plays: the page starts one search at a time
-            key = secrets.token_hex(8)
-            self.items[key] = {**entry, "born": time.monotonic()}
-            return key
-
-    def get(self, key):
-        with self.lock:
-            self._sweep()
-            entry = self.items.get(key)
-        if entry is None:
-            raise api.ApiError("that search has gone: open the turn again")
-        return entry
-
-    def take(self, key):
-        with self.lock:
-            return self.items.pop(key, None)
-
-    def __len__(self):
-        return len(self.items)
-
-
 # ---- the game ----
 
 def shown(path):
@@ -286,6 +235,18 @@ def _same(a, b):
     return all(x == y for x, y in zip(a, b)) and len(a) == len(b)
 
 
+class Game:
+    """The game the server holds: the states from the opening on (`nodes`, as the page draws them, and `snaps`, the engine's
+    own, which never leave), the turn that is open (`entry`: its search and menu) or the question of who comes in
+    (`waiting`), and the record the game is replayed from."""
+
+    def __init__(self, seed, bring, teams, preview, opening, snap):
+        self.seed, self.bring, self.teams, self.preview = seed, bring, teams, preview
+        self.nodes, self.snaps = [opening], [snap]
+        self.entry = self.waiting = None
+        self.record = {"seed": seed, "teams": teams, "preview": preview, "turns": []}
+
+
 class Play:
     """One play session: the team, the opponent, and how the engine thinks. Held by the explorer's server."""
 
@@ -294,7 +255,7 @@ class Play:
         self.team_path, self.team, self.vs_path, self.vs = Path(team_path), team, vs_path, vs
         self.seed, self.floor, self.cap_mb, self.iterations = seed, floor, cap_mb, iterations
         self.case, self.new = case, new
-        self.searches = Searches()
+        self.game = None
         self.preview_seconds, self.preview_iterations = preview, preview_iterations
         self._preview = None                                    # {key, search, born}: the engine's bring, being searched
         self.fixed_search = search or native.solve_slot
@@ -367,83 +328,76 @@ class Play:
                               "contenders": contending}}
         return [dict(six[i]) for i in result.cols[k].bring], thought
 
-    # -- the team
-
-    def check(self, request):
-        sets = request.get("sets")
-        if not (isinstance(sets, list) and all(isinstance(s, dict) for s in sets)):
-            raise api.ApiError("send the sets as a list")
-        side = request.get("side", 0)
-        side = side if side in (0, 1) else 0
-        held = self.team["team"]
-        by_set = edit.set_problems(sets, held)
-        return {"problems": [text for texts in by_set for text in texts], "each": by_set,
-                "cards": cards_for(sets, side, held)}
-
-    def save(self, request):
-        sets = request.get("sets")
-        if not (isinstance(sets, list) and all(isinstance(s, dict) for s in sets)):
-            raise api.ApiError("send the sets as a list")
-        if not MIN_TEAM <= len(sets) <= MAX_TEAM:
-            raise api.ApiError(f"a team has {MIN_TEAM} to {MAX_TEAM} Pokémon")
-        problems = edit.team_problems(sets, self.team["team"])
-        if problems:
-            raise api.ApiError(problems[0])
-        try:
-            save_team(self.team_path, sets)
-        except OSError as e:
-            raise api.ApiError(f"can't save {self.team_path}: {e.strerror or e}") from None
-        self.team = {**self.team, "team": sets}
-        self.new = False
-        return {"saved": shown(self.team_path)}
-
     # -- a game
 
-    def teams_for(self, bring, sets=None, theirs=None):
-        """([my sets, then the opponent's], in bring order). The sets I send win over the file's, but a case-only hp
-        stays with its Pokémon."""
-        mine = sets if sets is not None else self.team["team"]
+    def teams_for(self, bring, theirs=None):
+        """([my sets, then the opponent's], in bring order)."""
+        mine = self.team["team"]
         if (not isinstance(bring, list) or len(bring) != BRING or len(set(bring)) != BRING
                 or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(mine) for i in bring)):
             raise api.ApiError(f"bring exactly {BRING} different Pokémon of your {len(mine)}, leads first")
-        held = {s.get("species"): s for s in self.team["team"]}
-        picked = []
-        for i in bring:
-            spec = dict(mine[i])
-            if "hp" in held.get(spec.get("species"), {}) and "hp" not in spec:
-                spec["hp"] = held[spec["species"]]["hp"]
-            picked.append(spec)
+        picked = [dict(mine[i]) for i in bring]
         theirs = theirs if theirs is not None else [dict(self.vs["team"][i]) for i in brought(self.vs)]
         return [picked, theirs]
 
     def start(self, request):
-        sets = request.get("sets", self.team["team"])
-        if not (isinstance(sets, list) and all(isinstance(s, dict) for s in sets)):
-            raise api.ApiError("send the sets as a list")
-        problems = edit.team_problems(sets, self.team["team"])
-        if problems:
-            raise api.ApiError(problems[0])
         seed = request.get("seed", self.seed)
         if isinstance(seed, bool) or not isinstance(seed, int):
             raise api.ApiError("seed must be an integer")
+        sets = self.team["team"]
+        problems = edit.team_problems(sets, sets) if sets else ["there is no team"]
+        if problems:
+            raise api.ApiError(problems[0])
+        self.drop()
         theirs, thought = self._engine_bring(sets, seed)
-        teams = self.teams_for(request.get("bring"), sets, theirs)
+        teams = self.teams_for(request.get("bring"), theirs)
         try:
             from ..engine.recorder import record_start
             opening = cases.build(teams, turn_seed(seed, 0), "the teams", record_start)
         except cases.CaseError as e:
             raise api.ApiError(str(e)) from None
-        return {**api.start_node(opening), "seed": seed, "teams": teams, "preview": thought}
+        first = api.start_node(opening)
+        snap = first.pop("state")
+        self.game = Game(seed, list(request["bring"]), teams, thought, first, snap)
+        self._open()
+        return {"game": self.view(0)}
+
+    def drop(self):
+        """End the game and its search."""
+        if self.game and self.game.entry:
+            self.game.entry["search"].kill()
+        self.game = None
+
+    def new_game(self, request):
+        self.drop()
+        return {"game": None}
+
+    def view(self, at):
+        g = self.game
+        return {"at": at, "nodes": g.nodes[at:], "now": self._now(), "seed": g.seed, "bring": g.bring, "preview": g.preview}
+
+    def _now(self):
+        g = self.game
+        if g.nodes[-1]["winner"] is not None or g.nodes[-1]["turn"] >= api.game.MAX_TURNS:
+            return {"kind": "over", "winner": g.nodes[-1]["winner"]}
+        if g.waiting is not None:
+            return {"kind": "replace", **g.waiting}
+        e = g.entry
+        return {"kind": "choose", "menu": e["menu"], "pairs": e["pairs"], "refused": e["refusals"]}
 
     # -- a turn
 
-    def think(self, request):
-        battle = api.load(request)
-        if game.waiting_options(battle, 0) is not None:
-            raise api.ApiError("choose who comes in first")
-        seed = request.get("seed", self.seed)
-        if isinstance(seed, bool) or not isinstance(seed, int):
-            raise api.ApiError("seed must be an integer")
+    def _open(self):
+        """Open the turn the game stands at: a search for my choice, or the question of who comes in."""
+        g = self.game
+        battle = restore(g.snaps[-1])
+        g.entry = g.waiting = None
+        if api.over(battle):
+            return
+        waiting = game.waiting_options(battle, 0)
+        if waiting is not None:
+            g.waiting = api.replace_view(battle, 0)
+            return
         per_slot = [per for _, per in sorted(slot_choices(battle, 0).items())]
         if not per_slot or any(not per for per in per_slot):
             raise api.ApiError("nobody of yours can choose")
@@ -459,96 +413,138 @@ class Play:
                 running = native.start_slot(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=api.SEARCH_SEED)
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
-        key = self.searches.add({"search": running, "state": request["state"], "per_slot": per_slot, "pairs": pairs,
-                                 "index": index, "seed": seed, "turn": battle.turn + 1, "battle": battle})
-        menu = [[{"choice": c.to_dict(), "view": _view(battle, c)} for c in per] for per in per_slot]
         legal = {tuple(ks) for ks in pairs}
-        refusals = {",".join(map(str, ks)): refusal(battle, [per_slot[s][k] for s, k in enumerate(ks)])
-                    for ks in itertools.product(*[range(len(per)) for per in per_slot]) if ks not in legal}
-        return {"search": key, "menu": menu, "pairs": pairs, "refusals": refusals}
+        g.entry = {"search": running, "per_slot": per_slot, "pairs": pairs, "index": index, "turn": battle.turn + 1,
+                   "battle": battle, "born": time.monotonic(), "hinted": [],
+                   "menu": [[{"choice": c.to_dict(), "view": _view(battle, c)} for c in per] for per in per_slot],
+                   "refusals": {",".join(map(str, ks)): refusal(battle, [per_slot[s][k] for s, k in enumerate(ks)])
+                                for ks in itertools.product(*[range(len(per)) for per in per_slot]) if ks not in legal}}
 
-    def _picked(self, entry, row):
-        """The indexes of my choices in the menu, or an ApiError that says what is wrong."""
-        try:
-            choices = sorted((from_dict(d) for d in row), key=lambda c: c.slot)
-        except (KeyError, TypeError, ValueError, AttributeError) as e:
-            raise api.ApiError(f"bad choices ({type(e).__name__}: {e})") from None
+    def _turn(self):
+        g = self.game
+        if g is None:
+            raise api.ApiError("no game is open: start one")
+        if g.entry is None:
+            raise api.ApiError("choose who comes in first" if g.waiting is not None else "no turn is open")
+        return g.entry
+
+    def _picked(self, entry, picks):
+        """My choices from an option index per slot, or an ApiError that says what is wrong."""
         per_slot = entry["per_slot"]
-        slots = sorted(c.slot for per in per_slot for c in per[:1])
-        if [c.slot for c in choices] != slots:
+        if (not isinstance(picks, list) or len(picks) != len(per_slot)
+                or not all(isinstance(k, int) and not isinstance(k, bool) for k in picks)):
             raise api.ApiError("choose once for each of your Pokémon")
-        ks = []
-        for s, c in enumerate(choices):
-            if c not in entry["index"][s]:
-                raise api.ApiError("that isn't one of your choices")
-            ks.append(entry["index"][s][c])
-        if ks not in entry["pairs"]:
-            raise api.ApiError(refusal(entry["battle"], choices) or "that isn't a legal pair of choices")
-        return choices
+        if any(not 0 <= k < len(per) for k, per in zip(picks, per_slot)):
+            raise api.ApiError("that isn't one of your choices")
+        if list(picks) not in entry["pairs"]:
+            raise api.ApiError(refusal(entry["battle"], [per[k] for k, per in zip(picks, per_slot)])
+                               or "that isn't a legal pair of choices")
+        return [per[k] for k, per in zip(picks, per_slot)]
 
-    def lock(self, request):
-        key = request.get("search")
-        entry = self.searches.get(key) if isinstance(key, str) else None
-        if entry is None:
-            raise api.ApiError("that search has gone: open the turn again")
-        if request.get("state") != entry["state"]:
-            raise api.ApiError("that search was for another position")
-        mine = self._picked(entry, request.get("row"))                 # the engine's mix isn't read until this is settled
-        self.searches.take(key)
-        running, battle = entry["search"], entry["battle"]
+    def _wait_floor(self, entry):
         if self.iterations is None:
             wait = self.floor - (time.monotonic() - entry["born"])
             if wait > 0:
                 time.sleep(wait)
+
+    def lock(self, request):
+        entry = self._turn()
+        g = self.game
+        mine = self._picked(entry, request.get("picks"))          # the engine's mix isn't read until this is settled
+        running, battle = entry["search"], entry["battle"]
+        self._wait_floor(entry)
         try:
             result = running.stop()
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
-        seed = turn_seed(entry["seed"], entry["turn"])
+        seed = turn_seed(g.seed, entry["turn"])
         k, contending = slot.plays([c.p for c in result.cols], seed)
         theirs = result.cols[k].choices
         reply = api.play(battle, mine + list(theirs), seed, hold=0)
         stopped = {"stop": "you", "nodes": "cap", "budget": "cap", "fixed": "fixed"}[running.stopped_by]
-        reply["engine"] = {"choices": [c.to_dict() for c in theirs], "view": [_view(battle, c) for c in theirs],
-                           "p": result.cols[k].p, "contenders": contending}
-        reply["thought"] = {"seconds": running.seconds, "iterations": result.iterations,
-                            "tree_mb": running.tree_mb, "stopped_by": stopped}
-        reply["reveal"] = self._reveal(battle, result, entry, mine, k)
-        reply["record"] = {"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
-                           "col": [c.to_dict() for c in theirs], "iterations": result.iterations}
-        return reply
+        reveal = self._reveal(battle, result, entry, mine, k)
+        node = self._node(reply, mine={"choices": [c.to_dict() for c in mine], "view": [_view(battle, c) for c in mine]},
+                          engine={"choices": [c.to_dict() for c in theirs], "view": [_view(battle, c) for c in theirs],
+                                  "p": result.cols[k].p, "contenders": contending},
+                          thought={"seconds": running.seconds, "iterations": result.iterations, "tree_mb": running.tree_mb,
+                                   "stopped_by": stopped},
+                          reveal=reveal, analysis={"value": reveal["value"], "best": reveal["best"], "table": reveal["table"]},
+                          hinted=list(entry["hinted"]), turn_no=entry["turn"])
+        g.record["turns"].append({"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
+                                  "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
+                                  "hints": list(entry["hinted"])})
+        at = len(g.nodes)
+        g.nodes.append(node)
+        g.snaps.append(reply["state"])
+        g.entry = None
+        if reply["replace"]:
+            g.waiting = reply["replace"]
+        else:
+            self._open()
+        return {"game": self.view(at)}
+
+    def replace(self, request):
+        """Send in my pick (and the engine's waiting replacements, in the order the game sends them)."""
+        g = self.game
+        if g is None or g.waiting is None:
+            raise api.ApiError("nobody is waiting to come in")
+        pick = request.get("pick")
+        if isinstance(pick, bool) or not isinstance(pick, int) or not 0 <= pick < len(g.waiting["options"]):
+            raise api.ApiError("send the pick as an index into the options")
+        chosen = g.waiting["options"][pick]
+        reply = api.replace(restore(g.snaps[-1]), 0, chosen["pick"])
+        last = g.nodes[-1]
+        last.update(board=reply["after"], field=reply["field"], winner=reply["winner"], turn=reply["turn"],
+                    log=last["log"] + reply["log"],
+                    replaced={"view": chosen["view"], "before": reply["before"], "arena_before": reply["arena_before"],
+                              "steps": reply["steps"], "log": reply["log"]})
+        g.snaps[-1] = reply["state"]
+        g.record["turns"][-1]["replace"] = chosen["pick"]
+        g.waiting = None
+        self._open()
+        return {"game": self.view(len(g.nodes) - 1)}
+
+    @staticmethod
+    def _node(reply, **extra):
+        """A state as the page holds it. The engine's own state stays here."""
+        out = {"board": reply["after"], "field": reply["field"], "before": reply["before"],
+               "arena_before": reply["arena_before"], "steps": reply["steps"], "log": reply["log"],
+               "winner": reply["winner"], "turn": reply["turn"]}
+        out.update(extra)
+        return out
+
+    def _read(self, entry):
+        self._wait_floor(entry)
+        try:
+            return entry["search"].peek()
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            raise api.ApiError(str(e)) from None
 
     def hint(self, request):
         """The running search as it stands, for me: up to six of the pairs it tried for my side, biggest share first, each
         with its share and its score, the best reply among them, and the turn's Matrix as it stands. The search runs on,
         exactly as it was. The engine's own pairs are in the Matrix only."""
-        key = request.get("search")
-        entry = self.searches.get(key) if isinstance(key, str) else None
-        if entry is None:
-            raise api.ApiError("that search has gone: open the turn again")
-        if request.get("state") != entry["state"]:
-            raise api.ApiError("that search was for another position")
-        running = entry["search"]
-        if self.iterations is None:
-            wait = self.floor - (time.monotonic() - entry["born"])
-            if wait > 0:
-                time.sleep(wait)
-        try:
-            result, stopped_by, seconds = running.peek()
-        except (Unsupported, rustbin.RustUnavailable) as e:
-            raise api.ApiError(str(e)) from None
+        entry = self._turn()
+        result, stopped_by, seconds = self._read(entry)
+        entry["hinted"].append(result.iterations)
         order = self._top(result.rows)
+        options = self._rows(result, entry, order)
+        for row in options:
+            row["picks"] = row["combo"]
         return {"iterations": result.iterations, "seconds": seconds, "stopped_by": stopped_by, "value": result.value,
-                "options": self._rows(result, entry, order), "best": self._best(result.rows, order),
+                "options": options, "best": self._best(result.rows, order),
                 "table": self._table(entry["battle"], result, order)}
 
-    def replace(self, request):
-        """Send in my pick (and the engine's waiting replacements, in the order the game sends them)."""
-        battle = api.load(request)
-        pick = request.get("pick")
-        if not isinstance(pick, list):
-            raise api.ApiError("send the pick as a list of choices")
-        return api.replace(battle, 0, pick)
+    def value(self, request):
+        """The open turn's running search, for the bar: the value from my side, how far it has got, the Matrix, and the
+        best reply. It counts as no hint."""
+        entry = self._turn()
+        result, stopped_by, seconds = self._read(entry)
+        order = self._top(result.rows)
+        best = self._best(result.rows, order)
+        return {"value": result.value, "iterations": result.iterations, "seconds": seconds, "stopped_by": stopped_by,
+                "table": self._table(entry["battle"], result, order),
+                "best": {"view": [_view(entry["battle"], c) for c in result.rows[order[best]].choices]} if best is not None else None}
 
     @staticmethod
     def _top(pairs):
@@ -615,23 +611,18 @@ class Play:
 
     # -- the endpoints
 
+    def start_data(self):
+        """What a page starts from: the page data, and the game if one is open."""
+        data = self.page_data()
+        data["game"] = self.view(0) if self.game else None
+        return data
+
     def post(self, path, request):
-        if path == "/api/play/check":
-            return self.check(request)
-        if path == "/api/play/save":
-            return self.save(request)
-        if path == "/api/play/preview":
-            return self.preview(request)
-        if path == "/api/play/start":
-            return self.start(request)
-        if path == "/api/play/think":
-            return self.think(request)
-        if path == "/api/play/lock":
-            return self.lock(request)
-        if path == "/api/play/hint":
-            return self.hint(request)
-        if path == "/api/play/replace":
-            return self.replace(request)
+        name = path[len("/api/play/"):] if path.startswith("/api/play/") else None
+        if name == "new":
+            return self.new_game(request)
+        if name in ("preview", "start", "lock", "replace", "hint", "value"):
+            return getattr(self, name)(request)
         return None
 
 
