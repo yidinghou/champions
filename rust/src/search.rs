@@ -6,6 +6,7 @@ use crate::json::Json;
 use crate::mcts::{self, Policy, Settings};
 use crate::prior::Root;
 use crate::restore;
+use crate::slot;
 use crate::state::Battle;
 
 const DEFAULT_ROOT: Root = Root { moves: 2, status: 0, switches: 2, protect: 1 };
@@ -165,12 +166,24 @@ pub fn line(found: &mcts::Found, seconds: f64, reason: Option<&str>) -> Json {
     Json::Obj(out.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
+/// The item asks for the per-slot search, the engine in play.
+pub fn is_slot(item: &Json) -> bool {
+    item.some("engine").and_then(Json::as_str) == Some("slot")
+}
+
 /// One output line, and how many iterations it took.
 pub fn search(item: &Json) -> Result<(Json, u64), String> {
     let battle = position(item)?;
     let started = *STARTED.get_or_init(std::time::Instant::now);
     let set = settings(item)?;
     let stop_mode = set.until_stopped;
+    if is_slot(item) {
+        slot::ACTIVE.store(true, std::sync::atomic::Ordering::SeqCst);
+        let found = slot::solve(&battle, &set)?;
+        let seconds = started.elapsed().as_secs_f64();
+        let reason = stop_mode.then(mcts::stopped_by);
+        return Ok((slot::line(&found, seconds, reason), found.iterations));
+    }
     let found = mcts::solve(&battle, &set)?;
     let seconds = started.elapsed().as_secs_f64();
     let reason = stop_mode.then(mcts::stopped_by);

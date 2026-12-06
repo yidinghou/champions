@@ -49,7 +49,7 @@ pub static PEEKS: AtomicU64 = AtomicU64::new(0);
 /// Workers still growing a tree.
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 /// The search has begun (a peek that arrives earlier waits for it).
-static BEGUN: AtomicBool = AtomicBool::new(false);
+pub static BEGUN: AtomicBool = AtomicBool::new(false);
 /// Set (under the output lock) when the final reply is about to be written: no peek line may follow it.
 pub static ENDED: AtomicBool = AtomicBool::new(false);
 /// Each worker's latest deposit: (the peek it answers, its root's statistics).
@@ -220,7 +220,7 @@ fn greedy_choices(b: &Battle, side: usize, rnd: &mut Random, out: &mut Vec<Choic
 }
 
 /// Play the battle to the end with the policy choosing for both sides.
-fn playout(b: &mut Battle, policy: Policy, rnd: &mut Random) -> Result<f64, String> {
+pub fn playout(b: &mut Battle, policy: Policy, rnd: &mut Random) -> Result<f64, String> {
     for _ in 0..MAX_PLAYOUT_TURNS {
         if b.winner.is_some() {
             break;
