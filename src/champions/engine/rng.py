@@ -10,6 +10,12 @@ class Rng:
         self._r = random.Random(seed)
         self.sink = None  # set by Battle: called as sink(kind, **data) to log each draw
 
+    at = None   # (user ref, target ref) of the draw being made, set by the move pipeline for a real game's record
+
+    def aim(self, user=None, target=None):
+        """Say who the next draws are about. Only a TellingRng reads it."""
+        self.at = (getattr(user, "ref", None), getattr(target, "ref", None)) if user is not None else None
+
     def _note(self, label, value):
         if self.sink:
             self.sink("rng", label=label, value=value)
@@ -185,3 +191,63 @@ class EnumRng(Rng):
             return self._note(label, False)
         p = pct / 100
         return self._note(label, self._draw(label, [(True, p), (False, 1 - p)]))
+
+
+class TellingRng(Rng):
+    """A real game's record (spec 021): the outcomes the player told, and the likely way for everything else. Each draw is
+    keyed `label|user|target|n` (n counts the same draw earlier this turn) and kept in `draws` for the page to ask about.
+    Likely: a chance of 50% or more happens, a damage roll is 93, a 2-5 hit move hits 3 times; any other draw takes its
+    low end and a choice its first."""
+    HITS = {2: 1, 3: 36, 4: 71, 5: 86}              # hit_count's draw (1-100) for each count
+    KIND = (("accuracy", "chance"), ("crit", "chance"), ("secondary", "chance"), ("protect", "chance"),
+            ("damage_roll", "roll"), ("hit_count", "hits"))
+    TEXT = {"accuracy": "Hit", "crit": "Critical hit", "secondary": "Extra effect", "protect": "Protect worked",
+            "damage_roll": "Damage roll", "hit_count": "Hits"}
+    LIKELY_ROLL, LIKELY_HITS = 93, 3
+
+    def __init__(self, told=None):
+        super().__init__(0)
+        self.told = dict(told or {})
+        self.draws, self._seen = [], {}
+
+    def clone(self):
+        c = super().clone()
+        c.told, c.draws, c._seen = dict(self.told), list(self.draws), dict(self._seen)
+        return c
+
+    def _key(self, label):
+        user, target = self.at or (None, None)
+        return f"{label}|{user}|{target}|{self._seen.get((label, user, target), 0)}", (label, user, target)
+
+    def _record(self, key, slot, label, kind, value, **extra):
+        self._seen[slot] = self._seen.get(slot, 0) + 1
+        base = label.split(":")[0]
+        user, target = self.at or (None, None)
+        self.draws.append({"key": key, "user": user, "target": target, "kind": kind,
+                           "text": self.TEXT.get(base, base) + (f" ({label.split(':', 1)[1]})" if ":" in label else ""),
+                           "value": value, "told": key in self.told, **extra})
+
+    def chance(self, pct, label="chance"):
+        if pct >= 100:
+            return True
+        key, slot = self._key(label)
+        value = bool(self.told[key]) if key in self.told else pct >= 50
+        self._record(key, slot, label, "chance", value, pct=pct)
+        return self._note(label, value)
+
+    def randint(self, a, b, label="randint"):
+        base = label.split(":")[0]
+        if base not in ("damage_roll", "hit_count"):
+            return self._note(label, a)
+        key, slot = self._key(label)
+        told = self.told.get(key)
+        if base == "damage_roll":
+            value = max(a, min(b, int(told))) if told is not None else self.LIKELY_ROLL
+            self._record(key, slot, label, "roll", value)
+            return self._note(label, value)
+        hits = max(2, min(5, int(told))) if told is not None else self.LIKELY_HITS
+        self._record(key, slot, label, "hits", hits)
+        return self._note(label, self.HITS[hits])
+
+    def choice(self, seq, label="choice"):
+        return seq[0]

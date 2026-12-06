@@ -28,7 +28,7 @@ from ..engine.teams import build_mon, moves_data
 from ..solver import native, slot
 from ..solver import preview as previewing
 from ..solver.actions import refusal, slot_choices
-from . import api, board, cases, edit, saved
+from . import api, board, cases, edit, real, saved
 
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
 FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 60.0
@@ -270,14 +270,16 @@ class Game:
 
     def __init__(self, seed, bring, teams, preview, opening, snap):
         self.seed, self.bring, self.teams, self.preview = seed, bring, teams, preview
-        self.nodes, self.snaps = [opening], [snap]
+        self.nodes, self.snaps = ([opening], [snap]) if opening is not None else ([], [])
+        self.real, self.stage, self.pending = False, "play", None       # a real game (021): who they led with, what I locked in
+        self.vs_bring, self.unseen = [], set()
         self.entry = self.waiting = None
         self.record = {"seed": seed, "teams": teams, "preview": preview, "turns": []}
         self.analysis = []                      # per searched turn, what MCTS thought (020)
         self.started, self.saved = time.time(), None
 
 
-class Play:
+class Play(real.RealMixin):
     """One play session: the team, the opponent, and how the engine thinks. Held by the explorer's server."""
 
     def __init__(self, team_path, team, vs_path, vs, seed=1, floor=FLOOR, cap_mb=CAP_MB, iterations=None, case=None,
@@ -386,6 +388,8 @@ class Play:
         if (self.case or {}).get("preplay") and list(request.get("bring") or []) != list(want or []):
             names = [sets[i]["species"] for i in want or []]
             raise api.ApiError(f"this case plays turns for one bring: {', '.join(names)}, in that order")
+        if request.get("real"):
+            return self._start_real(request, seed)
         theirs, thought = self._engine_bring(sets, seed)
         teams = self.teams_for(request.get("bring"), theirs)
         try:
@@ -436,16 +440,24 @@ class Play:
 
     def view(self, at):
         g = self.game
-        return {"at": at, "nodes": g.nodes[at:], "now": self._now(), "seed": g.seed, "bring": g.bring, "preview": g.preview,
-                "saved": g.saved}
+        return {"at": at, "nodes": [real.mask_node(n) for n in g.nodes[at:]], "now": self._now(), "seed": g.seed,
+                "bring": g.bring, "preview": g.preview, "saved": g.saved, "real": g.real,
+                "unseen": sorted(g.unseen) if g.real else []}
+
+    def _new_game(self, seed, bring, teams, preview, opening, snap):
+        return Game(seed, bring, teams, preview, opening, snap)
 
     def _now(self):
         g = self.game
+        if g.real and g.stage == "leads":
+            return {"kind": "leads", "six": [s["species"] for s in self.vs["team"]]}
         if g.nodes[-1]["winner"] is not None or g.nodes[-1]["turn"] >= api.game.MAX_TURNS:
             return {"kind": "over", "winner": g.nodes[-1]["winner"]}
         if g.waiting is not None:
             return {"kind": "replace", **g.waiting}
         e = g.entry
+        if g.pending is not None:
+            return self._now_record()
         return {"kind": "choose", "menu": e["menu"], "pairs": e["pairs"], "refused": e["refusals"], "eff": e["eff"],
                 "unusable": e["unusable"]}
 
@@ -490,6 +502,8 @@ class Play:
         g = self.game
         if g is None:
             raise api.ApiError("no game is open: start one")
+        if g.real and g.stage == "leads":
+            raise api.ApiError("say who they led with first")
         if g.entry is None:
             raise api.ApiError("choose who comes in first" if g.waiting is not None else "no turn is open")
         return g.entry
@@ -514,6 +528,8 @@ class Play:
                 time.sleep(wait)
 
     def lock(self, request):
+        if self.game is not None and self.game.real:
+            return self._lock_real(request)
         entry = self._turn()
         g = self.game
         mine = self._picked(entry, request.get("picks"))          # the engine's mix isn't read until this is settled
@@ -712,7 +728,7 @@ class Play:
         name = path[len("/api/play/"):] if path.startswith("/api/play/") else None
         if name == "new":
             return self.new_game(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "unlock", "expect", "record"):
             return getattr(self, name)(request)
         return None
 
@@ -733,8 +749,7 @@ def replay(record, search=native.solve_slot):
     battle = opening.battle
     for turn in record["turns"]:
         result = None if turn.get("preplayed") else search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED)
-        choices = [from_dict(d) for d in turn["row"]] + [from_dict(d) for d in turn["col"]]
-        reply = api.play(battle, choices, turn_seed(record["seed"], battle.turn + 1), hold=0)
+        reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
         if reply["replace"] is not None:
             if "replace" not in turn:
                 raise ValueError(f"turn {battle.turn + 1} waited on a replacement pick that the record doesn't have")

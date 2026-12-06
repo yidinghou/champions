@@ -14,6 +14,7 @@ def secondary(battle, ctx):
     target = ctx.current
     if target is ctx.user or target.fainted:
         return
+    battle.rng.aim(ctx.user, target)
     for sec in ctx.effects["secondary"]:
         vol = sec.get("volatile")
         if vol == "flinch" and (target.ref in battle.arena.get("moved", ()) or target.ability == "innerfocus"):

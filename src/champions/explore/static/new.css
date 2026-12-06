@@ -45,3 +45,11 @@ main { padding: 12px 18px 60px; max-width: 1500px; margin: 0 auto; }
 #rates .badge { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
 [data-rate].up { box-shadow: inset 3px 0 0 var(--good); } [data-rate].down { box-shadow: inset 3px 0 0 var(--red); }
 @media (max-width: 1100px) { .stagewrap { grid-template-columns: 1fr; } }
+
+.opt.sel { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
+.rcard { margin: 4px 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip2 { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1.5px solid var(--ink); cursor: pointer; }
+.chip2.assumed { border-style: dashed; border-color: var(--muted); color: var(--muted); }
+.chip2 .mini, button.mini { font: inherit; font-size: 11px; padding: 0 5px; margin: 0 1px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.chip2 .mini.on { background: var(--ink); color: var(--panel); }
+.chip2 select { font: inherit; font-size: 11px; }

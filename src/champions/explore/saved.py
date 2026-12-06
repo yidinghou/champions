@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ..engine.actions import from_dict
 from ..engine.replay import restore
-from . import api, cases
+from . import api, cases, real
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 RUNS = ROOT_DIR / "runs" / "play"
@@ -53,8 +53,7 @@ def replays_to_the_same_end(record, final_snap):
     opening = cases.build(record["teams"], turn_seed(record["seed"], 0), "the record", record_start)
     battle = opening.battle
     for turn in record["turns"]:
-        choices = [from_dict(d) for d in turn["row"]] + [from_dict(d) for d in turn["col"]]
-        reply = api.play(battle, choices, turn_seed(record["seed"], battle.turn + 1), hold=0)
+        reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
         if reply["replace"] is not None:
             if "replace" not in turn:
                 return False

@@ -365,3 +365,20 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   ended. `--replay` reruns each turn's search at its count and names the first turn that drifted; a game another engine
   played is "not rerun". Pre-played turns of a case count as no search.
 - A case may leave some of the engine's Pokémon hurt (`vs_hp`).
+
+## 047 · A real game: I say what happened, in the order it happened, and the engine replays it forced
+
+- **A real opponent** (`start {real: true}`) needs only my four. `leads` {the two they led with} opens turn 1 on a state where
+  their back two are the engine's guess (the team file's bring, else its first four); `unseen` lists them and the page
+  gets them as '?' (`real.mask_node`, which also masks the boards inside steps). `reveal` swaps the last never-seen guess for
+  another of their six and plays the record again from the opening; what I thought and chose stays.
+- **Lock in plays nothing.** The game then asks for the record: `expect` replays the turn as said so far without playing
+  it, `record` plays it (Done), `unlock` gives my picks back. A move of theirs not said plays as a stand-in.
+- **The engine's dice are told, not drawn** (`rng.TellingRng`): every chance, damage roll and hit count is keyed
+  `label|user|target|n`, kept as a draw for the page to ask about, and answered by what I told or the likely way (a chance of
+  50% or more happens, a roll is 93, a 2–5 hit move hits 3 times). The move pipeline says who a draw is about (`rng.aim`).
+- **The order is told, too:** `battle.told_order` places the Pokémon who acted (switches and Megas still come first), and
+  `battle.told_sends` says who of theirs was sent in; both are set on the recording copy only.
+- **The record keeps** `real` {told, order, sends, unseen} per turn, so a saved real game replays from what I said (020).
+- **Not built:** the order rows saying "↑ priority +4" for a move that went ahead by itself, and a Pokémon of theirs coming in
+  through a pivot, Roar or Red Card asking the first-time-out question.

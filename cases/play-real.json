@@ -1,0 +1,97 @@
+{
+  "mode": "play",
+  "title": "A real game: I lock in, then say what they did and in what order, and the engine replays it",
+  "look_for": [
+    "The team screen has 'vs MCTS | A real game': press A real game. Player 2's six show no bring numbers and the line over them reads 'A real game: say who they led with once it starts. Their back two stay ? until they come in.' Bring Grimmsnarl, Charizard, Archaludon and Basculegion Male (press 2, 1, 4, 5) and Start: it needs only your four.",
+    "The window asks 'Who did they lead with?' with their six as buttons. Click Charizard and Farigiraf, then Begin. The field opens with those two out, and their bench shows two blank '?' icons: the engine plays a guess there (the file's bring) that the page never shows. MCTS searches as usual: the bar, the Matrix and Hint work.",
+    "Press 1 (Light Screen), then 2 (Protect) and Enter. Nothing is played: 'Grimmsnarl Light Screen + Charizard Protect locked in' asks 'Before anyone moved: did any of theirs Mega Evolve?'. Their Charizard can: click it to say it did, or leave it, then Next.",
+    "'Who moved first?' lists the four on the field; click them in the order they moved (a switch of yours would be placed first for you). Then each of theirs is asked 'What did Charizard use?' and 'What did Farigiraf use?', only once placed, with their moves and targets; a Pokémon of theirs that would switch to someone not seen offers 'a Pokémon not seen yet'.",
+    "The cards show what the engine has happen, a row per Pokémon in the order you said: Charizard's Flamethrower with 'Critical hit: no', 'Damage roll: 93' and 'set HP left…' (pick the HP you saw, from the 16 rolls) and 'Extra effect (flamethrower): no'. A dashed chip is the engine's assumption, a solid one what you said: click 'Critical hit' to say it was a crit and the log and HP change.",
+    "Done plays the turn as said and opens turn 2. The last-turn card reads 'Them: Charizard Flamethrower → Grimmsnarl + Farigiraf Trick Room' with 'MCTS gave it N%' or \"MCTS didn't move\" when its search never had their pick. When one of theirs faints, 'Who did they send in?' holds Done until you say; a Pokémon of theirs coming out for the first time asks 'First time out: which of theirs is it?' with their six not seen.",
+    "`python3 -m champions games` lists the saved game titled 'a real opponent', and `--replay` replays it from what you said."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000
+}

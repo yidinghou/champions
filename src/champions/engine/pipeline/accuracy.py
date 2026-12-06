@@ -42,6 +42,7 @@ def check(ctx):
         return
     kept = []
     for t in ctx.targets:
+        ctx.battle.rng.aim(ctx.user, t)
         if t is ctx.user or "noguard" in (ctx.user.ability, t.ability) or ctx.battle.rng.chance(final_accuracy(ctx.user, t, acc, arena.weather(ctx.battle), t.ref in ctx.battle.arena.get("moved", ()), ctx.move.get("ignore_stages", False)), f"accuracy:{ctx.move_id}"):
             kept.append(t)
         else:

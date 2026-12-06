@@ -7,7 +7,8 @@ import {Player, playerKey} from './player.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
-  picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}};
+  picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [], real: false};
+try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
 
 async function api(path, body) {
   const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
@@ -51,7 +52,7 @@ function toggleBring(i) {
   render();
 }
 async function searchBring() {                 // the engine chooses its four by search while I choose mine
-  if (!D.vs.hidden || D.team.problems.length || D.team.sets.length < 4) return;
+  if (!D.vs.hidden || G.real || D.team.problems.length || D.team.sets.length < 4) return;
   try {
     const r = await api('/api/play/preview', {});
     G.previewEnd = r.left == null ? 0 : Date.now() + r.left * 1000;
@@ -70,7 +71,7 @@ function teamScreen() {
     return monCard(m, m, 0, null, null, {s: 0, i}, {badge, cls: `${n ? 'bringing' : full ? 'out' : ''} ${m.broken ? 'brokenmon' : ''}`});
   }).join('');
   const theirs = D.vs.cards.map((m, i) => {
-    if (D.vs.hidden) return monCard(m, m, 1, null, null, null, {badge: '', cls: ''});
+    if (D.vs.hidden || G.real) return monCard(m, m, 1, null, null, null, {badge: '', cls: ''});
     const n = D.vs.bring.indexOf(i) + 1;
     return monCard(m, m, 1, null, null, null, {badge: n ? `<span class="bnum foe on">${n}</span>` : '<span class="bnum foe off">not bringing</span>', cls: n ? 'foebring' : 'out'});
   }).join('');
@@ -84,8 +85,9 @@ function teamScreen() {
     <div class="boards"><div><div class="side-head"><div class="side-title me">You · ${esc(D.team.name)} <span class="tag">${esc(D.team.path)}</span></div></div>
       <p class="brings">${esc(under)}</p>${mine}</div>
       <div><div class="side-head"><div class="side-title foe">MCTS · ${esc(D.vs.name)}</div></div>
-      <p class="brings">${D.vs.hidden ? 'MCTS is choosing its four.' : `MCTS brings: <b>${esc(lead)}</b>`}</p>${theirs}</div></div>
-    <div class="startbar"><button class="btn" data-act="start" ${ready && !problems.length && !G.busy && sets.length >= 4 ? '' : 'disabled'}>Start${esc(waiting())}</button>
+      <p class="brings">${G.real ? 'A real game: say who they led with once it starts. Their back two stay ? until they come in.' : D.vs.hidden ? 'MCTS is choosing its four.' : `MCTS brings: <b>${esc(lead)}</b>`}</p>${theirs}</div></div>
+    <div class="startbar"><span class="oppos" data-rate="opponent"><button class="${G.real ? '' : 'on'}" data-act="opp" data-v="0">vs MCTS</button><button class="${G.real ? 'on' : ''}" data-act="opp" data-v="1">A real game</button></span>
+      <button class="btn" data-act="start" ${ready && !problems.length && !G.busy && sets.length >= 4 ? '' : 'disabled'}>Start${esc(waiting())}</button>
       <span class="tag">${esc(why)} Enter starts.</span><span class="err">${esc(G.error)}</span></div></div>`;
 }
 async function begin() {
@@ -93,11 +95,11 @@ async function begin() {
   const tick = setInterval(() => { if (!G.game) render(); }, 1000);
   G.busy = 'Starting…'; render();
   try {
-    apply(await api('/api/play/start', {bring: G.bring, seed: G.seed}));
+    apply(await api('/api/play/start', {bring: G.bring, seed: G.seed, real: G.real}));
     G.busy = '';
     resetTurn();
-    G.shown = null;
-    playNode(nodes().length - 1, 'Leads', true);
+    G.shown = null; G.leads = [];
+    if (nodes().length) playNode(nodes().length - 1, 'Leads', true);
   } catch (e) { G.error = e.message; G.busy = ''; }
   clearInterval(tick);
   render();
@@ -130,9 +132,10 @@ let poll = null;
 function syncLive() {
   clearInterval(poll);
   G.live = null;
-  if (!G.game || now().kind !== 'choose') return;
+  const live = () => G.game && ['choose', 'record'].includes(now().kind);
+  if (!live()) return;
   const read = async () => {
-    if (!G.game || now().kind !== 'choose' || G.busy) return;
+    if (!live() || G.busy) return;
     try { G.live = await api('/api/play/value', {}); } catch (e) { return; }
     paintLive();
     if (G.live.stopped_by === 'fixed' || G.live.stopped_by === 'nodes' || G.live.stopped_by === 'budget') clearInterval(poll);
@@ -328,9 +331,134 @@ async function sendReplace(index) {
   } catch (e) { G.busy = ''; G.error = e.message; G.chosen = null; }
   render(); syncLive();
 }
+// ---- a real game: who they led with, and after I lock in, what happened ----
+const seenSix = () => {                         // their six, the ones that have shown themselves
+  const known = new Set(nodes().length ? last().board[1].filter(m => m.name !== '?').map(m => m.species) : []);
+  return D.vs.sets.map((set, i) => ({i, name: D.vs.cards[i].name, species: set.species, seen: known.has(set.species)}));
+};
+function leadsPanel() {
+  keyN = 0;
+  const six = seenSix(), picked = G.leads;
+  return `<h3>Who did they lead with?</h3><div class="cmd">${six.map(m => keyed(`<button class="opt ${picked.includes(m.i) ? 'sel' : ''}" data-act="leadpick" data-i="${m.i}"><!--k-->${sprite(m.species)}<b>${esc(m.name)}</b></button>`)).join('')}</div>
+    <div class="lockbar"><button class="btn" data-act="begin" ${picked.length === 2 ? '' : 'disabled'}>Begin</button><span class="tag">pick two</span></div>${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
+}
+async function begin2() {
+  G.busy = 'Starting…'; G.error = ''; render();
+  try {
+    apply(await api('/api/play/leads', {leads: G.leads}));
+    G.busy = ''; G.leads = [];
+    playNode(nodes().length - 1, 'Leads', true);
+  } catch (e) { G.error = e.message; G.busy = ''; }
+  render(); syncLive();
+}
+const actors = () => [0, 1].flatMap(side => last().board[side].filter(m => m.active).map(m => ({side, slot: m.slot, name: m.name, species: m.species})));
+const same = (a, b) => a.side === b[0] && a.slot === b[1];
+function recStart() {
+  const n = now(), mineSwitch = n.mine.filter(c => c.switch != null).map(c => [c.side, c.slot]);
+  G.rec = {theirs: [], mega: {}, order: [...mineSwitch], told: {}, sends: {}, megaAsked: false, rolls: {}};
+  G.exp = null;
+}
+const recBody = extra => ({theirs: G.rec.theirs.map(k => (k == null ? null : k)), mega: G.rec.mega, order: G.rec.order, told: G.rec.told, sends: G.rec.sends, ...extra});
+async function recExpect() {
+  try { G.exp = await api('/api/play/expect', recBody()); G.error = ''; } catch (e) { G.error = e.message; }
+  render();
+}
+const theirSlots = () => now().menu.map((_, s) => s);
+const canMegaTheirs = s => now().menu[s].some(o => o.choice.mega);
+function recordPanel() {
+  keyN = 0;
+  const n = now();
+  if (!G.rec) recStart();
+  const r = G.rec, acts = actors();
+  const mine = n.picks.map(slotText).join(' + ');
+  let html = `<h3>${esc(mine)} <span class="tag">locked in</span></h3>`;
+  const needMega = theirSlots().filter(canMegaTheirs);
+  if (needMega.length && !r.megaAsked) {
+    const theirActors = acts.filter(a => a.side === 1);
+    html += `<p class="tag">Before anyone moved: did any of theirs Mega Evolve?</p><div class="cmd">${needMega.map(s => `<button class="opt ${r.mega[s] ? 'sel' : ''}" data-act="recmega" data-s="${s}">${sprite((theirActors[s] || {}).species)}<b>${esc((theirActors[s] || {}).name || '')}</b><span class="sub2">${r.mega[s] ? 'Mega Evolved' : 'did not'}</span></button>`).join('')}</div><div class="lockbar"><button class="btn" data-act="recmegadone">Next</button></div>`;
+    return html + unlockBtn();
+  }
+  const left = acts.filter(a => !r.order.some(o => same(a, o)));
+  if (left.length) {
+    html += `<p class="tag">Who moved first? Click the Pokémon in the order they moved${r.order.length ? ` (${r.order.map(o => { const a = acts.find(x => same(x, o)); return a ? a.name : ''; }).join(' → ')})` : ''}</p>
+      <div class="cmd">${left.map(a => keyed(`<button class="opt" data-act="recorder" data-side="${a.side}" data-slot="${a.slot}"><!--k-->${sprite(a.species)}<b>${esc(a.name)}</b><span class="sub2">${a.side ? 'theirs' : 'yours'}</span></button>`)).join('')}</div>`;
+    return html + unlockBtn(r.order.length ? 'recundo' : null);
+  }
+  const ask = r.order.find(o => o[0] === 1 && r.theirs[o[1]] == null);
+  if (ask) {
+    const s = ask[1], a = acts.find(x => same(x, ask));
+    html += `<p class="tag">What did ${esc(a.name)} use?</p><div class="cmd">${n.menu[s].map((o, k) => [o, k]).filter(([o]) => !!o.choice.mega === !!r.mega[s] || !n.menu[s].some(x => !!x.choice.mega === !!r.mega[s])).map(([o, k]) => keyed(`<button class="opt" data-act="recsay" data-s="${s}" data-k="${k}"><!--k-->${o.view.move ? moveChip({move: o.view.move, type: o.view.type, cat: o.view.cat, bp: o.view.bp}) : ''}<b>${esc(o.view.switch ? `⇄ ${o.view.switch}` : (o.view.target ? `→ ${o.view.target}` : ''))}${o.view.mega ? ' (Mega)' : ''}</b></button>`)).join('')}</div>`;
+    return html + unlockBtn('recundo');
+  }
+  if (!G.exp) { recExpect(); return html + '<p class="tag">Working out what the engine has happen…</p>'; }
+  const e = G.exp;
+  html += `<p class="tag">What the engine has happen. A dashed chip is its assumption, a solid one what you said.</p>`;
+  for (const row of e.order) {
+    const who = actors().find(a => a.side === row.side && a.slot === row.slot) || {name: '?', species: ''};
+    const ref = `p${row.side + 1}:${who.species}`;
+    const mine = e.draws.filter(d => d.user === ref);
+    html += `<div class="rcard"><b>${esc(who.name)}</b> used ${esc(row.move)}${mine.map(d => drawChip(d)).join('')}</div>`;
+  }
+  if (e.sends.length) {
+    html += e.sends.map(q => `<p class="tag">Who did they send in?</p><div class="cmd">${q.options.map(i => `<button class="opt ${r.sends[q.slot] === i ? 'sel' : ''}" data-act="recsend" data-slot="${q.slot}" data-i="${i}"><b>${esc(sendName(i))}</b></button>`).join('')}</div>`).join('');
+  }
+  const firsts = e.first_out;
+  if (firsts.length) {
+    const six = seenSix().filter(m => !m.seen);
+    html += firsts.map(f => `<p class="tag">First time out: which of theirs is it?</p><div class="cmd">${six.map(m => `<button class="opt" data-act="recreveal" data-species="${esc(m.species)}">${sprite(m.species)}<b>${esc(m.name)}</b><span class="sub2">first time out</span></button>`).join('')}</div>`).join('');
+  }
+  html += `<div class="lockbar"><button class="btn" data-act="recdone" ${G.busy ? 'disabled' : ''}>Done</button><span class="tag">That's the turn. Check it, then Done.</span></div>`;
+  return html + unlockBtn('recundo') + (G.error ? `<p class="err">${esc(G.error)}</p>` : '');
+}
+const sendName = i => { const m = last().board[1][i]; return m && m.name !== '?' ? m.name : 'a Pokémon not seen yet'; };
+const unlockBtn = (undo) => `<div class="cmd">${undo ? `<button class="btn ghost sm" data-act="${undo}">Esc: undo</button>` : ''}<button class="btn ghost sm" data-act="unlock">Change my picks</button></div>${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
+function drawChip(d) {
+  const mark = d.told ? 'told' : 'assumed';
+  if (d.kind === 'chance') return `<span class="chip2 ${mark}" data-act="recflip" data-key="${esc(d.key)}" title="click to flip">${esc(d.text)}: ${d.value ? 'yes' : 'no'}</span>`;
+  if (d.kind === 'hits') return `<span class="chip2 ${mark}">${esc(d.text)}: ${[2, 3, 4, 5].map(n => `<button class="mini ${d.value === n ? 'on' : ''}" data-act="rechits" data-key="${esc(d.key)}" data-n="${n}">${n}</button>`).join('')}</span>`;
+  const rolls = G.rec.rolls[d.key];
+  const sel = rolls ? `<select data-act="recroll" data-key="${esc(d.key)}">${rolls.map(x => `<option value="${x.roll}" ${x.roll === d.value ? 'selected' : ''}>${x.hp}/${x.max} HP left (roll ${x.roll})</option>`).join('')}</select>` : `<button class="mini" data-act="recslider" data-key="${esc(d.key)}">set HP left…</button>`;
+  return `<span class="chip2 ${mark}">${esc(d.text)}: ${d.value} ${sel}</span>`;
+}
+async function recAct(name, data) {
+  const r = G.rec;
+  if (name === 'recmega') r.mega[data.s] = !r.mega[data.s];
+  else if (name === 'recmegadone') r.megaAsked = true;
+  else if (name === 'recorder') r.order.push([+data.side, +data.slot]);
+  else if (name === 'recsay') { r.theirs[+data.s] = +data.k; G.exp = null; }
+  else if (name === 'recundo') { if (r.order.length > now().mine.filter(c => c.switch != null).length) r.order.pop(); G.exp = null; r.theirs = []; }
+  else if (name === 'recflip') { const d = G.exp.draws.find(x => x.key === data.key); r.told[data.key] = !d.value; G.exp = null; }
+  else if (name === 'rechits') { r.told[data.key] = +data.n; G.exp = null; }
+  else if (name === 'recroll') { r.told[data.key] = +data.value; G.exp = null; }
+  else if (name === 'recsend') { r.sends[+data.slot] = +data.i; G.exp = null; }
+  else if (name === 'recslider') {
+    try { const x = await api('/api/play/expect', recBody({slider: data.key})); r.rolls[data.key] = x.rolls; } catch (e) { G.error = e.message; }
+  } else if (name === 'recreveal') {
+    try { apply(await api('/api/play/reveal', {species: data.species})); G.rec = null; G.exp = null; } catch (e) { G.error = e.message; }
+  }
+  render();
+}
+async function recDone() {
+  G.busy = 'Playing'; G.error = ''; render();
+  try {
+    const from = last().turn;
+    apply(await api('/api/play/record', recBody()));
+    G.busy = ''; G.rec = null; G.exp = null; G.view = null;
+    resetTurn();
+    playNode(nodes().length - 1, nameOf(from), true);
+  } catch (e) { G.busy = ''; G.error = e.message; }
+  render(); syncLive();
+}
+async function unlock() {
+  try { apply(await api('/api/play/unlock', {})); G.rec = null; G.exp = null; } catch (e) { G.error = e.message; }
+  render();
+}
+
 function choosePanel() {
   if (!G.game) return '';
   const n = now();
+  if (n.kind === 'leads') return leadsPanel();
+  if (n.kind === 'record') return recordPanel();
   if (n.kind === 'over') {
     const w = n.winner;
     return `<div class="over">${w === 0 ? 'You win' : w === 1 ? 'MCTS wins' : w === -1 ? 'A draw' : 'No winner (turn limit)'}</div>
@@ -353,7 +481,8 @@ async function lock() {
   try {
     const from = last().turn;
     apply(await api('/api/play/lock', {picks: G.picks}));
-    G.busy = ''; G.chosen = null; G.view = null;
+    G.busy = ''; G.chosen = null; G.view = null; G.rec = null; G.exp = null;
+    if (now().kind === 'record') { render(); syncLive(); return; }
     resetTurn();
     playNode(nodes().length - 1, nameOf(from), true);
   } catch (e) { G.busy = ''; G.error = e.message; }
@@ -421,10 +550,10 @@ function lastCard() {
     <div class="track"><i style="width:${Math.min(100, o.p * 100)}%"></i><span>${esc(comboText(o.view))}</span></div></div>`).join('');
   const yours = rv.yours ? `Your pick scores ${num(rv.yours.score)} against its mix` : 'Your pick was never tried, so it has no score';
   const best = rv.best ? `; the best reply it found for you, ${esc(comboText(rv.best.view))}, scores ${num(rv.best.score)}.` : '.';
-  const how = e.contenders === 1 ? `its top pick (${pctText(e.p)})` : `drawn from its top ${e.contenders} (${pctText(e.p)})`;
+  const how = e.real ? (e.moved ? `MCTS gave it ${pctText(e.p)}` : "MCTS didn't move") : e.contenders === 1 ? `its top pick (${pctText(e.p)})` : `drawn from its top ${e.contenders} (${pctText(e.p)})`;
   const comes = n.replaced ? `<div class="said"><b></b>${esc(n.replaced.view.map(v => `${v.switch} comes in for ${v.mon}`).join(' + '))}</div>` : '';
   return `<div class="card" data-rate="last turn card"><h2>Turn ${n.turn}</h2><div class="said"><b>You:</b> ${esc(comboText(n.mine.view))}</div>${comes}
-    <div class="said"><b>MCTS:</b> ${esc(comboText(e.view))}, ${how}</div><div class="thought">${esc(thoughtLine(n.thought))}</div>
+    <div class="said"><b>${e.real ? 'Them' : 'MCTS'}:</b> ${esc(comboText(e.view))}, ${how}</div><div class="thought">${esc(thoughtLine(n.thought))}</div>
     <details><summary>What MCTS was thinking</summary><p class="said">Its value from your side: <b>${num(rv.value)}</b></p><div class="bars">${bars}</div><p class="said">${yours}${best}</p></details></div>`;
 }
 function logCard() {
@@ -449,11 +578,11 @@ function render() {
   if (drawn !== 'battle') {
     $('#view').innerHTML = battleScreen();
     drawn = 'battle';
-    playNode(nodes().length - 1, nodes().length > 1 ? nameOf(last().turn) : 'Leads', false);
+    if (nodes().length) playNode(nodes().length - 1, nodes().length > 1 ? nameOf(last().turn) : 'Leads', false);
     G.parked = true;
   } else {
     $('#view').querySelector('.stagewrap').outerHTML = battleScreen();
-    if (player) { $('#field').replaceWith(player.box); player.box.id = 'field'; }
+    if (player && nodes().length) { $('#field').replaceWith(player.box); player.box.id = 'field'; }
   }
   showAim();
   paintRatings();
@@ -520,7 +649,12 @@ function finishRate() {
 
 // ---- events ----
 const act = {
-  start: begin, again, teams: toTeams, lock, hint, mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); },
+  start: begin, again, teams: toTeams, lock, hint, begin: begin2, unlock,
+  opp({v}) { G.real = v === '1'; try { localStorage.setItem('newPageReal', v); } catch (e) { /* no storage */ } render(); },
+  leadpick({i}) { const k = G.leads.indexOf(+i); if (k >= 0) G.leads.splice(k, 1); else if (G.leads.length < 2) G.leads.push(+i); render(); },
+  recmega: d => recAct('recmega', d), recmegadone: d => recAct('recmegadone', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
+  recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), rechits: d => recAct('rechits', d), recsend: d => recAct('recsend', d),
+  recslider: d => recAct('recslider', d), recreveal: d => recAct('recreveal', d), recdone: recDone, mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); },
   mega({s}) { G.mega[+s] = !G.mega[+s]; render(); },
   tab({s, v}) { G.tab[+s] = v; render(); },
   move({gi}) { pickMove(current(), +gi); },
@@ -563,6 +697,10 @@ addEventListener('keydown', e => {
   else if (k === 's') { const s = current(); if (s != null) { G.tab[s] = 'switch'; G.step = null; render(); } }
   else if (k === 'm') { const s = current(); if (s != null && canMega(s)) { G.mega[s] = !G.mega[s]; render(); } }
   else if (k === 'h') hint();
+});
+document.addEventListener('change', e => {
+  const el = e.target.closest('select[data-act="recroll"]');
+  if (el) recAct('recroll', {key: el.dataset.key, value: el.value});
 });
 addEventListener('resize', () => { if (player && player.relayout) player.relayout(); });
 

@@ -14,6 +14,7 @@ FILES = {"styles.css": "text/css", "chips.js": "text/javascript", "board.js": "t
          "usage.js": "text/javascript", "pose.js": "text/javascript", "weather.js": "text/javascript",
          "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
          "new.js": "text/javascript", "new.css": "text/css"}
+BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
 MAX_BODY = 20_000_000               # a request can carry a rating's markdown
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
 FEEDBACK = Path(__file__).resolve().parents[3] / ".tmp" / "ui-feedback.md"
@@ -25,6 +26,7 @@ class Server:
     def __init__(self, play):
         self.play = play
         self.sprites = board.Sprites()
+        self.sprites.cache["?"] = BLANK                 # a Pokémon of theirs not seen yet
         self.type_icons = board.type_icons()
 
     def _play_data(self):
