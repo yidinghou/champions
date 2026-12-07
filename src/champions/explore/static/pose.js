@@ -13,7 +13,7 @@ export const key = ([s, i]) => s + ',' + i;
 // the colour a step's row and scrub segment take: its side's, or neither when both sides' leads come in
 export const stepClass = st => (st.k === 'leads' ? 'both' : SIDE[st.k === 'switch' ? st.side : (st.user || st.mon || [0])[0]]);
 
-const DUR = {move: 1500, self: 950, leads: 1100, switch: 1100, ability: 1300, faint: 900, cant: 950, residual: 1050, note: 1000};
+const DUR = {move: 1500, self: 950, leads: 1500, switch: 1500, ability: 1300, faint: 900, cant: 950, residual: 1050, note: 1000};
 const DRAIN = {move: [.42, .72], residual: [.3, .65]};          // when HP moves within a step (others: .3 - .7)
 const NO_ARENA = {weather: null, terrain: null};
 
@@ -89,10 +89,10 @@ export function pose(T, k, p) {
       st.blocked.forEach(mon => pop(mon, 'Blocked', 'out', .42));
       break;
     case 'leads':
-      st.mons.forEach(mon => { P[key(mon)].enter = ease(seg(p, .55, 1)); });
+      st.mons.forEach(mon => { P[key(mon)].enter = ease(seg(p, .4, 1)); });
       break;
     case 'switch': {
-      P[st.side + ',' + st.in].enter = ease(seg(p, .55, 1));
+      P[st.side + ',' + st.in].enter = ease(seg(p, .4, 1));
       if (st.out != null) P[st.side + ',' + st.out].leave = ease(seg(p, 0, .45));
       break;
     }

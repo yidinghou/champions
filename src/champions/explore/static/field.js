@@ -127,10 +127,15 @@ export class Field {
       if (e._sp !== info.species) { e._sp = info.species; q.spr.src = spriteSrc(info.species); }
       let y = 26 * m.fade - 10 * m.hop, scale = 1, op = 1 - .8 * m.fade;
       if (st.k === 'switch' && st.side === s && id === st.out) { scale = 1 - .5 * m.leave; op *= 1 - m.leave; y += (s ? -1 : 1) * 18 * m.leave; }
-      if (st.k === 'leads' || (st.k === 'switch' && st.side === s && id === st.in)) { scale = .5 + .5 * m.enter; op = m.enter; }
+      let burst = 0;
+      if (st.k === 'leads' || (st.k === 'switch' && st.side === s && id === st.in)) {   // appears: drops in, flashes white, settles
+        const e = m.enter, u = e - 1;
+        scale = .25 + .75 * (1 + 2.7 * u * u * u + 1.7 * u * u);
+        op = Math.min(1, e * 3); y -= 34 * (1 - e) * (1 - e); burst = (1 - e) * (1 - e);
+      }
       q.spr.style.transform = `translate(${Math.sin(p * 110) * 6 * m.shake}px, ${y}px) scale(${scale})`;
       q.spr.style.opacity = op;
-      q.spr.style.filter = `grayscale(${m.fade}) brightness(${1 + 1.4 * m.flash}) drop-shadow(0 0 ${10 * m.glow}px var(--sidec))`;
+      q.spr.style.filter = `grayscale(${m.fade}) brightness(${1 + 1.4 * m.flash + 3 * burst}) drop-shadow(0 0 ${10 * m.glow}px var(--sidec))`;
       q.plate.style.opacity = Math.max(op, .25);
       q.fill.style.width = (m.hp / info.max * 100) + '%';
       q.fill.style.background = hpColor(m.hp / info.max);

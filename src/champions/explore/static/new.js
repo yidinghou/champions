@@ -109,13 +109,18 @@ async function begin() {
 // ---- the field ----
 const nameOf = n => `Turn ${n}`;
 let player = null, boxOf = null;
-function playNode(i, from, autoplay) {
+function playNode(i, from, autoplay, onlyReplaced) {
   const n = nodes()[i], field = $('#field');
   if (!field) return;
   if (player) player.stop();
   G.parked = false;
   const chain = n.replaced ? () => { player = new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done) } : null;
   const done = () => { G.parked = true; render(); };
+  if (onlyReplaced && n.replaced) {               // the turn is already on the field: only the one coming in plays
+    player = new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done);
+    boxOf = i;
+    return;
+  }
   player = new Player(field, {before: n.before, arena_before: n.arena_before, steps: n.steps}, [from, nameOf(n.turn)], autoplay, chain || done);
   boxOf = i;
 }
@@ -151,11 +156,12 @@ function arcMarks() {
   return out;
 }
 function topBar() {
-  if (!G.game) return `<span class="title">You <span class="vs">vs</span> MCTS</span>`;
+  const fb = `<button class="btn ghost sm ratetoggle ${G.rateOn ? 'on' : ''}" data-act="ratetoggle" title="Show 👍 / 👎 on parts of the page, to say what to change">👍👎 Feedback: ${G.rateOn ? 'on' : 'off'}</button><span class="fbnote" id="fbnote">${G.rateOn ? pointsText() : ''}</span>`;
+  if (!G.game) return `<span class="title">You <span class="vs">vs</span> MCTS</span>${fb}`;
   const marks = arcMarks();
   const arc = marks.map((m, i) => `<button class="${m.v > .05 ? 'pos' : m.v < -.05 ? 'neg' : ''} ${G.view === i ? 'sel' : ''}" data-act="mark" data-i="${i}"
     style="height:${Math.max(3, Math.round(Math.abs(m.v) * 24) + 4)}px" title="${m.wait ? 'waiting for the search' : `turn ${m.i === undefined ? i + 1 : i + 1}: ${num(m.v)} for you`}"></button>`).join('');
-  return `<span class="title" data-rate="top bar">You <span class="vs">vs</span> MCTS</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>`;
+  return `<span class="title" data-rate="top bar">You <span class="vs">vs</span> MCTS</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
 }
 function thinkText() {
   if (!G.game) return '';
@@ -325,7 +331,7 @@ async function sendReplace(index) {
     const before = nodes().length - 1;
     apply(await api('/api/play/replace', {pick: index}));
     G.chosen = null; G.busy = '';
-    playNode(before, nameOf(last().turn), true);
+    playNode(before, nameOf(last().turn), true, true);
     resetTurn(); G.view = null;
   } catch (e) { G.busy = ''; G.error = e.message; G.chosen = null; }
   render(); syncLive();
@@ -584,18 +590,31 @@ async function toTeams() {
 const KEY = 'newPageRatings';
 try { G.ratings = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { G.ratings = {}; }
 let rating = null;
+try { G.rateOn = localStorage.getItem('newPageRateOn') === '1'; } catch (e) { G.rateOn = false; }
 function paintRatings() {
   document.querySelectorAll('[data-rate]').forEach(el => {
-    const r = G.ratings[el.dataset.rate];
+    const r = G.rateOn ? G.ratings[el.dataset.rate] : null;
     el.classList.toggle('up', !!r && r.up); el.classList.toggle('down', !!r && !r.up);
   });
   const n = Object.keys(G.ratings).length;
-  $('#rates').innerHTML = `${n ? `<span class="badge">${n} rated</span>` : ''}<button class="btn ghost sm" data-act="copy" ${n ? '' : 'disabled'}>Copy as Markdown</button>`;
+  $('#rates').innerHTML = G.rateOn ? `${n ? `<span class="badge">${pointsText()}</span>` : ''}<button class="btn ghost sm" data-act="copy" ${n ? '' : 'disabled'}>Copy as Markdown</button><button class="btn ghost sm" data-act="clearrate" ${n ? '' : 'disabled'} title="Remove every saved point">Clear all</button>` : '';
 }
-function saveRatings() {
+let noteTimer = null;
+const points = () => Object.keys(G.ratings).length;
+const pointsText = () => `${points()} feedback point${points() === 1 ? '' : 's'}`;
+function note(text, bad) {
+  const el = $('#fbnote'); if (!el) return;
+  el.textContent = text; el.classList.toggle('bad', !!bad);
+  clearTimeout(noteTimer);
+  if (!bad) noteTimer = setTimeout(() => { if ($('#fbnote')) $('#fbnote').textContent = G.rateOn ? pointsText() : ''; }, 3500);
+}
+async function saveRatings() {
   try { localStorage.setItem(KEY, JSON.stringify(G.ratings)); } catch (e) { /* no storage */ }
-  api('/api/feedback', {markdown: markdown(), state: G.ratings}).catch(() => {});
   paintRatings();
+  try {
+    await api('/api/feedback', {markdown: markdown(), state: G.ratings});
+    note(`✓ Feedback saved · ${pointsText()}`);
+  } catch (e) { note(`Not saved: ${e.message}`, true); }
 }
 const markdown = () => `# Play page ratings\n\n${Object.entries(G.ratings).map(([part, r]) => `- ${r.up ? '👍' : '👎'} **${part}**${r.why ? `: ${r.why}` : ''}`).join('\n')}\n`;
 function showRate(el) {
@@ -607,12 +626,13 @@ function showRate(el) {
 }
 document.addEventListener('mouseover', e => {
   const el = e.target.closest('[data-rate]');
-  if (!el || $('#rate').contains(e.target) || $('#rate input')) return;
+  if (!G.rateOn || !el || $('#rate').contains(e.target) || $('#rate input')) return;
   if (el.dataset.rate !== rating || $('#rate').hidden) showRate(el);
 });
 $('#rate').addEventListener('click', e => {
-  const v = e.target.closest('[data-vote]');
-  if (!v) { if (e.target.closest('[data-save]')) finishRate(); return; }
+  if (e.target.closest('[data-save]')) { finishRate(); return; }      // #rate itself carries data-vote, so look for the button
+  const v = e.target.closest('button[data-vote]');
+  if (!v) return;
   $('#rate').innerHTML = `<span>${v.dataset.vote === 'up' ? '👍' : '👎'}</span><input placeholder="why?" maxlength="300"><button data-save="1">Save</button>`;
   $('#rate').dataset.vote = v.dataset.vote;
   $('#rate input').focus();
@@ -627,6 +647,7 @@ function finishRate() {
 
 // ---- events ----
 const act = {
+  ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
   start: begin, again, teams: toTeams, lock, hint, begin: begin2, unlock,
   opp({v}) { G.real = v === '1'; try { localStorage.setItem('newPageReal', v); } catch (e) { /* no storage */ } render(); },
   leadpick({i}) { const k = G.leads.indexOf(+i); if (k >= 0) G.leads.splice(k, 1); else if (G.leads.length < 2) G.leads.push(+i); render(); },
@@ -644,6 +665,7 @@ const act = {
   comesin: ({to}) => comesIn(to),
   change: ({s}) => change(+s),
   other() { otherSlot(); },
+  async clearrate() { G.ratings = {}; closeRate(); await saveRatings(); note('✓ Cleared · 0 feedback points'); },
   copy: async () => { try { await navigator.clipboard.writeText(markdown()); } catch (e) { /* clipboard blocked */ } },
 };
 document.addEventListener('click', e => {
@@ -685,7 +707,7 @@ renderCase();
 (async () => {
   try {
     const fb = await fetch('/api/feedback').then(r => r.json()).catch(() => null);
-    if (fb && fb.state && !Object.keys(G.ratings).length) G.ratings = fb.state;
+    if (fb) { G.ratings = fb.state || {}; try { localStorage.setItem(KEY, JSON.stringify(G.ratings)); } catch (e) { /* no storage */ } }   // the saved file is the truth: I clear what is done
   } catch (e) { /* nothing saved */ }
   render();
   if (G.game) syncLive(); else searchBring().then(render);
