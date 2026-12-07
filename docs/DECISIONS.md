@@ -396,7 +396,7 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   keeps the aim in their choice's target, not in `told`, and replay holds the charge there.
 - Not done: hiding the aim from the tree below the root, MCTS's own charge from me, aims at an ally.
 
-## 049 · Regulation M-D: usage from Pikalytics, and Champions overrides read whole
+## 050 · Regulation M-D: usage from Pikalytics, and Champions overrides read whole
 
 - **Pikalytics is the primary usage source** while MunchStats shows Reg M-C. Its M-D pages carry natures and Stat Point
   spreads from the game's ranked data, so nothing is lost by switching. MunchStats fills species it lacks.
@@ -407,14 +407,14 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - **Fixed on the way:** the Rust engine let an Encored Pokémon choose its encored status move while Taunted; Python
   didn't. New random parity teams found it.
 
-## 050 · M-D's items: what Mirror Herb saw is state, not a callback
+## 051 · M-D's items: what Mirror Herb saw is state, not a callback
 
 - A stage that rises is noted on that Pokémon (`raised:<stat>`) until the next item update, which runs after every
   action. A Mirror Herb on the other side reads the notes there. The engines need no link from a Pokémon back to its
   battle, and a clone or a restored state carries nothing extra.
 - A Pokémon whose item changes hands loses its Choice lock, whatever it receives, as Showdown has it.
 
-## 051 · M-D's moves and abilities go by usage; Commander waits
+## 052 · M-D's moves and abilities go by usage; Commander waits
 
 - What to model was picked by how much of early M-D usage it covers, not by which Pokémon are new.
 - Commander is allowed where it can do nothing (no Dondozo on the side), so Mega Tatsugiri and lone Tatsugiri play.
