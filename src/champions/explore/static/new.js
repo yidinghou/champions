@@ -155,7 +155,7 @@ function topBar() {
   const marks = arcMarks();
   const arc = marks.map((m, i) => `<button class="${m.v > .05 ? 'pos' : m.v < -.05 ? 'neg' : ''} ${G.view === i ? 'sel' : ''}" data-act="mark" data-i="${i}"
     style="height:${Math.max(3, Math.round(Math.abs(m.v) * 24) + 4)}px" title="${m.wait ? 'waiting for the search' : `turn ${m.i === undefined ? i + 1 : i + 1}: ${num(m.v)} for you`}"></button>`).join('');
-  return `<span class="title" data-rate="top bar">You <span class="vs">vs</span> MCTS</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span>`;
+  return `<span class="title" data-rate="top bar">You <span class="vs">vs</span> MCTS</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>`;
 }
 function thinkText() {
   if (!G.game) return '';
@@ -534,40 +534,11 @@ function matrixCard() {
   const title = G.view != null ? `What MCTS thought · turn ${k}` : over() ? 'What MCTS thought · last turn' : `What MCTS thinks · turn ${k} (searching)`;
   return `<div class="card mxcard" data-rate="matrix panel"><h2>${title}</h2><div id="mxbody">${matrixBody()}</div></div>`;
 }
-function hintCard() {
-  const h = G.hint;
-  if (!h || !G.game || now().kind !== 'choose') return '';
-  const when = h.stopped_by === 'fixed' ? `as of ${h.iterations.toLocaleString('en-US')} iterations (this case fixes it)`
-    : h.stopped_by === 'peek' ? `as of ${kilo(h.iterations)} iterations &middot; ${h.seconds.toFixed(1)} s` : `as of ${kilo(h.iterations)} iterations &middot; stopped at its cap`;
-  const bars = h.options.map((r, i) => `<button class="hbar" data-act="usepair" data-pair="${r.picks.join(',')}"><span class="hp">${share(r.p)}</span>
-    <span class="hl" title="${esc(comboText(r.choices.map((c, s) => menu(s)[r.picks[s]].view)))}">${r.choices.map((c, s) => slotPic(menu(s)[r.picks[s]].view)).join('')}</span><span class="hs">${num(r.score)}${i === h.best ? ' <b class="star">&#9733; best reply</b>' : ''}</span></button>`).join('');
-  return `<div class="card hint" data-rate="hint"><div class="hh"><b>MCTS would play for you</b><span class="tag">${when} &middot; value ${num(h.value)}</span></div>${bars}</div>`;
-}
 function thoughtLine(t) {
   if (t.stopped_by === 'fixed') return `MCTS thought for ${t.iterations.toLocaleString('en-US')} iterations (this case fixes it)`;
   const secs = `${t.seconds.toFixed(1)} s`;
   if (t.stopped_by === 'cap') return `MCTS thought for ${kilo(t.iterations)} iterations · stopped at its ${bytes(D.think.cap_mb)} cap after ${secs}`;
   return `MCTS thought for ${secs} · ${kilo(t.iterations)} iterations · ${bytes(t.tree_mb)} of tree`;
-}
-function lastCard() {
-  const t = turns();
-  if (!t.length) return '';
-  const n = t[t.length - 1], rv = n.reveal, e = n.engine;
-  const bars = rv.options.map(o => `<div class="bar2 ${o.played ? 'played' : ''}"><span>${pctText(o.p)}${o.played ? ' ★' : ''}</span>
-    <div class="track"><i style="width:${Math.min(100, o.p * 100)}%"></i><span>${esc(comboText(o.view))}</span></div></div>`).join('');
-  const yours = rv.yours ? `Your pick scores ${num(rv.yours.score)} against its mix` : 'Your pick was never tried, so it has no score';
-  const best = rv.best ? `; the best reply it found for you, ${esc(comboText(rv.best.view))}, scores ${num(rv.best.score)}.` : '.';
-  const how = e.real ? (e.moved ? `MCTS gave it ${pctText(e.p)}` : "MCTS didn't move") : e.contenders === 1 ? `its top pick (${pctText(e.p)})` : `drawn from its top ${e.contenders} (${pctText(e.p)})`;
-  const comes = n.replaced ? `<div class="said"><b></b>${esc(n.replaced.view.map(v => `${v.switch} comes in for ${v.mon}`).join(' + '))}</div>` : '';
-  return `<div class="card" data-rate="last turn card"><h2>Turn ${n.turn}</h2><div class="said"><b>You:</b> ${esc(comboText(n.mine.view))}</div>${comes}
-    <div class="said"><b>${e.real ? 'Them' : 'MCTS'}:</b> ${esc(comboText(e.view))}, ${how}</div><div class="thought">${esc(thoughtLine(n.thought))}</div>
-    <details><summary>What MCTS was thinking</summary><p class="said">Its value from your side: <b>${num(rv.value)}</b></p><div class="bars">${bars}</div><p class="said">${yours}${best}</p></details></div>`;
-}
-function logCard() {
-  const t = played();
-  if (!t.length) return '';
-  return `<div class="card" data-rate="battle log"><h2>Battle log</h2><div class="blog">${t.map(n => `<details><summary>Turn ${n.turn} · ${esc(comboText(n.mine.view))} · vs · ${esc(comboText(n.engine.view))}${
-    n.replaced ? ` · ${esc(n.replaced.view.map(v => `${v.switch} comes in for ${v.mon}`).join(' + '))}` : ''}${n.preplayed ? ' · <span class="notexp">pre-played</span>' : ''}${n.hinted.length ? ' · <span class="notexp">hint</span>' : ''}</summary><pre>${esc(n.log.join('\n'))}</pre></details>`).join('')}</div></div>`;
 }
 
 // ---- drawing ----
@@ -576,7 +547,7 @@ function battleScreen() {
   return `${caseBox}<div class="stagewrap"><div class="stagegrid"><div><div class="stage" data-rate="field">${evalBar()}<div id="field"></div></div>
     <div class="choosebox" data-rate="choose window" id="choose">${choosePanel()}</div>
     <p class="keys">Keys: a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S and M press Fight, Switch and Mega</p></div>
-    <div class="side">${lastCard()}${logCard()}</div></div>${matrixCard()}</div>`;
+    </div>${matrixCard()}</div>`;
 }
 let drawn = null;
 function render() {
