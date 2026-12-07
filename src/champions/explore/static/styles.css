@@ -4,11 +4,16 @@
   --me-soft: rgba(91,67,199,.10); --foe-soft: rgba(194,51,90,.10);
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9a9993; --line: #34332f; --track: #2c2b28;
     --me: #9b8cf5; --foe: #f0698f; --good: #54c283; --warn: #e0b84a; --bad: #f0a05a; --red: #e5534b;
     --me-soft: rgba(155,140,245,.16); --foe-soft: rgba(240,105,143,.16);
   }
+}
+:root[data-theme="dark"] {
+    --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9a9993; --line: #34332f; --track: #2c2b28;
+    --me: #9b8cf5; --foe: #f0698f; --good: #54c283; --warn: #e0b84a; --bad: #f0a05a; --red: #e5534b;
+    --me-soft: rgba(155,140,245,.16); --foe-soft: rgba(240,105,143,.16);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink);
@@ -27,7 +32,8 @@ h2 { font-size: 12px; margin: 0 0 10px; text-transform: uppercase; letter-spacin
         font-weight: 600; color: #fff; white-space: nowrap; vertical-align: middle; line-height: 1.5; }
 .chip.mon { background: var(--track); color: var(--ink); padding: 2px 9px 2px 3px; }
 .chip.mon.me { background: var(--me); color: #fff; } .chip.mon.foe { background: var(--foe); color: #fff; }
-@media (prefers-color-scheme: dark) { .chip.mon.me, .chip.mon.foe { color: #151514; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.mon.me, :root:not([data-theme="light"]) .chip.mon.foe { color: #151514; } }
+:root[data-theme="dark"] .chip.mon.me, :root[data-theme="dark"] .chip.mon.foe { color: #151514; }
 .chip.mon img, .mon-card img { width: 35px; height: 35px; image-rendering: pixelated; }
 .chip.mon img { background: rgba(255,255,255,.9); border-radius: 50%; }
 .chip.mon.mini { font-size: 12px; padding: 1px 8px 1px 2px; } .chip.mon.mini img { width: 28px; height: 28px; }

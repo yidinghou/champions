@@ -124,6 +124,11 @@ function playNode(i, from, autoplay, onlyReplaced) {
   player = new Player(field, {before: n.before, arena_before: n.arena_before, steps: n.steps}, [from, nameOf(n.turn)], autoplay, chain || done);
   boxOf = i;
 }
+function replayMark(i) {                        // a click on the arc also puts the field back at that turn and replays it
+  const n = turns()[i] || last(), at = nodes().indexOf(n);
+  if (at < 0 || !$('#field')) return;
+  playNode(at, n.turn > 1 ? nameOf(n.turn - 1) : 'Leads', true);
+}
 function resetTurn() { Object.assign(G, {picks: [], mega: [], tab: [], step: null, hint: null, error: '', cur: null}); }
 function otherSlot() {                          // Tab: the other Pokémon, if it has not chosen yet
   const s = current();
@@ -161,7 +166,7 @@ function topBar() {
   const marks = arcMarks();
   const arc = marks.map((m, i) => `<button class="${m.v > .05 ? 'pos' : m.v < -.05 ? 'neg' : ''} ${G.view === i ? 'sel' : ''}" data-act="mark" data-i="${i}"
     style="height:${Math.max(3, Math.round(Math.abs(m.v) * 24) + 4)}px" title="${m.wait ? 'waiting for the search' : `turn ${m.i === undefined ? i + 1 : i + 1}: ${num(m.v)} for you`}"></button>`).join('');
-  return `<span class="title" data-rate="top bar">You <span class="vs">vs</span> MCTS</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
+  return `<span class="title" data-rate="top bar">You <span class="vs">vs</span> MCTS</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm theme" data-act="theme" title="Switch between the dark and light page">${document.documentElement.dataset.theme === 'light' ? '🌙 Dark' : '☀ Light'}</button><button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
 }
 function thinkText() {
   if (!G.game) return '';
@@ -517,7 +522,7 @@ function slotPic(v) {
     v.charges ? '<em>?</em>' : ''}${v.pivot ? `<em>↩ ${esc(v.pivot)}</em>` : ''}</span>`;
 }
 const pics = r => r.view.map(slotPic).join('');
-const shade = v => (v == null ? '' : `style="background:color-mix(in srgb, ${v >= 0 ? 'var(--me)' : 'var(--foe)'} ${Math.round(Math.min(1, Math.abs(v)) * 45)}%, transparent)"`);
+const shade = v => (v == null ? '' : `style="background:color-mix(in srgb, ${v >= 0 ? 'var(--good)' : 'var(--red)'} ${Math.round(Math.min(1, Math.abs(v)) * 55)}%, transparent)"`);
 function matrixTable(t) {
   const {row, col} = t.played;
   const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}</b>${pics(c)}</th>`).join('');
@@ -647,13 +652,14 @@ function finishRate() {
 
 // ---- events ----
 const act = {
+  theme() { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = t; try { localStorage.setItem('newPageTheme', t); } catch (e) { /* no storage */ } render(); },
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
   start: begin, again, teams: toTeams, lock, hint, begin: begin2, unlock,
   opp({v}) { G.real = v === '1'; try { localStorage.setItem('newPageReal', v); } catch (e) { /* no storage */ } render(); },
   leadpick({i}) { const k = G.leads.indexOf(+i); if (k >= 0) G.leads.splice(k, 1); else if (G.leads.length < 2) G.leads.push(+i); render(); },
   recmega: d => recAct('recmega', d), recmegadone: d => recAct('recmegadone', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
   recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), rechits: d => recAct('rechits', d), recsend: d => recAct('recsend', d),
-  recslider: d => recAct('recslider', d), recaim: d => recAct('recaim', d), recreveal: d => recAct('recreveal', d), recdone: recDone, mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); },
+  recslider: d => recAct('recslider', d), recaim: d => recAct('recaim', d), recreveal: d => recAct('recreveal', d), recdone: recDone, mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
   mega({s}) { G.mega[+s] = !G.mega[+s]; render(); },
   tab({s, v}) { G.tab[+s] = v; render(); },
   move({gi}) { pickMove(current(), +gi); },

@@ -24,7 +24,7 @@ const NO_ICON = new Set(D.catalog.species.filter(s => !s.icon).map(s => s.id));
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 export const spriteSrc = sp => D.sprites[sp] || (NO_ICON.has(sp) ? BLANK : `/icon/${encodeURIComponent(sp)}.png`);
 export const sprite = sp => `<img src="${spriteSrc(sp)}" alt="">`;
-export const monChip = (name, sp, side, attr = '') => `<span class="chip mon ${SIDE[side]}" ${attr}>${sprite(sp)}${esc(name)}</span>`;
+export const monChip = (name, sp, side, attr = '') => `<span class="chip mon ${SIDE[side]}" title="${esc(name)}" ${attr}>${sprite(sp)}<span class="nm">${esc(name)}</span></span>`;
 export const tyIcon = ty => (D.typeicons[ty] ? `<img src="${D.typeicons[ty]}" alt="">` : '');
 export const typeColor = ty => TYPE[ty] || '#888';
 export const typeChip = ty => `<span class="chip type" style="background:${typeColor(ty)}">${tyIcon(ty)}${esc(ty)}</span>`;
