@@ -132,9 +132,13 @@ export class Field {
       const six = roster.sides[s].length ? roster.sides[s] : board.map(m => m.species);
       const minis = six.map(species => {
         const i = here[species], m = i == null ? null : P[s + ',' + i];
-        if (!m || !roster.seen[s].has(species) && s) return `<span class="bmini off" title="${i == null ? 'not brought' : 'not seen yet'}">${sprite(species)}<span class="mb"></span></span>`;
+        const blank = (cls, title) => `<span class="bmini ${cls}" title="${title}">${sprite(species)}<span class="mb"></span></span>`;
+        // theirs not seen yet: nothing says whether it was brought, until four others have shown
+        if (s && !roster.seen[s].has(species)) return roster.seen[s].size >= 4 ? blank('off', 'not brought') : blank('unknown', 'not seen yet');
+        if (!m) return blank('off', 'not brought');
         const f = m.hp / m.m.max, on = P.slots[s].includes(i);
-        return `<span class="bmini ${m.fade >= 1 || m.hp <= 0 ? 'down' : ''} ${on ? 'on' : ''}" title="${esc(m.m.name)}">${sprite(species)
+        const down = m.fade >= 1 || m.hp <= 0;
+        return `<span class="bmini ${down ? 'down' : ''} ${on ? 'on' : ''}" title="${esc(m.m.name)}${down ? ', fainted' : ''}">${sprite(species)
           }<span class="mb"><i style="width:${f * 100}%;background:${hpColor(f)}"></i></span></span>`;
       }).join('');
       setHtml(this.box.querySelector(`.bench.${SIDE[s]}`), minis);
