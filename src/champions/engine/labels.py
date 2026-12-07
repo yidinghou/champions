@@ -16,7 +16,8 @@ MEGA_USED_NAME = "Mega used"
 # bookkeeping (protect_chain) have no label: between turns they mean nothing.
 EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore", "disable": "Disabled",
                 "leechseed": "Seeded", "trapped": "Trapped", "yawn": "Drowsy", "substitute": "Substitute",
-                "choicelock": "Locked into", "protean": "Type changed", "flashfire": "Flash Fire"}
+                "choicelock": "Locked into", "protean": "Type changed", "flashfire": "Flash Fire",
+                "helpinghand": "Helping Hand", "throatchop": "Throat Chop", "slowstart": "Slow Start"}
 
 
 STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}

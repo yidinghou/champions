@@ -2,7 +2,7 @@
 //! status, volatiles, side conditions, stat changes, held items and Mega Evolution.
 
 use crate::calc::{self, ate_type, breaks, effectiveness, is_grounded, modify, Hit, Used};
-use crate::data::{data, intern, Id, MoveData, ATK, SPA, SPE};
+use crate::data::{Effects, data, intern, Id, MoveData, ATK, SPA, SPE};
 use crate::effects;
 use crate::few::Few;
 use crate::game;
@@ -286,8 +286,25 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     mv.weight_power = m.effects.weight_power;
     mv.stage_power = m.effects.stage_power;
     mv.knock_off = m.effects.knock_off;
-    if mv.weight_power {
+    mv.freeze_dry = m.effects.freeze_dry;
+    mv.atk_stat = m.effects.attack_stat;
+    mv.def_stat = m.effects.defense_stat;
+    mv.target_power = m.effects.power.filter(|p| *p == "weight_ratio" || *p == "target_hp");
+    if mv.weight_power || mv.target_power.is_some() {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
+    }
+    let actor = b.mon(user);
+    if actor.ability == "liquidvoice" && mv.flag("sound") {
+        mv.kind = data().type_index("Water");
+    }
+    mv.priority += priority_bonus(b, user, mv.kind, &m.effects);
+    match m.effects.power {
+        Some("user_hp") => mv.base_power = (mv.base_power * actor.hp / actor.max_hp).max(1),
+        Some("facade") if actor.status.is_some_and(|s| s != "slp") => mv.bp_mod = 8192,
+        Some("acrobatics") if actor.item.is_none() => mv.base_power *= 2,
+        Some("last_respects") => mv.base_power = 50 + 50 * b.sides[user.0].team.iter().filter(|x| x.fainted()).count() as i64,
+        Some("rising_voltage") if terrain(b) == Some("electric") => mv.rising = true,
+        _ => {}
     }
     if m.effects.terrain_spread.is_some() && m.effects.terrain_spread == terrain(b) && is_grounded(b.mon(user), None) {
         mv.target = "allAdjacentFoes"; // Expanding Force: both foes, x1.5
@@ -316,6 +333,15 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     mv
 }
 
+/// Priority a move has now beyond its own: Grassy Glide on Grassy Terrain, Gale Wings at full HP.
+pub fn priority_bonus(b: &Battle, user: Who, kind: Option<usize>, effects: &Effects) -> i64 {
+    let m = b.mon(user);
+    if effects.terrain_priority.is_some() && effects.terrain_priority == terrain(b) && is_grounded(m, None) {
+        return 1;
+    }
+    (m.ability == "galewings" && kind.is_some() && kind == data().type_index("Flying") && m.hp == m.max_hp) as i64
+}
+
 /// Low Kick's power from the target's weight.
 pub fn weight_power(kg: f64) -> i64 {
     if kg >= 200.0 {
@@ -336,6 +362,23 @@ pub fn weight_power(kg: f64) -> i64 {
 /// The move as it hits one target: Low Kick's power from its weight, Power Trip's from the user's raised stages, and
 /// Knock Off's x1.5 against an item that can be lost.
 pub fn against(user: &Mon, target: &Mon, mv: &Used) -> Used {
+    let weigh = |mon: &Mon| data().species.get(mon.species).map_or(0.0, |s| s.weight);
+    let with_power = |power: i64| {
+        let mut m = mv.clone();
+        m.base_power = power;
+        m
+    };
+    if mv.target_power == Some("weight_ratio") {
+        let ratio = weigh(user) / weigh(target);
+        return with_power(if ratio >= 5.0 { 120 } else if ratio >= 4.0 { 100 } else if ratio >= 3.0 { 80 } else if ratio >= 2.0 { 60 } else { 40 });
+    }
+    if mv.target_power == Some("target_hp") {
+        let part = target.hp * 4096 / target.max_hp;
+        return with_power(((120 * (100 * part) + 2047) / 4096 / 100).max(1));
+    }
+    if mv.rising && is_grounded(target, None) {
+        return with_power(mv.base_power * 2);
+    }
     if mv.weight_power {
         let mut m = mv.clone();
         m.base_power = weight_power(data().species.get(target.species).map_or(0.0, |s| s.weight));
@@ -464,7 +507,12 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
         }
         return false;
     }
-    if status == "brn" && b.mon(target).ability == "thermalexchange" {
+    let immune_to: &[&str] = match b.mon(target).ability {
+        "thermalexchange" | "waterveil" => &["brn"],
+        "immunity" => &["psn", "tox"],
+        _ => &[],
+    };
+    if immune_to.contains(&status) {
         if announce {
             let ability = b.mon(target).ability;
             immune(b, target, move_id, Some(ability));
@@ -474,6 +522,12 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
     if safeguarded(b, user, target) {
         if announce {
             fail(b, target, move_id, "safeguard");
+        }
+        return false;
+    }
+    if user.is_some_and(|u| u != target) && veiled(b, target) {
+        if announce {
+            fail(b, target, move_id, "flower_veil");
         }
         return false;
     }
@@ -549,6 +603,11 @@ pub fn residual_damage(mon: &mut Mon) -> i64 {
         }
         _ => 0,
     }
+}
+
+/// Flower Veil: a Grass type on the side of a holder (itself included).
+pub fn veiled(b: &Battle, who: Who) -> bool {
+    b.mon(who).has_type("grass") && b.alive_active(who.0).into_iter().any(|(_, w)| b.mon(w).ability == "flowerveil")
 }
 
 pub fn tick_yawn(b: &mut Battle, who: Who) {
@@ -637,6 +696,9 @@ pub fn volatile_before_move(b: &mut Battle, who: Who, move_id: Id, status_move: 
     if b.mon(who).has_vol("taunt") && status_move {
         return Some("taunted");
     }
+    if b.mon(who).has_vol("throatchop") && is_sound(move_id) {
+        return Some("throat_chop");
+    }
     if let Some(left) = b.mon(who).vol("confusion").map(Volatile::int) {
         b.mon_mut(who).set_vol("confusion", Volatile::Int(left - 1));
         if left - 1 <= 0 {
@@ -666,7 +728,14 @@ pub fn choice_allows(mon: &Mon, move_id: &str) -> bool {
     }
 }
 
+fn is_sound(move_id: &str) -> bool {
+    data().moves.get(move_id).is_some_and(|m| m.flags.iter().any(|f| *f == "sound"))
+}
+
 pub fn can_choose(mon: &Mon, move_id: &str, status_move: bool) -> bool {
+    if mon.has_vol("throatchop") && is_sound(move_id) {
+        return false;
+    }
     if let Some(Volatile::Timed { mv, .. }) = mon.vol("encore") {
         if *mv != move_id {
             return false;
@@ -726,7 +795,7 @@ pub fn volatile_residual(b: &mut Battle, who: Who) {
             }
         }
     }
-    for name in ["taunt", "encore", "disable"] {
+    for name in ["taunt", "encore", "disable", "throatchop"] {
         if b.mon(who).fainted() {
             continue;
         }
@@ -789,9 +858,9 @@ pub fn remove_condition(b: &mut Battle, side: usize, name: Id, cause: Id) {
     }
 }
 
-pub fn side_guard_ends(b: &mut Battle, side: usize, name: Id) {
+pub fn side_guard_ends(b: &mut Battle, side: usize, name: Id, cause: Id) {
     if b.sides[side].pop_condition(name).is_some_and(|v| v != 0) {
-        side_event(b, name, side, vec![("end", V::B(true)), ("cause", V::S("turn"))]);
+        side_event(b, name, side, vec![("end", V::B(true)), ("cause", V::S(cause))]);
     }
 }
 
@@ -862,6 +931,9 @@ pub fn change_stat(b: &mut Battle, mon: Who, stat: usize, n: i64, source: Option
         }
         data
     };
+    if cause != Cause::Own && ctx.n < 0 && !ignored && veiled(b, mon) {
+        ctx.blocked = true;
+    }
     if ctx.blocked || ctx.n == 0 {
         let ability = b.mon(mon).ability;
         let data = extra(vec![("stat", V::S(crate::data::STAGE_NAMES[stat])), ("cause", V::S(cause.name())), ("ability", V::S(ability))]);

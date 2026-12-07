@@ -26,5 +26,13 @@ def effectiveness(move_type, defender_types, ignore_immunity_to=()):
     return mult
 
 
+def move_effectiveness(move, defender_types, ignore_immunity_to=()):
+    """`effectiveness` for one move: Freeze-Dry is super effective on Water instead of resisted."""
+    mult = effectiveness(move["type"], defender_types, ignore_immunity_to)
+    if move.get("freeze_dry") and "water" in defender_types:
+        mult *= 4
+    return mult
+
+
 def is_immune(move_type, defender_types, ignore_immunity_to=()):
     return effectiveness(move_type, defender_types, ignore_immunity_to) == 0

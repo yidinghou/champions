@@ -1,11 +1,11 @@
 //! Every effect, ability and item handler, dispatched in the order the Python hook registry fires them
 //! (engine/hooks.py and engine/handlers/): by hook, then by source in the order the caller lists the sources.
 
-use crate::data::{data, intern, Id, ATK, DEF, SPA};
+use crate::data::{data, intern, Id, ATK, DEF, SPA, SPD, SPE};
 use crate::game;
 use crate::moves::Ctx;
 use crate::rules::*;
-use crate::calc::effectiveness;
+use crate::calc::{move_effectiveness, stat_with_stage};
 use crate::state::{Battle, Volatile, Who, RAISED, V};
 
 /// The abilities with modeled behaviour. Anything else the data calls modeled is refused, per game.
@@ -21,10 +21,14 @@ pub const ABILITIES: [&str; 77] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 15] = [
+pub const MORE_ABILITIES: [&str; 45] = [
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
     "rockhead", "mirrorarmor", "unburden", "flashfire",
     "watercompaction", "specialorder",
+    "blaze", "overgrow", "torrent", "dragonsmaw", "transistor", "unaware", "justified", "toxicboost", "slowstart",
+    "battlebond", "costar", "download", "poisontouch", "flamebody", "immunity", "waterveil", "sturdy", "commander",
+    "liquidvoice", "armortail", "queenlymajesty", "stamina", "hospitality", "solidrock", "weakarmor", "galewings",
+    "naturalcure", "friendguard", "flowerveil", "poisonheal",
 ];
 
 // ---- on_switch_in ----
@@ -40,6 +44,41 @@ pub fn on_switch_in(b: &mut Battle, mon: Who) {
             }
         }
         "specialorder" => drop(change_stat(b, mon, SPA, 1, Some(mon), Cause::Own)),
+        "slowstart" => b.add_volatile(mon, "slowstart", Volatile::Int(5)),
+        "download" => {
+            let foes = b.foes(mon.0);
+            if foes.is_empty() {
+                return;
+            }
+            let (mut def, mut spd) = (0, 0);
+            for foe in foes {
+                let f = b.mon(foe);
+                def += stat_with_stage(f.stats[2], f.stages[DEF]);
+                spd += stat_with_stage(f.stats[4], f.stages[SPD]);
+            }
+            change_stat(b, mon, if def >= spd { SPA } else { ATK }, 1, Some(mon), Cause::Own);
+        }
+        "costar" => {
+            for (_, ally) in b.alive_active(mon.0) {
+                if ally == mon {
+                    continue;
+                }
+                for stat in 0..7 {
+                    let change = b.mon(ally).stages[stat] - b.mon(mon).stages[stat];
+                    if change != 0 {
+                        b.boost(mon, stat, change, vec![("cause", V::S("costar"))]);
+                    }
+                }
+            }
+        }
+        "hospitality" => {
+            for (_, ally) in b.alive_active(mon.0) {
+                if ally != mon && b.mon(ally).hp < b.mon(ally).max_hp {
+                    let amount = (b.mon(ally).max_hp / 4).max(1);
+                    b.heal(ally, amount, Some("hospitality"));
+                }
+            }
+        }
         "trace" => {
             let copyable = |a: &str| !["trace", "noability", "forecast", "multitype", "imposter"].contains(&a);
             let foes: crate::few::Few<Who> = b.foes(mon.0).into_iter().filter(|f| copyable(b.mon(*f).ability)).collect();
@@ -184,6 +223,31 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 }
             }
             "secondary" => secondary(b, ctx),
+            "heal" => {
+                if let Some((n, d)) = ctx.fx.heal {
+                    if b.mon(current).hp >= b.mon(current).max_hp {
+                        fail(b, current, Some(id), "full_hp");
+                        ctx.failed = true;
+                    } else {
+                        let amount = (b.mon(current).max_hp * n / d).max(1);
+                        b.heal(current, amount, Some(id));
+                    }
+                }
+            }
+            "haze" => {
+                for who in [0, 1].into_iter().flat_map(|side| b.alive_active(side).into_iter().map(|(_, w)| w).collect::<Vec<_>>()).collect::<Vec<_>>() {
+                    for stat in 0..7 {
+                        let stage = b.mon(who).stages[stat];
+                        if stage != 0 {
+                            b.boost(who, stat, -stage, vec![("cause", V::S("haze"))]);
+                        }
+                    }
+                }
+            }
+            "helping_hand" => {
+                let count = b.mon(current).vol("helpinghand").map_or(0, Volatile::int);
+                b.add_volatile(current, "helpinghand", Volatile::Int(count + 1));
+            }
             _ => {}
         }
     }
@@ -342,13 +406,16 @@ fn shed_tail(b: &mut Battle, ctx: &mut Ctx) {
 
 fn secondary(b: &mut Battle, ctx: &mut Ctx) {
     let (user, target, id) = (ctx.user, ctx.current, ctx.mv.id);
-    if target == user || b.mon(target).fainted() {
+    if target == user {
         return;
     }
     let Some(all) = &ctx.fx.secondary else { return };
     // the label is only read by the log
     let label = if b.record { format!("secondary:{id}") } else { String::new() };
     for sec in all {
+        if b.mon(target).fainted() && sec.self_boost.is_empty() {
+            continue; // only the user's own boost outlives the target
+        }
         if sec.volatile == Some("flinch")
             && (b.arena.moved.contains(&b.mon(target).id) || b.mon(target).ability == "innerfocus")
         {
@@ -361,6 +428,7 @@ fn secondary(b: &mut Battle, ctx: &mut Ctx) {
             Some("confusion") => {
                 apply_volatile(b, target, "confusion", user, id, false);
             }
+            Some("throatchop") => b.add_volatile(target, "throatchop", Volatile::Int(2)),
             Some(name) => b.add_volatile(target, name, Volatile::True),
             None => {}
         }
@@ -375,6 +443,11 @@ fn secondary(b: &mut Battle, ctx: &mut Ctx) {
         }
         for (stat, n) in &sec.boost {
             change_stat(b, target, *stat, *n, Some(user), Cause::Foe);
+        }
+        for (stat, n) in &sec.self_boost {
+            if !b.mon(user).fainted() {
+                change_stat(b, user, *stat, *n, Some(user), Cause::Own);
+            }
         }
     }
 }
@@ -461,7 +534,7 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
         Some("airballoon") => consume(b, target, "popped", None),
         Some("weaknesspolicy") if !b.mon(target).fainted() => {
             let ignore = ignored_immunities(b.mon(user), &ctx.mv, b.mon(target));
-            if ctx.mv.kind.is_some_and(|k| effectiveness(k, &b.mon(target).types, ignore) > 1.0) {
+            if move_effectiveness(&ctx.mv, &b.mon(target).types, ignore) > 1.0 {
                 consume(b, target, "policy", None);
                 for stat in [ATK, SPA] {
                     change_stat(b, target, stat, 2, Some(target), Cause::Own);
@@ -485,6 +558,27 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
         "watercompaction" => {
             if ctx.mv.type_is("Water") && !b.mon(target).fainted() {
                 change_stat(b, target, DEF, 2, Some(target), Cause::Own);
+            }
+        }
+        "justified" => {
+            if ctx.mv.type_is("Dark") && !b.mon(target).fainted() {
+                change_stat(b, target, ATK, 1, Some(target), Cause::Own);
+            }
+        }
+        "stamina" => {
+            if !b.mon(target).fainted() {
+                change_stat(b, target, DEF, 1, Some(target), Cause::Own);
+            }
+        }
+        "weakarmor" => {
+            if ctx.mv.category == "Physical" && !b.mon(target).fainted() {
+                change_stat(b, target, DEF, -1, Some(target), Cause::Own);
+                change_stat(b, target, SPE, 2, Some(target), Cause::Own);
+            }
+        }
+        "flamebody" => {
+            if ctx.mv.flag("contact") && !b.mon(user).fainted() && b.chance(30.0, "flamebody") {
+                try_set_status(b, user, "brn", Some(target), Some(ctx.mv.id), false);
             }
         }
         "spicyspray" => {

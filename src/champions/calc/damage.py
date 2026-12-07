@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from . import abilities, items
 from .field import field_bp_mod, modify, weather_damage_mod
-from .typechart import effectiveness
+from .typechart import move_effectiveness
 
 LEVEL = 50
 ROLLS = tuple(range(85, 101))
@@ -25,9 +25,10 @@ def _stat(value, stage):
 
 
 def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, ignore_immunity_to=(),
-           weather=None, terrain=None, berry_ok=True, screens=(), doubles=False, hit_mod=4096, fairy_aura=False):
+           weather=None, terrain=None, berry_ok=True, screens=(), doubles=False, hit_mod=4096, fairy_aura=False, friend_guard=False):
     """attacker/defender: engine Mon-like (stats, stages, types, status). move: a moves.json entry.
     hit_mod: 4096ths multiplier on this hit's power (Parental Bond's 2nd hit: 1024); fairy_aura: a Fairy Aura is on the field.
+    friend_guard: the defender's partner has Friend Guard;
     screens: names of the defender side's screens ("reflect", "lightscreen", "auroraveil"); doubles: the format has 2 a side.
     berry_ok: False when the defender cannot eat its berry (a foe's Unnerve), so a resist berry does nothing.
     weather: "sun" | "rain" | "sand" | "snow" | None; terrain: "electric" | "grassy" | "misty" | "psychic" | None.
@@ -43,36 +44,44 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
         chain = items.chain(chain, items.base_power_mod(attacker, move))
         chain = items.chain(chain, abilities.base_power_mod(attacker, move, fairy_aura))
         chain = items.chain(chain, hit_mod)                # Parental Bond's second hit
+        for _ in range(getattr(attacker, "volatiles", {}).get("helpinghand", 0)):
+            chain = items.chain(chain, 6144)
     if move.get("bp_mod"):
         chain = items.chain(chain, move["bp_mod"])         # Knock Off's x1.5, Expanding Force's x1.5
     if chain != 4096:
         bp = max(1, modify(bp, chain))
     special = move["category"] == "Special"
     a_key, d_key = ("spa", "spd") if special else ("atk", "def")
+    a_key, d_key = move.get("atk_stat", a_key), move.get("def_stat", d_key)      # Body Press, Psyshock
     a_stage, d_stage = attacker.stages[a_key], defender.stages[d_key]
+    if held and defender.ability == "unaware":
+        a_stage = 0
+    if held and attacker.ability == "unaware":
+        d_stage = 0
     if crit:  # a crit ignores the attacker's drops and the defender's boosts
         a_stage, d_stage = max(a_stage, 0), min(d_stage, 0)
     if move.get("ignore_stages"):
         d_stage = 0                          # Darkest Lariat: the target's defending stat is taken at stage 0
-    a = _stat(attacker.stats[a_key], a_stage) * (items.attack_stat_mod(attacker) if held else 1)
-    if held:
+    own_attack = held and "atk_stat" not in move           # Body Press: nothing that raises Attack applies to it
+    a = _stat(attacker.stats[a_key], a_stage) * (items.attack_stat_mod(attacker) if own_attack else 1)
+    if own_attack:
         a = abilities.attack_stat(a, attacker, defender, move, weather)
     d = _stat(defender.stats[d_key], d_stage)
     if held:
-        if attacker.item == ("choicespecs" if special else "choiceband"):
+        if own_attack and attacker.item == ("choicespecs" if special else "choiceband"):
             a = modify(a, 6144)
         if defender.item == "assaultvest" and d_key == "spd":
             d = modify(d, 6144)
 
-    if weather == "sand" and special and "rock" in defender.types:
+    if weather == "sand" and d_key == "spd" and "rock" in defender.types:
         d = d * 3 // 2                       # Sand: Rock-types get 1.5x Sp. Def
-    elif weather == "snow" and not special and "ice" in defender.types:
+    elif weather == "snow" and d_key == "def" and "ice" in defender.types:
         d = d * 3 // 2                       # Snow: Ice-types get 1.5x Defense
 
-    guts = attacker.ability == "guts" and attacker.status and not special
+    guts = attacker.ability == "guts" and attacker.status and not special and "atk_stat" not in move
     if guts:
         a = a * 3 // 2
-    eff = 1.0 if move["type"] is None else effectiveness(move["type"], defender.types, ignore_immunity_to)
+    eff = 1.0 if move["type"] is None else move_effectiveness(move, defender.types, ignore_immunity_to)
     if eff == 0:
         return 0
     dmg = (2 * LEVEL // 5 + 2) * bp * a // d // 50 + 2
@@ -93,6 +102,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     if held:
         fm = items.final_mod(attacker, defender, move, eff, berry_ok, items.screen_mod(screens, move, crit, doubles))
         fm = items.chain(fm, abilities.defense_mod(defender, eff, move))
+        if friend_guard and attacker.ability not in abilities.MOLD_BREAKERS:
+            fm = items.chain(fm, 3072)
         if fm != 4096:
             dmg = modify(dmg, fm)
     return max(1, dmg)

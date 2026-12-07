@@ -69,6 +69,7 @@ place, and 019 removes the explorer.
 | [022](022-hidden-charge-aim.md) | Nobody sees where a charge is aimed: not MCTS, and not my record of a real game | 006, 016, 019, 021 |
 | [024](024-reg-md-data.md) | Regulation M-D: the data and the balance changes | 012, 021 |
 | [025](025-reg-md-items.md) | Regulation M-D's held items | 014, 024 |
+| [026](026-reg-md-meta.md) | Regulation M-D's common moves and abilities | 024, 025 |
 
 ## Template
 

@@ -5,6 +5,7 @@ values; Champions may differ (flagged `verify` in the catalogue).
 """
 from __future__ import annotations
 
+from .field import modify
 from .items import chain
 
 ATE_TYPE = {"pixilate": "Fairy", "aerilate": "Flying", "refrigerate": "Ice", "dragonize": "Dragon"}
@@ -13,13 +14,16 @@ FLAG_BOOST = {                      # ability -> (move flag, modifier)
     "toughclaws": ("contact", 5325), "megalauncher": ("pulse", 6144), "strongjaw": ("bite", 6144),
     "ironfist": ("punch", 4915), "sharpness": ("slicing", 6144),
 }
+TYPE_BOOST = {"dragonsmaw": ("Dragon", 6144), "transistor": ("Electric", 5325)}      # on the attacking stat
+PINCH = {"blaze": "Fire", "torrent": "Water", "overgrow": "Grass"}                  # x1.5 at a third of max HP or less
 
 
 MOLD_BREAKERS = ("moldbreaker", "teravolt", "turboblaze")
 BREAKABLE = frozenset({            # defender abilities a Mold Breaker user's move ignores
     "voltabsorb", "waterabsorb", "lightningrod", "stormdrain", "sapsipper", "motordrive", "levitate", "eelevate",
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
-    "hypercutter", "guarddog", "mirrorarmor", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive", "flashfire"})
+    "hypercutter", "guarddog", "mirrorarmor", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive", "flashfire",
+    "unaware", "immunity", "waterveil", "sturdy", "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil"})
 
 
 def breaks(user, target):
@@ -43,6 +47,8 @@ def base_power_mod(attacker, move, fairy_aura=False):
         mod = chain(mod, 6144)
     if fairy_aura and move["type"] == "Fairy":
         mod = chain(mod, 5448)                   # x1.33 for every Fairy move on the field
+    if ab == "toxicboost" and attacker.status in ("psn", "tox") and move["category"] == "Physical":
+        mod = chain(mod, 8192)                   # Champions: x2, not x1.5
     return mod
 
 
@@ -56,6 +62,13 @@ def attack_stat(a, attacker, defender, move, weather):
     # the volatile, not the ability: the boost outlives the ability (Mega Evolution)
     if "flashfire" in getattr(attacker, "volatiles", ()) and move["type"] == "Fire":
         a = a * 3 // 2
+    boost = TYPE_BOOST.get(attacker.ability)
+    if boost and boost[0] == move["type"]:
+        a = modify(a, boost[1])
+    if PINCH.get(attacker.ability) == move["type"] and attacker.hp * 3 <= attacker.max_hp:
+        a = a * 3 // 2
+    if attacker.ability == "slowstart" and "slowstart" in getattr(attacker, "volatiles", ()) and not special:
+        a = a // 2
     if defender.ability == "thickfat" and move["type"] in ("Fire", "Ice"):
         a = a // 2
     return a
@@ -74,6 +87,6 @@ def defense_mod(defender, eff, move=None):
         mod = chain(mod, 2048)
     if defender.ability == "multiscale" and defender.hp == defender.max_hp:
         mod = chain(mod, 2048)
-    if defender.ability == "filter" and eff > 1:
+    if defender.ability in ("filter", "solidrock") and eff > 1:
         mod = chain(mod, 3072)
     return mod

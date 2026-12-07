@@ -70,8 +70,8 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
     let value = match name {
         "protect" => Volatile::Name(known("protect", v, &SHIELDS)?),
         "choicelock" => Volatile::Name(move_id(v)?),
-        "protect_chain" | "confusion" | "taunt" | "yawn" | "followme" | "ragepowder" => Volatile::Int(number(v, name)?),
-        "endure" | "flinch" | "unburden" | "flashfire" => Volatile::True,
+        "protect_chain" | "confusion" | "taunt" | "yawn" | "followme" | "ragepowder" | "helpinghand" | "throatchop" | "slowstart" => Volatile::Int(number(v, name)?),
+        "endure" | "flinch" | "unburden" | "flashfire" | "bonded" => Volatile::True,
         "encore" | "disable" => Volatile::Timed { mv: move_id(field(v, "move")?)?, turns: int(v, "turns")? },
         "leechseed" => {
             let (side, slot) = spot(field(v, "by")?, name)?.ok_or("bad state: leechseed has no seeder")?;

@@ -1,4 +1,5 @@
 """Entry abilities. Initial version: Intimidate and the abilities that block it."""
+from ...calc.damage import stage_multiplier
 from ..hooks import on
 from ..stages import change_stat
 
@@ -26,3 +27,33 @@ for _ab in INTIMIDATE_IMMUNE:
 @on("on_switch_in", "ability:specialorder")
 def special_order(battle, mon):
     change_stat(battle, mon, "spa", 1, source=mon, cause="self")
+
+
+@on("on_switch_in", "ability:slowstart")
+def slow_start(battle, mon):
+    mon.add_volatile("slowstart", 5)                       # end-of-turns left
+
+
+@on("on_switch_in", "ability:download")
+def download(battle, mon):
+    """+1 Sp. Atk if the foes' Defense is no lower than their Sp. Def, else +1 Attack."""
+    foes = [f for _, f in battle.sides[1 - mon.side].alive_active()]
+    total = {k: sum(int(f.stats[k] * stage_multiplier(f.stages[k])) for f in foes) for k in ("def", "spd")}
+    if foes:
+        change_stat(battle, mon, "spa" if total["def"] >= total["spd"] else "atk", 1, source=mon, cause="self")
+
+
+@on("on_switch_in", "ability:costar")
+def costar(battle, mon):
+    for _, ally in battle.sides[mon.side].alive_active():
+        if ally is not mon:
+            for stat, stage in ally.stages.items():
+                if stage != mon.stages[stat]:
+                    mon.boost(stat, stage - mon.stages[stat], cause="costar")
+
+
+@on("on_switch_in", "ability:hospitality")
+def hospitality(battle, mon):
+    for _, ally in battle.sides[mon.side].alive_active():
+        if ally is not mon and ally.hp < ally.max_hp:
+            ally.heal(max(1, ally.max_hp // 4), cause="hospitality")

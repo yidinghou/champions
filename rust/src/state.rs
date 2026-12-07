@@ -176,7 +176,7 @@ impl Mon {
             self.types = types.clone();
         }
         self.stages = [0; 7];
-        self.volatiles.clear();
+        self.volatiles.retain(|(name, _)| *name == "bonded"); // Battle Bond works once a game
         self.last_move = None;
         self.turns_out = 0;
     }
@@ -218,6 +218,8 @@ pub struct Arena {
     pub moved: Vec<Id>,
     /// actions still to come this turn, while one is being run
     pub pending: Option<i64>,
+    /// (ref, move) of each move chosen this turn, while the turn runs
+    pub queued: Vec<(Id, Id)>,
 }
 
 /// The game's dice: every draw is logged with its label.
@@ -357,7 +359,7 @@ impl Battle {
         let after = (before + n).clamp(-6, 6);
         m.stages[stat] = after;
         // for a foe's Mirror Herb, until the next update
-        if after > before && !extra.iter().any(|(k, v)| *k == "cause" && matches!(v, V::S("mirrorherb"))) {
+        if after > before && !extra.iter().any(|(k, v)| *k == "cause" && matches!(v, V::S("mirrorherb" | "haze" | "costar"))) {
             let name = RAISED[stat];
             let total = m.vol(name).map_or(0, Volatile::int) + after - before;
             m.set_vol(name, Volatile::Int(total));

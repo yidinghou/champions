@@ -77,6 +77,8 @@ def before_move(battle, mon, move_id, move):
         return "disabled"
     if mon.volatiles.get("taunt") and move["category"] == "Status":
         return "taunted"
+    if "throatchop" in mon.volatiles and "sound" in move["flags"]:
+        return "throat_chop"
     if "confusion" in mon.volatiles:
         mon.volatiles["confusion"] -= 1
         if mon.volatiles["confusion"] <= 0:
@@ -111,6 +113,8 @@ def _cant_choose(mon, move_id, move):
         return "Taunt: it can't use status moves"
     if mon.item == "assaultvest" and move["category"] == "Status":
         return "Assault Vest: it can't use status moves"
+    if mon.volatiles.get("throatchop") and "sound" in move["flags"]:
+        return "Throat Chop: it can't use sound moves"
     return None
 
 
@@ -165,7 +169,7 @@ def residual(battle, mon):
                 tr["turns"] -= 1
                 if tr["turns"] <= 0:
                     mon.remove_volatile("trapped")
-    for name in ("taunt", "encore", "disable"):
+    for name in ("taunt", "encore", "disable", "throatchop"):
         v = mon.volatiles.get(name)
         if v is None or mon.fainted:
             continue

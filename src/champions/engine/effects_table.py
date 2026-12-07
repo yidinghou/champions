@@ -209,6 +209,46 @@ MOVES = {
     "powertrip": {"stage_power": True},
     "bulkup": {"target_boost": {"atk": 1, "def": 1}},
     "coaching": {"target_boost": {"atk": 1, "def": 1}},
+    # Regulation M-D (spec 026): the moves its common sets use
+    "calmmind": {"target_boost": {"spa": 1, "spd": 1}},
+    "nastyplot": {"target_boost": {"spa": 2}},
+    "swordsdance": {"target_boost": {"atk": 2}},
+    "irondefense": {"target_boost": {"def": 2}},
+    "dragondance": {"target_boost": {"atk": 1, "spe": 1}},
+    "charm": {"target_boost": {"atk": -2}},
+    "faketears": {"target_boost": {"spd": -2}},
+    "lusterpurge": {"secondary": [{"chance": 50, "boost": {"spd": -1}}]},
+    "mistball": {"secondary": [{"chance": 50, "boost": {"spa": -1}}]},
+    "muddywater": {"secondary": [{"chance": 30, "boost": {"acc": -1}}]},
+    "scald": {"secondary": [{"chance": 30, "status": "brn"}], "thaws": True},
+    "scorchingsands": {"secondary": [{"chance": 30, "status": "brn"}], "thaws": True},
+    "matchagotcha": {"drain": [1, 2], "secondary": [{"chance": 20, "status": "brn"}], "thaws": True},
+    "volttackle": {"recoil": [33, 100], "secondary": [{"chance": 10, "status": "par"}]},
+    "ancientpower": {"secondary": [{"chance": 10, "self_boost": {"atk": 1, "def": 1, "spa": 1, "spd": 1, "spe": 1}}]},
+    "sacredsword": {"ignore_stages": True},
+    "triattack": {"secondary": [{"chance": 20, "status_one_of": ["brn", "par", "frz"]}]},
+    "magmastorm": {"trap": {"turns": [4, 5], "dmg": True}},
+    "thundercage": {"trap": {"turns": [4, 5], "dmg": True}},
+    "watershuriken": {},
+    "orderup": {},
+    "recover": {"heal": [1, 2]},
+    "dragonenergy": {"power": "user_hp"},
+    "eruption": {"power": "user_hp"},
+    "facade": {"power": "facade"},
+    "acrobatics": {"power": "acrobatics"},
+    "lastrespects": {"power": "last_respects"},
+    "heavyslam": {"power": "weight_ratio"},
+    "crushgrip": {"power": "target_hp"},
+    "risingvoltage": {"power": "rising_voltage"},
+    "psyshock": {"defense_stat": "def"},
+    "bodypress": {"attack_stat": "def"},
+    "freezedry": {"freeze_dry": True},
+    "grassyglide": {"terrain_priority": "grassy"},
+    "helpinghand": {"helping_hand": True},
+    "suckerpunch": {"sucker_punch": True},
+    "haze": {"haze": True},
+    "feint": {"breaks_protect": True},
+    "throatchop": {"secondary": [{"chance": 100, "volatile": "throatchop"}]},
     "roost": {"roost": True},
     "direclaw": {"secondary": [{"chance": 30, "status_one_of": ["psn", "par", "slp"]}]},
     # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
@@ -221,9 +261,9 @@ MOVES = {
 
 # Abilities with modeled behaviour live in handlers/. These have none that matters for the mechanics
 # modeled so far (checked by hand); anything else raises Unsupported when a team uses it.
-INERT_ABILITIES = {"noability", "blaze", "overgrow", "goodasgold", "justified", "levitate", "keeneye",
+INERT_ABILITIES = {"noability", "goodasgold", "levitate", "keeneye",
                    # no effect on the status cases that use them (status is applied by moves only):
-                   "cursedbody", "unaware", "quickfeet", "merciless", "pressure", "angerpoint"}
+                   "cursedbody", "quickfeet", "merciless", "pressure", "angerpoint"}
 MODELED_ABILITIES = {
     "intimidate", "innerfocus", "oblivious", "owntempo", "scrappy", "guarddog",
     "clearbody", "whitesmoke", "hypercutter", "guts", "magicguard",
@@ -241,6 +281,10 @@ MODELED_ABILITIES = {
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout",
     "roughskin", "rockhead", "mirrorarmor", "unburden", "flashfire",
     "watercompaction", "specialorder",
+    "blaze", "overgrow", "torrent", "dragonsmaw", "transistor", "unaware", "justified", "toxicboost", "slowstart",
+    "battlebond", "costar", "download", "poisontouch", "flamebody", "immunity", "waterveil", "sturdy", "commander",
+    "liquidvoice", "armortail", "queenlymajesty", "stamina", "hospitality", "solidrock", "weakarmor", "galewings",
+    "naturalcure", "friendguard", "flowerveil", "poisonheal",
 }
 
 

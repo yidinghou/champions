@@ -2,9 +2,10 @@
 import unittest
 
 from champions.calc.damage import damage
-from champions.engine import game
+from champions.engine import arena, game, turn
 from champions.engine.actions import Move
 from champions.engine.effects_table import MOVES
+from champions.engine.errors import Unsupported
 from champions.engine.rng import LabeledRng
 from champions.engine.teams import moves_data
 
@@ -157,3 +158,105 @@ class Items(unittest.TestCase):
         holder = b.sides[0].team[0]
         self.assertEqual((holder.stages["atk"], holder.stages["def"], holder.item), (1, 1, None))
         self.assertFalse([k for m in (holder, b.sides[1].team[0]) for k in m.volatiles if k.startswith("raised:")])
+
+
+class Meta(unittest.TestCase):
+    """The moves and abilities of M-D's common sets (spec 026). Each: what it does, and the case where it doesn't."""
+
+    def hit(self, user, target, move, **kw):
+        b = start(user, target)
+        u, t = b.sides[0].team[0], b.sides[1].team[0]
+        used = arena.adjust_move(b, moves_data()[move], MOVES[move], u)
+        return damage(u, t, arena.against(used, u, t), **kw)
+
+    def turn(self, mine, theirs, *picks):
+        b = start(mine, theirs)
+        game.play_turn(b, list(picks))
+        return b, b.sides[0].team[0], b.sides[1].team[0]
+
+    def fails(self, b, reason):
+        return any(e.kind == "fail" and e.data["reason"] == reason for e in b.log)
+
+    def test_attacking_stat_abilities_raise_their_own_type(self):
+        wall = mon("snorlax", "thickfat", "protect")
+        for ability, move, other in (("dragonsmaw", "dragonclaw", "bodyslam"), ("transistor", "thunderbolt", "bodyslam")):
+            user = mon("garchomp", ability, move, other)
+            bare = mon("garchomp", "noability", move, other)
+            self.assertGreater(self.hit(user, wall, move), self.hit(bare, wall, move))
+            self.assertEqual(self.hit(user, wall, other), self.hit(bare, wall, other))
+
+    def test_toxic_boost_doubles_physical_power_only_while_poisoned(self):
+        wall = mon("snorlax", "thickfat", "protect")
+        user = mon("zangoose", "toxicboost", "bodyslam", status="psn")
+        self.assertGreater(self.hit(user, wall, "bodyslam"), self.hit(dict(user, status=None), wall, "bodyslam") * 18 // 10)
+
+    def test_unaware_ignores_the_other_sides_stages(self):
+        b = start(mon("garchomp", "sandveil", "dragonclaw"), mon("snorlax", "unaware", "protect"))
+        u, t = b.sides[0].team[0], b.sides[1].team[0]
+        plain = damage(u, t, moves_data()["dragonclaw"])
+        u.stages["atk"] = 6
+        self.assertEqual(damage(u, t, moves_data()["dragonclaw"]), plain)
+        t.ability = "thickfat"
+        self.assertGreater(damage(u, t, moves_data()["dragonclaw"]), plain * 3)
+
+    def test_sturdy_survives_a_knockout_from_full_hp(self):
+        for ability, alive in (("sturdy", True), ("rockhead", False)):
+            _, _, t = self.turn(mon("garchomp", "sandveil", "earthquake", sp="0/32/0/0/0/32"),
+                                mon("pikachu", ability, "protect"), Move(0, 0, "earthquake", (1, 0)))
+            self.assertEqual(not t.fainted, alive, ability)
+
+    def test_armor_tail_stops_a_foes_priority_move(self):
+        for ability, hurt in (("armortail", False), ("innerfocus", True)):
+            _, _, t = self.turn(mon("garchomp", "sandveil", "aquajet"), mon("farigiraf", ability, "protect"),
+                                Move(0, 0, "aquajet", (1, 0)))
+            self.assertEqual(t.hp < t.max_hp, hurt, ability)
+
+    def test_sucker_punch_needs_the_target_to_be_attacking(self):
+        for move, fails in (("dragonclaw", False), ("swordsdance", True)):
+            b, _, t = self.turn(mon("kingambit", "defiant", "suckerpunch"), mon("garchomp", "sandveil", "dragonclaw", "swordsdance"),
+                                Move(0, 0, "suckerpunch", (1, 0)), Move(1, 0, move, (0, 0) if move == "dragonclaw" else None))
+            self.assertEqual(self.fails(b, "target_not_attacking"), fails, move)
+
+    def test_grassy_glide_goes_first_only_on_grassy_terrain(self):
+        for ability, bonus in (("grassysurge", 1), ("overgrow", 0)):
+            b = start(mon("rillaboom", ability, "grassyglide"), mon("garchomp", "sandveil", "protect"))
+            self.assertEqual(turn.move_priority(b, b.sides[0].team[0], "grassyglide"), bonus, ability)
+
+    def test_haze_clears_every_stage(self):
+        _, mine, theirs = self.turn(mon("milotic", "competitive", "haze"), mon("garchomp", "sandveil", "swordsdance"),
+                                    Move(0, 0, "haze", None), Move(1, 0, "swordsdance", None))
+        self.assertEqual(theirs.stages["atk"], 0)      # Haze is the slower move here: Garchomp boosted first
+
+    def test_feint_hits_through_protect(self):
+        _, _, t = self.turn(mon("zangoose", "toxicboost", "feint"), mon("garchomp", "sandveil", "protect"),
+                            Move(0, 0, "feint", (1, 0)), Move(1, 0, "protect", None))
+        self.assertLess(t.hp, t.max_hp)
+
+    def test_throat_chop_greys_out_sound_moves(self):
+        b, _, t = self.turn(mon("incineroar", "blaze", "throatchop"), mon("snorlax", "thickfat", "hypervoice", "bodyslam"),
+                            Move(0, 0, "throatchop", (1, 0)))
+        self.assertEqual({c.move for c in game.legal_choices(b, 1) if isinstance(c, Move)}, {"bodyslam"})
+
+    def test_power_and_stat_rules(self):
+        wall = mon("snorlax", "thickfat", "protect")
+        b = start(mon("regidrago", "noability", "dragonenergy"), wall)
+        user = b.sides[0].team[0]
+        user.hp = user.max_hp // 2
+        self.assertEqual(arena.adjust_move(b, moves_data()["dragonenergy"], MOVES["dragonenergy"], user)["base_power"], 74)
+        press = mon("registeel", "noability", "bodypress")
+        self.assertEqual(self.hit(dict(press, item="choiceband"), wall, "bodypress"), self.hit(press, wall, "bodypress"))
+        water = mon("milotic", "noability", "protect")
+        ice = mon("ninetales-alola", "noability", "freezedry", "icebeam")
+        self.assertGreater(self.hit(ice, water, "freezedry"), self.hit(ice, water, "icebeam"))
+
+    def test_battle_bond_works_once(self):
+        b = start(mon("greninja-battle-bond", "battlebond", "darkpulse", "protect"), mon("gengar", "cursedbody", "protect", hp=1))
+        game.play_turn(b, [Move(0, 0, "darkpulse", (1, 0))])
+        user = b.sides[0].team[0]
+        self.assertEqual(user.stages["atk"], 0)         # the foe's last Pokemon: the game is over, no boost
+
+    def test_commander_is_refused_only_beside_dondozo(self):
+        tatsugiri = mon("tatsugiri-curly", "commander", "protect")
+        start(tatsugiri, mon("garchomp", "sandveil", "protect"))
+        with self.assertRaises(Unsupported):
+            game.start([[tatsugiri, mon("dondozo", "unaware", "protect")], [mon("garchomp", "sandveil", "protect")]], 1)

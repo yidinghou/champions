@@ -1,6 +1,7 @@
 //! The damage formula in Showdown's modifier order, flooring each step, as calc/ does it. Level is 50.
 
 use crate::data::{data, Id, MoveData, ATK, DEF, SPA, SPD};
+use crate::state::Volatile;
 use crate::state::Mon;
 
 /// A move as it is used right now: -ate abilities, Weather Ball and Sheer Force can change it.
@@ -28,6 +29,13 @@ pub struct Used {
     pub weight_power: bool,
     pub stage_power: bool,
     pub knock_off: bool,
+    /// the stat that attacks or defends instead of the category's (Body Press, Psyshock)
+    pub atk_stat: Option<usize>,
+    pub def_stat: Option<usize>,
+    pub freeze_dry: bool,
+    /// a power rule that needs the target
+    pub target_power: Option<Id>,
+    pub rising: bool,
 }
 
 impl Used {
@@ -52,6 +60,11 @@ impl Used {
             weight_power: false,
             stage_power: false,
             knock_off: false,
+            atk_stat: None,
+            def_stat: None,
+            freeze_dry: false,
+            target_power: None,
+            rising: false,
         }
     }
     /// Confusion's self-hit.
@@ -75,6 +88,11 @@ impl Used {
             weight_power: false,
             stage_power: false,
             knock_off: false,
+            atk_stat: None,
+            def_stat: None,
+            freeze_dry: false,
+            target_power: None,
+            rising: false,
         }
     }
     pub fn flag(&self, name: &str) -> bool {
@@ -91,13 +109,16 @@ impl Used {
     }
 }
 
-const MOLD_BREAKERS: [&str; 3] = ["moldbreaker", "teravolt", "turboblaze"];
+pub const MOLD_BREAKERS: [&str; 3] = ["moldbreaker", "teravolt", "turboblaze"];
 const BREAKABLE: [&str; 21] = [
     "voltabsorb", "waterabsorb", "lightningrod", "stormdrain", "sapsipper", "motordrive", "levitate", "eelevate",
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard",
 ];
-const BREAKABLE_TOO: [&str; 5] = ["contrary", "defiant", "competitive", "mirrorarmor", "flashfire"];
+const BREAKABLE_TOO: [&str; 14] = [
+    "contrary", "defiant", "competitive", "mirrorarmor", "flashfire", "unaware", "immunity", "waterveil", "sturdy",
+    "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
+];
 
 /// Does `user`'s Mold Breaker switch off `target`'s ability against this move?
 pub fn breaks(user: &Mon, target: &Mon) -> bool {
@@ -137,6 +158,14 @@ pub fn effectiveness(move_type: usize, types: &[usize], ignore: &[&str]) -> f64 
         mult *= m;
     }
     mult
+}
+
+/// `effectiveness` for one move: Freeze-Dry is super effective on Water instead of resisted.
+pub fn move_effectiveness(mv: &Used, types: &[usize], ignore: &[&str]) -> f64 {
+    let Some(kind) = mv.kind else { return 1.0 };
+    let mult = effectiveness(kind, types, ignore);
+    let water = data().type_index("Water").is_some_and(|w| types.contains(&w));
+    if mv.freeze_dry && water { mult * 4.0 } else { mult }
 }
 
 /// Showdown's chained modifier: `num` is in 4096ths. Rounds half down.
@@ -276,6 +305,9 @@ fn attacker_bp_mods(attacker: &Mon, mv: &Used, fairy_aura: bool, mut m: i64) -> 
     if fairy_aura && mv.type_is("Fairy") {
         ability_mod = chain(ability_mod, 5448);
     }
+    if ab == "toxicboost" && matches!(attacker.status, Some("psn" | "tox")) && mv.category == "Physical" {
+        ability_mod = chain(ability_mod, 8192); // Champions: x2
+    }
     m = chain(m, item_mod);
     (m, ability_mod)
 }
@@ -292,6 +324,7 @@ pub struct Hit<'a> {
     pub doubles: bool,
     pub hit_mod: i64,
     pub fairy_aura: bool,
+    pub friend_guard: bool,
 }
 
 impl Default for Hit<'_> {
@@ -308,11 +341,12 @@ impl Default for Hit<'_> {
             doubles: false,
             hit_mod: 4096,
             fairy_aura: false,
+            friend_guard: false,
         }
     }
 }
 
-fn stat_with_stage(value: i64, stage: i64) -> i64 {
+pub fn stat_with_stage(value: i64, stage: i64) -> i64 {
     let m = if stage >= 0 { (2 + stage) as f64 / 2.0 } else { 2.0 / (2 - stage) as f64 };
     (value as f64 * m) as i64
 }
@@ -328,6 +362,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     if held {
         let (with_item, ability_mod) = attacker_bp_mods(attacker, mv, hit.fairy_aura, bp_chain);
         bp_chain = chain(chain(with_item, ability_mod), hit.hit_mod);
+        for _ in 0..attacker.vol("helpinghand").map_or(0, Volatile::int) {
+            bp_chain = chain(bp_chain, 6144);
+        }
     }
     if mv.bp_mod != 4096 {
         bp_chain = chain(bp_chain, mv.bp_mod);
@@ -337,7 +374,14 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     }
     let special = mv.category == "Special";
     let (a_key, d_key) = if special { (SPA, SPD) } else { (ATK, DEF) };
+    let (a_key, d_key) = (mv.atk_stat.unwrap_or(a_key), mv.def_stat.unwrap_or(d_key));
     let (mut a_stage, mut d_stage) = (attacker.stages[a_key], defender.stages[d_key]);
+    if held && def_ability == "unaware" {
+        a_stage = 0;
+    }
+    if held && attacker.ability == "unaware" {
+        d_stage = 0;
+    }
     if hit.crit {
         a_stage = a_stage.max(0);
         d_stage = d_stage.min(0);
@@ -346,8 +390,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         d_stage = 0;
     }
     // stats are (hp, atk, def, spa, spd, spe): one past the stage index
+    let own_attack = held && mv.atk_stat.is_none(); // Body Press: nothing that raises Attack applies to it
     let mut a = stat_with_stage(attacker.stats[a_key + 1], a_stage);
-    if held {
+    if own_attack {
         if attacker.item == Some("lightball") && attacker.species == data().light_ball_species {
             a *= 2;
         }
@@ -361,29 +406,49 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         if attacker.has_vol("flashfire") && mv.type_is("Fire") {
             a = a * 3 / 2;
         }
+        let boost = match attacker.ability {
+            "dragonsmaw" => Some(("Dragon", 6144)),
+            "transistor" => Some(("Electric", 5325)),
+            _ => None,
+        };
+        if let Some((_, value)) = boost.filter(|(kind, _)| mv.type_is(kind)) {
+            a = modify(a, value);
+        }
+        let pinch = match attacker.ability {
+            "blaze" => Some("Fire"),
+            "torrent" => Some("Water"),
+            "overgrow" => Some("Grass"),
+            _ => None,
+        };
+        if pinch.is_some_and(|kind| mv.type_is(kind)) && attacker.hp * 3 <= attacker.max_hp {
+            a = a * 3 / 2;
+        }
+        if attacker.ability == "slowstart" && attacker.has_vol("slowstart") && !special {
+            a /= 2;
+        }
         if def_ability == "thickfat" && (mv.type_is("Fire") || mv.type_is("Ice")) {
             a /= 2;
         }
     }
     let mut d = stat_with_stage(defender.stats[d_key + 1], d_stage);
-    if (hit.weather == Some("sand") && special && defender.has_type("rock"))
-        || (hit.weather == Some("snow") && !special && defender.has_type("ice"))
+    if (hit.weather == Some("sand") && d_key == SPD && defender.has_type("rock"))
+        || (hit.weather == Some("snow") && d_key == DEF && defender.has_type("ice"))
     {
         d = d * 3 / 2;
     }
     if held {
-        if attacker.item == Some(if special { "choicespecs" } else { "choiceband" }) {
+        if own_attack && attacker.item == Some(if special { "choicespecs" } else { "choiceband" }) {
             a = modify(a, 6144);
         }
-        if defender.item == Some("assaultvest") && special {
+        if defender.item == Some("assaultvest") && d_key == SPD {
             d = modify(d, 6144);
         }
     }
-    let guts = attacker.ability == "guts" && attacker.status.is_some() && !special;
+    let guts = attacker.ability == "guts" && attacker.status.is_some() && !special && mv.atk_stat.is_none();
     if guts {
         a = a * 3 / 2;
     }
-    let eff = mv.kind.map_or(1.0, |k| effectiveness(k, &defender.types, hit.ignore));
+    let eff = move_effectiveness(mv, &defender.types, hit.ignore);
     if eff == 0.0 {
         return 0;
     }
@@ -439,10 +504,13 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         if def_ability == "multiscale" && defender.hp == defender.max_hp {
             defense = chain(defense, 2048);
         }
-        if def_ability == "filter" && eff > 1.0 {
+        if (def_ability == "filter" || def_ability == "solidrock") && eff > 1.0 {
             defense = chain(defense, 3072);
         }
         fm = chain(fm, defense);
+        if hit.friend_guard && !MOLD_BREAKERS.contains(&attacker.ability) {
+            fm = chain(fm, 3072);
+        }
         if fm != 4096 {
             dmg = modify(dmg, fm);
         }

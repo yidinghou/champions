@@ -40,3 +40,31 @@ def trace(battle, mon):
     mon.ability = foe.ability
     battle.log_event("ability", mon=mon.ref, ability=mon.ability, copied_from=foe.ref)
     send_in_ability(battle, mon)
+
+
+@on("on_damaging_hit", "ability:justified")
+def justified(battle, ctx):
+    if ctx.move["type"] == "Dark" and not ctx.current.fainted:
+        change_stat(battle, ctx.current, "atk", 1, source=ctx.current, cause="self")
+
+
+@on("on_damaging_hit", "ability:stamina")
+def stamina(battle, ctx):
+    if not ctx.current.fainted:
+        change_stat(battle, ctx.current, "def", 1, source=ctx.current, cause="self")
+
+
+@on("on_damaging_hit", "ability:weakarmor")
+def weak_armor(battle, ctx):
+    if ctx.move["category"] == "Physical" and not ctx.current.fainted:
+        change_stat(battle, ctx.current, "def", -1, source=ctx.current, cause="self")
+        change_stat(battle, ctx.current, "spe", 2, source=ctx.current, cause="self")
+
+
+@on("on_damaging_hit", "ability:flamebody")
+def flame_body(battle, ctx):
+    if "contact" in ctx.move["flags"] and not ctx.user.fainted:
+        battle.rng.aim(ctx.current, ctx.user)
+        if battle.rng.chance(30, "flamebody"):
+            try_set_status(battle, ctx.user, "brn", ctx.current, ctx.move_id, announce=False)
+        battle.rng.aim(ctx.user, ctx.current)

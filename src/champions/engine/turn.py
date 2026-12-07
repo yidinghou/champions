@@ -12,6 +12,7 @@ from .actions import Switch
 from .hooks import fire
 from .handlers.field import tick_field
 from .items import STATUS_ORBS
+from .effects_table import move_effects
 from .teams import moves_data
 
 Action = namedtuple("Action", "kind choice priority speed")
@@ -33,13 +34,16 @@ def speed(battle, mon):
         s = s * 3 // 2
     elif mon.item == "ironball":
         s //= 2
+    if mon.ability == "slowstart" and "slowstart" in mon.volatiles:
+        s //= 2
     return s
 
 
 def move_priority(battle, mon, move_id):
     """The move's priority now: Prankster adds 1 to status moves (re-read after a Mega Evolution changes the ability)."""
     data = moves_data()[move_id]
-    return data["priority"] + (1 if mon.ability == "prankster" and data["category"] == "Status" else 0)
+    return (data["priority"] + (1 if mon.ability == "prankster" and data["category"] == "Status" else 0)
+            + arena.priority_bonus(battle, mon, data, move_effects(move_id)))
 
 
 def _placed(battle, choice):
@@ -96,7 +100,9 @@ def run_residuals(battle):
         if m.fainted:
             continue                                  # fainted to the sandstorm
         dmg = status.residual_damage(m)
-        if dmg:
+        if m.ability == "poisonheal" and m.status in ("psn", "tox"):
+            m.heal(max(1, m.max_hp // 8), cause="poisonheal")
+        elif dmg:
             m.take(dmg, cause=m.status)
         if not m.fainted:
             status.tick_yawn(battle, m)
@@ -109,6 +115,11 @@ def run_residuals(battle):
             m.boost("spe", 1, cause="speedboost")
         if m.item in STATUS_ORBS and not m.fainted:                     # after its own status damage
             status.try_set_status(battle, m, STATUS_ORBS[m.item], m, announce=False)
+        if "slowstart" in m.volatiles and m.turns_out > 0 and not m.fainted:
+            m.volatiles["slowstart"] -= 1
+            if m.volatiles["slowstart"] <= 0:
+                m.remove_volatile("slowstart")
+        m.volatiles.pop("helpinghand", None)
         if "roost" in m.volatiles:
             m.types = list(m.volatiles.pop("roost"))                    # Roost's type loss lasts the turn
         m.volatiles.pop("flinch", None)

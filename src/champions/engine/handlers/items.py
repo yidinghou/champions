@@ -1,5 +1,5 @@
 """Item handlers. See engine/items.py for the hook each one uses."""
-from ...calc.typechart import effectiveness
+from ...calc.typechart import move_effectiveness
 from .. import decisions, items
 from ..actions import Switch
 from ..hooks import on
@@ -182,7 +182,7 @@ def red_card(battle, ctx):
 @on("on_damaging_hit", "item:weaknesspolicy")
 def weakness_policy(battle, ctx):
     t = ctx.current
-    if t.fainted or effectiveness(ctx.move["type"], t.types, decisions.ignore_for(ctx.user, ctx.move, t)) <= 1:
+    if t.fainted or move_effectiveness(ctx.move, t.types, decisions.ignore_for(ctx.user, ctx.move, t)) <= 1:
         return
     items.consume(battle, t, cause="policy")
     for stat in ("atk", "spa"):

@@ -413,3 +413,10 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   action. A Mirror Herb on the other side reads the notes there. The engines need no link from a Pokémon back to its
   battle, and a clone or a restored state carries nothing extra.
 - A Pokémon whose item changes hands loses its Choice lock, whatever it receives, as Showdown has it.
+
+## 051 · M-D's moves and abilities go by usage; Commander waits
+
+- What to model was picked by how much of early M-D usage it covers, not by which Pokémon are new.
+- Commander is allowed where it can do nothing (no Dondozo on the side), so Mega Tatsugiri and lone Tatsugiri play.
+  Beside Dondozo it is refused, because playing it as nothing would be silently wrong.
+- Four abilities listed as inert (Blaze, Overgrow, Unaware, Justified) changed results in real games; they are modeled.

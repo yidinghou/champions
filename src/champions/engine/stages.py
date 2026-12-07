@@ -11,6 +11,7 @@ from typing import Any, Optional
 from ..calc.abilities import breaks
 from . import items
 from .hooks import fire
+from .status import veiled
 
 
 @dataclass
@@ -37,6 +38,8 @@ def change_stat(battle, mon, stat, n, source=None, cause="self"):
     by = {"by": source.ref} if source is not None and cause not in ("self", "foe") else {}
     ignored = source is not None and breaks(source, mon)            # Mold Breaker: Clear Body and friends do nothing
     fire(battle, "on_try_boost", ctx, [] if ignored else [f"ability:{mon.ability}"])
+    if cause != "self" and ctx.n < 0 and not ignored and veiled(battle, mon):
+        ctx.blocked = True
     if ctx.blocked or ctx.n == 0:
         battle.log_event("blocked", mon=mon.ref, stat=stat, cause=cause, ability=mon.ability, **by)
         if ctx.bounce_to is not None and not ctx.bounce_to.fainted:      # a fainted source: the drop just doesn't happen

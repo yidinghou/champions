@@ -21,6 +21,8 @@ MAX_TURNS = 100
 
 def validate_teams(battle):
     for side in battle.sides:
+        if any(m.ability == "commander" for m in side.team) and any(m.species.startswith("dondozo") for m in side.team):
+            raise Unsupported("Commander beside Dondozo is not modeled yet")
         for m in side.team:
             check_ability(m.ability)
             check_item(m.item)
@@ -131,6 +133,8 @@ def run_switch(battle, act, cause=None, passing=None):
     if old is not None:
         if old.ability == "regenerator" and not old.fainted:
             old.heal(old.max_hp // 3, cause="regenerator")
+        if old.ability == "naturalcure" and old.status and not old.fainted:
+            old.cure_status()
         old.clear_on_switch()
     s.active[act.slot] = act.to
     new = s.team[act.to]
@@ -237,6 +241,7 @@ def play_turn(battle, choices, hold=None):
     battle.arena["moved"] = []
     battle.log_event("turn", number=battle.turn)
     chosen_by = {(c.side, c.slot): battle.mon(c.side, c.slot) for c in choices}
+    battle.arena["queued"] = {chosen_by[(c.side, c.slot)].ref: c.move for c in choices if isinstance(c, Move)}
     queue = order_actions(battle, choices)
     while queue:
         queue = resort(battle, queue, chosen_by)      # Speed is re-read after every action
@@ -256,8 +261,10 @@ def play_turn(battle, choices, hold=None):
         update_all(battle)
         if check_winner(battle) is not None:
             battle.arena.pop("pending", None)
+            battle.arena.pop("queued", None)
             return battle
     battle.arena.pop("pending", None)
+    battle.arena.pop("queued", None)
     run_residuals(battle)
     update_all(battle)
     request_replacements(battle, hold)

@@ -90,7 +90,12 @@ def random_games(count, rnd):
         both = []
         for _ in range(2):
             size = rnd.choice(sizes)
-            both.append([random_spec(rnd, *pool) for _ in range(size)])
+            team = [random_spec(rnd, *pool) for _ in range(size)]
+            if any(m["species"].startswith("dondozo") for m in team):
+                for m in team:                          # the engine refuses Commander beside Dondozo
+                    if m["ability"] == "commander":
+                        m["ability"] = "noability"
+            both.append(team)
         out.append({"label": f"random {n}", "teams": both, "seed": rnd.randrange(2 ** 31),
                     "policy_seed": rnd.randrange(2 ** 31), "max_turns": MAX_TURNS,
                     "format": "singles" if singles else "doubles"})
@@ -132,6 +137,24 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
      [_spec("gliscor", "sandveil", "bulkup", "earthquake", "protect", item="toxicorb"), _spec("conkeldurr", "guts", "bulkup", "drainpunch", item="flameorb")]),
     ("mirror herb on both sides, intimidate", [_spec("salamence", "intimidate", "coaching", "dragonclaw", item="mirrorherb"), _spec("corviknight", "clearbody", "bulkup", "uturn", item="adrenalineorb")],
      [_spec("tatsugiri-curly", "specialorder", "dragonpulse", "protect", item="mirrorherb"), _spec("incineroar", "intimidate", "partingshot", "flareblitz", item="adrenalineorb")]),
+    ("026: sucker punch, helping hand, haze, feint", [_spec("kingambit", "defiant", "suckerpunch", "swordsdance", "protect"), _spec("farigiraf", "armortail", "helpinghand", "nastyplot", "protect")],
+     [_spec("milotic", "competitive", "haze", "scald", "recover", "muddywater"), _spec("zangoose", "toxicboost", "feint", "facade", "swordsdance", item="toxicorb")]),
+    ("026: power rules and stat swaps", [_spec("regidrago", "dragonsmaw", "dragonenergy", "dragonclaw"), _spec("registeel", "clearbody", "bodypress", "heavyslam", "irondefense")],
+     [_spec("regigigas", "slowstart", "crushgrip", "knockoff"), _spec("delphox", "blaze", "psyshock", "eruption", "calmmind")]),
+    ("026: terrain priority, rising voltage, throat chop", [_spec("rillaboom", "grassysurge", "grassyglide", "highhorsepower", "protect"), _spec("incineroar", "intimidate", "throatchop", "flareblitz")],
+     [_spec("primarina", "liquidvoice", "hypervoice", "moonblast", "calmmind"), _spec("regieleki", "transistor", "risingvoltage", "thundercage", "protect")]),
+    ("026: freeze-dry, ancient power, heals", [_spec("ninetales-alola", "snowwarning", "freezedry", "blizzard"), _spec("camerupt", "solidrock", "ancientpower", "scorchingsands", "protect")],
+     [_spec("sinistcha", "hospitality", "matchagotcha", "protect"), _spec("dragonite", "multiscale", "dragondance", "dragonclaw", "volttackle")]),
+    ("026: unaware, justified, stamina, sturdy", [_spec("clefable", "unaware", "moonblast", "followme"), _spec("archaludon", "stamina", "bodypress", "dracometeor")],
+     [_spec("lucario", "justified", "swordsdance", "closecombat"), _spec("terrakion", "justified", "sacredsword", "rockslide", "protect")]),
+    ("026: sturdy, flame body, poison touch, friend guard", [_spec("aggron", "sturdy", "ironhead", "protect"), _spec("volcarona", "flamebody", "bugbuzz", "protect")],
+     [_spec("grafaiai", "poisontouch", "knockoff", "uturn"), _spec("maushold-family-of-four", "friendguard", "feint", "protect")]),
+    ("026: download, costar, weak armor, flower veil", [_spec("porygon-z", "download", "recover", "triattack"), _spec("flamigo", "costar", "closecombat", "bravebird")],
+     [_spec("armarouge", "weakarmor", "psyshock", "calmmind"), _spec("floette-eternal", "flowerveil", "mistball", "lusterpurge", "calmmind")]),
+    ("026: gale wings, natural cure, poison heal, immunity", [_spec("talonflame", "galewings", "acrobatics", "uturn"), _spec("starmie", "naturalcure", "liquidation", "protect")],
+     [_spec("gliscor", "poisonheal", "swordsdance", "earthquake", item="toxicorb"), _spec("snorlax", "immunity", "bodyslam", "charm")]),
+    ("026: battle bond, last respects, water shuriken", [_spec("greninja-battle-bond", "battlebond", "watershuriken", "darkpulse"), _spec("basculegion-male", "adaptability", "lastrespects", "protect")],
+     [_spec("tsareena", "queenlymajesty", "playrough", "faketears"), _spec("swampert", "torrent", "muddywater", "orderup")]),
     ("water compaction, special order", [_spec("heatran", "watercompaction", "flamethrower", "protect"), _spec("tatsugiri-curly", "specialorder", "dragonpulse", "protect")],
      [_spec("azumarill", "thickfat", "aquajet", "waterfall"), _spec("garchomp", "sandveil", "dualwingbeat", "protect")]),
     ("flash fire, stalwart, taunt on encore", [_spec("heatran", "flashfire", "flamethrower", "protect"), _spec("archaludon", "stalwart", "dragonclaw", "substitute")],

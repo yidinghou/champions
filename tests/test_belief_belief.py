@@ -10,16 +10,20 @@ from champions.engine import teams
 from tests.test_belief_prior import GARCHOMP
 
 
+# the fixture's Swords Dance is modeled since spec 026: these tests need a move the engine can't play
+ENTRY = dict(GARCHOMP, moves={("Stealth Rock" if m == "Swords Dance" else m): v for m, v in GARCHOMP["moves"].items()})
+
+
 def belief():
-    return Belief.from_prior(build_prior("garchomp", dict(GARCHOMP), "munchstats"))
+    return Belief.from_prior(build_prior("garchomp", dict(ENTRY), "munchstats"))
 
 
 class Conditioning(unittest.TestCase):
     def test_move_seen_keeps_only_sets_with_it(self):
-        b = belief().condition(MoveSeen("Swords Dance"))
-        self.assertTrue(all("swordsdance" in c for c in b.moves))
+        b = belief().condition(MoveSeen("Stealth Rock"))
+        self.assertTrue(all("stealthrock" in c for c in b.moves))
         self.assertAlmostEqual(sum(b.moves.values()), 1.0, places=9)
-        self.assertAlmostEqual(b.marginals()["moves"]["swordsdance"], 1.0, places=9)
+        self.assertAlmostEqual(b.marginals()["moves"]["stealthrock"], 1.0, places=9)
         self.assertLess(b.evidence, 1.0)
 
     def test_evidence_is_the_prior_probability_of_the_observations(self):
@@ -106,7 +110,7 @@ class Views(unittest.TestCase):
         for h, _ in belief().archetypes(k=300, view="project").items:
             self.assertTrue(all(S.move_ok(m) for m in h.moves))
             self.assertTrue(S.ability_ok(h.ability))
-        self.assertNotIn("swordsdance", {m for h, _ in belief().archetypes(k=300).items for m in h.moves})
+        self.assertNotIn("stealthrock", {m for h, _ in belief().archetypes(k=300).items for m in h.moves})
 
     def test_strict_view_drops_whole_sets_and_megas(self):
         a = belief().archetypes(k=300, view="strict")
@@ -139,7 +143,7 @@ class Views(unittest.TestCase):
         b, rng, n = belief(), random.Random(7), 20000
         draws = [b.sample(rng) for _ in range(n)]
         m = b.marginals()
-        for move in ("earthquake", "protect", "swordsdance"):
+        for move in ("earthquake", "protect", "stealthrock"):
             freq = sum(move in h.moves for h in draws) / n
             self.assertAlmostEqual(freq, m["moves"][move], delta=0.02)
         self.assertAlmostEqual(sum(h.item == "lifeorb" for h in draws) / n, m["items"]["lifeorb"], delta=0.02)
@@ -155,7 +159,7 @@ class Views(unittest.TestCase):
             self.assertTrue(all(S.move_ok(m) for m in h.moves) and S.ability_ok(h.ability) and h.mega_form is None)
 
     def test_strict_sampling_can_come_up_empty(self):
-        b = belief().condition(MoveSeen("Swords Dance"))              # unsupported move in every set
+        b = belief().condition(MoveSeen("Stealth Rock"))              # unsupported move in every set
         self.assertIsNone(b.sample(random.Random(0), "strict"))
 
 
@@ -172,7 +176,7 @@ class SetHypSpec(unittest.TestCase):
         self.assertEqual(teams.build_mon(h.spec("garchomp")).species, "garchomp-mega-z")
 
     def test_project_set(self):
-        h = SetHyp(("swordsdance", "protect"), None, "emergencyexit", "jolly", "0/32/0/0/2/32")
+        h = SetHyp(("stealthrock", "protect"), None, "emergencyexit", "jolly", "0/32/0/0/2/32")
         p = project_set(h)
         self.assertEqual(p.moves, ("protect",))
         self.assertEqual(p.ability, "noability")
@@ -180,7 +184,7 @@ class SetHypSpec(unittest.TestCase):
 
 class Coverage(unittest.TestCase):
     def test_numbers_on_a_small_table(self):
-        moves = {("earthquake", "protect"): 0.5, ("earthquake", "swordsdance"): 0.5}
+        moves = {("earthquake", "protect"): 0.5, ("earthquake", "stealthrock"): 0.5}
         ia = {(None, "intimidate", None): 0.5, (None, "emergencyexit", None): 0.5}
         c = S.coverage(moves, ia, {"moves": 0.1, "spreads": 0.2})
         self.assertAlmostEqual(c.strict_mass, 0.25)

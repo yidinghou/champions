@@ -12,10 +12,12 @@ from ..status import try_set_status
 @on("on_hit", "effect:secondary")
 def secondary(battle, ctx):
     target = ctx.current
-    if target is ctx.user or target.fainted:
+    if target is ctx.user:
         return
     battle.rng.aim(ctx.user, target)
     for sec in ctx.effects["secondary"]:
+        if target.fainted and "self_boost" not in sec:
+            continue                          # only the user's own boost outlives the target
         vol = sec.get("volatile")
         if vol == "flinch" and (target.ref in battle.arena.get("moved", ()) or target.ability == "innerfocus"):
             continue                          # too late to flinch it, or it cannot flinch
@@ -24,7 +26,7 @@ def secondary(battle, ctx):
         if vol == "confusion":
             volatiles.apply(battle, target, vol, ctx.user, ctx.move_id, announce=False)
         elif vol:
-            target.add_volatile(vol)
+            target.add_volatile(vol, 2 if vol == "throatchop" else True)      # Throat Chop: end-of-turns left
         status = sec.get("status")
         if sec.get("status_one_of"):
             status = battle.rng.choice(sec["status_one_of"], f"status_pick:{ctx.move_id}")     # one, picked evenly
@@ -32,3 +34,6 @@ def secondary(battle, ctx):
             try_set_status(battle, target, status, ctx.user, ctx.move_id, announce=False)
         for stat, n in sec.get("boost", {}).items():
             change_stat(battle, target, stat, n, source=ctx.user, cause="foe")
+        for stat, n in sec.get("self_boost", {}).items():
+            if not ctx.user.fainted:
+                change_stat(battle, ctx.user, stat, n, source=ctx.user, cause="self")

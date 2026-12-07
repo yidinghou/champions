@@ -79,7 +79,7 @@ class Mon:
         before = self.stages[stat]
         after = max(STAGE_MIN, min(STAGE_MAX, before + n))
         self.stages[stat] = after
-        if after > before and extra.get("cause") != "mirrorherb":      # for a foe's Mirror Herb, until the next update
+        if after > before and extra.get("cause") not in ("mirrorherb", "haze", "costar"):      # for a foe's Mirror Herb, until the next update
             self.volatiles[f"raised:{stat}"] = self.volatiles.get(f"raised:{stat}", 0) + after - before
         self._emit("boost", stat=stat, change=after - before, stage=after, **extra)
         return after - before
@@ -124,7 +124,7 @@ class Mon:
         if "roost" in self.volatiles:
             self.types = list(self.volatiles["roost"])
         self.stages = {k: 0 for k in STAT_KEYS}
-        self.volatiles = {}
+        self.volatiles = {k: v for k, v in self.volatiles.items() if k == "bonded"}      # Battle Bond works once a game
         self.last_move = None
         self.turns_out = 0
 

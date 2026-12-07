@@ -2,8 +2,10 @@
 from ...calc.damage import damage
 from .. import arena, decisions, items, screens
 from ...calc.items import berry_halves
-from ...calc.typechart import effectiveness
+from ...calc.typechart import move_effectiveness
 from ..hooks import fire
+from ..stages import change_stat
+from ..status import try_set_status
 from ...calc.abilities import breaks
 from .substitute import behind
 from .targets import SPREAD
@@ -58,9 +60,11 @@ def run(ctx):
                              hit_mod=1024 if parental and hits == 2 else 4096,
                              fairy_aura=any(m.ability == "fairyaura" for s in b.sides for _, m in s.alive_active()),
                              berry_ok=items.can_eat(b, target), screens=() if user.ability == "infiltrator" else screens.active_screens(b, target.side),
-                             doubles=b.format == "doubles")
+                             doubles=b.format == "doubles",
+                             friend_guard=any(m is not target and m.ability == "friendguard"
+                                              for _, m in b.sides[target.side].alive_active()))
                 if dmg and items.can_eat(b, target) and berry_halves(target.item, ctx.move["type"],
-                                        effectiveness(ctx.move["type"], target.types, ignore)):
+                                        move_effectiveness(ctx.move, target.types, ignore)):
                     items.consume(b, target, cause="weaken", move=ctx.move_id)   # the calc already halved this hit
                 if behind(ctx, target):                  # the Substitute takes the hit; nothing reaches the mon
                     sub_state = target.volatiles["substitute"]
@@ -74,6 +78,9 @@ def run(ctx):
                     ctx.current = target
                     fire(b, "on_hit", ctx, ["effect:self_drop"] if "self_drop" in ctx.effects else [])   # the user's own drop still happens
                     continue
+                if target.ability == "sturdy" and target.hp == target.max_hp <= dmg and not breaks(user, target):
+                    dmg = target.hp - 1
+                    b.log_event("ability", mon=target.ref, ability="sturdy")
                 dmg = items.cap_damage(b, target, dmg)
                 if "endure" in target.volatiles and dmg >= target.hp:
                     dmg = target.hp - 1                  # Endure: left on 1 HP
@@ -82,12 +89,20 @@ def run(ctx):
                 if target.fainted and target.ability == "innardsout" and not user.fainted:
                     user.take(before, cause="innardsout")  # Innards Out: the attacker takes the HP the holder had left
                 total += dealt
+                if target.fainted and dealt and user.ability == "battlebond" and not user.fainted \
+                        and "bonded" not in user.volatiles and b.sides[target.side].has_living():
+                    user.add_volatile("bonded")
+                    for stat in ("atk", "spa", "spe"):
+                        change_stat(b, user, stat, 1, source=user, cause="self")
             ctx.current = target
             fire(b, "on_hit", ctx, ctx.sources(user, target))
             if damaging and dealt:
-                if ctx.move["type"] == "Fire" and target.status == "frz" and not target.fainted:
+                if (ctx.move["type"] == "Fire" or ctx.effects.get("thaws")) and target.status == "frz" and not target.fainted:
                     target.cure_status()                 # a damaging Fire hit thaws its target
                 fire(b, "on_damaging_hit", ctx, ([f"item:{target.item}"] if target.item else []) + [f"ability:{target.ability}"])
+                if user.ability == "poisontouch" and "contact" in ctx.move["flags"] and not target.fainted \
+                        and b.rng.chance(30, "poisontouch"):
+                    try_set_status(b, target, "psn", user, ctx.move_id, announce=False)
             if user.item and not ctx.move.get("sheer"):
                 fire(b, "on_user_hit", ctx, [f"item:{user.item}"])
             if target.fainted:
