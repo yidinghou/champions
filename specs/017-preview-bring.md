@@ -28,8 +28,8 @@ engine's plan away, and its four should be chosen, "maybe 1 minute".
 ## Default
 
 In a 40-game screen, with seats swapped and both sides using the same search for their turns, the searched bring beat
-the team file's bring 26–14. So the search is the default. It runs for 60 seconds (`--preview 60`), the owner's
-"maybe 1 minute". `--preview 0` brings the team file's four, shown.
+the team file's bring 26–14. So the search is the default. It runs for 30 seconds (`--preview 30`; it began at 60, the owner's
+"maybe 1 minute", later cut to 30). `--preview 0` brings the team file's four, shown.
 
 ## Case
 
@@ -49,7 +49,7 @@ search fixed at 50,000 iterations. Its look-for lines are in `cases/play-preview
   - `top`: its 6 brings with the biggest shares;
   - `played`: {`bring`, `p`, `contenders`}.
 - **Replay** reruns the preview search at its count, and checks it brings the same four.
-- **`champions play --preview SECONDS`:** 60 by default, and 0 for the file's bring. A play case has
+- **`champions play --preview SECONDS`:** 30 by default, and 0 for the file's bring. A play case has
   `preview_iterations`.
 - **The preview search lives in Rust only.** The list of 180 brings is defined once, in Python, and sent to it.
 

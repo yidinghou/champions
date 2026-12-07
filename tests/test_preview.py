@@ -113,7 +113,7 @@ class InPlay(unittest.TestCase):
 
     def test_the_command_has_a_preview_flag(self):
         from champions.explore import play_cli
-        self.assertEqual(play.PREVIEW, 60.0)
+        self.assertEqual(play.PREVIEW, 30.0)
         with self.assertRaises(SystemExit):
             play_cli.main(["--case", "play-hint", "--preview", "-1"])
 

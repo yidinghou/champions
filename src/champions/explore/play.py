@@ -31,7 +31,7 @@ from ..solver.actions import refusal, slot_choices
 from . import api, board, cases, edit, real, saved
 
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
-FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 60.0
+FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 30.0
 MAX_THINK = 120.0               # a live search that nobody stops ends itself after this many seconds
 LISTED = 4                      # the engine's options the reveal shows
 SHOWN = 6                       # my rows the hint and the Matrix show, and its columns
