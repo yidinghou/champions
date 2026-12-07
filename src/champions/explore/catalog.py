@@ -95,7 +95,7 @@ def _usage(species, book, tails):
         moves = _top(_sum((m, p) for combo, p in prior.moves.items() for m in combo))
         playable = {m for m in one["learn"] if is_supported_move(m)}
         tail = {key(m): pct / 100 for m, pct in (tournament.get("moves") or {}).items()}
-        out[name] = {"rank": entry.get("rank") if source == "munchstats" else None,
+        out[name] = {"rank": entry.get("rank"),
                      "use": tournament.get("usage") or 0, "src": source, "as_of": entry.get("as_of"), "moves": moves,
                      "tail": _top({m: p for m, p in tail.items() if m in playable and m not in moves}),
                      "items": _top(_sum((item, p) for (item, _, _), p in prior.ia.items())),

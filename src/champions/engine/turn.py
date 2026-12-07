@@ -102,7 +102,7 @@ def run_residuals(battle):
         volatiles.residual(battle, m)
         if m.ability == "healer" and not m.fainted:
             for _, ally in battle.sides[m.side].alive_active():
-                if ally is not m and ally.status and battle.rng.chance(30, "healer"):
+                if ally is not m and ally.status and battle.rng.chance(50, "healer"):
                     ally.cure_status()                                        # 30% per ailing adjacent ally
         if m.ability == "speedboost" and m.turns_out > 0 and not m.fainted:
             m.boost("spe", 1, cause="speedboost")

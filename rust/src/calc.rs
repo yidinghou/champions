@@ -97,7 +97,7 @@ const BREAKABLE: [&str; 21] = [
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard",
 ];
-const BREAKABLE_TOO: [&str; 4] = ["contrary", "defiant", "competitive", "mirrorarmor"];
+const BREAKABLE_TOO: [&str; 5] = ["contrary", "defiant", "competitive", "mirrorarmor", "flashfire"];
 
 /// Does `user`'s Mold Breaker switch off `target`'s ability against this move?
 pub fn breaks(user: &Mon, target: &Mon) -> bool {
@@ -355,6 +355,10 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
             a *= 2;
         }
         if attacker.ability == "solarpower" && hit.weather == Some("sun") && special {
+            a = a * 3 / 2;
+        }
+        // the volatile, not the ability: the boost outlives the ability (Mega Evolution)
+        if attacker.has_vol("flashfire") && mv.type_is("Fire") {
             a = a * 3 / 2;
         }
         if def_ability == "thickfat" && (mv.type_is("Fire") || mv.type_is("Ice")) {

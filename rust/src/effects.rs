@@ -1,7 +1,7 @@
 //! Every effect, ability and item handler, dispatched in the order the Python hook registry fires them
 //! (engine/hooks.py and engine/handlers/): by hook, then by source in the order the caller lists the sources.
 
-use crate::data::{data, intern, Id, ATK};
+use crate::data::{data, intern, Id, ATK, DEF, SPA};
 use crate::game;
 use crate::moves::Ctx;
 use crate::rules::*;
@@ -20,9 +20,10 @@ pub const ABILITIES: [&str; 77] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 12] = [
+pub const MORE_ABILITIES: [&str; 15] = [
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
-    "rockhead", "mirrorarmor", "unburden",
+    "rockhead", "mirrorarmor", "unburden", "flashfire",
+    "watercompaction", "specialorder",
 ];
 
 // ---- on_switch_in ----
@@ -37,6 +38,7 @@ pub fn on_switch_in(b: &mut Battle, mon: Who) {
                 }
             }
         }
+        "specialorder" => drop(change_stat(b, mon, SPA, 1, Some(mon), Cause::Own)),
         "trace" => {
             let copyable = |a: &str| !["trace", "noability", "forecast", "multitype", "imposter"].contains(&a);
             let foes: crate::few::Few<Who> = b.foes(mon.0).into_iter().filter(|f| copyable(b.mon(*f).ability)).collect();
@@ -470,6 +472,11 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
         "thermalexchange" => {
             if ctx.mv.type_is("Fire") {
                 change_stat(b, target, ATK, 1, Some(target), Cause::Own);
+            }
+        }
+        "watercompaction" => {
+            if ctx.mv.type_is("Water") && !b.mon(target).fainted() {
+                change_stat(b, target, DEF, 2, Some(target), Cause::Own);
             }
         }
         "spicyspray" => {

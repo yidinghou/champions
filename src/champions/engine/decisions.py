@@ -25,6 +25,7 @@ ABSORB = {                         # ability -> (move type, what it does)
     "lightningrod": ("Electric", ("boost", "spa")), "stormdrain": ("Water", ("boost", "spa")),
     "sapsipper": ("Grass", ("boost", "atk")), "motordrive": ("Electric", ("boost", "spe")),
     "voltabsorb": ("Electric", ("heal", 4)), "waterabsorb": ("Water", ("heal", 4)),
+    "flashfire": ("Fire", ("volatile", "flashfire")),
 }
 SCRAPPY_HITS = ("ghost",)
 CHARGING = "charging"                                   # where a two-turn move's charge is held (see charge.py)

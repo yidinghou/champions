@@ -471,7 +471,7 @@ fn run_residuals(b: &mut Battle) {
         rules::volatile_residual(b, who);
         if b.mon(who).ability == "healer" && !b.mon(who).fainted() {
             for (_, ally) in b.alive_active(who.0) {
-                if ally != who && b.mon(ally).status.is_some() && b.chance(30.0, "healer") {
+                if ally != who && b.mon(ally).status.is_some() && b.chance(50.0, "healer") {
                     b.cure_status(ally);
                 }
             }

@@ -53,6 +53,7 @@ pub fn ignored_immunities(user: &Mon, mv: &Used, target: &Mon) -> &'static [&'st
 pub enum Absorb {
     Boost(usize),
     Heal(i64),
+    Volatile(Id),
 }
 
 pub fn absorbed_by(user: &Mon, mv: &Used, target: &Mon) -> Option<Absorb> {
@@ -66,6 +67,7 @@ pub fn absorbed_by(user: &Mon, mv: &Used, target: &Mon) -> Option<Absorb> {
         "motordrive" => ("Electric", Absorb::Boost(SPE)),
         "voltabsorb" => ("Electric", Absorb::Heal(4)),
         "waterabsorb" => ("Water", Absorb::Heal(4)),
+        "flashfire" => ("Fire", Absorb::Volatile("flashfire")),
         _ => return None,
     };
     mv.type_is(kind).then_some(effect)
@@ -666,7 +668,9 @@ pub fn choice_allows(mon: &Mon, move_id: &str) -> bool {
 
 pub fn can_choose(mon: &Mon, move_id: &str, status_move: bool) -> bool {
     if let Some(Volatile::Timed { mv, .. }) = mon.vol("encore") {
-        return *mv == move_id;
+        if *mv != move_id {
+            return false;
+        }
     }
     if let Some(Volatile::Timed { mv, .. }) = mon.vol("disable") {
         if *mv == move_id {

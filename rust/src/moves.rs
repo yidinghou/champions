@@ -349,6 +349,7 @@ fn stage_absorb(b: &mut Battle, ctx: &mut Ctx) {
                         let amount = (b.mon(t).max_hp / part).max(1);
                         b.heal(t, amount, Some(ability));
                     }
+                    Absorb::Volatile(name) => b.mon_mut(t).set_vol(name, Volatile::True),
                 }
             }
             None => kept.push(t),
@@ -441,7 +442,7 @@ fn stage_accuracy(b: &mut Battle, ctx: &mut Ctx) {
 fn behind(b: &Battle, ctx: &Ctx, target: Who) -> bool {
     target != ctx.user
         && b.mon(target).has_vol("substitute")
-        && !(ctx.mv.flag("bypasssub") || b.mon(ctx.user).ability == "infiltrator")
+        && !(ctx.mv.flag("bypasssub") || matches!(b.mon(ctx.user).ability, "infiltrator" | "stalwart"))
 }
 
 fn stage_substitute(b: &mut Battle, ctx: &mut Ctx) {

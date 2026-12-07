@@ -9,7 +9,7 @@ Spread and self moves are never redirected. Following the same rule as Showdown,
 user aimed at its own ally.
 Who a move is drawn to, and which abilities eat it, are decided in `decisions.py`; here the engine logs and acts.
 Absorbing: an Electric, Water or Grass move at a holder of Lightning Rod, Storm Drain, Sap Sipper, Motor Drive,
-Volt Absorb or Water Absorb does nothing and boosts or heals the holder. Numbers are Showdown's gen 9 values.
+Volt Absorb, Water Absorb or (Fire) Flash Fire does nothing and boosts or heals the holder. Numbers are Showdown's gen 9 values.
 TODO(redirect): Stalwart and Propeller Tail, Snipe Shot, Spotlight, Mold Breaker, Wide Guard, Quick Guard.
 """
 from __future__ import annotations
@@ -35,5 +35,7 @@ def absorb(battle, target, move_id, effect):
     kind, arg = effect
     if kind == "boost":
         change_stat(battle, target, arg, 1, source=target, cause="self")
-    else:
+    elif kind == "heal":
         target.heal(max(1, target.max_hp // arg), cause=target.ability)
+    else:
+        target.volatiles[arg] = True                       # Flash Fire: boosts its Fire moves until it switches out

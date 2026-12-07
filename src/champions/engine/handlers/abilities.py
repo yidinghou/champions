@@ -11,6 +11,12 @@ def thermal_exchange(battle, ctx):
         change_stat(battle, ctx.current, "atk", 1, source=ctx.current, cause="self")
 
 
+@on("on_damaging_hit", "ability:watercompaction")
+def water_compaction(battle, ctx):
+    if ctx.move["type"] == "Water" and not ctx.current.fainted:
+        change_stat(battle, ctx.current, "def", 2, source=ctx.current, cause="self")
+
+
 @on("on_damaging_hit", "ability:roughskin")
 def rough_skin(battle, ctx):
     if "contact" in ctx.move["flags"] and not ctx.user.fainted and ctx.user.ability != "magicguard":

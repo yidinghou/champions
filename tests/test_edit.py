@@ -16,7 +16,7 @@ class Catalog(unittest.TestCase):
         self.assertTrue(garchomp["stones"]["garchompite"])
         self.assertNotIn("dragoninite", garchomp["stones"])
         usage = self.c["usage"]["garchomp"]["moves"]
-        self.assertEqual(max(usage, key=usage.get), "protect")
+        self.assertEqual(max(usage, key=usage.get), "dragonclaw")
 
     def test_only_what_the_engine_simulates_can_be_picked(self):
         can = self.c["can"]

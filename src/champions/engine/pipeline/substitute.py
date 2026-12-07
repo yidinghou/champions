@@ -2,7 +2,7 @@
 
 
 def bypasses(ctx):
-    return "bypasssub" in ctx.move["flags"] or ctx.user.ability == "infiltrator"
+    return "bypasssub" in ctx.move["flags"] or ctx.user.ability in ("infiltrator", "stalwart")
 
 
 def behind(ctx, target):

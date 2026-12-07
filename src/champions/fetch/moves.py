@@ -74,14 +74,41 @@ def parse_short_descs(ts):
 
 
 def parse_move_overrides(ts):
-    """{move_id: {field: value}} for scalar fields only (nested ones like secondary are skipped)."""
-    out, move = {}, None
+    """{move_id: {field: value}}: the scalar fields, plus `flags`, `secondary` and `self` (below).
+    Functions and `condition` blocks are behaviour, which the engine writes by hand."""
+    out, move, block, lines = {}, None, None, []
     for line in ts.splitlines():
-        if m := re.match(r"^\t(\w+): \{$", line):
+        if block:
+            if re.match(r"^\t\t\},?$", line):
+                move[block], block = parse_effect("\n".join(lines)), None
+            else:
+                lines.append(line)
+        elif m := re.match(r"^\t(\w+): \{$", line):
             move = out.setdefault(m.group(1), {})
-        elif move is not None and (m := re.match(r'^\t\t(\w+): (true|false|-?\d+|"[^"]*"),$', line)):
+        elif move is None:
+            continue
+        elif m := re.match(r"^\t\tflags: \{(.*)\},$", line):
+            move["flags"] = {flag: 1 for flag in re.findall(r"(\w+): 1", m.group(1))}
+        elif m := re.match(r"^\t\t(secondary|self): \{$", line):
+            block, lines = m.group(1), []
+        elif re.match(r"^\t\tsecondary: (undefined|null),", line):
+            move["secondary"] = None
+        elif m := re.match(r'^\t\t(\w+): (true|false|-?\d+|"[^"]*"),$', line):
             if m.group(1) != "inherit":
                 move[m.group(1)] = json.loads(m.group(2))
+    return out
+
+
+def parse_effect(body):
+    """{chance, status, volatileStatus, boosts}, whichever a `secondary` or `self` block states."""
+    out = {}
+    if m := re.search(r"chance: (\d+)", body):
+        out["chance"] = int(m.group(1))
+    for key in ("status", "volatileStatus"):
+        if m := re.search(rf"\b{key}: '(\w+)'", body):
+            out[key] = m.group(1)
+    if m := re.search(r"boosts: \{(.*?)\}", body, re.S):
+        out["boosts"] = {stat: int(n) for stat, n in re.findall(r"(\w+): (-?\d+)", m.group(1))}
     return out
 
 

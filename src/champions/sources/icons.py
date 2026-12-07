@@ -36,6 +36,9 @@ def main(argv=None):
     mons = json.loads(DATA.read_text())["pokemon"]
     OUT.mkdir(parents=True, exist_ok=True)
     index, misses = {}, []
+    if want and (OUT / "index.json").exists():              # named forms are added to what's there
+        old = json.loads((OUT / "index.json").read_text())
+        index, misses = old["icons"], [m for m in old["misses"] if m not in want]
     for i, p in enumerate(mons, 1):
         name = p["name"]
         if want and name not in want:

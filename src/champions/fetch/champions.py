@@ -4,10 +4,8 @@ Run:  champions fetch champions
 Stdlib only. Safe to re-run any time; it overwrites the output file.
 
 Data note: PokeAPI lists every Pokemon in the Champions game, but has NO
-regulation/season info. We tag the Regulation M-C additions ourselves (see
-NEW_IN_MC). Sources: the official announcement, cross-checked with
-check_roster.py against Pokemon Showdown:
-https://www.pokemon.com/us/news/get-ready-for-regulation-set-m-c-in-pokemon-champions
+regulation/season info. We tag the Regulation M-D additions ourselves (see
+NEW_IN_MD). Source: Pokemon Showdown's Champions roster, which check_roster.py compares against.
 """
 import json
 import time
@@ -19,17 +17,15 @@ from pathlib import Path
 API = "https://pokeapi.co/api/v2"
 OUT = Path(__file__).parent.parent / "data" / "champions.json"
 
-# Hand-maintained: exact PokeAPI form names added in Regulation M-C. Update per regulation.
+# Hand-maintained: exact PokeAPI form names added in Regulation M-D. Update per regulation.
 # check_roster.py verifies this against Pokemon Showdown's roster and exits 1 on any mismatch.
-NEW_IN_MC = {
-    "absol-mega-z", "arboliva", "baxcalibur", "baxcalibur-mega", "cinderace",
-    "farfetchd", "garchomp-mega-z", "gogoat", "golisopod", "golisopod-mega",
-    "grapploct", "indeedee-female", "indeedee-male", "inteleon", "lucario-mega-z",
-    "mabosstiff", "mr-mime", "pawmot", "perrserker", "persian", "persian-alola",
-    "pincurchin", "rillaboom", "salamence", "salamence-mega", "sirfetchd",
-    "squawkabilly-blue-plumage", "squawkabilly-green-plumage",
-    "squawkabilly-white-plumage", "squawkabilly-yellow-plumage", "swalot", "thievul",
-    "toxtricity-amped", "toxtricity-low-key", "wigglytuff",
+NEW_IN_MD = {
+    "cobalion", "cryogonal", "dondozo", "flamigo", "flygon", "grafaiai",
+    "greninja-battle-bond", "grumpig", "heatran", "heatran-mega", "kecleon", "latias",
+    "latias-mega", "latios", "latios-mega", "porygon-z", "regice", "regidrago",
+    "regieleki", "regigigas", "regirock", "registeel", "seviper", "tatsugiri-curly",
+    "tatsugiri-curly-mega", "tatsugiri-droopy", "tatsugiri-droopy-mega",
+    "tatsugiri-stretchy", "tatsugiri-stretchy-mega", "terrakion", "virizion", "zangoose",
 }
 
 
@@ -60,7 +56,7 @@ def fetch_species(name):
             "dex_id": species["id"],
             "is_default": v["is_default"],
             "is_mega": "-mega" in p["name"],
-            "new_in_mc": p["name"] in NEW_IN_MC,
+            "new_in_md": p["name"] in NEW_IN_MD,
             "types": [t["type"]["name"] for t in sorted(p["types"], key=lambda t: t["slot"])],
             "stats": {s["stat"]["name"]: s["base_stat"] for s in p["stats"]},
             "abilities": [a["ability"]["name"] for a in p["abilities"]],

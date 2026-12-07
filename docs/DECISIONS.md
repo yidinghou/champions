@@ -395,3 +395,14 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   options my slots by name. `told` takes `aim|SLOT: MY SLOT` and refuses anything else under `aim|` in words. The saved turn
   keeps the aim in their choice's target, not in `told`, and replay holds the charge there.
 - Not done: hiding the aim from the tree below the root, MCTS's own charge from me, aims at an ally.
+
+## 049 · Regulation M-D: usage from Pikalytics, and Champions overrides read whole
+
+- **Pikalytics is the primary usage source** while MunchStats shows Reg M-C. Its M-D pages carry natures and Stat Point
+  spreads from the game's ranked data, so nothing is lost by switching. MunchStats fills species it lacks.
+- **`fetch moves` reads the `flags`, `secondary` and `self` overrides**, not only the scalar ones. It had dropped them,
+  so Iron Head, Moonblast and Make It Rain played main-series numbers. A test now holds the effects table to them.
+- **Flash Fire's boost is a volatile**, read by the damage calc whatever the holder's ability now is, so it survives
+  Mega Evolution, as Showdown's Champions mod has it.
+- **Fixed on the way:** the Rust engine let an Encored Pokémon choose its encored status move while Taunted; Python
+  didn't. New random parity teams found it.

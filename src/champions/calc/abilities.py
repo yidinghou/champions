@@ -19,7 +19,7 @@ MOLD_BREAKERS = ("moldbreaker", "teravolt", "turboblaze")
 BREAKABLE = frozenset({            # defender abilities a Mold Breaker user's move ignores
     "voltabsorb", "waterabsorb", "lightningrod", "stormdrain", "sapsipper", "motordrive", "levitate", "eelevate",
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
-    "hypercutter", "guarddog", "mirrorarmor", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive"})
+    "hypercutter", "guarddog", "mirrorarmor", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive", "flashfire"})
 
 
 def breaks(user, target):
@@ -52,6 +52,9 @@ def attack_stat(a, attacker, defender, move, weather):
     if attacker.ability in ("hugepower", "purepower") and not special:
         a *= 2
     if attacker.ability == "solarpower" and weather == "sun" and special:
+        a = a * 3 // 2
+    # the volatile, not the ability: the boost outlives the ability (Mega Evolution)
+    if "flashfire" in getattr(attacker, "volatiles", ()) and move["type"] == "Fire":
         a = a * 3 // 2
     if defender.ability == "thickfat" and move["type"] in ("Fire", "Ice"):
         a = a // 2

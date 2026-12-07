@@ -126,6 +126,10 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
      [_spec("incineroar", "intimidate", "snarl", "knockoff", item="sitrusberry"), _spec("rampardos", "moldbreaker", "snarl", "lowkick", item="choicescarf")]),
     ("drain, drops, priority", [_spec("rillaboom", "grassysurge", "hornleech", "superpower", "aquajet"), _spec("gengar", "cursedbody", "drainpunch", "bulletpunch")],
      [_spec("dragonite", "innerfocus", "dragonpulse", "protect"), _spec("gyarados", "intimidate", "waterfall", "protect")]),
+    ("water compaction, special order", [_spec("heatran", "watercompaction", "flamethrower", "protect"), _spec("tatsugiri-curly", "specialorder", "dragonpulse", "protect")],
+     [_spec("azumarill", "thickfat", "aquajet", "waterfall"), _spec("garchomp", "sandveil", "dualwingbeat", "protect")]),
+    ("flash fire, stalwart, taunt on encore", [_spec("heatran", "flashfire", "flamethrower", "protect"), _spec("archaludon", "stalwart", "dragonclaw", "substitute")],
+     [_spec("charizard", "blaze", "flamethrower", "willowisp", "substitute"), _spec("whimsicott", "prankster", "encore", "taunt", "moonblast")]),
 ]
 
 

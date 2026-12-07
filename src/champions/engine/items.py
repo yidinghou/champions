@@ -38,7 +38,8 @@ MODELED_ITEMS = (set(TYPE_BOOST) | set(RESIST_BERRY) | set(STATUS_BERRIES) | set
 # only carried).
 INERT_ITEMS = set()
 # Known gaps: these raise Unsupported rather than being carried silently.
-UNMODELED_ITEMS = {"leek", "metronome", "normalgem"}
+UNMODELED_ITEMS = {"leek", "metronome", "normalgem", "assaultvest", "choiceband", "choicespecs", "toxicorb",
+                   "flameorb", "weaknesspolicy", "adrenalineorb", "mirrorherb"}
 
 
 @lru_cache(maxsize=None)

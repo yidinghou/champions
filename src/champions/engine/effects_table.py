@@ -15,7 +15,7 @@ from .errors import Unsupported
 MOVES = {
     "fakeout": {"first_turn_only": True, "secondary": [{"chance": 100, "volatile": "flinch"}]},
     "closecombat": {"self_drop": {"def": -1, "spd": -1}},
-    "makeitrain": {"self_drop": {"spa": -1}},
+    "makeitrain": {"self_drop": {"spa": -2}},
     "dragonclaw": {},
     "earthquake": {},
     "surf": {},
@@ -37,8 +37,8 @@ MOVES = {
     "safeguard": {"side_condition": "safeguard"},
     "snarl": {"secondary": [{"chance": 100, "boost": {"spa": -1}}]},
     "shadowball": {"secondary": [{"chance": 20, "boost": {"spd": -1}}]},
-    "ironhead": {"secondary": [{"chance": 30, "volatile": "flinch"}]},
-    "rockslide": {"secondary": [{"chance": 30, "volatile": "flinch"}]},
+    "ironhead": {"secondary": [{"chance": 20, "volatile": "flinch"}]},
+    "rockslide": {"secondary": [{"chance": 20, "volatile": "flinch"}]},
     "dracometeor": {"self_drop": {"spa": -2}},
     "doublehit": {},
     "pinmissile": {},
@@ -139,7 +139,7 @@ MOVES = {
     "poisonfang": {"secondary": [{"chance": 50, "status": "tox"}]},
     "psychic": {"secondary": [{"chance": 10, "boost": {"spd": -1}}]},
     "flashcannon": {"secondary": [{"chance": 10, "boost": {"spd": -1}}]},
-    "moonblast": {"secondary": [{"chance": 30, "boost": {"spa": -1}}]},
+    "moonblast": {"secondary": [{"chance": 10, "boost": {"spa": -1}}]},
     "earthpower": {"secondary": [{"chance": 10, "boost": {"spd": -1}}]},
     "focusblast": {"secondary": [{"chance": 10, "boost": {"spd": -1}}]},
     "spiritbreak": {"secondary": [{"chance": 100, "boost": {"spa": -1}}]},
@@ -239,7 +239,8 @@ MODELED_ABILITIES = {
     "eelevate", "regenerator", "contrary", "defiant", "competitive", "solarpower",
     "magicbounce", "trace", "moldbreaker", "healer", "prankster", "thermalexchange", "sheerforce", "berserk", "fairyaura",
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout",
-    "roughskin", "rockhead", "mirrorarmor", "unburden",
+    "roughskin", "rockhead", "mirrorarmor", "unburden", "flashfire",
+    "watercompaction", "specialorder",
 }
 
 

@@ -21,3 +21,8 @@ def _block_intimidate(battle, ctx):
 
 for _ab in INTIMIDATE_IMMUNE:
     on("on_try_boost", f"ability:{_ab}")(_block_intimidate)
+
+
+@on("on_switch_in", "ability:specialorder")
+def special_order(battle, mon):
+    change_stat(battle, mon, "spa", 1, source=mon, cause="self")

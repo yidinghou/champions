@@ -21,7 +21,7 @@ contain is defined in [`docs/DATA.md`](../docs/DATA.md); this page is about how 
 | source | what it is | fidelity |
 |---|---|---|
 | MunchStats | screen-reads of the game's own Battle Data screens | **Best.** Closest to ground truth; but served data was dated 2026-10-06 |
-| Pikalytics | Limitless/tournament teams, Reg M-C | Good for tournament play; move % are on an odd scale (see below) |
+| Pikalytics | Limitless/tournament teams, Reg M-D, plus in-game natures and spreads | Good for tournament play. **The primary source** until MunchStats shows M-D |
 | OP.GG | ladder pokédex, Singles only (Doubles tab is client-side) | Plausible, singles only; move lists truncated |
 | Champions Lab | ladder + tournaments, own "battle engine" | **Do not trust usage numbers** (smooth curve; disagrees with others) |
 | Pokémon Zone | ranked-season pages | Not fetched: sits behind a Cloudflare challenge |
@@ -42,14 +42,11 @@ ability, nature and spread percentages inside a Pokémon's page are published in
 "Game data last scraped: October 06, 2026" while its FAQ says nightly, so the served data was five weeks
 old when fetched. Check `as_of` in the snapshot before relying on it. Teammates are rank-only.
 
-**Pikalytics** — items and abilities sum to exactly 100. Moves sum to a median of 168 (not 400) across
-65–69 listed moves per Pokémon, so its move % are a different measure: ordering matches MunchStats
-(Garchomp: Protect, Earthquake, Rock Slide, Dragon Claw near the top) but values are 0.35–0.6× MunchStats'
-(Incineroar Fake Out 55.6% vs 97.6%). Use it for move *ranking*, not for "how likely is this move on a
-set". It lists abilities Garchomp cannot have in normal play (Trace, Simple, Plus), so the long tail is
-noisy. Usage is rounded to whole numbers on the page. Rank agreement with MunchStats on the shared 30:
-Spearman ρ = 0.82; top-4 move lists share 3.5 of 4. Only the 57 or so Pokémon linked from its pages
-plus the names we feed it are reachable; there is no full roster page.
+**Pikalytics** — since Regulation M-D each row shows a tournament share and an in-game share; we read the
+tournament one. Moves sum to about 400 (the share of sets with the move), like MunchStats, and items and
+abilities to about 100. Natures and spreads are the game's own Ranked Battle Data. There is no full roster
+page, so we try its index's links, MunchStats' roster and the new species. The findings below that compare it
+with other sources were made on the Reg M-C pages.
 
 **OP.GG** — spreads obey the 66-point budget; stats match champions.json except one base-stat mismatch
 (see `docs/opgg_review.md`). Singles only, so move lists differ by format (Stealth Rock leads Garchomp

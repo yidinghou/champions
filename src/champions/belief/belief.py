@@ -55,8 +55,9 @@ class SetHyp:
 
 
 def project_set(h: SetHyp) -> SetHyp:
-    """The engine-simulable version: unsupported moves deleted, an unsupported ability made inert."""
-    return replace(h, moves=tuple(m for m in h.moves if S.move_ok(m)),
+    """The engine-simulable version: unsupported moves deleted, an unsupported ability made inert, an unsupported
+    item left off."""
+    return replace(h, moves=tuple(m for m in h.moves if S.move_ok(m)), item=h.item if S.item_ok(h.item) else None,
                    ability=h.ability if S.ability_ok(h.ability) else S.INERT_ABILITY)
 
 
@@ -253,6 +254,6 @@ class Belief:
                 return h
             if view == "project":
                 return project_set(h)
-            if mega is None and S.ability_ok(a) and all(S.move_ok(m) for m in h.moves):
+            if mega is None and S.ability_ok(a) and S.item_ok(item) and all(S.move_ok(m) for m in h.moves):
                 return h
         return None
