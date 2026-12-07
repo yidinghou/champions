@@ -10,7 +10,7 @@ from collections import namedtuple
 from ..calc.abilities import breaks
 from ..calc.damage import damage
 from ..calc.field import is_grounded
-from ..calc.typechart import is_immune
+from ..calc.typechart import effectiveness, is_immune
 from . import arena
 from .effects_table import move_effects
 from .errors import Unsupported
@@ -36,6 +36,11 @@ Targets = namedtuple("Targets", "mons drawn_from cause")
 def fails_not_first_turn(user, move_id):
     """True when the move works only on its user's first turn out and the user has already been out a full turn."""
     return bool(move_effects(move_id).get("first_turn_only")) and user.turns_out > 0
+
+
+# move_effects(m)["protect"] for Protect, Detect, King's Shield, Spiky Shield and Baneful Bunker. Endure, Wide Guard and
+# Quick Guard are not here: they do not simply block the turn.
+SELF_SHIELDS = (True, "kingsshield", "spikyshield", "banefulbunker")
 
 
 def locked_move(mon):
@@ -153,6 +158,17 @@ def landing(battle, user, move, mons, effects=None):
     """Those of `mons` the move really reaches, in the engine's step order: Psychic Terrain, absorb, immunity."""
     return [t for t in mons if not arena.blocks_priority(battle, user, t, move["priority"])
             and not blocked(user, move, t, effects)]
+
+
+def type_multiplier(battle, user, move_id, target):
+    """How effective `user`'s move is against `target` as the battle stands: the move's type as used now, and 0 when the
+    target is immune or absorbs it. None for a move with no matchup (a status move)."""
+    move = move_used(battle, user, move_id)
+    if move["category"] == "Status" or not move["base_power"]:
+        return None
+    if blocked(user, move, target) is not None:
+        return 0.0
+    return effectiveness(move["type"], target.types, ignore_for(user, move, target))
 
 
 def hit_damage(user, target, move, roll, spread=False, weather=None, doubles=False):

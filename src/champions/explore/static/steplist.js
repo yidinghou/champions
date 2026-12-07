@@ -15,17 +15,23 @@ export function stepRow(T, st, n) {
     const hits = st.hits.filter(h => !(h.out === 'hit' && !h.dmg && !h.heal && h.mon[0] === st.user[0] && h.mon[1] === st.user[1]));
     body = c(st.user) + moveChip(st.move, hits.length ? 'to' : '') + hits.map(h => {
       const m = N[h.mon[0]][h.mon[1]], f = m.hp / m.max;
-      return `<span class="target">${mini(h.mon)}${
-        h.dmg ? `<span class="dmg">&minus;${h.dmg} <small>${pct(h.dmg / m.max)}</small></span>
-          <span class="bar mini"><i style="width:${f * 100}%;background:${hpColor(f)}"></i></span>` : ''}${
+      const r = `${
+        h.dmg ? `<span class="dmg">&minus;${h.dmg} <small>${pct(h.dmg / m.max)}</small></span>` : ''}${
         h.heal ? `<span class="dmg up">+${h.heal}</span>` : ''}${
         h.out !== 'hit' ? `<span class="badge">${OUT[h.out] || esc(h.out)}${h.why ? ' &middot; ' + esc(h.why) : ''}</span>` : ''}${
-        h.crit ? '<span class="badge crit">crit</span>' : ''}${h.ko ? '<span class="badge ko">KO</span>' : ''}</span>`;
-    }).join('') + tags(st.self.map(e => `${e.dmg ? '−' + e.dmg : '+' + e.heal} ${e.why}`)) + tags(st.notes);
+        h.crit ? '<span class="badge crit">crit</span>' : ''}${h.ko ? '<span class="badge ko">KO</span>' : ''}`;
+      return `<span class="target tcol">${mini(h.mon)}${r ? `<span class="res">${r}</span>` : ''}</span>`;
+    }).join('');
+    const after = tags(st.self.map(e => `${e.dmg ? '−' + e.dmg : '+' + e.heal} ${e.why}`)) + tags(st.notes);
+    if (after) body += `<span class="after">${after}</span>`;
+    const effects = (st.effects || []).map(e => `<span class="sub">${mini(e.mon)}<span class="tag">${esc(e.text.replace(/^.*? \(P\d\) /, ''))}</span>${
+      e.heal ? `<span class="dmg up">+${e.heal} <small>${pct(e.heal / N[e.mon[0]][e.mon[1]].max)}</small></span>` : ''}${
+      e.dmg ? `<span class="dmg">&minus;${e.dmg} <small>${pct(e.dmg / N[e.mon[0]][e.mon[1]].max)}</small></span>` : ''}</span>`).join('');
+    if (effects) body += `<span class="subs">${effects}</span>`;
   } else if (st.k === 'switch') {
-    body = st.out != null ? `${c([st.side, st.out], S)}<span class="tag">&#8644;</span>${c([st.side, st.in])
-        }<span class="tag">${st.replace ? 'replaces the fainted Pokémon' : 'switched in'}</span>`
-      : `${c([st.side, st.in])}<span class="tag">sent in</span>`;
+    const who = PLAYER[st.side], into = mini([st.side, st.in]);
+    body = st.out != null && !st.replace ? `<span class="tag">${who} withdrew</span>${chipOf(S, [st.side, st.out])}<span class="tag">and sent in</span>${into}`
+      : `<span class="tag">${who} sent in</span>${into}${st.out != null ? '<span class="tag">for the fainted Pokémon</span>' : ''}`;
   } else if (st.k === 'ability') {
     body = `${st.mon ? c(st.mon) : ''}<span class="mv" style="--ty:var(--muted)">${esc(st.ability)}</span><span class="tag">&rarr;</span>${
       st.boosts.map(([mon, s, v]) => `<span class="target">${mini(mon)}<span class="bs ${v > 0 ? 'up' : ''}">${boostText(s, v)}</span></span>`).join('')}${

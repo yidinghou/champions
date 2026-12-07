@@ -22,8 +22,8 @@ export class Player {
     Object.assign(this, {box, ends, t: 0, playing: false, stopAt: null, last: 0, field: null, onEnd, ended: false});
     if (!T.steps.length) { box.innerHTML = '<p class="tag">Nothing happened this turn.</p>'; queueMicrotask(() => this.finish()); return; }
     const short = name => esc(name.replace(/^State /, ''));
-    box.innerHTML = `<div class="anim"><div><div class="fieldbox"></div>
-      <div class="player">
+    box.innerHTML = `<div class="anim"><div><div class="fieldbox"></div><div class="choosehost"></div></div>
+      <div class="logcol"><div class="player">
         <button class="ctl" data-a="first" title="${esc(ends[0])}">&#9198;</button>
         <button class="ctl" data-a="back" title="previous step (&larr;)">&#9664;&#9664;</button>
         <button class="ctl play" data-a="play" title="play / pause (space)">&#9654;</button>
@@ -33,8 +33,8 @@ export class Player {
           `<div class="sg ${stepClass(st)}" style="flex:${T.dur[i]}"><i></i><span>${i + 1}</span></div>`).join('')}</div><span class="ends">${short(ends[1])}</span>
         <span class="pos"></span>
         <span class="speeds">${SPEEDS.map(v => `<button data-v="${v}" class="${v === speed ? 'on' : ''}">${v}&times;</button>`).join('')}</span>
-      </div></div>
-      <div class="steplist">${T.steps.map((st, i) => stepRow(T, st, i)).join('')}</div></div>`;
+      </div>
+      <div class="steplist">${T.steps.map((st, i) => stepRow(T, st, i)).join('')}</div></div></div>`;
     this.field = new Field(box.querySelector('.fieldbox'));
     const act = {first: () => this.seek(0), back: () => this.back(), play: () => this.toggle(), fwd: () => this.forward(),
                  last: () => this.seek(T.total)};
@@ -57,6 +57,7 @@ export class Player {
   draw() {
     if (!this.field) return;
     const T = this.T, box = this.box, {k, p} = locate(T, this.t);
+    if (this.ended && !this.once && this.t < T.total) { this.ended = false; if (this.onReplay) this.onReplay(); }   // played again by hand
     this.field.draw(T, k, p, pose(T, k, p), this.t, this.ends);
     box.querySelectorAll('.steplist .step').forEach((e, i) => {
       e.classList.toggle('cur', this.t > 0 && i === k);

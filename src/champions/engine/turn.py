@@ -41,6 +41,16 @@ def move_priority(battle, mon, move_id):
     return data["priority"] + (1 if mon.ability == "prankster" and data["category"] == "Status" else 0)
 
 
+def _placed(battle, choice):
+    """Where a real game's record put this Pokémon in the turn's order (spec 021), or after everyone it placed. The record sets
+    `battle.told_order`, a list of (side, slot); a game that is played, not recorded, has none."""
+    told = getattr(battle, "told_order", None)
+    if not told:
+        return 0
+    spot = (choice.side, choice.slot)
+    return told.index(spot) if spot in told else len(told)
+
+
 def order_actions(battle, choices):
     actions = []
     for c in choices:
@@ -55,7 +65,7 @@ def order_actions(battle, choices):
     reverse = bool(battle.arena.get("trick_room"))   # Trick Room reverses Speed, not priority
 
     def key(a):
-        return (a.kind, -a.priority, a.speed if reverse else -a.speed)
+        return (a.kind, _placed(battle, a.choice), -a.priority, a.speed if reverse else -a.speed)
 
     actions.sort(key=key)
     out, i = [], 0
@@ -121,5 +131,5 @@ def resort(battle, remaining, chosen_by):
         mon = chosen_by[(a.choice.side, a.choice.slot)]
         prio = move_priority(battle, mon, a.choice.move) if a.kind == MOVE else a.priority
         fresh.append(a._replace(speed=speed(battle, mon), priority=prio))
-    fresh.sort(key=lambda a: (a.kind, -a.priority, a.speed if reverse else -a.speed))
+    fresh.sort(key=lambda a: (a.kind, _placed(battle, a.choice), -a.priority, a.speed if reverse else -a.speed))
     return fresh

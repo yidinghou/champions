@@ -20,6 +20,7 @@ def protect(battle, ctx):
         battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="last_to_move")
         user.volatiles["protect_chain"] = 0
         return
+    battle.rng.aim(user)
     if not battle.rng.chance(100 / 3 ** chain, "protect"):
         battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="protect_chain")
         user.volatiles["protect_chain"] = 0

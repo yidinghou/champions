@@ -1,0 +1,97 @@
+{
+  "mode": "play",
+  "title": "Reload at any point: before a turn, while asked who comes in, and after a hint",
+  "look_for": [
+    "Bring Grimmsnarl, Charizard, Archaludon and Basculegion Male. Start. Reload the page before choosing: it opens on turn 1 with the field as it was, the same menu, and MCTS's search still running (the top bar reads 'MCTS thought for 20,000 iterations (this case fixes it)').",
+    "Press H for a hint, then reload: the hint's rows are gone (they are the page's), but pick Light Screen and Protect and lock in, and the battle log's turn 1 still ends with 'hint': the server kept that you read one.",
+    "Turn 1: Grimmsnarl (poisoned, 1 HP) faints to Farigiraf's Thunderbolt (MCTS plays Charizard Protect + Farigiraf Thunderbolt -> Grimmsnarl, its top pick, 60.8%). The panel asks 'Who comes in for Grimmsnarl?' with Archaludon and Basculegion Male. Reload now: it asks the same question, with no Lock in.",
+    "Click Archaludon: turn 2 opens for Archaludon and Charizard. Press Play again at the end of a game: reloading then opens the team screen."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ],
+      "hp": 100
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ],
+      "hp": 1,
+      "status": "psn"
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000
+}

@@ -295,3 +295,103 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   contains keeps "not expected" and shows no numbers. The page only adds up what the server sends.
 - **No mock-ups first.** The owner asked to go straight to the build; the Hint button sits in the panel, and the hint block
   scrolls inside the panel when it must.
+
+## 043 · One engine in play: the per-slot search, and what it plays
+
+- **Every option, slot by slot.** `rust/src/slot.rs` searches the engine's legal choices per slot (`policy::slot_choices`:
+  every move on every target, each Pokémon a pivot can send in, every switch, Mega), for both sides. Each slot keeps its own
+  regrets and learns from the turn's result whoever its partner chose; no two slots of a side switch to one Pokémon or both
+  Mega Evolve. Nodes are shared by position as in the joint search. Nothing in it knows a move, a weather or a pivot.
+- **Rust only, one tree, one worker** (constitution 2). Its gate checks are properties: same seed and count give the same
+  result, a stop or a peek at N iterations equals an N-iteration search, a peek changes nothing, only legal pairs are
+  offered (`tests/test_slot.py`, plus unit tests in `slot.rs`). The joint search and its Python reference stay, checked
+  by parity; nothing in play uses them.
+- **Pairs.** A pair's share is the product of its slots' mixes (summed strategy, normalised) over the legal pairs; its
+  score is the mean result over the iterations that played it; the search's value is the mean result at the root. The
+  root keeps a sparse table of my pairs against its pairs: that is the Matrix.
+- **What the engine plays** (`solver/slot.py`, the one definition): its top pair; when other pairs have at least half its
+  share, a draw among those by share with the turn's seed. Lock-in replies `p` (the played pair's share) and
+  `contenders`. A draw from the whole mix played pairs of a few percent; 042's "drawn from its mix" is gone.
+- **One view of what MCTS thought: the Matrix.** The hint is up to six of my tried pairs, biggest share first (`options`),
+  with the best reply among them (highest score, then share, then the search's order) and the Matrix as it stands
+  (`table`). The turn's analysis adds the same `table`, with my pick's row and its played column marked and added after the
+  six when outside them. Buttons carry no numbers and no "not expected"; 042's option shares and second view are gone.
+- **Gone:** `champions play --engine` and `--workers`, `expected` on menu options.
+- **Tree size.** A node here is about 12 KB at most; the 2,000 MB cap is about 160,000 nodes (`BYTES_PER_SLOT_NODE`).
+
+## 044 · Team preview: the engine's bring is searched, and hidden until Start
+
+- **180 brings a side** (`solver/preview.brings`, defined once and sent to Rust): four of six, two of them lead, one of the
+  other two first. The Rust search (`rust/src/preview.rs`) learns a mix over its brings against a mix over mine by regret
+  matching over the bring × bring table, playing each pairing out from its opening with the greedy playout. Rust only
+  (constitution 2); the same seed and count give the same result.
+- **It searches my six as they are** (`POST /api/play/preview`), never my bring; other sixes drop it and start again.
+  `start` waits for the search's budget (60 s, `--preview`), plays its bring by 016's rule with the game's seed, and keeps
+  `preview` with the game: iterations, seconds, seed, the six brings with the biggest shares, and the one played.
+- **Hidden:** the page shows its six cards without bring numbers and "MCTS is choosing its four."; pressed early, Start
+  counts down. `--preview 0`, and a case with no `preview_iterations`, bring the team file's four, shown.
+- **Replay** searches again at the recorded count and reports "drifted" when it brings other Pokémon.
+- **Speed.** Playouts are short, so 50,000 iterations take about 3 s: a 60 s budget runs about a million.
+
+## 045 · The server holds the game (018) and the page at /new is the only page (019)
+
+- **The server holds the game.** `Play.game` keeps the states (`nodes`, as a page draws them, and `snaps`, the engine's own,
+  which never leave), the open turn's search and menu, or the question of who comes in, and the record. `GET /api/play`
+  returns what a page starts from, including the game; `start`, `lock`, `replace` reply `{game}` with the nodes from `at`
+  on, and `hint`, `value`, `preview` and `new` as the spec says. A lock-in is `{picks: [one option number per slot]}`.
+  A reload opens where the game was and MCTS's search runs on; the hint on screen and picks not yet locked are the page's.
+- **One page.** `champions play` serves `/new`; `/` and `/play` redirect there. `champions explore`, `champions live`,
+  `/api/analyze`, `/api/step`, `/api/edit`, `/api/play/check`, `/api/play/save` and `/api/play/think` are gone, with the
+  explorer's static files, the live tracker and their tests. The explorer's cases stay in `cases/` as data.
+- **The engine says how effective a move is and why one can't be chosen.** `decisions.type_multiplier` (the move's type as
+  used now, 0 when the foe is immune or absorbs it) and `volatiles.refusal` (Encore, Disable, Taunt, a Choice lock; a charge is
+  `game.locked_move`) answer the menu's `eff` and `unusable`, so the page computes no rule. A move step has `guard` for a
+  Protect-like move (`decisions.SELF_SHIELDS`, one list).
+- **Ratings.** Any part of the page can be rated 👍 or 👎 with a why; `POST /api/feedback` writes `.tmp/ui-feedback.md`.
+- **A case can pre-play turns** (`preplay`: rows and cols as choice dicts) for one `bring`; they are marked `preplayed` and
+  replay without a search.
+
+## 046 · Every game I play is saved, and a report lists where MCTS was surprised
+
+- **Saved by the server when the game ends** (`explore/saved.py`), won, lost or drawn, to `runs/play/` (git ignores `runs/`):
+  `<start time>-<my team>-vs-<theirs>[-case-NAME]-<result>.json`. The file has the replayable record (`seed`, `teams`, `turns`),
+  `title`, `look_for`, each searched turn's `analysis` (value, iterations, top 3 pairs a side, the pair played, my pick's share
+  and score, the best reply, and the Matrix) and `play` (the teams, the six, the bring, the engine, the settings, the commit,
+  the times and the result). The game's `saved` says where, or why it couldn't.
+- **A game saves only once its record plays again to the same end**: the choices are replayed (no search rerun) and must end
+  on the same state.
+- **`champions games [--dir DIR] [--replay]`** prints won and lost, then each game, games I won first, with its surprises:
+  the turns after which the value moved toward me by 0.3 or more over one turn, the last turn judged against how the game
+  ended. `--replay` reruns each turn's search at its count and names the first turn that drifted; a game another engine
+  played is "not rerun". Pre-played turns of a case count as no search.
+- A case may leave some of the engine's Pokémon hurt (`vs_hp`).
+
+## 047 · A real game: I say what happened, in the order it happened, and the engine replays it forced
+
+- **A real opponent** (`start {real: true}`) needs only my four. `leads` {the two they led with} opens turn 1 on a state where
+  their back two are the engine's guess (the team file's bring, else its first four); `unseen` lists them and the page
+  gets them as '?' (`real.mask_node`, which also masks the boards inside steps). `reveal` swaps the last never-seen guess for
+  another of their six and plays the record again from the opening; what I thought and chose stays.
+- **Lock in plays nothing.** The game then asks for the record: `expect` replays the turn as said so far without playing
+  it, `record` plays it (Done), `unlock` gives my picks back. A move of theirs not said plays as a stand-in.
+- **The engine's dice are told, not drawn** (`rng.TellingRng`): every chance, damage roll and hit count is keyed
+  `label|user|target|n`, kept as a draw for the page to ask about, and answered by what I told or the likely way (a chance of
+  50% or more happens, a roll is 93, a 2–5 hit move hits 3 times). The move pipeline says who a draw is about (`rng.aim`).
+- **The order is told, too:** `battle.told_order` places the Pokémon who acted (switches and Megas still come first), and
+  `battle.told_sends` says who of theirs was sent in; both are set on the recording copy only.
+- **The record keeps** `real` {told, order, sends, unseen} per turn, so a saved real game replays from what I said (020).
+- **Not built:** the order rows saying "↑ priority +4" for a move that went ahead by itself, and a Pokémon of theirs coming in
+  through a pivot, Roar or Red Card asking the first-time-out question.
+
+## 048 · Nobody sees where a charge is aimed: not MCTS, and not my record of a real game
+
+- **The search can't read an aim.** At the root of the per-slot search, each iteration draws the aim of every pending charge at
+  random among the foes' two slots and plays the release there (`slot::hide_aims`). The draw is made only when a Pokémon at the
+  root is charging at a foe and two foes stand, so any other search draws nothing extra. MCTS's play, its live table and the
+  hint are the same whichever foe the charge was aimed at (a gate check, exact).
+- **A real game's record.** A charge of theirs that starts this turn has `charges: true` in its menu view and one option, with
+  no target; it reads "(aim unseen)" on its card, in the log and in the last card. When it is released, the record's draws
+  start with one `pick` per release with two of mine standing: `aim|THEIR SLOT`, value my slot (the left one until told),
+  options my slots by name. `told` takes `aim|SLOT: MY SLOT` and refuses anything else under `aim|` in words. The saved turn
+  keeps the aim in their choice's target, not in `told`, and replay holds the charge there.
+- Not done: hiding the aim from the tree below the root, MCTS's own charge from me, aims at an ally.

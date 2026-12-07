@@ -1,0 +1,96 @@
+{
+  "mode": "play",
+  "title": "Team preview: MCTS's four are chosen by a search and stay hidden until Start",
+  "look_for": [
+    "The team screen shows Player 2's six with their full sets and no bring numbers and no 'not bringing' tags; the line above them reads 'MCTS is choosing its four.' (the file's four, Charizard and Farigiraf leading, are not shown).",
+    "Bring Grimmsnarl, Charizard, Archaludon and Basculegion Male, in that order. Start is enabled. The preview search fixes 50,000 iterations, about 3 seconds, so Start answers at once; pressed early it would read 'Start · MCTS is still choosing its four (N s)'.",
+    "The field opens with Grimmsnarl and Charizard against Farigiraf and Incineroar, with Venusaur and Charizard on Player 2's bench: the search chose a bring that is not the file's.",
+    "Change nothing and press Play again, then bring the same four: Player 2 brings the same four (the same six, the same search), and the card reads 'MCTS: ...' as in play-hint at 20,000 iterations a turn.",
+    "Open `python3 -m champions play --case play-hint`: it fixes no preview count, so its team screen still reads 'MCTS brings: Charizard and Farigiraf to lead, then Garchomp and Incineroar', with numbers on the cards."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000,
+  "preview_iterations": 50000
+}

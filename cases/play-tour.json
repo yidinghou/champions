@@ -1,16 +1,16 @@
 {
   "mode": "play",
-  "title": "Play against the engine: a whole turn, with a Mega Evolution and the engine's shortlist",
+  "title": "Play against the engine: a whole turn, with a Mega Evolution, and every option searched",
   "look_for": [
     "The Team step reads 'Player 1 · LexiconVGC' over six cards in file order.",
-    "Click Head Smash on Basculegion Male's card: the editor opens on Move 4. Last Respects, Wave Crash and Aqua Jet sit behind 'Show the N moves the engine can't simulate yet'. Pick Double-Edge, Done, Save: 'Saved to .tmp/play/play-tour.json'. Reload: the card shows Double-Edge.",
-    "Next, then click Grimmsnarl, Charizard, Archaludon, Basculegion Male: they read 1-4; Pelipper and Venusaur dim ('not bringing'). The right side reads 'MCTS brings: Charizard and Farigiraf to lead, then Garchomp and Incineroar'. Start is enabled; clicking Venusaur changes nothing.",
+    "Team sets are a file: the cards have no editor. Bring Grimmsnarl, Charizard, Archaludon and Basculegion Male with the number keys 2, 1, 4, 5 (they read 1-4 on the cards); Pelipper and Venusaur dim ('not bringing'). The right side reads 'MCTS brings: Charizard and Farigiraf to lead, then Garchomp and Incineroar'.",
+    "Press Enter: Start is enabled once four are brought, and Enter starts the game. Grimmsnarl and Charizard face Charizard and Farigiraf, with Archaludon, Basculegion Male, Garchomp and Incineroar on the benches. Nothing happens in the opening and the field still shows the position.",
     "Start: Grimmsnarl and Charizard against Charizard and Farigiraf, Archaludon, Basculegion Male, Garchomp and Incineroar on the benches. Nothing happens in the opening and the field still shows the position.",
-    "'What will Grimmsnarl do?': Light Screen, Reflect and Parting Shot carry 'not expected', Fake Out doesn't; Archaludon and Basculegion Male are not tagged. Click Fake Out, then Player 2's Charizard.",
-    "'What will Charizard do?' with a Mega Evolve toggle. Weather Ball and Solar Beam carry 'not expected'. Arm Mega Evolve: Protect now carries it too. Click Flamethrower, aim at Farigiraf (aiming at Charizard carries 'not expected'). Lock in.",
-    "The card reads 'MCTS: Charizard (Mega) Flamethrower -> Grimmsnarl + Farigiraf Thunderbolt -> Grimmsnarl, drawn from its mix (42.2%)' and 'MCTS thought for 4,000 iterations (this case fixes it)'. The field plays both Megas, Fake Out (24, flinch), Flamethrower on Farigiraf (181, its Sitrus Berry), then Thunderbolt on Grimmsnarl (41).",
-    "Open 'What MCTS was thinking': value +0.32, bars 42.2% (starred), 23.8%, 19.0% and 7.0%, and 'Your pick scores +0.39 against its mix; the best reply it found for you, Fake Out + Flamethrower, scores +0.41.'",
-    "Turn 2 asks for Grimmsnarl and Charizard has no Mega Evolve toggle; the battle log reads 'Turn 1 · Grimmsnarl Fake Out -> Charizard + Charizard (Mega) Flamethrower -> Farigiraf · vs · ...'."
+    "'What will Grimmsnarl do?': Light Screen, Reflect, Parting Shot and Fake Out are all offered, and no button carries a number or a tag; Archaludon and Basculegion Male are offered too. Click Fake Out, then Player 2's Charizard.",
+    "'What will Charizard do?' with a Mega Evolve toggle. Weather Ball, Solar Beam, Flamethrower and Protect are all offered, with no tag. Arm Mega Evolve and click Flamethrower, then aim at Farigiraf. Lock in.",
+    "The card reads 'MCTS: Charizard (Mega) Protect + Farigiraf Thunderbolt -> Charizard, its top pick (77.6%)' and 'MCTS thought for 20,000 iterations (this case fixes it)'. The field plays both Megas, Protect, Fake Out (it protected itself), Flamethrower on Farigiraf (184, its Sitrus Berry), then Thunderbolt on Charizard (72).",
+    "Open 'What MCTS was thinking': value +0.59, bars 77.6% (starred), 11.3%, 6.6% and 3.0%, 'Your pick scores +0.46 against its mix; the best reply it found for you, Grimmsnarl Light Screen + Charizard (Mega) Flamethrower -> Farigiraf, scores +0.65.' and the Matrix, my pick's row marked and its played column outlined.",
+    "Turn 2 asks for Grimmsnarl and Charizard has no Mega Evolve toggle; the battle log reads 'Turn 1 · Grimmsnarl Fake Out -> Charizard + Charizard (Mega) Flamethrower -> Farigiraf · vs · Charizard (Mega) Protect + Farigiraf Thunderbolt -> Charizard'."
   ],
   "seed": 1,
   "team_name": "LexiconVGC",
@@ -95,5 +95,5 @@
     }
   ],
   "vs": "02-joeux9",
-  "think_iterations": 4000
+  "think_iterations": 20000
 }

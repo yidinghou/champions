@@ -18,9 +18,7 @@ from .actions import slot_choices
 AVG_ROLL = 92
 STATUS_SCORE = 0.10
 PRIORITY_BONUS = 0.10
-# move_effects(m)["protect"] for Protect, Detect, King's Shield, Spiky Shield and Baneful Bunker. Endure, Wide Guard and
-# Quick Guard are not here: they do not simply block the turn.
-SELF_SHIELDS = (True, "kingsshield", "spikyshield", "banefulbunker")
+SELF_SHIELDS = decisions.SELF_SHIELDS
 
 
 def reach(battle, user, choice):

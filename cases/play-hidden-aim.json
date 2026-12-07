@@ -1,0 +1,143 @@
+{
+  "mode": "play",
+  "title": "MCTS can't see where my charge is aimed: Electro Shot charged at Charizard, and at Farigiraf, read the same",
+  "look_for": [
+    "Bring Archaludon, Grimmsnarl, Pelipper and Charizard (already brought). Start: turn 1 is pre-played, Archaludon charged Electro Shot at Charizard (no rain, so it charged: its Sp. Atk rose by 1) and both foes protected. Turn 2 asks only Archaludon's release (Electro Shot at Charizard) and Grimmsnarl.",
+    "Read the Matrix panel, 'What MCTS thinks · turn 2 (searching)': its top column is Charizard (Mega) Weather Ball -> Archaludon + Farigiraf ⇄ Incineroar at 45.9%, then 30.8%, 11.7%, 7.8%, and the bar reads +0.75. Press Hint: the first row is Archaludon Electro Shot -> Charizard + Grimmsnarl Parting Shot -> Charizard, sending in Charizard, at 54%.",
+    "Now stop the page, edit cases/play-hidden-aim.json so the pre-played Electro Shot's target is [1, 1] (Farigiraf), and open it again: the same table, the same columns (45.9%, 30.8%, 11.7%, 7.8%) and the same +0.75; only the first row's own release now names Farigiraf. MCTS's play, its live table and the hint do not depend on where the charge was aimed."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000,
+  "bring": [
+    3,
+    1,
+    2,
+    0
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "electroshot",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "lightscreen",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

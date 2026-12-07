@@ -25,12 +25,15 @@
 .turnhead { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .turnhead h2 { margin: 0; }
 #panel h3 { margin: 0 0 8px; font-size: 16px; }
-.cmd { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin: 6px 0 8px; }
+.cmd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; margin: 6px 0 8px; }
 .tabs { display: inline-flex; gap: 0; margin-right: 6px; }
 .tabs button { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 14px; border: 1px solid var(--line); background: var(--panel);
                color: var(--ink); cursor: pointer; }
 .tabs button:first-child { border-radius: 8px 0 0 8px; } .tabs button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
 .tabs button.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.cmd .opt { min-width: 0; }
+.cmdbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 8px; }
+.panelbox.compact .cmdbar { margin: 2px 0; }
 .opt { position: relative; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; font: inherit; text-align: left;
        padding: 7px 12px; min-width: 150px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--panel);
        color: var(--ink); cursor: pointer; }
@@ -76,7 +79,7 @@
 .panelbox.compact .cmd { margin: 2px 0; } .panelbox.compact .tag { margin: 0 0 2px; }
 .panelbox.compact .opt { min-width: 0; padding: 3px 10px; flex-direction: row; align-items: center; gap: 6px; }
 .panelbox h3 { font-size: 15px; margin: 0 0 6px; padding-right: 60px; }
-.opt img { width: 28px; height: 28px; image-rendering: pixelated; }
+.opt img { width: 35px; height: 35px; image-rendering: pixelated; }
 .opt { align-items: flex-start; }
 
 /* the hint: a snapshot, drawn inside the panel, which scrolls inside itself if it has to */

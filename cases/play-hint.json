@@ -1,12 +1,13 @@
 {
   "mode": "play",
-  "title": "A hint while I choose: MCTS's best play for me, and its score on each of my moves",
+  "title": "A hint while I choose: MCTS's best play for me, six rows of its Matrix, and no numbers on my buttons",
   "look_for": [
-    "Preview: bring Grimmsnarl, Charizard, Archaludon and Basculegion Male, in that order. Start. The panel asks 'What will Grimmsnarl do?' and has a Hint button; no button shows a number.",
-    "Press Hint: 'as of 4,000 iterations (this case fixes it)', a value from your side, and 'MCTS would play for you': its top three pairs as bars with share and score, the best reply to its mix tagged.",
-    "Grimmsnarl's buttons now carry a share and a score; Light Screen, Reflect and Parting Shot keep 'not expected' and show no numbers. Pick Fake Out and a target: the targets carry their own numbers.",
-    "Charizard's buttons are now for pairing with Fake Out -> Charizard. Arming Mega Evolve changes them. The summary line shows the pair's share and score; Lock in.",
-    "The card is the same as it would have been with no hint, and the battle log's turn carries 'hint'. Turn 2: the panel shows no numbers until you press Hint again; click the best-reply bar and both picks fill in (Lock in stays yours)."
+    "Preview: bring Grimmsnarl, Charizard, Archaludon and Basculegion Male, in that order (press 2, 1, 4, 5 on the cards, or click them). Start. The panel under the field asks 'What will Grimmsnarl do?' with Hint; no button shows a number or a tag, and Light Screen, Reflect, Parting Shot and Fake Out are all offered. The bar beside the field reads +0.59 and the top bar 'MCTS thought for 20,000 iterations (this case fixes it) · reads +0.59'.",
+    "Press Hint: 'as of 20,000 iterations (this case fixes it)', 'value +0.59', and 'MCTS would play for you': six bars, biggest share first. The first is Grimmsnarl Light Screen + Charizard (Mega) Flamethrower -> Farigiraf, 40% · +0.65, tagged '★ best reply'; then Light Screen + Charizard (Mega) Weather Ball -> Charizard 40% · +0.65, Light Screen + Charizard (Mega) Flamethrower -> Charizard 13% · +0.57, Light Screen + Charizard Flamethrower -> Farigiraf 2.1% · +0.65, and Fake Out -> Charizard + Charizard (Mega) Flamethrower -> Farigiraf 1.4% · +0.46 and + Weather Ball -> Charizard 1.4% · +0.60.",
+    "The Matrix panel in the side column reads 'What MCTS thinks · turn 1 (searching)' and was already full before you pressed Hint: six rows against six columns of its pairs (77.6%, 11.3%, 6.6%, 3.0%, 0.4%, 0.3%). Each cell shows the mean result and, beneath it, how often the pair was tried: the first row against its top column reads +0.65 over 3648 tries, and where a pair never met (Fake Out + Mega Flamethrower against its last three columns) the cell reads '·'.",
+    "Pick Fake Out and Player 2's Charizard, then arm Mega Evolve on Charizard and pick Flamethrower at Farigiraf. No button changed or gained a number. The summary line reads '1.4% · +0.46'. Lock in.",
+    "The card reads 'MCTS: Charizard (Mega) Protect + Farigiraf Thunderbolt -> Charizard, its top pick (77.6%)' and 'MCTS thought for 20,000 iterations (this case fixes it)', the same as it would with no hint; the battle log's turn 1 carries 'hint'. 'What MCTS was thinking' opens on 'Your pick scores +0.46 against its mix; the best reply it found for you ... scores +0.65' and the Matrix panel, now titled 'What MCTS thinks · turn 1' for the turn just played ('What MCTS thought' after the next turn), with your row marked on its left and its played column outlined.",
+    "Turn 2: no number anywhere until you press Hint again: 'value +0.50', Light Screen + Charizard Weather Ball -> Charizard first at 62% · +0.62 with '★ best reply'. Click that bar and both picks fill in (Lock in stays yours). The arc in the top bar has a mark for turn 1; click it and the Matrix panel shows turn 1's table again."
   ],
   "seed": 1,
   "team_name": "LexiconVGC",
@@ -91,5 +92,5 @@
     }
   ],
   "vs": "02-joeux9",
-  "think_iterations": 4000
+  "think_iterations": 20000
 }

@@ -40,6 +40,7 @@ def run(ctx):
     spread = ctx.move["target"] in SPREAD and len(ctx.targets) > 1   # only if 2+ are actually hit
     for target in list(ctx.targets):
         total, hits, dealt = 0, 0, 0
+        b.rng.aim(user, target)
         count = hit_count(ctx)
         parental = user.ability == "parentalbond" and ctx.move["multihit"] is None and count == 2
         for _ in range(count):

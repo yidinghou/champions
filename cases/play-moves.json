@@ -1,0 +1,178 @@
+{
+  "mode": "play",
+  "title": "Every label on a move: how effective it is, in the rain, against each foe",
+  "look_for": [
+    "The team screen has Pelipper, Archaludon, Charizard and Grimmsnarl already brought, in that order (the case plays turns for that bring and refuses another). Start. The game opens on turn 3, with turns 1 and 2 pre-played: Pelipper's Drizzle has the rain on (3 turns left), Tailwind is up on your side, and Garchomp and Incineroar are out for Player 2. The battle log shows both turns as pre-played.",
+    "'What will Pelipper do?': Weather Ball reads ×1 ×2, Hurricane a single ×1 (both foes take the same), and Tailwind and Wide Guard carry no multiplier. Weather Ball is a Water move in the rain, 1× on Garchomp (on the left) and 2× on Incineroar.",
+    "Press Tab: 'What will Archaludon do?' is open first. Electro Shot reads ×0 ×1 (Garchomp is a Ground type), Draco Meteor ×2 ×1, and Snarl ×1 ×½ (Incineroar is Dark).",
+    "Press Tab again to go back to Pelipper, Esc to take a pick back, then Enter without picks is refused: Lock in stays greyed until both have chosen. Press 2, then 1 for Pelipper's Weather Ball and a target, 4 for Archaludon's Snarl, F to see Fight again, S for Switch (Charizard and Grimmsnarl, no multipliers), Esc back out, then Enter locks in turn 3 and the field plays it. Turn 4 opens."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000,
+  "bring": [
+    2,
+    3,
+    0,
+    1
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "tailwind",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "switch": 3
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "wideguard",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

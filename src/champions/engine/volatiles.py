@@ -99,15 +99,29 @@ def choice_allows(mon, move_id):
     return not (lock and mon.item == "choicescarf" and move_id != lock)
 
 
-def can_choose(mon, move_id, move):
-    """Would the engine let this mon use this move now? (Used for legal choices, not for validation.)"""
+def _cant_choose(mon, move_id, move):
     enc = mon.volatiles.get("encore")
-    if enc:
-        return move_id == enc["move"]
+    if enc and move_id != enc["move"]:
+        return f"Encore: it can only use {enc['move'].replace('-', ' ').title()}"
     dis = mon.volatiles.get("disable")
     if dis and dis["move"] == move_id:
-        return False
-    return not (mon.volatiles.get("taunt") and move["category"] == "Status")
+        return "Disable: this move is disabled"
+    if mon.volatiles.get("taunt") and move["category"] == "Status":
+        return "Taunt: it can't use status moves"
+    return None
+
+
+def can_choose(mon, move_id, move):
+    """Would the engine let this mon use this move now? (Used for legal choices, not for validation.)"""
+    return _cant_choose(mon, move_id, move) is None
+
+
+def refusal(mon, move_id, move):
+    """Why the engine won't let this mon choose this move now, in words, or None: the one rule `can_choose`,
+    `choice_allows` and the play page's greyed-out moves share."""
+    if not choice_allows(mon, move_id):
+        return f"Choice Scarf: locked into {mon.volatiles['choicelock'].replace('-', ' ').title()}"
+    return _cant_choose(mon, move_id, move)
 
 
 def is_trapped(mon, battle=None):

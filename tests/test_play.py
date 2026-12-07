@@ -11,31 +11,28 @@ from pathlib import Path
 from unittest import mock
 
 from champions.engine.actions import Move, Switch
-from champions.engine.recorder import record_start
 from champions.engine.replay import restore
 from champions.explore import api, cases, edit, play
-from champions.explore.server import Explorer, serve
-from champions.solver import actions
+from champions.explore.server import Server, serve
+from champions.solver import actions, slot
 from tests.rust_support import needs_rust
 
 FAST = 300                  # the engine's iterations in these tests
 
 
 def fresh(case="play-tour", iterations=FAST, **kw):
-    """A play session on a copy of the case's team, writing into a temp directory."""
+    """A play session on the case's team, thinking a fixed number of iterations."""
     session = play.make_play(case=case, **kw)
     session.iterations = iterations
-    session.searches = play.Searches()
-    session.team_path = Path(tempfile.mkdtemp()) / "team.json"
     return session
 
 
 class Rules(unittest.TestCase):
     def test_the_draw_follows_the_seed_rule(self):
         self.assertAlmostEqual(__import__("random").Random(play.turn_seed(1, 1)).random(), 0.5812, places=4)
-        self.assertEqual(play.draw([0.5, 0.5], play.turn_seed(1, 1)), 1)             # 0.5812 passes the first 0.5
-        self.assertEqual(play.draw([0.7, 0.3], play.turn_seed(1, 1)), 0)
-        self.assertEqual(play.draw([0.1, 0.2, 0.7], 5), play.draw([0.1, 0.2, 0.7], 5))
+        self.assertEqual(slot.plays([0.5, 0.5], play.turn_seed(1, 1)), (1, 2))        # 0.5812 passes the first 0.5
+        self.assertEqual(slot.plays([0.7, 0.3], play.turn_seed(1, 1)), (0, 1))        # 0.3 is under half of 0.7
+        self.assertEqual(slot.plays([0.4, 0.6], 5), slot.plays([0.4, 0.6], 5))
 
     def test_a_team_file_is_checked_when_the_command_starts(self):
         with tempfile.TemporaryDirectory() as d:
@@ -57,209 +54,158 @@ class Rules(unittest.TestCase):
             cases.load_case("play-tour")
 
     def test_a_menu_pair_is_refused_in_the_engines_words(self):
-        battle = restore(fresh().start({"bring": [1, 0, 3, 4]})["state"])
+        session = fresh()
+        session.start({"bring": [1, 0, 3, 4]})
+        battle = restore(session.game.snaps[-1])
+        session.drop()
         both = [Switch(0, 0, 2), Switch(0, 1, 2)]
         self.assertIn("switch to", actions.refusal(battle, both))
         self.assertNotIn(both, actions.joint_actions(battle, 0))
 
 
 class Team(unittest.TestCase):
-    def test_save_keeps_every_other_field_and_the_key_order(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "mine.json"
-            original = json.loads(Path("teams/meta/01-lexiconvgc.json").read_text())
-            path.write_text(json.dumps(original, indent=1))
-            sets = json.loads(json.dumps(original["team"]))
-            sets[4]["moves"][3] = "doubleedge"
-            play.save_team(path, sets)
-            after = json.loads(path.read_text())
-            self.assertEqual(list(after), list(original))
-            self.assertEqual({k: v for k, v in after.items() if k != "team"},
-                             {k: v for k, v in original.items() if k != "team"})
-            self.assertEqual(after["team"], sets)
-            self.assertEqual([p.name for p in Path(d).iterdir()], ["mine.json"])       # no temp file left
-
-    def test_a_failed_write_leaves_the_file_whole(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "mine.json"
-            path.write_text('{"team": [], "name": "x"}')
-            with mock.patch("os.replace", side_effect=OSError("disk full")):
-                with self.assertRaises(OSError):
-                    play.save_team(path, [{"species": "x"}])
-            self.assertEqual(json.loads(path.read_text()), {"team": [], "name": "x"})
-            self.assertEqual([p.name for p in Path(d).iterdir()], ["mine.json"])
-
-    def test_check_and_save_speak_the_editors_words(self):
-        session = fresh()
-        sets = json.loads(json.dumps(session.team["team"]))
-        sets[4]["moves"][3] = "lastrespects"
-        self.assertEqual(session.check({"sets": sets})["problems"], ["move not modeled: lastrespects"])
-        with self.assertRaisesRegex(api.ApiError, "move not modeled: lastrespects"):
-            session.save({"sets": sets})
-        self.assertFalse(session.team_path.exists())
-        sets[4]["moves"][3] = "doubleedge"
-        self.assertEqual(session.save({"sets": sets}), {"saved": play.shown(session.team_path)})
-        self.assertEqual(json.loads(session.team_path.read_text())["team"][4]["moves"][3], "doubleedge")
-
     def test_an_unknown_species_opens_the_team_with_the_problem_shown(self):
         session = fresh()
         session.team = {"team": [{**s} for s in session.team["team"]]}
         session.team["team"][0]["species"] = "notamon"
         self.assertEqual(session.page_data()["team"]["problems"], ["unknown species: notamon"])
 
-    def test_the_case_is_never_written_and_a_saved_team_comes_back(self):
-        case = Path("cases/play-tour.json")
-        before = case.read_bytes()
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(play, "PLAY_DIR", Path(d)):
-            session = play.make_play(case="play-tour")
-            self.assertEqual(session.team_path, Path(d) / "play-tour.json")
-            sets = json.loads(json.dumps(session.team["team"]))
-            sets[4]["moves"][3] = "doubleedge"
-            session.save({"sets": sets})
-            self.assertEqual(play.make_play(case="play-tour").page_data()["team"]["sets"][4]["moves"][3], "doubleedge")
-        self.assertEqual(case.read_bytes(), before)
-
     def test_bring_is_four_different_of_the_team(self):
         session = fresh()
         for bad in ([0, 1, 2], [0, 0, 1, 2], [0, 1, 2, 9], "0123", None, [0, 1, 2, True]):
             with self.assertRaises(api.ApiError, msg=bad):
                 session.start({"bring": bad})
-        reply = session.start({"bring": [1, 0, 3, 4]})
-        self.assertEqual([m["species"] for m in reply["board"][0]], ["grimmsnarl", "charizard", "archaludon", "basculegion-male"])
-        self.assertEqual([m["species"] for m in reply["board"][1]], ["charizard", "farigiraf", "garchomp", "incineroar"])
+        game = session.start({"bring": [1, 0, 3, 4]})["game"]
+        node = game["nodes"][0]
+        self.assertEqual([m["species"] for m in node["board"][0]], ["grimmsnarl", "charizard", "archaludon", "basculegion-male"])
+        self.assertEqual([m["species"] for m in node["board"][1]], ["charizard", "farigiraf", "garchomp", "incineroar"])
         self.assertEqual(session.page_data()["vs"]["bring"], [0, 1, 3, 4])
 
     def test_a_case_only_hp_is_kept(self):
-        reply = fresh("play-back-order").start({"bring": [1, 0, 3, 4]})
-        self.assertEqual(reply["board"][0][0]["hp"], 1)
+        game = fresh("play-back-order").start({"bring": [1, 0, 3, 4]})["game"]
+        self.assertEqual(game["nodes"][0]["board"][0][0]["hp"], 1)
+
+
+def pick(game, *wanted):
+    """The option numbers of the menu's choices that read (slot, move name, target, mega) or (slot, switch name)."""
+    out = []
+    for slot, name, *rest in wanted:
+        for k, o in enumerate(game["now"]["menu"][slot]):
+            v = o["view"]
+            if (v.get("move") or v.get("switch")) == name and (not rest or (v.get("target"), v["mega"]) == tuple(rest)):
+                out.append(k)
+                break
+        else:
+            raise AssertionError(f"no {name} in the menu")
+    return out
 
 
 @needs_rust
 class Turn(unittest.TestCase):
     def setUp(self):
         self.session = fresh()
-        self.start = self.session.start({"bring": [1, 0, 3, 4]})
+        self.game = self.session.start({"bring": [1, 0, 3, 4]})["game"]
 
-    def think(self, session=None, state=None):
-        return (session or self.session).think({"state": state or self.start["state"], "seed": 1})
+    def tearDown(self):
+        self.session.drop()
 
-    def pick(self, thought, *wanted):
-        """The menu's choices that read (slot, move name, target, mega) or (slot, switch name)."""
-        out = []
-        for slot, name, *rest in wanted:
-            for o in thought["menu"][slot]:
-                v = o["view"]
-                if (v.get("move") or v.get("switch")) == name and (not rest or (v.get("target"), v["mega"]) == tuple(rest)):
-                    out.append(o["choice"])
-                    break
-            else:
-                self.fail(f"no {name} in the menu")
-        return out
-
-    def test_the_menu_is_the_engines_and_the_pairs_are_the_legal_ones(self):
-        thought = self.think()
-        battle = restore(self.start["state"])
+    def test_the_game_opens_on_a_menu_that_is_the_engines_and_pairs_that_are_the_legal_ones(self):
+        now = self.game["now"]
+        battle = restore(self.session.game.snaps[-1])
         per_slot = [per for _, per in sorted(actions.slot_choices(battle, 0).items())]
-        self.assertEqual([[o["choice"] for o in slot] for slot in thought["menu"]],
-                         [[c.to_dict() for c in per] for per in per_slot])
-        legal = {tuple(c.to_dict().items().__repr__() for c in combo) for combo in actions.joint_actions(battle, 0)}
-        pairs = {tuple(repr(per[k].to_dict().items()) for per, k in zip(per_slot, ks)) for ks in thought["pairs"]}
+        self.assertEqual(now["kind"], "choose")
+        self.assertEqual([[o["choice"] for o in slot] for slot in now["menu"]], [[c.to_dict() for c in per] for per in per_slot])
+        legal = {tuple(repr(c.to_dict().items()) for c in combo) for combo in actions.joint_actions(battle, 0)}
+        pairs = {tuple(repr(per[k].to_dict().items()) for per, k in zip(per_slot, ks)) for ks in now["pairs"]}
         self.assertEqual(pairs, legal)
-        self.assertEqual(len(thought["pairs"]), 158)
+        self.assertEqual(len(now["pairs"]), 158)
+        self.assertTrue(all("expected" not in o for slot in now["menu"] for o in slot))
 
-    def test_expected_is_exactly_what_the_search_has_for_me(self):
-        thought = self.think()
-        by = {(o["view"].get("move") or o["view"].get("switch"), o["view"]["mega"] if "mega" in o["view"] else None): o["expected"]
-              for slot in thought["menu"] for o in slot}
-        for name in ("Light Screen", "Reflect", "Weather Ball", "Solar Beam"):
-            self.assertFalse(any(o["expected"] for slot in thought["menu"] for o in slot if o["view"].get("move") == name))
-        self.assertTrue(by[("Fake Out", False)])
-        self.assertTrue(all(o["expected"] for o in thought["menu"][0] if "switch" in o["view"]))
+    def test_a_game_has_the_states_and_never_the_engines_snapshot(self):
+        self.assertEqual((self.game["at"], len(self.game["nodes"]), self.game["seed"], self.game["bring"]), (0, 1, 1, [1, 0, 3, 4]))
+        self.assertNotIn("state", self.game["nodes"][0])
+        self.assertEqual(self.session.start_data()["game"]["nodes"], self.game["nodes"])
 
     def test_a_pick_outside_the_menu_or_the_pairs_is_refused(self):
-        thought = self.think()
-        state = self.start["state"]
         with self.assertRaisesRegex(api.ApiError, "isn't one of your choices"):
-            self.session.lock({"search": thought["search"], "state": state,
-                               "row": [{"side": 0, "slot": 0, "move": "surf", "target": [1, 0]}] + self.pick(thought, (1, "Protect"))})
-        both = self.pick(thought, (0, "Archaludon"))
-        both += [dict(both[0], slot=1)]
+            self.session.lock({"picks": [99, 0]})
+        both = pick(self.game, (0, "Archaludon"))
+        both += [next(k for k, o in enumerate(self.game["now"]["menu"][1]) if o["view"].get("switch") == "Archaludon")]
         with self.assertRaisesRegex(api.ApiError, "Both can't switch to Archaludon"):
-            self.session.lock({"search": thought["search"], "state": state, "row": both})
+            self.session.lock({"picks": both})
         with self.assertRaisesRegex(api.ApiError, "choose once"):
-            self.session.lock({"search": thought["search"], "state": state, "row": both[:1]})
-        self.assertEqual(len(self.session.searches), 1)                  # a refusal keeps the search
-        with self.assertRaisesRegex(api.ApiError, "another position"):
-            self.session.lock({"search": thought["search"], "state": {"x": 1}, "row": both})
+            self.session.lock({"picks": both[:1]})
+        self.assertIsNotNone(self.session.game.entry)                     # a refusal keeps the search
 
     def test_the_engine_never_sees_my_pick(self):
         results = []
         for picks in (((0, "Fake Out", "Charizard", False), (1, "Protect")),
                       ((0, "Light Screen"), (1, "Flamethrower", "Farigiraf", True))):
             session = fresh()
-            thought = self.think(session)
-            reply = session.lock({"search": thought["search"], "state": self.start["state"],
-                                  "row": self.pick(thought, *picks)})
-            results.append((reply["engine"]["choices"], reply["engine"]["p"], [o["p"] for o in reply["reveal"]["options"]]))
+            game = session.start({"bring": [1, 0, 3, 4]})["game"]
+            node = session.lock({"picks": pick(game, *picks)})["game"]["nodes"][0]
+            results.append((node["engine"]["choices"], node["engine"]["p"], [o["p"] for o in node["reveal"]["options"]]))
+            session.drop()
         self.assertEqual(results[0], results[1])
 
     def test_a_lock_in_plays_the_turn_and_says_what_the_engine_thought(self):
-        thought = self.think()
-        row = self.pick(thought, (0, "Fake Out", "Charizard", False), (1, "Protect"))
-        reply = self.session.lock({"search": thought["search"], "state": self.start["state"], "row": row})
-        self.assertEqual(reply["turn"], 1)
-        self.assertEqual(reply["thought"]["stopped_by"], "fixed")
-        self.assertEqual(reply["thought"]["iterations"], FAST)
-        self.assertEqual(reply["record"]["seed"], play.turn_seed(1, 1))
-        self.assertEqual(len(self.session.searches), 0)                  # dropped once locked
-        self.assertEqual(sum(1 for o in reply["reveal"]["options"] if o["played"]), 1)
-        self.assertEqual(reply["engine"]["choices"], reply["record"]["col"])
-        with self.assertRaisesRegex(api.ApiError, "gone"):
-            self.session.lock({"search": thought["search"], "state": self.start["state"], "row": row})
+        reply = self.session.lock({"picks": pick(self.game, (0, "Fake Out", "Charizard", False), (1, "Protect"))})["game"]
+        node = reply["nodes"][0]
+        self.assertEqual((reply["at"], len(reply["nodes"]), node["turn"]), (1, 1, 1))
+        self.assertEqual(node["thought"]["stopped_by"], "fixed")
+        self.assertEqual(node["thought"]["iterations"], FAST)
+        self.assertEqual(self.session.game.record["turns"][0]["seed"], play.turn_seed(1, 1))
+        self.assertEqual(sum(1 for o in node["reveal"]["options"] if o["played"]), 1)
+        self.assertEqual(node["engine"]["choices"], self.session.game.record["turns"][0]["col"])
+        self.assertGreaterEqual(node["engine"]["contenders"], 1)
+        self.assertEqual(node["analysis"]["table"], node["reveal"]["table"])
+        self.assertEqual(reply["now"]["kind"], "choose")                       # the next turn is already open
+        self.assertEqual(len(self.session.start_data()["game"]["nodes"]), 2)
 
-    def test_a_pick_off_the_shortlist_has_no_score(self):
-        thought = self.think()
-        row = self.pick(thought, (0, "Light Screen"), (1, "Protect"))
-        reply = self.session.lock({"search": thought["search"], "state": self.start["state"], "row": row})
-        self.assertIsNone(reply["reveal"]["yours"])
+    def test_my_pick_and_its_played_column_are_marked_in_the_matrix(self):
+        mine = pick(self.game, (0, "Light Screen"), (1, "Protect"))
+        node = self.session.lock({"picks": mine})["game"]["nodes"][0]
+        table = node["reveal"]["table"]
+        self.assertEqual(table["rows"][table["played"]["row"]]["choices"], node["mine"]["choices"])
+        self.assertEqual(table["cols"][table["played"]["col"]]["choices"], node["engine"]["choices"])
+        self.assertEqual(len(table["cells"]), len(table["rows"]))
+        self.assertEqual(len(table["tries"][0]), len(table["cols"]))
 
-    def test_the_page_starts_one_search_at_a_time(self):
-        first, second = self.think(), self.think()
-        self.assertEqual(len(self.session.searches), 1)
-        with self.assertRaisesRegex(api.ApiError, "gone"):
-            self.session.lock({"search": first["search"], "state": self.start["state"], "row": []})
-        self.assertIn(second["search"], self.session.searches.items)
+    def test_no_turn_is_open_after_the_game_ends_or_before_it_starts(self):
+        with self.assertRaisesRegex(api.ApiError, "no game is open"):
+            fresh().lock({"picks": [0, 0]})
+        self.assertEqual(self.session.new_game({}), {"game": None})
+        with self.assertRaisesRegex(api.ApiError, "no game is open"):
+            self.session.hint({})
 
-    def play_on(self, state, record):
-        """One turn from `state` with my first legal pair; a replacement, if asked for, is my first option."""
-        thought = self.think(state=state["state"])
-        row = [thought["menu"][s][k]["choice"] for s, k in enumerate(thought["pairs"][0])]
-        reply = self.session.lock({"search": thought["search"], "state": state["state"], "row": row})
-        turn = {k: reply["record"][k] for k in ("row", "col", "iterations")}
-        if reply["replace"]:
-            pick = reply["replace"]["options"][0]["pick"]
-            reply = {**reply, **self.session.replace({"state": reply["state"], "pick": pick})}
-            turn["replace"] = pick
-        record["turns"].append(turn)
-        return reply
+    def test_starting_again_drops_the_game_and_its_search(self):
+        first = self.session.game.entry["search"]
+        self.session.start({"bring": [0, 1, 2, 3]})
+        self.assertIsNot(self.session.game.entry["search"], first)
+        self.assertEqual(len(self.session.game.nodes), 1)
 
-    def test_a_finished_game_replays_to_the_same_turns_and_mixes(self):
-        record = {"seed": 1, "teams": self.start["teams"], "turns": []}
-        state, played = self.start, []
+    def play_on(self):
+        """One turn with my first legal pair; a replacement, if asked for, is my first option."""
+        game = self.session.lock({"picks": self.session.game.entry["pairs"][0]})["game"]
+        if game["now"]["kind"] == "replace":
+            game = self.session.replace({"pick": 0})["game"]
+        return game
+
+    def test_a_finished_game_replays_to_the_same_turns(self):
+        played = []
         for _ in range(4):
-            if state["winner"] is not None:
+            if self.session.game.nodes[-1]["winner"] is not None:
                 break
-            state = self.play_on(state, record)
-            played.append(state["state"])
-        again = list(play.replay(record))
+            self.play_on()
+            played.append(self.session.game.snaps[-1])
+        again = list(play.replay(self.session.game.record))
         self.assertEqual([r["state"] for r, _ in again], played)
 
     def test_a_record_missing_a_replacement_pick_is_reported(self):
-        record = {"seed": 1, "teams": self.start["teams"], "turns": []}
-        state = self.start
         for _ in range(8):
-            state = self.play_on(state, record)
-            if "replace" in record["turns"][-1] or state["winner"] is not None:
+            self.play_on()
+            record = self.session.game.record
+            if "replace" in record["turns"][-1] or self.session.game.nodes[-1]["winner"] is not None:
                 break
         if "replace" not in record["turns"][-1]:
             self.skipTest("nobody of mine fainted with someone waiting in these turns")
@@ -267,148 +213,147 @@ class Turn(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "waited on a replacement pick"):
             list(play.replay(record))
 
-    def test_think_refuses_a_state_that_waits_on_my_pick(self):
-        session = fresh("play-back-order", iterations=4000)          # the case's own count: its draw faints Grimmsnarl
-        start = session.start({"bring": [1, 0, 3, 4]})
-        thought = session.think({"state": start["state"], "seed": 1})
-        row = [per[k]["choice"] for per, k in zip(thought["menu"], (next(i for i, o in enumerate(thought["menu"][0]) if o["view"].get("move") == "Light Screen"),
-                                                                       next(i for i, o in enumerate(thought["menu"][1]) if o["view"].get("move") == "Protect" and not o["view"]["mega"])))]
-        reply = session.lock({"search": thought["search"], "state": start["state"], "row": row})
-        self.assertEqual(reply["replace"]["slots"], [0])
-        names = [o["view"][0]["switch"] for o in reply["replace"]["options"]]
-        self.assertEqual(names, ["Archaludon", "Basculegion Male"])
+    def test_the_game_waits_on_my_pick_of_who_comes_in(self):
+        session = fresh("play-back-order", iterations=4000)
+        game = session.start({"bring": [1, 0, 3, 4]})["game"]
+        game = session.lock({"picks": pick(game, (0, "Light Screen"), (1, "Protect"))})["game"]
+        now = game["now"]
+        self.assertEqual((now["kind"], now["slots"]), ("replace", [0]))
+        self.assertEqual([o["view"][0]["switch"] for o in now["options"]], ["Archaludon", "Basculegion Male"])
+        for refused in ("hint", "value"):
+            with self.assertRaisesRegex(api.ApiError, "choose who comes in first"):
+                getattr(session, refused)({})
         with self.assertRaisesRegex(api.ApiError, "choose who comes in first"):
-            session.think({"state": reply["state"], "seed": 1})
-        done = session.replace({"state": reply["state"], "pick": reply["replace"]["options"][1]["pick"]})
-        self.assertEqual(done["after"][0][4 - 1]["name"], "Basculegion Male")
-        again = session.think({"state": done["state"], "seed": 1})
-        self.assertTrue(again["menu"])
+            session.lock({"picks": [0, 0]})
+        with self.assertRaisesRegex(api.ApiError, "index"):
+            session.replace({"pick": 5})
+        reload = session.start_data()["game"]                                     # a reload comes back on the question
+        self.assertEqual(reload["now"], now)
+        done = session.replace({"pick": 1})["game"]
+        self.assertEqual(done["at"], 1)
+        self.assertEqual(done["nodes"][0]["replaced"]["view"][0]["switch"], "Basculegion Male")
+        self.assertEqual(done["now"]["kind"], "choose")
+        with self.assertRaisesRegex(api.ApiError, "nobody is waiting"):
+            session.replace({"pick": 0})
+        session.drop()
 
     def test_a_live_search_waits_out_the_floor(self):
         session = fresh(iterations=None, floor=0.6)
-        thought = self.think(session)
-        row = self.pick(thought, (0, "Fake Out", "Charizard", False), (1, "Protect"))
+        game = session.start({"bring": [1, 0, 3, 4]})["game"]
         started = time.monotonic()
-        reply = session.lock({"search": thought["search"], "state": self.start["state"], "row": row})
+        node = session.lock({"picks": pick(game, (0, "Fake Out", "Charizard", False), (1, "Protect"))})["game"]["nodes"][0]
         self.assertGreaterEqual(time.monotonic() - started, 0.5)
-        self.assertEqual(reply["thought"]["stopped_by"], "you")
-        self.assertGreater(reply["thought"]["iterations"], 0)
-        self.assertGreater(reply["thought"]["tree_mb"], 0)
+        self.assertEqual(node["thought"]["stopped_by"], "you")
+        self.assertGreater(node["thought"]["iterations"], 0)
+        self.assertGreater(node["thought"]["tree_mb"], 0)
+        session.drop()
 
     def test_a_search_left_running_stops_at_the_cap_and_a_late_lock_in_answers_at_once(self):
         session = fresh(iterations=None, floor=0, cap_mb=20)
-        thought = self.think(session)
+        game = session.start({"bring": [1, 0, 3, 4]})["game"]
         time.sleep(4)
-        row = self.pick(thought, (0, "Fake Out", "Charizard", False), (1, "Protect"))
         started = time.monotonic()
-        reply = session.lock({"search": thought["search"], "state": self.start["state"], "row": row})
+        node = session.lock({"picks": pick(game, (0, "Fake Out", "Charizard", False), (1, "Protect"))})["game"]["nodes"][0]
         self.assertLess(time.monotonic() - started, 1.0)
-        self.assertEqual(reply["thought"]["stopped_by"], "cap")
-        self.assertLess(reply["thought"]["tree_mb"], 20 + 60)
+        self.assertEqual(node["thought"]["stopped_by"], "cap")
+        self.assertLess(node["thought"]["tree_mb"], 20 + 60)
+        session.drop()
 
 
 @needs_rust
 class Hint(unittest.TestCase):
     def setUp(self):
         self.session = fresh()
-        self.start = self.session.start({"bring": [1, 0, 3, 4]})
+        self.game = self.session.start({"bring": [1, 0, 3, 4]})["game"]
 
-    def think(self, session=None):
-        return (session or self.session).think({"state": self.start["state"], "seed": 1})
+    def tearDown(self):
+        self.session.drop()
 
-    def hint(self, thought, session=None):
-        return (session or self.session).hint({"search": thought["search"], "state": self.start["state"]})
-
-    def pick(self, thought, *wanted):
-        out = []
-        for slot, name in wanted:
-            out.append(next(o["choice"] for o in thought["menu"][slot] if (o["view"].get("move") or o["view"].get("switch")) == name
-                            and not o["view"].get("mega")))
-        return out
-
-    def test_the_rows_are_the_pairs_the_search_scored_for_me_and_have_numbers(self):
-        thought = self.think()
-        hint = self.hint(thought)
+    def test_the_hint_has_up_to_six_rows_biggest_share_first_and_the_best_reply(self):
+        hint = self.session.hint({})
         self.assertEqual(hint["stopped_by"], "fixed")
         self.assertEqual(hint["iterations"], FAST)
-        self.assertAlmostEqual(sum(r["p"] for r in hint["rows"]), 1.0, places=6)
-        scored = {(s, k) for r in hint["rows"] for s, k in enumerate(r["pick"])}
-        expected = {(s, k) for s, slot in enumerate(thought["menu"]) for k, o in enumerate(slot) if o["expected"]}
-        self.assertEqual(scored, expected)                       # an option has numbers exactly when it is in a row
-        self.assertTrue(all(r["pick"] in thought["pairs"] for r in hint["rows"]))
-        self.assertTrue(all(isinstance(r["score"], float) for r in hint["rows"]))
+        options = hint["options"]
+        self.assertTrue(1 <= len(options) <= 6)
+        self.assertEqual([o["p"] for o in options], sorted((o["p"] for o in options), reverse=True))
+        self.assertTrue(all(o["picks"] in self.game["now"]["pairs"] for o in options))
+        self.assertTrue(all(isinstance(o["score"], float) and len(o["choices"]) == 2 for o in options))
+        top = max(range(len(options)), key=lambda k: (options[k]["score"], options[k]["p"], -k))
+        self.assertEqual(hint["best"], top)
+        self.assertEqual(hint["table"]["value"], hint["value"])
+        self.assertEqual([r["choices"] for r in hint["table"]["rows"]], [o["choices"] for o in options])
+        self.assertEqual(hint["table"]["played"], {"row": None, "col": None})
 
     def test_the_hint_equals_what_the_drawer_says_after_lock_in_in_a_case(self):
-        thought = self.think()
-        hint = self.hint(thought)
-        mine = self.pick(thought, (0, "Fake Out"), (1, "Protect"))
-        ks = [next(k for k, o in enumerate(thought["menu"][s]) if o["choice"] == c) for s, c in enumerate(mine)]
-        row = next(r for r in hint["rows"] if r["pick"] == ks)
-        reply = self.session.lock({"search": thought["search"], "state": self.start["state"], "row": mine})
-        self.assertAlmostEqual(reply["reveal"]["yours"]["score"], row["score"], places=9)
-        self.assertAlmostEqual(reply["reveal"]["value"], hint["value"], places=9)
+        hint = self.session.hint({})
+        row = hint["options"][0]
+        node = self.session.lock({"picks": row["picks"]})["game"]["nodes"][0]
+        self.assertAlmostEqual(node["reveal"]["yours"]["score"], row["score"], places=9)
+        self.assertAlmostEqual(node["reveal"]["value"], hint["value"], places=9)
+        self.assertEqual(node["reveal"]["best"]["choices"], hint["options"][hint["best"]]["choices"])
+        self.assertEqual(node["reveal"]["table"]["rows"][:len(hint["table"]["rows"])], hint["table"]["rows"])
 
-    def test_the_engine_never_sees_a_hint(self):
+    def test_the_engine_never_sees_a_hint_and_the_turn_remembers_it(self):
         results = []
         for hints in (0, 3):
             session = fresh()
-            thought = self.think(session)
+            game = session.start({"bring": [1, 0, 3, 4]})["game"]
             for _ in range(hints):
-                self.hint(thought, session)
-            reply = session.lock({"search": thought["search"], "state": self.start["state"],
-                                  "row": self.pick(thought, (0, "Fake Out"), (1, "Protect"))})
-            results.append((reply["engine"]["choices"], reply["engine"]["p"], [o["p"] for o in reply["reveal"]["options"]],
-                            reply["thought"]["iterations"], reply["state"]))
-        self.assertEqual(results[0], results[1])
+                session.hint({})
+            node = session.lock({"picks": pick(game, (0, "Fake Out"), (1, "Protect"))})["game"]["nodes"][0]
+            results.append((node["engine"]["choices"], node["engine"]["p"], [o["p"] for o in node["reveal"]["options"]],
+                            node["thought"]["iterations"], session.game.snaps[-1], len(node["hinted"])))
+            session.drop()
+        self.assertEqual(results[0][:5], results[1][:5])
+        self.assertEqual((results[0][5], results[1][5]), (0, 3))
 
-    def test_a_hint_on_a_gone_search_or_another_position_is_refused(self):
-        thought = self.think()
-        with self.assertRaisesRegex(api.ApiError, "that search has gone: open the turn again"):
-            self.session.hint({"search": "nope", "state": self.start["state"]})
-        with self.assertRaisesRegex(api.ApiError, "another position"):
-            self.session.hint({"search": thought["search"], "state": {"x": 1}})
+    def test_the_value_reads_the_search_and_counts_as_no_hint(self):
+        value = self.session.value({})
+        self.assertEqual((value["stopped_by"], value["iterations"]), ("fixed", FAST))
+        self.assertTrue(-1 <= value["value"] <= 1)
+        self.assertEqual(len(value["table"]["rows"]), 6)
+        self.assertEqual(self.session.game.entry["hinted"], [])
+        self.assertAlmostEqual(value["value"], self.session.hint({})["value"], places=9)
 
     def test_a_hint_waits_out_the_floor_in_a_real_game(self):
         session = fresh(iterations=None, floor=0.6)
-        thought = self.think(session)
+        game = session.start({"bring": [1, 0, 3, 4]})["game"]
         started = time.monotonic()
-        hint = self.hint(thought, session)
+        hint = session.hint({})
         self.assertGreaterEqual(time.monotonic() - started, 0.5)
         self.assertEqual(hint["stopped_by"], "peek")
-        self.assertGreater(hint["iterations"], 0)
-        later = self.hint(thought, session)
+        later = session.hint({})
         self.assertGreaterEqual(later["iterations"], hint["iterations"])
-        reply = session.lock({"search": thought["search"], "state": self.start["state"],
-                              "row": self.pick(thought, (0, "Fake Out"), (1, "Protect"))})
-        self.assertGreaterEqual(reply["thought"]["iterations"], later["iterations"])      # the search ran on
+        node = session.lock({"picks": pick(game, (0, "Fake Out"), (1, "Protect"))})["game"]["nodes"][0]
+        self.assertGreaterEqual(node["thought"]["iterations"], later["iterations"])          # the search ran on
+        session.drop()
 
     def test_a_hint_after_the_cap_answers_at_once_with_the_final_result_lock_in_then_uses(self):
         session = fresh(iterations=None, floor=0, cap_mb=20)
-        thought = self.think(session)
+        game = session.start({"bring": [1, 0, 3, 4]})["game"]
         time.sleep(4)
         started = time.monotonic()
-        hint = self.hint(thought, session)
+        hint = session.hint({})
         self.assertLess(time.monotonic() - started, 1.0)
         self.assertEqual(hint["stopped_by"], "nodes")
-        reply = session.lock({"search": thought["search"], "state": self.start["state"],
-                              "row": self.pick(thought, (0, "Fake Out"), (1, "Protect"))})
-        self.assertEqual(reply["thought"]["iterations"], hint["iterations"])
-        self.assertEqual(reply["thought"]["stopped_by"], "cap")
+        node = session.lock({"picks": pick(game, (0, "Fake Out"), (1, "Protect"))})["game"]["nodes"][0]
+        self.assertEqual(node["thought"]["iterations"], hint["iterations"])
+        self.assertEqual(node["thought"]["stopped_by"], "cap")
+        session.drop()
 
 
 @needs_rust
 class Endpoints(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        session = fresh()
-        opening = cases.build([[session.team["team"][i] for i in (0, 1, 3, 4)], session.vs["team"][:4]], 1, "t", record_start)
-        cls.app = Explorer(opening, play=session)
+        cls.app = Server(fresh())
         cls.srv = serve(cls.app, 0)
         cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
     @classmethod
     def tearDownClass(cls):
+        cls.app.play.drop()
         cls.srv.shutdown()
         cls.srv.server_close()
 
@@ -421,38 +366,56 @@ class Endpoints(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.read()
 
-    def test_the_page_carries_its_start_up_data(self):
-        code, body = self.call("/play")
+    def test_get_api_play_is_what_a_page_starts_from(self):
+        code, body = self.call("/api/play")
+        data = json.loads(body)
         self.assertEqual(code, 200)
-        self.assertIn(b"LexiconVGC", body)
-        self.assertNotIn(b"__DATA__", body)
-        self.assertIn(b"JoeUX9", body)
+        for key in ("team", "vs", "seed", "think", "sprites", "typeicons", "stats", "game"):
+            self.assertIn(key, data)
+        self.assertEqual(data["team"]["name"], "LexiconVGC")
 
-    def test_a_turn_through_the_endpoints_and_a_refusal_is_a_400(self):
+    def test_a_game_through_the_endpoints_survives_a_reload_and_a_refusal_is_a_400(self):
         code, body = self.call("/api/play/start", {"bring": [1, 0, 3, 4]})
         self.assertEqual(code, 200)
-        start = json.loads(body)
-        code, body = self.call("/api/play/think", {"state": start["state"], "seed": 1})
-        thought = json.loads(body)
-        code, body = self.call("/api/play/lock", {"search": thought["search"], "state": start["state"], "row": [{"x": 1}]})
+        game = json.loads(body)["game"]
+        self.assertEqual(game["at"], 0)
+        code, body = self.call("/api/play/lock", {"picks": [99, 0]})
         self.assertEqual(code, 400)
-        row = [thought["menu"][s][k]["choice"] for s, k in enumerate(thought["pairs"][0])]
-        code, body = self.call("/api/play/lock", {"search": thought["search"], "state": start["state"], "row": row})
+        code, body = self.call("/api/play/lock", {"picks": game["now"]["pairs"][0]})
         self.assertEqual(code, 200, body)
+        self.assertLess(len(body), 200000)
+        reloaded = json.loads(self.call("/api/play")[1])["game"]
+        self.assertEqual((reloaded["at"], len(reloaded["nodes"])), (0, 2))
+        self.assertIsNone(json.loads(self.call("/api/play/new", {})[1])["game"])
+        self.assertIsNone(json.loads(self.call("/api/play")[1])["game"])
         self.assertEqual(self.call("/api/play/bogus", {})[0], 404)
-
-    def test_save_writes_only_the_one_path(self):
-        code, body = self.call("/api/play/save", {"sets": self.app.play.team["team"], "path": "/tmp/elsewhere.json"})
-        self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body)["saved"], play.shown(self.app.play.team_path))
-        self.assertFalse(Path("/tmp/elsewhere.json").exists())
+        self.assertEqual(self.call("/api/play/think", {})[0], 404)               # gone
 
 
-class NotPlaying(unittest.TestCase):
-    def test_the_explorer_alone_has_no_play_page(self):
-        app = Explorer(cases.build(cases.DEFAULT_TEAMS, 1, "d", record_start))
-        self.assertIsNone(app.play_page())
-        self.assertIsNone(app.post("/api/play/start", {}))
+class Refusals(unittest.TestCase):
+    def test_a_team_file_that_does_not_exist_is_refused_naming_it(self):
+        with self.assertRaisesRegex(play.PlayError, "nowhere.json: no such team file"):
+            play.make_play("nowhere.json")
+
+    def test_the_old_pages_lead_to_new(self):
+        app = Server(fresh())
+        srv = serve(app, 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            import http.client
+            for path in ("/", "/play"):
+                conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+                conn.request("GET", path)
+                reply = conn.getresponse()
+                self.assertEqual((reply.status, reply.getheader("Location")), (302, "/new"))
+            conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+            conn.request("GET", "/new")
+            body = conn.getresponse().read()
+            self.assertIn(b"Play against MCTS", body)
+            self.assertNotIn(b"__DATA__", body)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

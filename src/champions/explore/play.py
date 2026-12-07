@@ -2,7 +2,7 @@
 comes from here, and from the engine through here: the page works out no rule.
 
 A game is the page's state, as in the explorer. The one thing this module keeps is the searches that are running
-(`Searches`): the engine thinks while its opponent chooses, and `lock` ends the search and plays the turn.
+(`Game`): the engine thinks while its opponent chooses, and `lock` ends the search and plays the turn.
 """
 from __future__ import annotations
 
@@ -17,24 +17,24 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .. import rustbin
-from ..engine import game
+from ..engine import decisions, game, volatiles
 from ..engine.actions import Move, Switch, from_dict
 from ..engine.effects_table import move_effects
 from ..engine.errors import Unsupported
 from ..engine.replay import restore
 from ..engine.steps import board_mon, species_name
 from ..engine.recorder import mon_record
-from ..engine.teams import build_mon
-from ..solver import native, prior
+from ..engine.teams import build_mon, moves_data
+from ..solver import native, slot
+from ..solver import preview as previewing
 from ..solver.actions import refusal, slot_choices
-from ..solver.rollout import ROOT
-from . import api, board, cases, edit
+from . import api, board, cases, edit, real, saved
 
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
-FLOOR, CAP_MB, WORKERS, PORT = 1.0, 2000, 1, 8003
+FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 30.0
 MAX_THINK = 120.0               # a live search that nobody stops ends itself after this many seconds
-KEEP_SECONDS = 600              # a stopped search is kept this long, then dropped
-LISTED = 4                      # the options the reveal shows
+LISTED = 4                      # the engine's options the reveal shows
+SHOWN = 6                       # my rows the hint and the Matrix show, and its columns
 ROOT_DIR = Path(__file__).resolve().parents[3]
 META = ROOT_DIR / "teams" / "meta"
 PLAY_DIR = ROOT_DIR / ".tmp" / "play"
@@ -96,21 +96,6 @@ def draw_team(seed):
     if not stems:
         raise PlayError(f"no teams in {META}")
     return META / f"{random.Random(seed).choice(stems)}.json"
-
-
-def save_team(path, sets):
-    """Write `sets` as the file's `team`, keeping every other field and the key order. Atomic: the file is whole or
-    unchanged. Only ever called with the one path the command allows."""
-    path = Path(path)
-    data = json.loads(path.read_text()) if path.exists() else {}
-    data["team"] = sets
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
-    try:
-        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def prefill(data):
@@ -192,29 +177,19 @@ def turn_seed(game_seed, turn):
     return game_seed * SEED_STRIDE + turn
 
 
-def draw(mix, seed):
-    """The column the engine plays: the first whose running total of `mix` passes the seed's first random number."""
-    x, total = random.Random(seed).random(), 0.0
-    for k, share in enumerate(mix):
-        total += share
-        if x < total:
-            return k
-    return len(mix) - 1
-
-
 # ---- searches that are running ----
 
 class Fixed:
     """A search that runs to a fixed number of iterations on its own thread (a case fixes the engine's thinking)."""
     stopped_by, tree_mb = "fixed", None
 
-    def __init__(self, battle, iterations, workers, search=native.solve_mcts):
+    def __init__(self, battle, iterations, search=native.solve_slot):
         self.result = self.error = self.seconds = None
         self._started = time.monotonic()
 
         def run():
             try:
-                self.result = search(battle, iterations=iterations, seed=api.SEARCH_SEED, root=ROOT, workers=workers)
+                self.result = search(battle, iterations=iterations, seed=api.SEARCH_SEED)
             except Exception as e:                                  # reported when the turn is locked
                 self.error = e
             self.seconds = time.monotonic() - self._started
@@ -233,41 +208,6 @@ class Fixed:
 
     def kill(self):
         pass
-
-
-class Searches:
-    """{id: a running search and what it was asked}. The only state the server keeps."""
-
-    def __init__(self, keep=KEEP_SECONDS):
-        self.items, self.keep, self.lock = {}, keep, threading.Lock()
-
-    def _sweep(self):
-        now = time.monotonic()
-        for key in [k for k, e in self.items.items() if now - e["born"] > self.keep + MAX_THINK]:
-            self.items.pop(key)["search"].kill()
-
-    def add(self, entry):
-        with self.lock:
-            for key in list(self.items):
-                self.items.pop(key)["search"].kill()            # one person plays: the page starts one search at a time
-            key = secrets.token_hex(8)
-            self.items[key] = {**entry, "born": time.monotonic()}
-            return key
-
-    def get(self, key):
-        with self.lock:
-            self._sweep()
-            entry = self.items.get(key)
-        if entry is None:
-            raise api.ApiError("that search has gone: open the turn again")
-        return entry
-
-    def take(self, key):
-        with self.lock:
-            return self.items.pop(key, None)
-
-    def __len__(self):
-        return len(self.items)
 
 
 # ---- the game ----
@@ -291,117 +231,250 @@ def _view(battle, choice):
     return out
 
 
+def _effects(battle, side, slot):
+    """{move id: one entry per foe on the field, left to right, {i: the foe's team index, x: the multiplier}, or None for a
+    move with no matchup}: the engine's own rule, asked of the battle as it stands."""
+    user = battle.sides[side].mon_at(slot)
+    foes = [(slot_, battle.sides[1 - side].team[idx]) for slot_, idx in enumerate(battle.sides[1 - side].active)
+            if idx is not None and not battle.sides[1 - side].team[idx].fainted]
+    out = {}
+    for mv in user.moves:
+        mults = [decisions.type_multiplier(battle, user, mv, foe) for _, foe in foes]
+        out[mv] = None if all(m is None for m in mults) else [{"i": foe.idx, "x": m} for (_, foe), m in zip(foes, mults)]
+    return out
+
+
+def _unusable(battle, side, slot):
+    """{move id: why the engine won't let it be chosen} for the moves the Pokémon knows and can't choose now."""
+    mon = battle.sides[side].mon_at(slot)
+    locked = game.locked_move(mon)
+    out = {}
+    for mv in mon.moves:
+        if locked and mv != locked[0]:
+            out[mv] = f"charging {locked[0].replace('-', ' ').title()}: it must use it"
+            continue
+        why = volatiles.refusal(mon, mv, moves_data()[mv])
+        if why:
+            out[mv] = why
+    return out
+
+
 def _same(a, b):
     return all(x == y for x, y in zip(a, b)) and len(a) == len(b)
 
 
-class Play:
+class Game:
+    """The game the server holds: the states from the opening on (`nodes`, as the page draws them, and `snaps`, the engine's
+    own, which never leave), the turn that is open (`entry`: its search and menu) or the question of who comes in
+    (`waiting`), and the record the game is replayed from."""
+
+    def __init__(self, seed, bring, teams, preview, opening, snap):
+        self.seed, self.bring, self.teams, self.preview = seed, bring, teams, preview
+        self.nodes, self.snaps = ([opening], [snap]) if opening is not None else ([], [])
+        self.real, self.stage, self.pending = False, "play", None       # a real game (021): who they led with, what I locked in
+        self.vs_bring, self.unseen = [], set()
+        self.entry = self.waiting = None
+        self.record = {"seed": seed, "teams": teams, "preview": preview, "turns": []}
+        self.analysis = []                      # per searched turn, what MCTS thought (020)
+        self.started, self.saved = time.time(), None
+
+
+class Play(real.RealMixin):
     """One play session: the team, the opponent, and how the engine thinks. Held by the explorer's server."""
 
-    def __init__(self, team_path, team, vs_path, vs, seed=1, floor=FLOOR, cap_mb=CAP_MB, workers=WORKERS,
-                 iterations=None, case=None, new=False, search=None):
+    def __init__(self, team_path, team, vs_path, vs, seed=1, floor=FLOOR, cap_mb=CAP_MB, iterations=None, case=None,
+                 search=None, preview=PREVIEW, preview_iterations=None):
         self.team_path, self.team, self.vs_path, self.vs = Path(team_path), team, vs_path, vs
-        self.seed, self.floor, self.cap_mb, self.workers, self.iterations = seed, floor, cap_mb, workers, iterations
-        self.case, self.new = case, new
-        self.searches = Searches()
-        self.fixed_search = search or native.solve_mcts
+        self.seed, self.floor, self.cap_mb, self.iterations = seed, floor, cap_mb, iterations
+        self.case = case
+        self.game = None
+        self.preview_seconds, self.preview_iterations = preview, preview_iterations
+        self._preview = None                                    # {key, search, born}: the engine's bring, being searched
+        self.fixed_search = search or native.solve_slot
 
     # -- what the page starts with
 
     def page_data(self):
         sets = self.team["team"]
         return {"team": {"path": shown(self.team_path), "name": self.team.get("name") or "Your team", "sets": sets,
-                         "bring": prefill(self.team), "new": self.new,
+                         "bring": prefill(self.team),
                          "problems": edit.team_problems(sets, sets) if sets else [], "cards": cards_for(sets, 0, sets)},
-                "vs": {"name": self.vs.get("name") or "MCTS", "sets": self.vs["team"], "bring": brought(self.vs),
+                "vs": {"name": self.vs.get("name") or "MCTS", "sets": self.vs["team"],
+                       "bring": [] if self.searching else brought(self.vs), "hidden": self.searching,
                        "cards": cards_for(self.vs["team"], 1)},
                 "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"]} if self.case else None,
-                "think": {"floor": self.floor, "cap_mb": self.cap_mb, "workers": self.workers,
-                          "iterations": self.iterations}}
+                "think": {"floor": self.floor, "cap_mb": self.cap_mb, "iterations": self.iterations}}
 
-    # -- the team
+    # -- the engine's bring
 
-    def check(self, request):
-        sets = request.get("sets")
-        if not (isinstance(sets, list) and all(isinstance(s, dict) for s in sets)):
-            raise api.ApiError("send the sets as a list")
-        side = request.get("side", 0)
-        side = side if side in (0, 1) else 0
-        held = self.team["team"]
-        by_set = edit.set_problems(sets, held)
-        return {"problems": [text for texts in by_set for text in texts], "each": by_set,
-                "cards": cards_for(sets, side, held)}
+    @property
+    def searching(self):
+        """True when the engine chooses its bring by search (the file's bring is shown otherwise)."""
+        return bool(self.preview_iterations or self.preview_seconds)
 
-    def save(self, request):
-        sets = request.get("sets")
-        if not (isinstance(sets, list) and all(isinstance(s, dict) for s in sets)):
-            raise api.ApiError("send the sets as a list")
-        if not MIN_TEAM <= len(sets) <= MAX_TEAM:
-            raise api.ApiError(f"a team has {MIN_TEAM} to {MAX_TEAM} Pokémon")
-        problems = edit.team_problems(sets, self.team["team"])
-        if problems:
-            raise api.ApiError(problems[0])
+    def _ensure_preview(self, sets):
+        key = json.dumps(sets, sort_keys=True)
+        if self._preview and self._preview["key"] == key:
+            return self._preview
+        if self._preview:
+            self._preview["search"].kill()
         try:
-            save_team(self.team_path, sets)
-        except OSError as e:
-            raise api.ApiError(f"can't save {self.team_path}: {e.strerror or e}") from None
-        self.team = {**self.team, "team": sets}
-        self.new = False
-        return {"saved": shown(self.team_path)}
+            found = previewing.PreviewSearch(sets, self.vs["team"], budget=self.preview_seconds or PREVIEW,
+                                             iterations=self.preview_iterations, seed=api.SEARCH_SEED)
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            raise api.ApiError(str(e)) from None
+        self._preview = {"key": key, "search": found, "born": time.monotonic(), "sets": sets}
+        return self._preview
 
-    # -- a game
-
-    def teams_for(self, bring, sets=None):
-        """([my sets, then the opponent's], in bring order). The sets I send win over the file's, but a case-only hp
-        stays with its Pokémon."""
-        mine = sets if sets is not None else self.team["team"]
-        if (not isinstance(bring, list) or len(bring) != BRING or len(set(bring)) != BRING
-                or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(mine) for i in bring)):
-            raise api.ApiError(f"bring exactly {BRING} different Pokémon of your {len(mine)}, leads first")
-        held = {s.get("species"): s for s in self.team["team"]}
-        picked = []
-        for i in bring:
-            spec = dict(mine[i])
-            if "hp" in held.get(spec.get("species"), {}) and "hp" not in spec:
-                spec["hp"] = held[spec["species"]]["hp"]
-            picked.append(spec)
-        theirs = [dict(self.vs["team"][i]) for i in brought(self.vs)]
-        return [picked, theirs]
-
-    def start(self, request):
+    def preview(self, request):
+        """Start (or keep) the engine's bring search on my six as they are. Replies at once with the seconds left."""
         sets = request.get("sets", self.team["team"])
         if not (isinstance(sets, list) and all(isinstance(s, dict) for s in sets)):
             raise api.ApiError("send the sets as a list")
+        if not self.searching:
+            return {"left": None}
         problems = edit.team_problems(sets, self.team["team"])
         if problems:
             raise api.ApiError(problems[0])
+        entry = self._ensure_preview(sets)
+        if self.preview_iterations:
+            return {"left": 0 if entry["search"].result else 1}
+        return {"left": max(0.0, self.preview_seconds - (time.monotonic() - entry["born"]))}
+
+    def _engine_bring(self, sets, seed):
+        """(the engine's four in bring order, what the search thought), or the file's four and None."""
+        if not self.searching:
+            return [dict(self.vs["team"][i]) for i in brought(self.vs)], None
+        entry = self._ensure_preview(sets)
+        try:
+            result = entry["search"].wait()
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            raise api.ApiError(str(e)) from None
+        self._preview = None
+        k, contending = slot.plays([c.p for c in result.cols], seed)
+        top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:SHOWN]
+        six = self.vs["team"]
+        thought = {"iterations": result.iterations, "seconds": result.seconds, "seed": api.SEARCH_SEED, "teams": [sets, six],
+                   "top": [{"bring": [six[i]["species"] for i in result.cols[j].bring], "p": result.cols[j].p} for j in top],
+                   "played": {"bring": [six[i]["species"] for i in result.cols[k].bring], "p": result.cols[k].p,
+                              "contenders": contending}}
+        return [dict(six[i]) for i in result.cols[k].bring], thought
+
+    # -- a game
+
+    def teams_for(self, bring, theirs=None):
+        """([my sets, then the opponent's], in bring order)."""
+        mine = self.team["team"]
+        if (not isinstance(bring, list) or len(bring) != BRING or len(set(bring)) != BRING
+                or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(mine) for i in bring)):
+            raise api.ApiError(f"bring exactly {BRING} different Pokémon of your {len(mine)}, leads first")
+        picked = [dict(mine[i]) for i in bring]
+        theirs = theirs if theirs is not None else [dict(self.vs["team"][i]) for i in brought(self.vs)]
+        for spec in theirs:                      # a case may leave some of theirs hurt
+            if spec["species"] in (self.case or {}).get("vs_hp", {}):
+                spec["hp"] = self.case["vs_hp"][spec["species"]]
+        return [picked, theirs]
+
+    def start(self, request):
         seed = request.get("seed", self.seed)
         if isinstance(seed, bool) or not isinstance(seed, int):
             raise api.ApiError("seed must be an integer")
-        teams = self.teams_for(request.get("bring"), sets)
+        sets = self.team["team"]
+        problems = edit.team_problems(sets, sets) if sets else ["there is no team"]
+        if problems:
+            raise api.ApiError(problems[0])
+        self.drop()
+        want = (self.case or {}).get("bring")
+        if (self.case or {}).get("preplay") and list(request.get("bring") or []) != list(want or []):
+            names = [sets[i]["species"] for i in want or []]
+            raise api.ApiError(f"this case plays turns for one bring: {', '.join(names)}, in that order")
+        if request.get("real"):
+            return self._start_real(request, seed)
+        theirs, thought = self._engine_bring(sets, seed)
+        teams = self.teams_for(request.get("bring"), theirs)
         try:
             from ..engine.recorder import record_start
             opening = cases.build(teams, turn_seed(seed, 0), "the teams", record_start)
         except cases.CaseError as e:
             raise api.ApiError(str(e)) from None
-        return {**api.start_node(opening), "seed": seed, "teams": teams}
+        first = api.start_node(opening)
+        snap = first.pop("state")
+        self.game = Game(seed, list(request["bring"]), teams, thought, first, snap)
+        self._preplay()
+        self._open()
+        return {"game": self.view(0)}
+
+    def _preplay(self):
+        """A case's pre-played turns: each is played from the choices the case gives, with the engine's own, and marked so."""
+        g = self.game
+        for turn in (self.case or {}).get("preplay", []):
+            battle = restore(g.snaps[-1])
+            mine, theirs = ([from_dict(d) for d in turn[side]] for side in ("row", "col"))
+            seed = turn_seed(g.seed, battle.turn + 1)
+            try:
+                reply = api.play(battle, mine + theirs, seed, hold=0)
+            except ValueError as e:
+                raise api.ApiError(f"the case's pre-played turn {battle.turn + 1}: {e}") from None
+            if reply["replace"]:
+                raise api.ApiError(f"the case's pre-played turn {battle.turn + 1} leaves someone to replace")
+            g.nodes.append(self._node(reply, mine={"choices": [c.to_dict() for c in mine], "view": [_view(battle, c) for c in mine]},
+                                      engine={"choices": [c.to_dict() for c in theirs], "view": [_view(battle, c) for c in theirs],
+                                              "p": None, "contenders": None},
+                                      thought=None, reveal=None, analysis=None, hinted=[], preplayed=True))
+            g.snaps.append(reply["state"])
+            g.record["turns"].append({"turn": battle.turn + 1, "seed": seed, "row": [c.to_dict() for c in mine],
+                                      "col": [c.to_dict() for c in theirs], "iterations": 0, "preplayed": True})
+
+    def shown_team(self):
+        return shown(self.team_path)
+
+    def drop(self):
+        """End the game and its search."""
+        if self.game and self.game.entry:
+            self.game.entry["search"].kill()
+        self.game = None
+
+    def new_game(self, request):
+        self.drop()
+        return {"game": None}
+
+    def view(self, at):
+        g = self.game
+        return {"at": at, "nodes": [real.mask_node(n) for n in g.nodes[at:]], "now": self._now(), "seed": g.seed,
+                "bring": g.bring, "preview": g.preview, "saved": g.saved, "real": g.real,
+                "unseen": sorted(g.unseen) if g.real else []}
+
+    def _new_game(self, seed, bring, teams, preview, opening, snap):
+        return Game(seed, bring, teams, preview, opening, snap)
+
+    def _now(self):
+        g = self.game
+        if g.real and g.stage == "leads":
+            return {"kind": "leads", "six": [s["species"] for s in self.vs["team"]]}
+        if g.nodes[-1]["winner"] is not None or g.nodes[-1]["turn"] >= api.game.MAX_TURNS:
+            return {"kind": "over", "winner": g.nodes[-1]["winner"]}
+        if g.waiting is not None:
+            return {"kind": "replace", **g.waiting}
+        e = g.entry
+        if g.pending is not None:
+            return self._now_record()
+        return {"kind": "choose", "menu": e["menu"], "pairs": e["pairs"], "refused": e["refusals"], "eff": e["eff"],
+                "unusable": e["unusable"]}
 
     # -- a turn
 
-    def _options(self, battle):
-        """([the options per active slot of mine], the set of choices the engine's search for me contains)."""
+    def _open(self):
+        """Open the turn the game stands at: a search for my choice, or the question of who comes in."""
+        g = self.game
+        battle = restore(g.snaps[-1])
+        g.entry = g.waiting = None
+        if api.over(battle):
+            return
+        waiting = game.waiting_options(battle, 0)
+        if waiting is not None:
+            g.waiting = api.replace_view(battle, 0)
+            return
         per_slot = [per for _, per in sorted(slot_choices(battle, 0).items())]
-        rows = prior.candidate_joint_actions(battle, 0, **ROOT)
-        return per_slot, {c for row in rows for c in row}
-
-    def think(self, request):
-        battle = api.load(request)
-        if game.waiting_options(battle, 0) is not None:
-            raise api.ApiError("choose who comes in first")
-        seed = request.get("seed", self.seed)
-        if isinstance(seed, bool) or not isinstance(seed, int):
-            raise api.ApiError("seed must be an integer")
-        per_slot, expected = self._options(battle)
         if not per_slot or any(not per for per in per_slot):
             raise api.ApiError("nobody of yours can choose")
         index = [{c: k for k, c in enumerate(per)} for per in per_slot]
@@ -411,156 +484,272 @@ class Play:
                 pairs.append(list(ks))
         try:
             if self.iterations:
-                running = Fixed(battle, self.iterations, self.workers, self.fixed_search)
+                running = Fixed(battle, self.iterations, self.fixed_search)
             else:
-                running = native.start_mcts(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=api.SEARCH_SEED,
-                                            root=ROOT, workers=self.workers)
+                running = native.start_slot(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=api.SEARCH_SEED)
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
-        key = self.searches.add({"search": running, "state": request["state"], "per_slot": per_slot, "pairs": pairs,
-                                 "index": index, "seed": seed, "turn": battle.turn + 1, "battle": battle})
-        menu = [[{"choice": c.to_dict(), "view": _view(battle, c), "expected": c in expected} for c in per]
-                for per in per_slot]
         legal = {tuple(ks) for ks in pairs}
-        refusals = {",".join(map(str, ks)): refusal(battle, [per_slot[s][k] for s, k in enumerate(ks)])
-                    for ks in itertools.product(*[range(len(per)) for per in per_slot]) if ks not in legal}
-        return {"search": key, "menu": menu, "pairs": pairs, "refusals": refusals}
+        g.entry = {"search": running, "eff_of": None, "per_slot": per_slot, "pairs": pairs, "index": index, "turn": battle.turn + 1,
+                   "battle": battle, "born": time.monotonic(), "hinted": [],
+                   "menu": [[{"choice": c.to_dict(), "view": _view(battle, c)} for c in per] for per in per_slot],
+                   "eff": [_effects(battle, 0, slot) for slot, _ in sorted(slot_choices(battle, 0).items())],
+                   "unusable": [_unusable(battle, 0, slot) for slot, _ in sorted(slot_choices(battle, 0).items())],
+                   "refusals": {",".join(map(str, ks)): refusal(battle, [per_slot[s][k] for s, k in enumerate(ks)])
+                                for ks in itertools.product(*[range(len(per)) for per in per_slot]) if ks not in legal}}
 
-    def _picked(self, entry, row):
-        """The indexes of my choices in the menu, or an ApiError that says what is wrong."""
-        try:
-            choices = sorted((from_dict(d) for d in row), key=lambda c: c.slot)
-        except (KeyError, TypeError, ValueError, AttributeError) as e:
-            raise api.ApiError(f"bad choices ({type(e).__name__}: {e})") from None
+    def _turn(self):
+        g = self.game
+        if g is None:
+            raise api.ApiError("no game is open: start one")
+        if g.real and g.stage == "leads":
+            raise api.ApiError("say who they led with first")
+        if g.entry is None:
+            raise api.ApiError("choose who comes in first" if g.waiting is not None else "no turn is open")
+        return g.entry
+
+    def _picked(self, entry, picks):
+        """My choices from an option index per slot, or an ApiError that says what is wrong."""
         per_slot = entry["per_slot"]
-        slots = sorted(c.slot for per in per_slot for c in per[:1])
-        if [c.slot for c in choices] != slots:
+        if (not isinstance(picks, list) or len(picks) != len(per_slot)
+                or not all(isinstance(k, int) and not isinstance(k, bool) for k in picks)):
             raise api.ApiError("choose once for each of your Pokémon")
-        ks = []
-        for s, c in enumerate(choices):
-            if c not in entry["index"][s]:
-                raise api.ApiError("that isn't one of your choices")
-            ks.append(entry["index"][s][c])
-        if ks not in entry["pairs"]:
-            raise api.ApiError(refusal(entry["battle"], choices) or "that isn't a legal pair of choices")
-        return choices
+        if any(not 0 <= k < len(per) for k, per in zip(picks, per_slot)):
+            raise api.ApiError("that isn't one of your choices")
+        if list(picks) not in entry["pairs"]:
+            raise api.ApiError(refusal(entry["battle"], [per[k] for k, per in zip(picks, per_slot)])
+                               or "that isn't a legal pair of choices")
+        return [per[k] for k, per in zip(picks, per_slot)]
 
-    def lock(self, request):
-        key = request.get("search")
-        entry = self.searches.get(key) if isinstance(key, str) else None
-        if entry is None:
-            raise api.ApiError("that search has gone: open the turn again")
-        if request.get("state") != entry["state"]:
-            raise api.ApiError("that search was for another position")
-        mine = self._picked(entry, request.get("row"))                 # the engine's mix isn't read until this is settled
-        self.searches.take(key)
-        running, battle = entry["search"], entry["battle"]
+    def _wait_floor(self, entry):
         if self.iterations is None:
             wait = self.floor - (time.monotonic() - entry["born"])
             if wait > 0:
                 time.sleep(wait)
+
+    def lock(self, request):
+        if self.game is not None and self.game.real:
+            return self._lock_real(request)
+        entry = self._turn()
+        g = self.game
+        mine = self._picked(entry, request.get("picks"))          # the engine's mix isn't read until this is settled
+        running, battle = entry["search"], entry["battle"]
+        self._wait_floor(entry)
         try:
             result = running.stop()
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
-        seed = turn_seed(entry["seed"], entry["turn"])
-        k = draw(result.col_mix, seed)
-        theirs = result.col_actions[k]
+        seed = turn_seed(g.seed, entry["turn"])
+        k, contending = slot.plays([c.p for c in result.cols], seed)
+        theirs = result.cols[k].choices
         reply = api.play(battle, mine + list(theirs), seed, hold=0)
         stopped = {"stop": "you", "nodes": "cap", "budget": "cap", "fixed": "fixed"}[running.stopped_by]
-        reply["engine"] = {"choices": [c.to_dict() for c in theirs], "view": [_view(battle, c) for c in theirs],
-                           "p": result.col_mix[k]}
-        reply["thought"] = {"seconds": running.seconds, "iterations": result.stats.iterations,
-                            "tree_mb": running.tree_mb, "stopped_by": stopped}
-        reply["reveal"] = self._reveal(battle, result, mine, k)
-        reply["record"] = {"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
-                           "col": [c.to_dict() for c in theirs], "iterations": result.stats.iterations}
-        return reply
+        reveal = self._reveal(battle, result, entry, mine, k)
+        node = self._node(reply, mine={"choices": [c.to_dict() for c in mine], "view": [_view(battle, c) for c in mine]},
+                          engine={"choices": [c.to_dict() for c in theirs], "view": [_view(battle, c) for c in theirs],
+                                  "p": result.cols[k].p, "contenders": contending},
+                          thought={"seconds": running.seconds, "iterations": result.iterations, "tree_mb": running.tree_mb,
+                                   "stopped_by": stopped},
+                          reveal=reveal, analysis={"value": reveal["value"], "best": reveal["best"], "table": reveal["table"]},
+                          hinted=list(entry["hinted"]), turn_no=entry["turn"])
+        g.record["turns"].append({"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
+                                  "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
+                                  "hints": list(entry["hinted"])})
+        at = len(g.nodes)
+        g.nodes.append(node)
+        g.snaps.append(reply["state"])
+        g.analysis.append(self._analysis(entry, result, running, mine, theirs, k, reveal, node))
+        g.entry = None
+        if reply["replace"]:
+            g.waiting = reply["replace"]
+        else:
+            self._open()
+            self._finish()
+        return {"game": self.view(at)}
 
-    def hint(self, request):
-        """The running search as it stands, for me: every pair it scored for my side, each with its share of its mix
-        for me and its score against the engine's mix. The search runs on, exactly as it was. The engine's own options
-        and mix are not in the reply."""
-        key = request.get("search")
-        entry = self.searches.get(key) if isinstance(key, str) else None
-        if entry is None:
-            raise api.ApiError("that search has gone: open the turn again")
-        if request.get("state") != entry["state"]:
-            raise api.ApiError("that search was for another position")
-        running = entry["search"]
-        if self.iterations is None:
-            wait = self.floor - (time.monotonic() - entry["born"])
-            if wait > 0:
-                time.sleep(wait)
-        try:
-            result, stopped_by, seconds = running.peek()
-        except (Unsupported, rustbin.RustUnavailable) as e:
-            raise api.ApiError(str(e)) from None
-        mix, matrix = result.col_mix, result.matrix
-        rows = []
-        for i, combo in enumerate(result.row_actions):
-            pick = [entry["index"][s].get(c) for s, c in enumerate(sorted(combo, key=lambda c: c.slot))]
-            if None in pick or len(pick) != len(entry["per_slot"]):
-                continue                                    # a pair with no menu entry (an empty search): nothing to show
-            rows.append({"pick": pick, "p": result.row_mix[i], "score": sum(q * v for q, v in zip(mix, matrix[i]))})
-        return {"iterations": result.stats.iterations, "seconds": seconds, "stopped_by": stopped_by,
-                "value": result.value, "rows": rows}
+    def _analysis(self, entry, result, running, mine, theirs, played, reveal, node):
+        """What MCTS thought this turn, for the saved game (020)."""
+        battle = entry["battle"]
+        top = lambda pairs: [[saved.label([_view(battle, c) for c in pairs[j].choices]), pairs[j].p]
+                             for j in sorted(range(len(pairs)), key=lambda j: (-pairs[j].p, j))[:3]]
+        best = reveal["best"]
+        row = reveal["yours"]
+        return {"turn": entry["turn"], "value": result.value, "iterations": result.iterations, "seconds": running.seconds,
+                "stopped_by": node["thought"]["stopped_by"], "played_p": node["engine"]["p"], "p1": top(result.rows),
+                "p2": top(result.cols), "played": saved.label(node["engine"]["view"]),
+                "mine": ({"p": next(r.p for r in result.rows if r.choices == mine), "score": row["score"]} if row else None),
+                "mine_label": saved.label(node["mine"]["view"]),
+                "best": {"label": saved.label(best["view"]), "score": best["score"]} if best else None,
+                "table": reveal["table"]}
+
+    def _finish(self):
+        """When the game has ended, write it to runs/play."""
+        g = self.game
+        last = g.nodes[-1]
+        if g.saved is None and (last["winner"] is not None or last["turn"] >= api.game.MAX_TURNS):
+            g.saved = saved.save(self, g)
 
     def replace(self, request):
         """Send in my pick (and the engine's waiting replacements, in the order the game sends them)."""
-        battle = api.load(request)
+        g = self.game
+        if g is None or g.waiting is None:
+            raise api.ApiError("nobody is waiting to come in")
         pick = request.get("pick")
-        if not isinstance(pick, list):
-            raise api.ApiError("send the pick as a list of choices")
-        return api.replace(battle, 0, pick)
+        if isinstance(pick, bool) or not isinstance(pick, int) or not 0 <= pick < len(g.waiting["options"]):
+            raise api.ApiError("send the pick as an index into the options")
+        chosen = g.waiting["options"][pick]
+        reply = api.replace(restore(g.snaps[-1]), 0, chosen["pick"])
+        last = g.nodes[-1]
+        last.update(board=reply["after"], field=reply["field"], winner=reply["winner"], turn=reply["turn"],
+                    log=last["log"] + reply["log"],
+                    replaced={"view": chosen["view"], "before": reply["before"], "arena_before": reply["arena_before"],
+                              "steps": reply["steps"], "log": reply["log"]})
+        g.snaps[-1] = reply["state"]
+        g.record["turns"][-1]["replace"] = chosen["pick"]
+        g.waiting = None
+        self._open()
+        self._finish()
+        return {"game": self.view(len(g.nodes) - 1)}
 
     @staticmethod
-    def _reveal(battle, result, mine, played):
-        mix, matrix = result.col_mix, result.matrix
-        scores = [sum(q * v for q, v in zip(mix, matrix[i])) for i in range(len(result.row_actions))]
-        order = sorted(range(len(mix)), key=lambda j: -mix[j])[:LISTED]
-        shown = order if played in order else order + [played]
-        options = [{"choices": [c.to_dict() for c in result.col_actions[j]],
-                    "view": [_view(battle, c) for c in result.col_actions[j]], "p": mix[j], "played": j == played}
+    def _node(reply, **extra):
+        """A state as the page holds it. The engine's own state stays here."""
+        out = {"board": reply["after"], "field": reply["field"], "before": reply["before"],
+               "arena_before": reply["arena_before"], "steps": reply["steps"], "log": reply["log"],
+               "winner": reply["winner"], "turn": reply["turn"]}
+        out.update(extra)
+        return out
+
+    def _read(self, entry):
+        self._wait_floor(entry)
+        try:
+            return entry["search"].peek()
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            raise api.ApiError(str(e)) from None
+
+    def hint(self, request):
+        """The running search as it stands, for me: up to six of the pairs it tried for my side, biggest share first, each
+        with its share and its score, the best reply among them, and the turn's Matrix as it stands. The search runs on,
+        exactly as it was. The engine's own pairs are in the Matrix only."""
+        entry = self._turn()
+        result, stopped_by, seconds = self._read(entry)
+        entry["hinted"].append(result.iterations)
+        order = self._top(result.rows)
+        options = self._rows(result, entry, order)
+        for row in options:
+            row["picks"] = row["combo"]
+        return {"iterations": result.iterations, "seconds": seconds, "stopped_by": stopped_by, "value": result.value,
+                "options": options, "best": self._best(result.rows, order),
+                "table": self._table(entry["battle"], result, order)}
+
+    def value(self, request):
+        """The open turn's running search, for the bar: the value from my side, how far it has got, the Matrix, and the
+        best reply. It counts as no hint."""
+        entry = self._turn()
+        result, stopped_by, seconds = self._read(entry)
+        order = self._top(result.rows)
+        best = self._best(result.rows, order)
+        return {"value": result.value, "iterations": result.iterations, "seconds": seconds, "stopped_by": stopped_by,
+                "table": self._table(entry["battle"], result, order),
+                "best": {"view": [_view(entry["battle"], c) for c in result.rows[order[best]].choices]} if best is not None else None}
+
+    @staticmethod
+    def _top(pairs):
+        """The pairs shown: the ones the search tried, biggest share first (the search's order breaks a tie), at most six."""
+        return sorted((i for i, p in enumerate(pairs) if p.n), key=lambda i: (-pairs[i].p, i))[:SHOWN]
+
+    @staticmethod
+    def _best(rows, order):
+        """The best reply: the highest score of the pairs shown, then the higher share, then the search's order. Its
+        position in `order`; None when nothing was tried."""
+        if not order:
+            return None
+        return max(range(len(order)), key=lambda k: (rows[order[k]].score, rows[order[k]].p, -order[k]))
+
+    @staticmethod
+    def _rows(result, entry, order):
+        out = []
+        for i in order:
+            pair = result.rows[i]
+            out.append({"combo": [entry["index"][s][c] for s, c in enumerate(pair.choices)],
+                        "choices": [c.to_dict() for c in pair.choices], "p": pair.p, "score": pair.score})
+        return out
+
+    @staticmethod
+    def _table(battle, result, order, mine=None, played=None):
+        """The turn's Matrix: my top rows against its top columns, the mean result and the tries of each cell, and where
+        my pick's row and its played column sit (added after the six when they fall outside them)."""
+        rows = list(order) + ([mine] if mine is not None and mine not in order else [])
+        top = sorted((j for j, p in enumerate(result.cols) if p.n), key=lambda j: (-result.cols[j].p, j))[:SHOWN]
+        cols = top + ([played] if played is not None and played not in top else [])
+
+        def mean(i, j):
+            n, total = result.cells.get((i, j), (0, 0.0))
+            return total / n if n else None
+
+        def shown(pair):
+            return {"choices": [c.to_dict() for c in pair.choices], "view": [_view(battle, c) for c in pair.choices],
+                    "p": pair.p}
+        return {"value": result.value,
+                "rows": [{**shown(result.rows[i]), "score": result.rows[i].score} for i in rows],
+                "cols": [shown(result.cols[j]) for j in cols],
+                "cells": [[mean(i, j) for j in cols] for i in rows],
+                "tries": [[result.cells.get((i, j), (0, 0.0))[0] for j in cols] for i in rows],
+                "played": {"row": rows.index(mine) if mine is not None else None,
+                           "col": cols.index(played) if played is not None else None}}
+
+    def _reveal(self, battle, result, entry, mine, played):
+        """What MCTS thought, once the turn is locked: its mix, my pick's score, the best reply among my shown rows, and
+        the Matrix."""
+        order = self._top(result.rows)
+        row = next((i for i, r in enumerate(result.rows) if _same(r.choices, mine)), None)
+        top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:LISTED]
+        shown = top if played is None or played in top else top + [played]
+        options = [{"choices": [c.to_dict() for c in result.cols[j].choices],
+                    "view": [_view(battle, c) for c in result.cols[j].choices], "p": result.cols[j].p, "played": j == played}
                    for j in shown]
-        row = next((i for i, r in enumerate(result.row_actions) if _same(r, mine)), None)
-        best = max(range(len(scores)), key=scores.__getitem__)
+        best = self._best(result.rows, order)
+        best_row = result.rows[order[best]] if best is not None else None
         return {"value": result.value, "options": options,
-                "yours": {"score": scores[row]} if row is not None else None,
-                "best": {"choices": [c.to_dict() for c in result.row_actions[best]],
-                         "view": [_view(battle, c) for c in result.row_actions[best]], "score": scores[best]}}
+                "yours": {"score": result.rows[row].score} if row is not None and result.rows[row].n else None,
+                "best": {"choices": [c.to_dict() for c in best_row.choices], "view": [_view(battle, c) for c in best_row.choices],
+                         "score": best_row.score} if best_row else None,
+                "table": self._table(battle, result, order, row, played)}
 
     # -- the endpoints
 
+    def start_data(self):
+        """What a page starts from: the page data, and the game if one is open."""
+        data = self.page_data()
+        data["game"] = self.view(0) if self.game else None
+        return data
+
     def post(self, path, request):
-        if path == "/api/play/check":
-            return self.check(request)
-        if path == "/api/play/save":
-            return self.save(request)
-        if path == "/api/play/start":
-            return self.start(request)
-        if path == "/api/play/think":
-            return self.think(request)
-        if path == "/api/play/lock":
-            return self.lock(request)
-        if path == "/api/play/hint":
-            return self.hint(request)
-        if path == "/api/play/replace":
-            return self.replace(request)
+        name = path[len("/api/play/"):] if path.startswith("/api/play/") else None
+        if name == "new":
+            return self.new_game(request)
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "unlock", "expect", "record"):
+            return getattr(self, name)(request)
         return None
 
 
-def replay(record, search=native.solve_mcts):
+def replay(record, search=native.solve_slot):
     """A finished game's record played again. record: {seed, teams: [my sets, theirs] in bring order, turns: [{row, col,
     iterations}]}. Yields (the turn's step reply, the search's result) for each turn: the same turns, and each search
     rerun at the iterations it reached gives the same mix."""
     from ..engine.recorder import record_start
+    thought = record.get("preview")
+    if thought:                                  # the engine's bring, searched again at its count, must be the same four
+        again = previewing.solve_preview(*thought["teams"], iterations=thought["iterations"], seed=thought["seed"])
+        k, _ = slot.plays([c.p for c in again.cols], record["seed"])
+        six = thought["teams"][1]
+        if [six[i]["species"] for i in again.cols[k].bring] != thought["played"]["bring"]:
+            raise ValueError("the engine's bring has drifted: searched again, it brings other Pokémon")
     opening = cases.build(record["teams"], turn_seed(record["seed"], 0), "the record", record_start)
     battle = opening.battle
     for turn in record["turns"]:
-        result = search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED, root=ROOT, workers=1)
-        choices = [from_dict(d) for d in turn["row"]] + [from_dict(d) for d in turn["col"]]
-        reply = api.play(battle, choices, turn_seed(record["seed"], battle.turn + 1), hold=0)
+        result = None if turn.get("preplayed") else search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED)
+        reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
         if reply["replace"] is not None:
             if "replace" not in turn:
                 raise ValueError(f"turn {battle.turn + 1} waited on a replacement pick that the record doesn't have")
@@ -574,17 +763,14 @@ def make_play(team_arg=None, case=None, vs=None, seed=1, **think):
     if case:
         data = load_case(case)
         seed = data.get("seed", seed)
-        mine = {"name": data.get("team_name"), "team": data["team"]}
-        saved = PLAY_DIR / f"{data['_name']}.json"
-        if saved.exists():                                      # a saved edit: the case file itself is never written
-            mine = read_team(saved)
+        mine = {"name": data.get("team_name"), "team": data["team"],
+                "bring": [data["team"][i]["species"] for i in data["bring"]] if data.get("bring") else None}
         vs_path = find_team(data["vs"])
-        think = {**think, "iterations": data.get("think_iterations")}
-        return Play(saved, mine, vs_path, read_team(vs_path), seed, case=data, **think)
+        think = {**think, "iterations": data.get("think_iterations"), "preview_iterations": data.get("preview_iterations"),
+                 "preview": 0}
+        return Play(cases.CASES / f"{data['_name']}.json", mine, vs_path, read_team(vs_path), seed, case=data, **think)
     path = Path(team_arg)
-    if path.exists():
-        mine, new = read_team(path), False
-    else:
-        mine, new = {"name": path.stem, "team": []}, True
+    if not path.is_file():
+        raise PlayError(f"{path}: no such team file")
     vs_path = find_team(vs) if vs else draw_team(seed)
-    return Play(path, mine, vs_path, read_team(vs_path), seed, new=new, **think)
+    return Play(path, read_team(path), vs_path, read_team(vs_path), seed, **think)

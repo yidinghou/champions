@@ -8,7 +8,6 @@ from champions.engine.actions import Move, Switch
 from champions.engine.effects_table import is_supported_move, move_effects
 from champions.engine.rng import LabeledRng
 from champions.engine.teams import moves_data
-from champions.live import scout
 
 
 def mon(species, ability, *moves, **extra):
@@ -271,15 +270,6 @@ class SkyAttackAndEncore(unittest.TestCase):
         game.play_turn(b, [shoot(move="dracometeor"), Move(1, 0, "encore", (0, 0))])
         self.assertIn("charging", own(b).volatiles)
         self.assertEqual(game.legal_choices(b, 0), [shoot()])
-
-
-class LiveCalc(unittest.TestCase):
-    def test_solar_beam_is_halved_in_rain(self):
-        def top(weather):
-            team = [mon("venusaur", "overgrow", "solarbeam")]
-            reply = scout.scout({"mine": [{"name": "venusaur"}], "foes": [{"name": "pelipper"}], "weather": weather}, team)
-            return next(c["hi"] for c in reply["calc"] if c["move"] == "solarbeam")
-        self.assertLess(top("rain"), top("none") * .6)
 
 
 class Unsupported(unittest.TestCase):

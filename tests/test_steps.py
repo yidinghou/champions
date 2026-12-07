@@ -80,6 +80,19 @@ class TurnSteps(unittest.TestCase):
         healed = of_kind(steps, "residual")
         self.assertEqual([(s["mon"], s["why"], "heal" in s) for s in healed], [([0, 1], "leftovers", True)])
 
+    def test_a_berry_after_a_hit_is_its_own_effect_with_its_heal(self):
+        battle = game.start([[mon("garchomp", "sandveil", "dragonclaw"), mon("garchomp", "sandveil", "dragonclaw")],
+                             [mon("blastoise", "noability", "bodyslam", item="sitrusberry"), dummy()]], 1)
+        _, steps = play(battle, [Move(0, 0, "dragonclaw", (1, 0)), Move(0, 1, "dragonclaw", (1, 0)),
+                                 Move(1, 0, "bodyslam", (0, 0)), idle(1, 1)])
+        eaten = [(s["user"], e) for s in of_kind(steps, "move") for e in s["effects"]]
+        self.assertEqual(len(eaten), 1)
+        user, effect = eaten[0]
+        holder = next(i for i, m in enumerate(battle.sides[1].team) if m.item == "sitrusberry")
+        self.assertEqual((tuple(effect["mon"]), "heal" in effect), ((1, holder), True))
+        self.assertIn("Sitrus Berry", effect["text"])
+        self.assertTrue(all("heal" not in h for s in of_kind(steps, "move") for h in s["hits"]))
+
     def test_a_knockout_then_the_faint_then_the_replacement(self):
         battle = game.start([[mon("garchomp", "sandveil", "dragonclaw"), dummy()],
                              [dummy(hp=1), dummy("clefable"), dummy("blastoise")]], 1)

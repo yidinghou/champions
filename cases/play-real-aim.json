@@ -1,0 +1,100 @@
+{
+  "mode": "play",
+  "title": "A real game where their charge is aimed where I can't see: it asks no target, and I say where it hit",
+  "seed": 1,
+  "team_name": "JoeUX9",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "farigiraf",
+      "ability": "sapsipper",
+      "item": "sitrusberry",
+      "nature": "bold",
+      "sp": "27/0/20/0/19/0",
+      "moves": [
+        "trickroom",
+        "protect",
+        "thunderbolt",
+        "raindance"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "sandveil",
+      "item": "garchompitez",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "protect",
+        "flamethrower",
+        "dracometeor",
+        "dragontail"
+      ]
+    },
+    {
+      "species": "incineroar",
+      "ability": "intimidate",
+      "item": "chopleberry",
+      "nature": "careful",
+      "sp": "32/0/14/0/20/0",
+      "moves": [
+        "fakeout",
+        "partingshot",
+        "protect",
+        "snarl"
+      ]
+    },
+    {
+      "species": "sylveon",
+      "ability": "pixilate",
+      "item": "fairyfeather",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "weatherball",
+        "bodyslam",
+        "detect",
+        "yawn"
+      ]
+    }
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "vs": "01-lexiconvgc",
+  "think_iterations": 20000,
+  "look_for": [
+    "Press A real game, bring Charizard, Farigiraf, Venusaur and Garchomp (press 1, 2, 3, 4) and Start. They led with Archaludon and Grimmsnarl: click them and Begin.",
+    "Lock in any pair on turn 1. Under 'What did Archaludon use?' Electro Shot appears once, with no foe to pick and the words '(aim unseen)'; say Electro Shot for Archaludon, Light Screen for Grimmsnarl, and finish the cards (their Archaludon charges: its Sp. Atk rises by 1). Done. The last-turn card, the log and the card all read 'Archaludon Electro Shot (aim unseen)'.",
+    "Turn 2: lock in any pair. When Archaludon's card shows, its first chip reads 'Aimed at: Charizard Farigiraf', with Charizard on, dashed: the engine's assumption. The log has 'Archaludon (P2) used Electro Shot! Charizard (P1) takes 155 damage (0/155) Charizard (P1) fainted!'.",
+    "Click Farigiraf in the chip: it turns solid, and the log now reads 'Archaludon (P2) used Electro Shot! Farigiraf (P1) takes 118 damage (104/222) Farigiraf (P1) ate its Sitrus Berry', and Charizard acts. Done: the saved turn has the aim in their choice, and `python3 -m champions games --replay` replays the game."
+  ]
+}

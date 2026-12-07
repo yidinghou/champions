@@ -93,3 +93,96 @@ def start_mcts(battle, budget=120.0, cap_mb=2000, policy="random", seed=0, root=
     session = rustbin.Session("mcts", item)
     session.policy = policy
     return Search(battle, session)
+
+
+# ---- the per-slot search: the engine in play (spec 016) ----
+
+class SlotPair:
+    """One side's pick for all of its slots: `choices` (in slot order), its `p` share of that side's mix, and how it did
+    over the `n` iterations that played it (`total` of their results, from Player 1's side)."""
+    __slots__ = ("choices", "p", "n", "total")
+
+    def __init__(self, choices, p, n, total):
+        self.choices, self.p, self.n, self.total = choices, p, n, total
+
+    @property
+    def score(self):
+        return self.total / self.n if self.n else None
+
+
+class SlotResult:
+    """What the per-slot search found at its root. `rows` are Player 1's pairs and `cols` Player 2's, each a SlotPair
+    with its share; `cells` is {(row, col): (tries, total)} for the pairs that met; `value` is the mean result of the
+    search, from Player 1's side."""
+
+    def __init__(self, line):
+        self.value, self.iterations, self.seconds = line["value"], line["iterations"], line["seconds"]
+        self.nodes, self.max_depth, self.playouts = line["nodes"], line["max_depth"], line["playouts"]
+        self.options = [[[from_dict(c) for c in slot["options"]] for slot in side] for side in line["slots"]]
+
+        def pairs(side):
+            return [SlotPair([self.options[side][s][k] for s, k in enumerate(r["combo"])], r["p"], r["n"], r["total"])
+                    for r in line["rows" if side == 0 else "cols"]]
+
+        self.rows, self.cols = pairs(0), pairs(1)
+        self.cells = {(r, c): (n, total) for r, c, n, total in line["cells"]}
+
+
+def _slot_result(line):
+    if "error" in line:
+        raise Unsupported(line["error"])
+    return SlotResult(line)
+
+
+def solve_slot(battle, budget=5.0, iterations=None, seed=0):
+    """Search `battle` with the per-slot search and return a SlotResult; the battle is not changed. The same seed and
+    iterations give the same result."""
+    item = {"engine": "slot", "state": snapshot(battle.clone(record=False)), "budget": budget, "iterations": iterations,
+            "policy": "random", "mcts_seed": seed}
+    try:
+        (line,), _ = rustbin.run("mcts", [item], binary=rustbin.BINARY)
+    except OSError as e:
+        raise rustbin.RustUnavailable(f"champions-rs can't be run ({e.strerror or e}): build it with "
+                                      "python3 -m champions.rustbin") from None
+    return _slot_result(line)
+
+
+BYTES_PER_SLOT_NODE = 13 * 1024     # the worst node measured (spec 016: 12.0 KB), so a cap holds
+
+
+class SlotSearch:
+    """A per-slot search left running. `stop()` ends it and gives its SlotResult; `peek()` reads it as it stands."""
+
+    def __init__(self, session):
+        self.session = session
+        self.result = self.stopped_by = self.seconds = self.tree_mb = None
+
+    def stop(self):
+        if self.result is None:
+            try:
+                line, self.seconds, peak = self.session.stop()
+            except OSError as e:
+                raise rustbin.RustUnavailable(f"champions-rs can't be run ({e.strerror or e})") from None
+            self.stopped_by, self.tree_mb = line.get("stopped_by", "stop"), peak / 1e6
+            self.result = _slot_result(line)
+        return self.result
+
+    def peek(self):
+        """(a SlotResult, "peek" or how the search ended, seconds so far); the search runs on exactly as it was."""
+        if self.result is not None:
+            return self.result, self.stopped_by, self.seconds
+        try:
+            line, seconds = self.session.peek()
+        except OSError as e:
+            raise rustbin.RustUnavailable(f"champions-rs can't be run ({e.strerror or e})") from None
+        return _slot_result(line), line.get("stopped_by", "peek"), seconds
+
+    def kill(self):
+        self.session.kill()
+
+
+def start_slot(battle, budget=120.0, cap_mb=2000, seed=0):
+    """Start a per-slot search that runs until `stop()`, until its tree passes `cap_mb`, or for `budget` seconds."""
+    item = {"engine": "slot", "state": snapshot(battle.clone(record=False)), "budget": budget, "until_stopped": True,
+            "max_nodes": max(1, int(cap_mb * 1e6 // BYTES_PER_SLOT_NODE)), "policy": "random", "mcts_seed": seed}
+    return SlotSearch(rustbin.Session("mcts", item))

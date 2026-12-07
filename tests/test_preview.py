@@ -1,0 +1,122 @@
+"""Team preview (spec 017): the list of brings, the preview search's own properties, and what play does with it."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from champions.explore import api, play
+from champions.solver import preview, slot
+from tests.rust_support import needs_rust
+
+CASE = json.loads(Path("cases/play-hint.json").read_text())
+SIX = CASE["team"]
+THEIRS = json.loads(Path("teams/meta/02-joeux9.json").read_text())["team"]
+
+
+class Brings(unittest.TestCase):
+    def test_a_team_of_six_has_180_brings(self):
+        out = preview.brings(6)
+        self.assertEqual((len(out), len({tuple(b) for b in out})), (180, 180))
+        self.assertTrue(all(len(b) == 4 and len(set(b)) == 4 and all(0 <= i < 6 for i in b) for b in out))
+
+    def test_smaller_teams_have_fewer(self):
+        self.assertEqual((len(preview.brings(5)), len(preview.brings(4))), (60, 12))
+
+    def test_each_names_who_leads_and_who_comes_in_first(self):
+        out = preview.brings(4)
+        self.assertEqual({tuple(sorted(b[:2])) for b in out}, {(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)})
+        self.assertIn([0, 1, 2, 3], out)
+        self.assertIn([0, 1, 3, 2], out)
+
+
+@needs_rust
+class PreviewSearch(unittest.TestCase):
+    def test_the_same_seed_and_count_give_the_same_result(self):
+        a = preview.solve_preview(SIX, THEIRS, iterations=300, seed=1)
+        b = preview.solve_preview(SIX, THEIRS, iterations=300, seed=1)
+        c = preview.solve_preview(SIX, THEIRS, iterations=300, seed=2)
+        shares = lambda r: ([p.p for p in r.rows], [p.p for p in r.cols], r.value, r.iterations)
+        self.assertEqual(shares(a), shares(b))
+        self.assertNotEqual(shares(a), shares(c))
+        self.assertEqual(a.iterations, 300)
+
+    def test_both_mixes_cover_every_bring_and_sum_to_one(self):
+        r = preview.solve_preview(SIX, THEIRS, iterations=300)
+        self.assertEqual((len(r.rows), len(r.cols)), (180, 180))
+        self.assertAlmostEqual(sum(p.p for p in r.rows), 1.0)
+        self.assertAlmostEqual(sum(p.p for p in r.cols), 1.0)
+        self.assertEqual(sum(p.n for p in r.rows), 300)
+
+    def test_a_bring_naming_nobody_is_refused(self):
+        from champions import rustbin
+        item = {"engine": "preview", "teams": [SIX[:4], THEIRS], "brings": [[[0, 1, 2, 5]], [[0, 1, 2, 3]]], "iterations": 5}
+        (line,), _ = rustbin.run("mcts", [item], binary=rustbin.BINARY)
+        self.assertIn("doesn't have", line["error"])
+
+
+def session(iterations=300, preview_iterations=300):
+    s = play.make_play(case="play-hint")
+    s.iterations, s.preview_iterations, s.preview_seconds = iterations, preview_iterations, 0
+    return s
+
+
+@needs_rust
+class InPlay(unittest.TestCase):
+    def test_a_game_with_no_preview_shows_the_files_bring(self):
+        s = play.make_play(case="play-hint")
+        self.assertFalse(s.searching)
+        self.assertEqual(s.page_data()["vs"]["bring"], play.brought(s.vs))
+        self.assertFalse(s.page_data()["vs"]["hidden"])
+
+    def test_the_engines_bring_is_hidden_until_start(self):
+        s = session()
+        data = s.page_data()["vs"]
+        self.assertEqual((data["bring"], data["hidden"]), ([], True))
+
+    def test_start_plays_the_searched_bring_by_the_play_rule_and_keeps_what_it_thought(self):
+        s = session()
+        start = s.start({"bring": [1, 0, 3, 4], "seed": 1})["game"]
+        thought = start["preview"]
+        self.assertEqual(thought["iterations"], 300)
+        self.assertEqual(len(thought["top"]), 6)
+        self.assertEqual([m["name"].lower() for m in start["nodes"][0]["board"][1]], thought["played"]["bring"])
+        again = preview.solve_preview(*thought["teams"], iterations=300, seed=thought["seed"])
+        k, contending = slot.plays([c.p for c in again.cols], 1)
+        self.assertEqual(thought["played"]["contenders"], contending)
+        self.assertEqual(thought["played"]["p"], again.cols[k].p)
+
+    def test_it_searches_my_six_never_my_bring(self):
+        a, b = session(), session()
+        one = a.start({"bring": [1, 0, 3, 4], "seed": 1})["game"]
+        two = b.start({"bring": [0, 1, 2, 5], "seed": 1})["game"]
+        self.assertEqual(one["preview"]["played"], two["preview"]["played"])
+        a.drop(); b.drop()
+
+    def test_the_preview_call_keeps_the_search_for_the_same_six_and_drops_it_for_other_sixes(self):
+        s = session(preview_iterations=100)
+        first = s._ensure_preview(SIX)
+        self.assertIs(s._ensure_preview(SIX), first)
+        self.assertEqual(s.preview({"sets": SIX})["left"] in (0, 1), True)
+        other = s._ensure_preview(SIX[:5])
+        self.assertIsNot(other, first)
+        self.assertIsNone(s._ensure_preview(SIX[:5])["search"].result)         # a new search, not yet read
+        s._preview["search"].kill()
+
+    def test_a_record_replays_and_a_drifted_bring_is_reported(self):
+        s = session()
+        s.start({"bring": [1, 0, 3, 4], "seed": 1})
+        record = s.game.record
+        self.assertEqual(list(play.replay(record)), [])
+        record["preview"] = {**record["preview"], "played": {**record["preview"]["played"], "bring": ["x", "y", "z", "w"]}}
+        with self.assertRaisesRegex(ValueError, "drifted"):
+            list(play.replay(record))
+
+    def test_the_command_has_a_preview_flag(self):
+        from champions.explore import play_cli
+        self.assertEqual(play.PREVIEW, 30.0)
+        with self.assertRaises(SystemExit):
+            play_cli.main(["--case", "play-hint", "--preview", "-1"])
+
+
+if __name__ == "__main__":
+    unittest.main()

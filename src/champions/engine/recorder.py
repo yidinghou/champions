@@ -126,15 +126,18 @@ def record_start(teams, seed=0, format="doubles"):
     return Opening(battle, before, tape.frames, tape.groups)
 
 
-def record_turn(battle, choices, seed=None, hold=None):
+def record_turn(battle, choices, seed=None, hold=None, rng=None, order=None, sends=None):
     """Play one turn of `choices` on a recording copy of `battle`. seed: the turn's luck; None uses a copy of the
     battle's own. Returns (the battle after the turn, the frames, {group number: its kind}). `battle` is untouched.
 
     A frame is {kind, text, data, group, state}; a `move` frame adds `targets` [{mon, outcome}]. A group is `start`,
     `action` (a move and everything it causes; a Mega Evolution shares its move's), `residual` or `replace`.
     hold: a side that chooses its own replacements (see `game.request_replacements`).
+    rng: the dice to use (a real game's record); order: [(side, slot)] in the order they acted, if told.
     """
-    after = battle.clone(rng=Rng(seed) if seed is not None else None, record=True)
+    after = battle.clone(rng=rng if rng is not None else Rng(seed) if seed is not None else None, record=True)
+    after.told_order = order
+    after.told_sends, after.sends = sends, []
     tape = _Tape(after)
     after_mega = False
     originals = {(game, "run_action"): game.run_action, (game, "run_residuals"): game.run_residuals,

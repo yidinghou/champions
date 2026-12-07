@@ -1,0 +1,189 @@
+"""Saved games (spec 020): every game I play is written when it ends, and `champions games` reads them back. A game's file
+is the record it can be replayed from, with what MCTS thought each turn."""
+from __future__ import annotations
+
+import datetime
+import json
+import re
+import subprocess
+from pathlib import Path
+
+from ..engine.actions import from_dict
+from ..engine.replay import restore
+from . import api, cases, real
+
+ROOT_DIR = Path(__file__).resolve().parents[3]
+RUNS = ROOT_DIR / "runs" / "play"
+SURPRISE = 0.3          # the value moved toward me by this much over one turn
+VERSION = 1
+
+
+def label(views):
+    """A pair's words, as the page writes them."""
+    out = []
+    for v in views:
+        if v.get("switch"):
+            out.append(f"{v['mon']} ⇄ {v['switch']}")
+            continue
+        text = f"{v['mon']}{' (Mega)' if v.get('mega') else ''} {v['move']}"
+        if v.get("target"):
+            text += f" → {v['target']}"
+        if v.get("pivot"):
+            text += f", sending in {v['pivot']}"
+        out.append(text)
+    return " + ".join(out)
+
+
+def _slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "team"
+
+
+def _commit():
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT_DIR, capture_output=True, text=True,
+                              timeout=5).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def replays_to_the_same_end(record, final_snap):
+    """Does the record, played again from its opening, end where the game ended? No search is rerun: only the choices."""
+    from .play import turn_seed
+    from ..engine.recorder import record_start
+    opening = cases.build(record["teams"], turn_seed(record["seed"], 0), "the record", record_start)
+    battle = opening.battle
+    for turn in record["turns"]:
+        reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
+        if reply["replace"] is not None:
+            if "replace" not in turn:
+                return False
+            reply = api.replace(restore(reply["state"]), 0, turn["replace"])
+        battle = restore(reply["state"])
+    return battle.winner is not None and reply["state"] == final_snap
+
+
+def file_for(play, game, winner, started):
+    """The file's name: when the game started, the teams, a case's name and the result."""
+    result = {0: "won", 1: "lost"}.get(winner, "drew")
+    mine = _slug(Path(play.team_path).stem if not play.case else (play.team.get("name") or "team"))
+    theirs = _slug(re.sub(r"^\d+-", "", Path(play.vs_path).stem))
+    case = f"-case-{_slug(play.case['_name'])}" if play.case else ""
+    return f"{started:%Y-%m-%d-%H%M}-{mine}-vs-{theirs}{case}-{result}.json"
+
+
+def save(play, game, directory=None):
+    """Write the finished game. Returns {at: path} or {error: why}; it never raises."""
+    try:
+        node = game.nodes[-1]
+        winner = node["winner"]
+        record = game.record
+        if not replays_to_the_same_end(record, game.snaps[-1]):
+            return {"error": "the record doesn't play again to the same end, so it was not saved"}
+        started = datetime.datetime.fromtimestamp(game.started)
+        out = Path(directory) if directory else RUNS
+        out.mkdir(parents=True, exist_ok=True)
+        path = out / file_for(play, game, winner, started)
+        data = {"version": VERSION, "format": "doubles", "seed": record["seed"], "teams": record["teams"],
+                "turns": record["turns"],
+                "title": f"{play.team.get('name') or 'My team'} against {play.vs.get('name') or 'MCTS'}"
+                         + (" (a real opponent)" if getattr(game, "real", False) else ""),
+                "look_for": play.case["look_for"] if play.case else [],
+                "analysis": game.analysis,
+                "play": {"me": 0, "team": play.team.get("name"), "team_file": play.shown_team(), "vs": play.vs.get("name"),
+                         "case": play.case["_name"] if play.case else None,
+                         "sixes": [play.team["team"], play.vs["team"]], "bring": game.bring, "engine": "per-slot",
+                         "preview": game.preview, "floor": play.floor, "cap_mb": play.cap_mb, "iterations": play.iterations,
+                         "commit": _commit(), "started": started.isoformat(timespec="seconds"),
+                         "ended": datetime.datetime.now().isoformat(timespec="seconds"), "winner": winner,
+                         "result": {0: "won", 1: "lost"}.get(winner, "drew"), "turns": len(record["turns"]),
+                         "each_turn": [{"replace": t.get("replace"), "hints": t.get("hints", []),
+                                        "preplayed": bool(t.get("preplayed")), "log": n["log"]}
+                                       for t, n in zip(record["turns"], [n for n in game.nodes if n.get("mine")])]}}
+        path.write_text(json.dumps(data, ensure_ascii=False))
+        return {"at": str(path.relative_to(ROOT_DIR)) if path.is_relative_to(ROOT_DIR) else str(path)}
+    except Exception as e:                      # a failure to save must not lose the finished game on screen
+        return {"error": f"couldn't save the game: {type(e).__name__}: {e}"}
+
+
+# ---- the report ----
+
+def load(directory=None):
+    out = []
+    for path in sorted(Path(directory or RUNS).glob("*.json")):
+        try:
+            data = json.loads(path.read_text())
+            if data.get("version") == VERSION and "play" in data:
+                out.append((path, data))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def surprises(data):
+    """[(turn, value before, value after)]: the turns after which MCTS's value moved toward me by SURPRISE or more. Only
+    the turns the game searched itself count; the last turn is judged against how the game ended."""
+    searched = [a for a in data["analysis"] if a]
+    values = [(a["turn"], a["value"]) for a in searched]
+    end = {"won": 1.0, "lost": -1.0}.get(data["play"]["result"], 0.0)
+    out = []
+    for k, (turn, value) in enumerate(values):
+        nxt = values[k + 1][1] if k + 1 < len(values) else end
+        if nxt - value >= SURPRISE - 1e-12:
+            out.append((turn, value, nxt))
+    return out
+
+
+def drifted(data, search=None):
+    """The first turn of the game whose search, rerun at its count, no longer gives what was saved; None if it replays
+    exactly. A game another engine played can't be rerun."""
+    from . import play as play_mod
+    if data["play"]["engine"] != "per-slot":
+        return "not rerun"
+    saved = {a["turn"]: a for a in data["analysis"] if a}
+    record = {k: data[k] for k in ("seed", "teams", "turns")}
+    record["preview"] = data["play"].get("preview")
+    try:
+        for turn, (reply, result) in zip(data["turns"], play_mod.replay(record, **({"search": search} if search else {}))):
+            if result is None:
+                continue
+            a = saved.get(turn["turn"])
+            if a is None or abs(result.value - a["value"]) > 1e-9:
+                return turn["turn"]
+    except ValueError:
+        return 0
+    return None
+
+
+def report(directory=None, replay=False, out=print):
+    games = load(directory)
+    if not games:
+        out(f"no saved games in {directory or RUNS}")
+        return 0
+    order = sorted(games, key=lambda g: (g[1]["play"]["result"] != "won", g[1]["play"]["started"]))
+    won = sum(1 for _, d in games if d["play"]["result"] == "won")
+    lost = sum(1 for _, d in games if d["play"]["result"] == "lost")
+    out(f"{len(games)} games: {won} won, {lost} lost, {len(games) - won - lost} drawn")
+    for path, data in order:
+        p = data["play"]
+        out(f"\n{path.name}  ({p['result']}, {p['turns']} turns, {p['team']} vs {p['vs']})")
+        marks = surprises(data)
+        for turn, before, after in marks:
+            a = next(x for x in data["analysis"] if x and x["turn"] == turn)
+            out(f"  surprise after turn {turn}: value {before:+.2f} → {after:+.2f}; you played {a.get('mine_label', '?')}")
+        if not marks:
+            out("  no surprises")
+        if replay:
+            d = drifted(data)
+            out("  replays exactly" if d is None else "  not rerun (another engine played it)" if d == "not rerun"
+                else f"  drifted at turn {d}")
+    return 0
+
+
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(prog="champions games", description="Read the games saved in runs/play: won and lost, and "
+                                 "the turns where MCTS was surprised.")
+    ap.add_argument("--dir", help="the folder of saved games (default runs/play)")
+    ap.add_argument("--replay", action="store_true", help="replay every game and rerun each turn's search at its count")
+    args = ap.parse_args(argv)
+    raise SystemExit(report(args.dir, args.replay))

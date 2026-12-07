@@ -6,7 +6,8 @@ Pokemon are [side, team index]. The page computes no battle rule: it only moves 
 """
 from __future__ import annotations
 
-from . import labels
+from . import decisions, labels
+from .effects_table import move_effects
 from .pretty import HIDDEN_VOLATILES
 from .teams import moves_data
 
@@ -102,7 +103,9 @@ class _Turn:
             self.close()
             info = move_view(data["move"], None)
             step = self.add({"k": "move", "user": mon, "move": {k: info[k] for k in ("move", "type", "cat", "bp")},
-                             "hits": [], "self": [], "notes": []}, state)
+                             "hits": [], "self": [], "notes": [], "effects": []}, state)
+            if move_effects(data["move"]).get("protect") in decisions.SELF_SHIELDS:
+                step["guard"] = True                            # the page draws a shield
             self.move = {"step": step, "frame": frame, "faints": []}
         elif kind == "switch":
             self.close()
@@ -163,6 +166,9 @@ class _Turn:
             return
         if kind in ("item", "ability"):
             self.cause = data.get(kind)
+            if mon is not None:                                 # a held item or ability going off after the hit
+                step["effects"].append({"mon": mon, "text": frame["text"]})
+                return
         step["notes"].append(frame["text"])
 
     def entry_boost(self, frame, mon):
@@ -187,8 +193,12 @@ class _Turn:
                 why = labels.cause_label(cause) if cause else "drain" if key == "heal" else "damage"
                 self.move["step"]["self"].append({key: data["amount"], "why": why})
             else:
-                h = self.hit(mon)
-                h[key] = h.get(key, 0) + data["amount"]
+                effect = next((e for e in reversed(self.move["step"]["effects"]) if e["mon"] == mon and key not in e), None)
+                if effect:                                      # a berry's heal belongs to the berry's own line
+                    effect[key] = data["amount"]
+                else:
+                    h = self.hit(mon)
+                    h[key] = h.get(key, 0) + data["amount"]
             return
         self.ability = None
         if not cause:

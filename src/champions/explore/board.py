@@ -16,6 +16,7 @@ from ..engine.teams import moves_data
 
 ICONS = Path(__file__).resolve().parents[3] / "sources" / "icons"
 TYPEICONS = ICONS.parent / "typeicons"
+ITEM_ICONS = ICONS.parent / "itemicons"
 SPREAD_FOES = ("allAdjacentFoes", "randomNormal")
 PICKS_TARGET = ("normal", "any", "adjacentFoe", "adjacentAllyOrSelf")
 STAT_KEYS = ("hp", "atk", "def", "spa", "spd", "spe")
