@@ -328,7 +328,7 @@ svg.ov { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflo
 .fd { position: relative; height: 390px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); --halo: var(--panel);
       background: linear-gradient(180deg, color-mix(in srgb, var(--foe) 9%, var(--panel)), var(--panel) 50%, color-mix(in srgb, var(--me) 9%, var(--panel))); }
 .fd .frow { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: min(90px, 6%); z-index: 1; }
-.fd .frow.foe { top: 22px; } .fd .frow.me { bottom: 22px; }
+.fd .frow.foe { top: 22px; transform: translateX(8%); } .fd .frow.me { bottom: 22px; transform: translateX(-8%); }   /* theirs a little right, mine a little left */
 .fslot { width: min(172px, 46%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .fslot.me { --sidec: var(--me); } .fslot.foe { --sidec: var(--foe); }
 .fslot.vacant .plate, .fslot.vacant .spr, .fslot.vacant .pop { visibility: hidden; }
@@ -344,8 +344,8 @@ svg.ov { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflo
 .fslot img.spr { position: relative; width: 88px; height: 88px; image-rendering: pixelated; }
 .hpb { height: 7px; border-radius: 4px; background: var(--track); overflow: hidden; position: relative; margin-top: 3px; }
 .hpb i { position: absolute; left: 0; top: 0; bottom: 0; } .hpb .lag { background: var(--bad); opacity: .85; }
-.fd .bench { position: absolute; display: flex; gap: 6px; z-index: 1; }
-.fd .bench.foe { top: 10px; right: 12px; } .fd .bench.me { bottom: 10px; left: 12px; }
+.fd .bench { position: absolute; display: flex; flex-direction: column; gap: 4px; z-index: 1; }
+.fd .bench.foe { right: 8px; top: 8px; } .fd .bench.me { left: 8px; bottom: 8px; }   /* mine low on the left, theirs high on the right */
 .fd .bench .lab { font-size: 10px; color: var(--muted); align-self: center; }
 .bmini { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 4px; border-radius: 8px;
          background: var(--panel); border: 1px solid var(--line); }
@@ -353,6 +353,8 @@ svg.ov { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflo
 .bmini .mb { width: 35px; height: 4px; background: var(--track); border-radius: 2px; overflow: hidden; }
 .bmini .mb i { display: block; height: 100%; }
 .bmini.down { opacity: .35; filter: grayscale(1); }
+.bmini.off { opacity: .4; filter: grayscale(1); } .bmini.off .mb { visibility: hidden; }
+.bmini.on { box-shadow: 0 0 0 2px var(--sidec, var(--ink)); }
 .banner { margin-top: 10px; min-height: 46px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px;
           display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; font-weight: 600; }
 .banner .n { font-size: 11px; color: var(--muted); font-weight: 700; margin-right: 4px; }

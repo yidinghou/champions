@@ -1,9 +1,10 @@
 // The play page at /new. It draws what the server holds (GET /api/play) and sends my picks; it works out no battle rule:
 // the menu, the legal pairs, how effective a move is, why one can't be chosen, who comes in, and what the engine did all
 // come from the server.
-import {$, D, esc, num, sprite, spriteSrc, moveChip} from './chips.js';
+import {$, D, esc, num, sprite, spriteSrc, moveChip, tyIcon, typeColor} from './chips.js';
 import {monCard, DIE} from './board.js';
 import {Player, playerKey} from './player.js';
+import {roster} from './field.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
@@ -62,18 +63,33 @@ const waiting = () => {
   const left = Math.ceil((G.previewEnd - Date.now()) / 1000);
   return G.busy === 'Starting…' && D.vs.hidden && left > 0 ? ` · MCTS is still choosing its four (${left} s)` : '';
 };
+const STAT = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
+function natureChips(nature) {                 // the nature's name, then the stat it raises and the one it lowers
+  const ud = D.catalog.natures[nature];
+  if (!ud) return `<span class="nat">${esc(nature)}</span>`;
+  return `<span class="nat">${esc(nature)}</span><span class="ud"><b class="up">&#9650; ${STAT[ud[0]]}</b><b class="dn">&#9660; ${STAT[ud[1]]}</b></span>`;
+}
+function teamTile(m, badge, cls, attr = '') {  // one Pokémon as a team-preview tile: name and types, ability and nature, four moves, and its picture with its item
+  const moves = [0, 1, 2, 3].map(k => { const mv = m.moves[k];
+    return mv ? `<span class="tm ${mv.bad ? 'bad' : ''}" style="--ty:${typeColor(mv.type)}"><span class="ti">${tyIcon(mv.type) || ''}</span>${esc(mv.move)}</span>` : '<span class="tm empty"></span>'; }).join('');
+  return `<div class="pvt ${cls}" ${attr}>${badge}
+    <div class="tl-head"><b>${esc(m.name)}</b><span class="tys">${m.types.map(t => `<span class="tyd" style="background:${typeColor(t)}" title="${esc(t)}">${tyIcon(t)}</span>`).join('')}</span></div>
+    <div class="tl-sub"><span class="abil">${esc(m.ability)}</span>${natureChips(m.set.nature)}</div>
+    <div class="tl-body"><div class="tl-moves">${moves}</div>
+      <div class="tl-pic">${sprite(m.species)}<span class="tl-item">${m.set.item ? `<img src="/itemicon/${encodeURIComponent(m.set.item)}.png" alt="" onerror="this.remove()">` : ''}${m.item ? esc(m.item) : 'no item'}</span></div></div></div>`;
+}
 function teamScreen() {
   const {cards, sets, problems} = D.team, ready = G.bring.length === 4, full = G.bring.length >= 4;
   const mine = cards.map((m, i) => {
     const n = G.bring.indexOf(i) + 1;
     const badge = n ? `<span class="bnum on" data-bring="${i}" title="click to take it out">${n}</span>`
       : `<span class="bnum off" data-bring="${i}">${full ? 'not bringing' : 'bring'}</span>`;
-    return monCard(m, m, 0, null, null, {s: 0, i}, {badge, cls: `${n ? 'bringing' : full ? 'out' : ''} ${m.broken ? 'brokenmon' : ''}`});
+    return teamTile(m, badge, `me ${n ? 'bringing' : full ? 'out' : ''} ${m.broken ? 'brokenmon' : ''}`, `data-s="0" data-i="${i}"`);
   }).join('');
   const theirs = D.vs.cards.map((m, i) => {
-    if (D.vs.hidden || G.real) return monCard(m, m, 1, null, null, null, {badge: '', cls: ''});
+    if (D.vs.hidden || G.real) return teamTile(m, '', 'foe');
     const n = D.vs.bring.indexOf(i) + 1;
-    return monCard(m, m, 1, null, null, null, {badge: n ? `<span class="bnum foe on">${n}</span>` : '<span class="bnum foe off">not bringing</span>', cls: n ? 'foebring' : 'out'});
+    return teamTile(m, n ? `<span class="bnum foe on">${n}</span>` : '<span class="bnum foe off">not bringing</span>', `foe ${n ? 'foebring' : 'out'}`);
   }).join('');
   const names = D.vs.bring.map(i => D.vs.cards[i].name);
   const lead = names.length === 4 ? `${names[0]} and ${names[1]} to lead, then ${names[2]} and ${names[3]}` : joinNames(names);
@@ -82,7 +98,7 @@ function teamScreen() {
   const why = G.busy || (problems.length ? '' : ready ? '' : 'Bring 4 of your Pokémon.');
   return `<div class="card" data-rate="team screen"><h2>Your team and who you bring</h2>
     ${problems.length ? `<div class="problems">${problems.map(p => `<div>${esc(p)}</div>`).join('')}</div>` : ''}
-    <div class="boards"><div><div class="side-head"><div class="side-title me">You · ${esc(D.team.name)} <span class="tag">${esc(D.team.path)}</span></div></div>
+    <div class="boards tiles"><div><div class="side-head"><div class="side-title me">You · ${esc(D.team.name)} <span class="tag">${esc(D.team.path)}</span></div></div>
       <p class="brings">${esc(under)}</p>${mine}</div>
       <div><div class="side-head"><div class="side-title foe">MCTS · ${esc(D.vs.name)}</div></div>
       <p class="brings">${G.real ? 'A real game: say who they led with once it starts. Their back two stay ? until they come in.' : D.vs.hidden ? 'MCTS is choosing its four.' : `MCTS brings: <b>${esc(lead)}</b>`}</p>${theirs}</div></div>
@@ -224,8 +240,10 @@ function effChip(s, id) {
   const eff = now().eff[s][id];
   if (!eff) return '';
   const cls = x => (x === 0 ? 'zero' : x > 1 ? 'up' : x < 1 ? 'down' : '');
-  if (eff.every(e => e.x === eff[0].x)) return `<span class="eff ${cls(eff[0].x)}">${xText(eff[0].x)}</span>`;
-  return eff.map(e => `<span class="eff ${cls(e.x)}" title="${esc(foeName(e.i))}">${xText(e.x)}</span>`).join(' ');
+  return eff.map(e => {
+    const f = last().board[1][e.i] || {};
+    return `<span class="eff ${cls(e.x)}" title="${esc(f.name || '')}: ${xText(e.x)} damage">${f.species ? sprite(f.species) : ''}${esc(f.name || '')} ${xText(e.x)}</span>`;
+  }).join(' ');
 }
 const foeName = i => (last().board[1][i] || {}).name || '';
 function pickMove(s, gi) {
@@ -267,7 +285,7 @@ function showAim() {
 }
 
 let keyN = 0;
-const keyed = html => { keyN++; return html.replace('<!--k-->', `<span class="key">${keyN}</span>`); };
+const keyed = html => { keyN++; return html.replace('<!--k-->', `<kbd class="key">${keyN}</kbd>`); };
 function slotPanel(s) {
   keyN = 0;
   const who = menu(s)[0].view.mon, user = menu(s)[0].view.user, tab = G.tab[s] || 'fight';
@@ -301,7 +319,7 @@ function slotPanel(s) {
   const tabs = G.step ? `<button class="btn ghost sm" data-act="cancel">&larr; back</button>`
     : `<span class="tabs"><button class="${tab === 'fight' ? 'on' : ''}" data-act="tab" data-s="${s}" data-v="fight">Fight</button><button class="${tab === 'switch' ? 'on' : ''}" data-act="tab" data-s="${s}" data-v="switch">Switch</button></span>`;
   const other = slots() > 1 ? `<button class="btn ghost sm" data-act="other" title="the other Pokémon (Tab)">Tab: other</button>` : '';
-  return `<h3>What will ${esc(who)} do?</h3><div class="cmd" style="align-items:center">${tabs}${G.step ? '' : mega}${other}</div>${body}`;
+  return `<h3>What will ${esc(who)} do?</h3><div class="cmdbar">${tabs}${G.step ? '' : mega}${other}</div>${body}`;
 }
 function picksLine() {
   return G.picks.map((k, s) => (k == null ? '' : `<div class="pk"><span>${esc(slotText(menu(s)[k].view))}</span><button data-act="change" data-s="${s}">change</button></div>`)).join('') + summaryLine();
@@ -561,6 +579,11 @@ function battleScreen() {
     <p class="keys">Keys: a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S and M press Fight, Switch and Mega</p></div>
     </div>${matrixCard()}</div>`;
 }
+function setRoster() {                         // the six of each side, and who has shown up so far
+  roster.sides = [D.team.sets.map(s => s.species), D.vs.sets.map(s => s.species)];
+  roster.seen = [new Set(), new Set()];
+  for (const n of nodes()) for (const b of [n.before, ...n.steps.map(st => st.board)]) [0, 1].forEach(s => b[s].forEach(m => { if (m.active) roster.seen[s].add(m.species); }));
+}
 function paintChoose() {                       // the choose window lives under the field, in the player's own box
   let box = $('#choose');
   if (!box) {
@@ -574,6 +597,7 @@ function paintChoose() {                       // the choose window lives under 
 let drawn = null;
 function render() {
   $('#top').innerHTML = topBar();
+  if (G.game) setRoster();
   if (!G.game) { drawn = null; player = null; $('#view').innerHTML = teamScreen(); paintRatings(); return; }
   if (drawn !== 'battle') {
     $('#view').innerHTML = battleScreen();
@@ -693,7 +717,7 @@ document.addEventListener('click', e => {
   if (G.game) return;
   const bring = e.target.closest('[data-bring]');
   if (bring) return toggleBring(+bring.dataset.bring);
-  const card = e.target.closest('.mon-card.click');
+  const card = e.target.closest('.pvt[data-i]');
   if (card && !G.busy && card.dataset.s === '0') toggleBring(+card.dataset.i);
 });
 addEventListener('keydown', e => {

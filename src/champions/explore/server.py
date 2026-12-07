@@ -17,6 +17,7 @@ FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/jav
 BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
 MAX_BODY = 20_000_000               # a request can carry a rating's markdown
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
+ITEM_ICON = re.compile(r"^/itemicon/([a-z0-9]+)\.png$")
 FEEDBACK = Path(__file__).resolve().parents[3] / ".tmp" / "ui-feedback.md"
 
 
@@ -121,6 +122,8 @@ def make_handler(app):
                 elif path.startswith("/static/") and path[len("/static/"):] in FILES:
                     name = path[len("/static/"):]
                     self._send(200, (STATIC / name).read_bytes(), FILES[name] + "; charset=utf-8")
+                elif (item := ITEM_ICON.match(path)) and (board.ITEM_ICONS / f"{item.group(1)}.png").is_file():
+                    self._send(200, (board.ITEM_ICONS / f"{item.group(1)}.png").read_bytes(), "image/png", "max-age=86400")
                 elif icon and (board.ICONS / f"{icon.group(1)}.png").is_file():
                     self._send(200, (board.ICONS / f"{icon.group(1)}.png").read_bytes(), "image/png", "max-age=86400")
                 else:

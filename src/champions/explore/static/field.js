@@ -6,6 +6,8 @@ import {seg, arrowsOf, boostText, hpColor} from './pose.js';
 import {arenaLayers, drawArena} from './weather.js';
 
 const NS = 'http://www.w3.org/2000/svg';
+// the six of each side, for the strips down the field's edges: roster.sides [[species]] and roster.seen [Set of species]
+export const roster = {sides: [[], []], seen: [new Set(), new Set()]};
 export const chipOf = (board, [s, i], mini = true) =>
   monChip(board[s][i].name, board[s][i].species, s).replace('chip mon', mini ? 'chip mon mini' : 'chip mon');
 const boostChips = b => Object.entries(b || {}).filter(([, v]) => v)
@@ -125,13 +127,17 @@ export class Field {
       setPop(q.pop, m.pop);
     }
     [0, 1].forEach(s => {
-      const label = '<span class="lab">bench</span>';
-      const minis = T.boards[k][s].map((_, i) => i).filter(i => !P.slots[s].includes(i)).map(i => {
-        const m = P[s + ',' + i], f = m.hp / m.m.max;
-        return `<span class="bmini ${m.fade >= 1 || m.hp <= 0 ? 'down' : ''}" title="${esc(m.m.name)}">${sprite(m.m.species)
+      const board = T.boards[k][s], here = Object.fromEntries(board.map((m, i) => [m.species, i]));
+      board.forEach((m, i) => { if (P.slots[s].includes(i)) roster.seen[s].add(m.species); });
+      const six = roster.sides[s].length ? roster.sides[s] : board.map(m => m.species);
+      const minis = six.map(species => {
+        const i = here[species], m = i == null ? null : P[s + ',' + i];
+        if (!m || !roster.seen[s].has(species) && s) return `<span class="bmini off" title="${i == null ? 'not brought' : 'not seen yet'}">${sprite(species)}<span class="mb"></span></span>`;
+        const f = m.hp / m.m.max, on = P.slots[s].includes(i);
+        return `<span class="bmini ${m.fade >= 1 || m.hp <= 0 ? 'down' : ''} ${on ? 'on' : ''}" title="${esc(m.m.name)}">${sprite(species)
           }<span class="mb"><i style="width:${f * 100}%;background:${hpColor(f)}"></i></span></span>`;
       }).join('');
-      setHtml(this.box.querySelector(`.bench.${SIDE[s]}`), s ? minis + label : label + minis);
+      setHtml(this.box.querySelector(`.bench.${SIDE[s]}`), minis);
     });
     if (this.key !== k) { this.key = k; this.wires = this.layout(arrowsOf(st), P); }
     if (this.wires) this.wires.set(P.draw);
