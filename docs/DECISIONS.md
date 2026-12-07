@@ -382,3 +382,16 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - **The record keeps** `real` {told, order, sends, unseen} per turn, so a saved real game replays from what I said (020).
 - **Not built:** the order rows saying "↑ priority +4" for a move that went ahead by itself, and a Pokémon of theirs coming in
   through a pivot, Roar or Red Card asking the first-time-out question.
+
+## 048 · Nobody sees where a charge is aimed: not MCTS, and not my record of a real game
+
+- **The search can't read an aim.** At the root of the per-slot search, each iteration draws the aim of every pending charge at
+  random among the foes' two slots and plays the release there (`slot::hide_aims`). The draw is made only when a Pokémon at the
+  root is charging at a foe and two foes stand, so any other search draws nothing extra. MCTS's play, its live table and the
+  hint are the same whichever foe the charge was aimed at (a gate check, exact).
+- **A real game's record.** A charge of theirs that starts this turn has `charges: true` in its menu view and one option, with
+  no target; it reads "(aim unseen)" on its card, in the log and in the last card. When it is released, the record's draws
+  start with one `pick` per release with two of mine standing: `aim|THEIR SLOT`, value my slot (the left one until told),
+  options my slots by name. `told` takes `aim|SLOT: MY SLOT` and refuses anything else under `aim|` in words. The saved turn
+  keeps the aim in their choice's target, not in `told`, and replay holds the charge there.
+- Not done: hiding the aim from the tree below the root, MCTS's own charge from me, aims at an ally.

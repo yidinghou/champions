@@ -2,7 +2,9 @@
 the engine replays that, forced. This is the server's half: what is asked, and what the engine makes of what I said."""
 from __future__ import annotations
 
+from ..engine import arena
 from ..engine.actions import Move, Switch, from_dict
+from ..engine.effects_table import move_effects
 from ..engine.replay import restore
 from ..engine.rng import TellingRng
 from ..solver.actions import refusal, slot_choices
@@ -43,12 +45,32 @@ def play_recorded(battle, turn, seed):
     """One recorded turn played again: the choices of both sides, and for a real game's turn what I told (its dice, the
     order it happened in and who was sent in). Returns the step reply."""
     choices = [from_dict(d) for d in turn["row"]] + [from_dict(d) for d in turn["col"]]
+    for c in choices:                                      # a release's aim was told when it hit: the charge is held there
+        mon = battle.mon(c.side, c.slot)
+        if c.side == 1 and isinstance(c, Move) and mon is not None and "charging" in mon.volatiles and c.target:
+            mon.volatiles["charging"]["target"] = list(c.target)
     told = turn.get("real")
     if not told:
         return api.play(battle, choices, seed, hold=0)
     return api.play(battle, choices, seed, hold=0, rng=TellingRng(told["told"]),
                     order=[tuple(o) for o in told["order"]] or None,
                     sends={int(k): v for k, v in told["sends"].items()})
+
+
+def starts_charge(battle, choice):
+    """Does this choice start a charge now: a charge move, not the release of one, that this weather doesn't skip?"""
+    if not isinstance(choice, Move):
+        return False
+    user = battle.mon(choice.side, choice.slot)
+    entry = move_effects(choice.move).get("charge")
+    if not entry or "charging" in user.volatiles:
+        return False
+    return not (entry.get("skip") and arena.weather_for(battle, user) == entry["skip"])
+
+
+def releases(battle, side=1):
+    """[(slot, mon)] of `side` releasing a charge this turn."""
+    return [(slot, m) for slot, m in battle.sides[side].alive_active() if "charging" in m.volatiles]
 
 
 class RealMixin:
@@ -124,6 +146,21 @@ class RealMixin:
         for options in per:
             seen, out = set(), []
             for c in options:
+                if starts_charge(battle, c):                    # nobody sees where it is aimed: one option, with no target
+                    key = ("charge", c.move, c.mega)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    out.append({"choice": c.to_dict(), "view": {**_view(battle, c), "target": None, "target_side": None,
+                                                                "target_species": None, "charges": True}})
+                    continue
+                if isinstance(c, Move) and c.pivot_to in g.unseen:          # a pivot sending in one not seen: one option
+                    key = ("pivot", c.move, c.target, c.mega)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    out.append({"choice": c.to_dict(), "view": {**_view(battle, c), "pivot": "a Pokémon not seen yet", "pivot_to": None}})
+                    continue
                 if isinstance(c, Switch) and c.to in g.unseen:
                     if "unseen" in seen:
                         continue
@@ -170,19 +207,43 @@ class RealMixin:
         told = request.get("told") or {}
         if not isinstance(told, dict):
             raise api.ApiError("told is a map of what happened")
+        for key in told:
+            if key.startswith("aim|") and not (key[4:].isdigit() and told[key] in (0, 1)):
+                raise api.ApiError(f"{key}: an aim is told as my slot, 0 or 1")
         order = [tuple(o) for o in request.get("order") or []]
         sends = {int(k): v for k, v in (request.get("sends") or {}).items()}
         return battle, theirs, told, order, sends
 
+    def _aims(self, battle, theirs, told):
+        """The aim of each release of theirs with two of mine to choose from: the choice's target and the charge's own are set to
+        the aim I told (the left one until I do). Returns the aim draws for the page."""
+        mine = [slot for slot, _ in battle.sides[0].alive_active()]
+        draws = []
+        if len(mine) < 2:
+            return draws
+        for slot, m in releases(battle):
+            aim = int(told.get(f"aim|{slot}", mine[0]))
+            m.volatiles["charging"]["target"] = [0, aim]
+            for k, c in enumerate(theirs):
+                if isinstance(c, Move) and c.slot == slot:
+                    theirs[k] = Move(c.side, c.slot, c.move, (0, aim), mega=c.mega, pivot_to=c.pivot_to)
+            from .play import species_name
+            draws.append({"key": f"aim|{slot}", "user": m.ref, "target": None, "kind": "pick", "text": "Aimed at", "value": aim,
+                          "told": f"aim|{slot}" in told,
+                          "options": [{"slot": sl, "name": species_name(battle.sides[0].mon_at(sl).species)} for sl in mine]})
+        return draws
+
     def _run(self, request):
         g = self.game
         battle, theirs, told, order, sends = self._said(request)
-        rng = TellingRng(told)
+        aims = self._aims(battle, theirs, told)
+        rng = TellingRng({k: v for k, v in told.items() if not k.startswith("aim|")})
         seed = self._turn_seed(g.seed, battle.turn + 1)
         try:
             reply = api.play(battle, list(g.pending) + theirs, seed, hold=0, rng=rng, order=order or None, sends=sends)
         except ValueError as e:
             raise api.ApiError(str(e)) from None
+        rng.draws[:0] = aims
         return battle, theirs, rng, order, sends, reply
 
     def expect(self, request):
@@ -213,6 +274,14 @@ class RealMixin:
             out.append({"roll": roll, "hp": mon.hp if mon else None, "max": mon.max_hp if mon else None})
         return out
 
+    def _their_view(self, battle, choice):
+        """How their choice reads: a charge that starts this turn has no target, since nobody sees where it is aimed."""
+        from .play import _view
+        view = _view(battle, choice)
+        if starts_charge(battle, choice):
+            view.update(target=None, target_side=None, target_species=None, charges=True)
+        return view
+
     def _first_out(self, battle, reply):
         """Their Pokémon not seen before that came onto the field this turn: [{team index, slot}]."""
         g = self.game
@@ -238,7 +307,8 @@ class RealMixin:
         seen = [i for i in sorted(g.unseen) if reply["after"][1][i].get("active")]
         g.unseen -= set(seen)
         node = self._node(reply, mine={"choices": [c.to_dict() for c in mine], "view": [_view(battle, c) for c in mine]},
-                          engine={"choices": [c.to_dict() for c in theirs], "view": [_view(battle, c) for c in theirs],
+                          engine={"choices": [c.to_dict() for c in theirs],
+                                  "view": [self._their_view(battle, c) for c in theirs],
                                   "p": result.cols[col].p if col is not None else None, "contenders": None,
                                   "real": True, "moved": col is not None},
                           thought={"seconds": running.seconds, "iterations": result.iterations, "tree_mb": running.tree_mb,

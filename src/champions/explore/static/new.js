@@ -21,7 +21,7 @@ async function api(path, body) {
 // ---- words ----
 export function slotText(v) {
   if (v.switch) return `${v.mon} ⇄ ${v.switch}`;
-  return `${v.mon}${v.mega ? ' (Mega)' : ''} ${v.move}${v.target ? ` → ${v.target}` : ''}${v.pivot ? `, sending in ${v.pivot}` : ''}`;
+  return `${v.mon}${v.mega ? ' (Mega)' : ''} ${v.move}${v.target ? ` → ${v.target}` : ''}${v.charges ? ' (aim unseen)' : ''}${v.pivot ? `, sending in ${v.pivot}` : ''}`;
 }
 const comboText = views => views.map(slotText).join(' + ');
 const pctText = p => `${(p * 100).toFixed(1)}%`;
@@ -415,6 +415,7 @@ const unlockBtn = (undo) => `<div class="cmd">${undo ? `<button class="btn ghost
 function drawChip(d) {
   const mark = d.told ? 'told' : 'assumed';
   if (d.kind === 'chance') return `<span class="chip2 ${mark}" data-act="recflip" data-key="${esc(d.key)}" title="click to flip">${esc(d.text)}: ${d.value ? 'yes' : 'no'}</span>`;
+  if (d.kind === 'pick') return `<span class="chip2 ${mark}">${esc(d.text)}: ${d.options.map(o => `<button class="mini ${d.value === o.slot ? 'on' : ''}" data-act="recaim" data-key="${esc(d.key)}" data-n="${o.slot}">${esc(o.name)}</button>`).join('')}</span>`;
   if (d.kind === 'hits') return `<span class="chip2 ${mark}">${esc(d.text)}: ${[2, 3, 4, 5].map(n => `<button class="mini ${d.value === n ? 'on' : ''}" data-act="rechits" data-key="${esc(d.key)}" data-n="${n}">${n}</button>`).join('')}</span>`;
   const rolls = G.rec.rolls[d.key];
   const sel = rolls ? `<select data-act="recroll" data-key="${esc(d.key)}">${rolls.map(x => `<option value="${x.roll}" ${x.roll === d.value ? 'selected' : ''}>${x.hp}/${x.max} HP left (roll ${x.roll})</option>`).join('')}</select>` : `<button class="mini" data-act="recslider" data-key="${esc(d.key)}">set HP left…</button>`;
@@ -428,7 +429,7 @@ async function recAct(name, data) {
   else if (name === 'recsay') { r.theirs[+data.s] = +data.k; G.exp = null; }
   else if (name === 'recundo') { if (r.order.length > now().mine.filter(c => c.switch != null).length) r.order.pop(); G.exp = null; r.theirs = []; }
   else if (name === 'recflip') { const d = G.exp.draws.find(x => x.key === data.key); r.told[data.key] = !d.value; G.exp = null; }
-  else if (name === 'rechits') { r.told[data.key] = +data.n; G.exp = null; }
+  else if (name === 'rechits' || name === 'recaim') { r.told[data.key] = +data.n; G.exp = null; }
   else if (name === 'recroll') { r.told[data.key] = +data.value; G.exp = null; }
   else if (name === 'recsend') { r.sends[+data.slot] = +data.i; G.exp = null; }
   else if (name === 'recslider') {
@@ -654,7 +655,7 @@ const act = {
   leadpick({i}) { const k = G.leads.indexOf(+i); if (k >= 0) G.leads.splice(k, 1); else if (G.leads.length < 2) G.leads.push(+i); render(); },
   recmega: d => recAct('recmega', d), recmegadone: d => recAct('recmegadone', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
   recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), rechits: d => recAct('rechits', d), recsend: d => recAct('recsend', d),
-  recslider: d => recAct('recslider', d), recreveal: d => recAct('recreveal', d), recdone: recDone, mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); },
+  recslider: d => recAct('recslider', d), recaim: d => recAct('recaim', d), recreveal: d => recAct('recreveal', d), recdone: recDone, mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); },
   mega({s}) { G.mega[+s] = !G.mega[+s]; render(); },
   tab({s, v}) { G.tab[+s] = v; render(); },
   move({gi}) { pickMove(current(), +gi); },

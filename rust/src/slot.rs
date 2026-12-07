@@ -19,7 +19,7 @@ use crate::mcts::{self, node_key, playout, result, Settings};
 use crate::policy::slot_choices;
 use crate::rng::Random;
 use crate::search::choice_json;
-use crate::state::Battle;
+use crate::state::{Battle, Volatile};
 
 /// This process is running a per-slot search: a "peek" line reads this one's tables.
 pub static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -158,6 +158,36 @@ struct Tree {
     cells: Map<u32, (u64, f64)>,
 }
 
+/// Nobody on the other side sees where a charge is aimed (spec 022): at the root, each iteration draws the aim of every
+/// pending charge at random among the foes' two slots, so the search's choice is the same whichever foe it was aimed at.
+/// The draw is made only when a Pokémon there is charging at a foe and two foes stand: any other search draws nothing extra.
+fn hide_aims(b: &mut Battle, choices: &mut [Choice], rnd: &mut Random) {
+    for side in 0..2 {
+        let foes: Vec<usize> = (0..2).filter(|slot| b.at(1 - side, *slot).is_some_and(|w| !b.mon(w).fainted())).collect();
+        if foes.len() != 2 {
+            continue;
+        }
+        for slot in 0..2 {
+            let Some(who) = b.at(side, slot) else { continue };
+            let Some(Volatile::Charge { target: Some((target_side, _)), .. }) = b.mon(who).vol("charging") else { continue };
+            if *target_side != 1 - side {
+                continue;
+            }
+            let aim = Some((1 - side, foes[rnd.choice_index(foes.len())]));
+            if let Some(Volatile::Charge { target, .. }) = b.mon_mut(who).vol_mut("charging") {
+                *target = aim;
+            }
+            for c in choices.iter_mut() {
+                if let Choice::Move { side: s, slot: sl, target, .. } = c {
+                    if (*s, *sl) == (side, slot) {
+                        *target = aim;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// One iteration. Returns (depth reached, whether a playout was played).
 fn iterate(battle: &Battle, tree: &mut Tree, s: &Settings, rnd: &mut Random) -> Result<(usize, bool), String> {
     let mut b = battle.clone();
@@ -170,6 +200,9 @@ fn iterate(battle: &Battle, tree: &mut Tree, s: &Settings, rnd: &mut Random) -> 
         }
         let (mut picks, mut choices) = ([[NONE; 2]; 2], Vec::with_capacity(4));
         tree.nodes[node].pick(s.explore, rnd, &mut picks, &mut choices);
+        if path.is_empty() {
+            hide_aims(&mut b, &mut choices, rnd);
+        }
         if choices.is_empty() || game::validate(&b, &choices).is_err() {
             played = true; // a shared node's options may not fit this exact position
             break playout(&mut b, s.policy, rnd)?;

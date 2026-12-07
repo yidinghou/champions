@@ -704,7 +704,7 @@ class Play(real.RealMixin):
         order = self._top(result.rows)
         row = next((i for i, r in enumerate(result.rows) if _same(r.choices, mine)), None)
         top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:LISTED]
-        shown = top if played in top else top + [played]
+        shown = top if played is None or played in top else top + [played]
         options = [{"choices": [c.to_dict() for c in result.cols[j].choices],
                     "view": [_view(battle, c) for c in result.cols[j].choices], "p": result.cols[j].p, "played": j == played}
                    for j in shown]
