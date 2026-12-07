@@ -29,9 +29,9 @@ export function stepRow(T, st, n) {
       e.dmg ? `<span class="dmg">&minus;${e.dmg} <small>${pct(e.dmg / N[e.mon[0]][e.mon[1]].max)}</small></span>` : ''}</span>`).join('');
     if (effects) body += `<span class="subs">${effects}</span>`;
   } else if (st.k === 'switch') {
-    body = st.out != null ? `${c([st.side, st.out], S)}<span class="tag">&#8644;</span>${c([st.side, st.in])
-        }<span class="tag">${st.replace ? 'replaces the fainted Pokémon' : 'switched in'}</span>`
-      : `${c([st.side, st.in])}<span class="tag">sent in</span>`;
+    const who = PLAYER[st.side], into = mini([st.side, st.in]);
+    body = st.out != null && !st.replace ? `<span class="tag">${who} withdrew</span>${chipOf(S, [st.side, st.out])}<span class="tag">and sent in</span>${into}`
+      : `<span class="tag">${who} sent in</span>${into}${st.out != null ? '<span class="tag">for the fainted Pokémon</span>' : ''}`;
   } else if (st.k === 'ability') {
     body = `${st.mon ? c(st.mon) : ''}<span class="mv" style="--ty:var(--muted)">${esc(st.ability)}</span><span class="tag">&rarr;</span>${
       st.boosts.map(([mon, s, v]) => `<span class="target">${mini(mon)}<span class="bs ${v > 0 ? 'up' : ''}">${boostText(s, v)}</span></span>`).join('')}${

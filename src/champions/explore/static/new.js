@@ -99,10 +99,10 @@ async function begin() {
     G.busy = '';
     resetTurn();
     G.shown = null; G.leads = [];
-    if (nodes().length) playNode(nodes().length - 1, 'Leads', true);
   } catch (e) { G.error = e.message; G.busy = ''; }
   clearInterval(tick);
-  render();
+  render();                                     // the battle screen first: the leads play on its field
+  if (G.game && nodes().length) playNode(nodes().length - 1, 'Leads', true);
   syncLive();
 }
 
@@ -114,14 +114,15 @@ function playNode(i, from, autoplay, onlyReplaced) {
   if (!field) return;
   if (player) player.stop();
   G.parked = false;
-  const chain = n.replaced ? () => { player = new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done) } : null;
+  const arm = (p, once) => { p.once = once; p.onReplay = () => { G.parked = false; paintChoose(); }; paintChoose(); return p; };   // played again by hand: the choices go away again
+  const chain = n.replaced ? () => { player = arm(new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done)) } : null;
   const done = () => { G.parked = true; render(); };
   if (onlyReplaced && n.replaced) {               // the turn is already on the field: only the one coming in plays
-    player = new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done);
+    player = arm(new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done));
     boxOf = i;
     return;
   }
-  player = new Player(field, {before: n.before, arena_before: n.arena_before, steps: n.steps}, [from, nameOf(n.turn)], autoplay, chain || done);
+  player = arm(new Player(field, {before: n.before, arena_before: n.arena_before, steps: n.steps}, [from, nameOf(n.turn)], autoplay, chain || done), !!chain);
   boxOf = i;
 }
 function replayMark(i) {                        // a click on the arc also puts the field back at that turn and replays it
@@ -467,6 +468,7 @@ async function unlock() {
 
 function choosePanel() {
   if (!G.game) return '';
+  if (G.parked === false) return '';           // the choices wait until the animation has ended
   const n = now();
   if (n.kind === 'leads') return leadsPanel();
   if (n.kind === 'record') return recordPanel();
@@ -556,9 +558,18 @@ function thoughtLine(t) {
 function battleScreen() {
   const caseBox = '';
   return `${caseBox}<div class="stagewrap"><div class="stagegrid"><div><div class="stage" data-rate="field">${evalBar()}<div id="field"></div></div>
-    <div class="choosebox" data-rate="choose window" id="choose">${choosePanel()}</div>
     <p class="keys">Keys: a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S and M press Fight, Switch and Mega</p></div>
     </div>${matrixCard()}</div>`;
+}
+function paintChoose() {                       // the choose window lives under the field, in the player's own box
+  let box = $('#choose');
+  if (!box) {
+    const host = $('.choosehost') || $('#field').insertAdjacentElement('beforeend', Object.assign(document.createElement('div'), {className: 'choosehost'}));
+    host.innerHTML = '<div class="choosebox" data-rate="choose window" id="choose"></div>';
+    box = $('#choose');
+  }
+  box.innerHTML = G.game ? choosePanel() : '';
+  paintRatings();
 }
 let drawn = null;
 function render() {
@@ -573,8 +584,8 @@ function render() {
     $('#view').querySelector('.stagewrap').outerHTML = battleScreen();
     if (player && nodes().length) { $('#field').replaceWith(player.box); player.box.id = 'field'; }
   }
+  paintChoose();
   showAim();
-  paintRatings();
 }
 function renderCase() {
   if (!D.case) return;

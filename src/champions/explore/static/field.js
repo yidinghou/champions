@@ -1,10 +1,8 @@
 // The battle field: the actives and the bench, the wires of the step being played, and the text box under it.
 // draw(T, k, p, P, t, ends) sets styles and rewrites text only when it changes, so a 60 fps tick stays cheap.
-import {SIDE, PLAYER, esc, sprite, spriteSrc, monChip, moveChip} from './chips.js';
+import {SIDE, esc, sprite, spriteSrc, monChip} from './chips.js';
 import {seg, arrowsOf, boostText, hpColor} from './pose.js';
 
-const leadsText = (st, board) => [0, 1].map(s => `${PLAYER[s]} sends in ${
-  st.mons.filter(m => m[0] === s).map(m => chipOf(board, m)).join(' ')}`).join(' · ');
 import {arenaLayers, drawArena} from './weather.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -57,26 +55,6 @@ function setPop(el, pop) {
   el.style.transform = `translate(-50%, ${-pop.y * 14}px)`;
 }
 
-function banner(T, k, t, ends) {
-  if (t <= 0) return `<span class="n">${esc(ends[0].toUpperCase())}</span><span class="tag">press play to watch ${
-    T.steps[0].k === 'leads' ? 'the leads come in' : 'the turn'}</span>`;
-  const st = T.steps[k], S = T.boards[k], N = T.boards[k + 1], c = (mon, bd = N) => chipOf(bd, mon);
-  const text = {
-    leads: () => leadsText(st, N),
-    move: () => `${c(st.user)} used ${moveChip(st.move)}${st.notes.length ? ` <span class="tag">${esc(st.notes.join(' · '))}</span>` : ''}`,
-    ability: () => `${st.mon ? c(st.mon) + "'s " : ''}${esc(st.ability)} <span class="tag">${
-      st.boosts.map(([m, s, v]) => `${esc(N[m[0]][m[1]].name)} ${boostText(s, v)}`).join(' · ')}</span>`,
-    switch: () => st.replace || st.out == null ? `${PLAYER[st.side]} sent in ${c([st.side, st.in])}`
-      : `${PLAYER[st.side]} withdrew ${c([st.side, st.out], S)} and sent in ${c([st.side, st.in])}`,
-    faint: () => `${c(st.mon)} fainted!`,
-    cant: () => `${c(st.mon)} couldn't move <span class="tag">${esc(st.why)}</span>`,
-    residual: () => st.dmg ? `${c(st.mon)} is hurt by ${esc(st.why)}` : `${c(st.mon)} restored HP <span class="tag">${esc(st.why)}</span>`,
-    note: () => `${st.mon ? c(st.mon) : ''}<span>${esc(st.text)}</span>`,
-  }[st.k];
-  return `<span class="n">${k + 1}/${T.steps.length}</span>${text()}${
-    t >= T.total ? `<span class="n end">${esc(ends[1].toUpperCase())}</span>` : ''}`;
-}
-
 export class Field {
   constructor(box) {
     this.box = box;
@@ -87,7 +65,7 @@ export class Field {
       return `<div class="fslot ${SIDE[s]}" data-s="${s}" data-n="${n}">${s ? plate + spr : spr + plate}</div>`;
     };
     box.innerHTML = `<div class="fd">${arenaLayers}<div class="bench foe"></div><div class="frow foe">${slot(1, 0)}${slot(1, 1)}</div>
-      <div class="frow me">${slot(0, 0)}${slot(0, 1)}</div><div class="bench me"></div><svg class="ov"></svg></div><div class="banner"></div>`;
+      <div class="frow me">${slot(0, 0)}${slot(0, 1)}</div><div class="bench me"></div><svg class="ov"></svg></div>`;
     this.slots = [...box.querySelectorAll('.fslot')].map(e => {
       e._q = Object.fromEntries(['spr', 'spw', 'nm', 'st', 'bst', 'hp', 'fill', 'lag', 'pop', 'plate'].map(c => [c, e.querySelector('.' + c)]));
       return e;
@@ -157,8 +135,5 @@ export class Field {
     });
     if (this.key !== k) { this.key = k; this.wires = this.layout(arrowsOf(st), P); }
     if (this.wires) this.wires.set(P.draw);
-    const box = this.box.querySelector('.banner');
-    setHtml(box, banner(T, k, t, ends));
-    box.style.opacity = t <= 0 ? 1 : .35 + .65 * seg(p, 0, .08);
   }
 }
