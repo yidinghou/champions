@@ -8,7 +8,7 @@ in Python and Rust.
 ## Choices
 
 - `new_in_md` replaces `new_in_mc`; nothing read the old tag but `check-roster`.
-- Flash Fire's boost is a volatile named `flashfire`. The page shows no volatiles, so there's no badge for it.
+- Flash Fire's boost is a volatile named `flashfire`.
 - Water Compaction and Special Order came forward from 026: the gate requires every Mega to be playable.
 - A scrape treats a repeated server error as a miss, and `sources icons NAME...` adds to `index.json` instead of
   replacing it.

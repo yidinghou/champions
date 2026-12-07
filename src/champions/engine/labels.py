@@ -5,7 +5,7 @@ import json
 from functools import lru_cache
 
 from .arena import TERRAIN_WORDS, WEATHER_NAMES
-from .items import _item_data, item_name
+from .items import CHOICE_ITEMS, _item_data, item_name
 from .pretty import move_name
 from .screens import SIDE_WORDS
 from .teams import DATA, key
@@ -16,7 +16,7 @@ MEGA_USED_NAME = "Mega used"
 # bookkeeping (protect_chain) have no label: between turns they mean nothing.
 EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore", "disable": "Disabled",
                 "leechseed": "Seeded", "trapped": "Trapped", "yawn": "Drowsy", "substitute": "Substitute",
-                "choicelock": "Locked into", "protean": "Type changed"}
+                "choicelock": "Locked into", "protean": "Type changed", "flashfire": "Flash Fire"}
 
 
 STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}
@@ -47,7 +47,7 @@ def effect_labels(mon):
     out = []
     for kind, value in mon.volatiles.items():
         name = EFFECT_NAMES.get(kind)
-        if name is None or (kind == "choicelock" and mon.item != "choicescarf"):
+        if name is None or (kind == "choicelock" and mon.item not in CHOICE_ITEMS):
             continue
         if kind == "taunt":
             out.append(f"{name} · {value} left")

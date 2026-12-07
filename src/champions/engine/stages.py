@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from ..calc.abilities import breaks
+from . import items
 from .hooks import fire
 
 
@@ -40,9 +41,20 @@ def change_stat(battle, mon, stat, n, source=None, cause="self"):
         battle.log_event("blocked", mon=mon.ref, stat=stat, cause=cause, ability=mon.ability, **by)
         if ctx.bounce_to is not None and not ctx.bounce_to.fainted:      # a fainted source: the drop just doesn't happen
             change_stat(battle, ctx.bounce_to, stat, n, source=mon, cause="mirrorarmor")
+        if cause == "intimidate":
+            _adrenaline(battle, mon)                              # even a blocked Intimidate sets it off
         return 0
     change = mon.boost(stat, ctx.n, cause=cause, **by)
     punish = {"defiant": ("atk", 2), "competitive": ("spa", 2)}.get(mon.ability)
     if change < 0 and cause != "self" and punish:        # a foe lowered a stat
         mon.boost(punish[0], punish[1], cause=mon.ability)
+    if cause == "intimidate" and change:                          # nothing to a stat already at its limit
+        _adrenaline(battle, mon)
     return change
+
+
+def _adrenaline(battle, mon):
+    """Adrenaline Orb: used up for +1 Speed when its holder is Intimidated."""
+    if mon.item == "adrenalineorb" and not mon.fainted and mon.stages["spe"] < 6:
+        items.consume(battle, mon, cause="orb")
+        change_stat(battle, mon, "spe", 1, source=mon)

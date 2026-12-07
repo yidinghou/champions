@@ -68,6 +68,7 @@ place, and 019 removes the explorer.
 | [021](021-real-game.md) | A real game: after I lock in, I say what happened, in the order it happened | 013, 018–020 |
 | [022](022-hidden-charge-aim.md) | Nobody sees where a charge is aimed: not MCTS, and not my record of a real game | 006, 016, 019, 021 |
 | [024](024-reg-md-data.md) | Regulation M-D: the data and the balance changes | 012, 021 |
+| [025](025-reg-md-items.md) | Regulation M-D's held items | 014, 024 |
 
 ## Template
 

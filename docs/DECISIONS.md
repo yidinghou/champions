@@ -406,3 +406,10 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   Mega Evolution, as Showdown's Champions mod has it.
 - **Fixed on the way:** the Rust engine let an Encored Pokémon choose its encored status move while Taunted; Python
   didn't. New random parity teams found it.
+
+## 050 · M-D's items: what Mirror Herb saw is state, not a callback
+
+- A stage that rises is noted on that Pokémon (`raised:<stat>`) until the next item update, which runs after every
+  action. A Mirror Herb on the other side reads the notes there. The engines need no link from a Pokémon back to its
+  battle, and a clone or a restored state carries nothing extra.
+- A Pokémon whose item changes hands loses its Choice lock, whatever it receives, as Showdown has it.

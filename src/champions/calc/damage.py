@@ -58,6 +58,11 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     if held:
         a = abilities.attack_stat(a, attacker, defender, move, weather)
     d = _stat(defender.stats[d_key], d_stage)
+    if held:
+        if attacker.item == ("choicespecs" if special else "choiceband"):
+            a = modify(a, 6144)
+        if defender.item == "assaultvest" and d_key == "spd":
+            d = modify(d, 6144)
 
     if weather == "sand" and special and "rock" in defender.types:
         d = d * 3 // 2                       # Sand: Rock-types get 1.5x Sp. Def

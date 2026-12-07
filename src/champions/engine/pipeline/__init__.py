@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from .. import charge, decisions, pivot
 from ..effects_table import move_effects
 from ..hooks import fire
+from ..items import CHOICE_ITEMS
 from ..teams import moves_data
 from .. import arena
 from . import absorb, accuracy, bounce, substitute, can_move, hit, immunity, protect, screens, targets, terrain
@@ -89,7 +90,7 @@ def run_move(battle, user, move_id, chosen=None, pivot_to=None):
         user.volatiles["protean"] = list(user.types)         # remembered so it can be undone on switch-out
         user.types = [move["type"].lower()]
         battle.log_event("ability", mon=user.ref, ability="protean", types="/".join(user.types))
-    if user.item == "choicescarf" and "choicelock" not in user.volatiles:
+    if user.item in CHOICE_ITEMS and "choicelock" not in user.volatiles:
         user.add_volatile("choicelock", move_id)
     if releasing:
         user.remove_volatile(decisions.CHARGING)             # its PP was spent on the charge turn

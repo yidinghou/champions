@@ -138,7 +138,7 @@ pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)
             b.log_mon("ability", user, [("ability", V::S("protean")), ("types", V::Owned(name))]);
         }
     }
-    if b.mon(user).item == Some("choicescarf") && !b.mon(user).has_vol("choicelock") {
+    if b.mon(user).item.is_some_and(|i| CHOICE_ITEMS.contains(&i)) && !b.mon(user).has_vol("choicelock") {
         b.add_volatile(user, "choicelock", Volatile::Name(id));
     }
     if releasing {

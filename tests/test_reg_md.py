@@ -98,3 +98,62 @@ class Stalwart(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Items(unittest.TestCase):
+    """The eight new held items (spec 025)."""
+
+    def dealt(self, user, target, move):
+        b = start(user, target)
+        return damage(b.sides[0].team[0], b.sides[1].team[0], moves_data()[move])
+
+    def test_choice_band_and_specs_raise_their_own_side_only(self):
+        for item, move, other in (("choiceband", "dragonclaw", "dragonpulse"), ("choicespecs", "dragonpulse", "dragonclaw")):
+            target = mon("snorlax", "thickfat", "protect")
+            bare = mon("garchomp", "roughskin", move)
+            self.assertGreater(self.dealt(dict(bare, item=item), target, move), self.dealt(bare, target, move) * 14 // 10)
+            self.assertEqual(self.dealt(dict(bare, item=item), target, other), self.dealt(bare, target, other))
+
+    def test_a_choice_item_locks_its_holder_in(self):
+        b = start(mon("garchomp", "roughskin", "dragonclaw", "earthquake", item="choiceband"),
+                  mon("snorlax", "thickfat", "protect"))
+        game.play_turn(b, [Move(0, 0, "dragonclaw", (1, 0))])
+        self.assertEqual({c.move for c in game.legal_choices(b, 0) if isinstance(c, Move)}, {"dragonclaw"})
+
+    def test_assault_vest_takes_special_hits_better_and_stops_status_moves(self):
+        user = mon("garchomp", "roughskin", "dragonpulse")
+        vest = mon("snorlax", "thickfat", "protect", "bodyslam", item="assaultvest")
+        self.assertLess(self.dealt(user, vest, "dragonpulse"), self.dealt(user, dict(vest, item=None), "dragonpulse"))
+        self.assertEqual(self.dealt(user, vest, "dragonclaw"), self.dealt(user, dict(vest, item=None), "dragonclaw"))
+        b = start(vest, user)
+        self.assertEqual({c.move for c in game.legal_choices(b, 0) if isinstance(c, Move)}, {"bodyslam"})
+
+    def test_an_orb_gives_its_status_at_the_end_of_the_turn_and_hurts_from_the_next(self):
+        for item, status in (("toxicorb", "tox"), ("flameorb", "brn")):
+            b = start(mon("snorlax", "thickfat", "protect", item=item), mon("garchomp", "sandveil", "protect"))
+            m = b.sides[0].team[0]
+            game.play_turn(b, [])
+            self.assertEqual((m.status, m.hp), (status, m.max_hp))
+            game.play_turn(b, [])
+            self.assertLess(m.hp, m.max_hp)
+
+    def test_weakness_policy_answers_a_super_effective_hit_only(self):
+        for move, stage in (("icepunch", 2), ("rockslide", 0)):
+            b = start(mon("weavile", "pressure", move), mon("garchomp", "sandveil", "protect", item="weaknesspolicy"))
+            game.play_turn(b, [Move(0, 0, move, (1, 0))])
+            holder = b.sides[1].team[0]
+            if not holder.fainted:
+                self.assertEqual((holder.stages["atk"], holder.stages["spa"]), (stage, stage), move)
+
+    def test_adrenaline_orb_answers_intimidate_even_when_blocked(self):
+        for ability, atk in (("sandveil", -1), ("clearbody", 0)):
+            b = start(mon("incineroar", "intimidate", "protect"), mon("garchomp", ability, "protect", item="adrenalineorb"))
+            holder = b.sides[1].team[0]
+            self.assertEqual((holder.stages["atk"], holder.stages["spe"], holder.item), (atk, 1, None), ability)
+
+    def test_mirror_herb_copies_what_a_foe_raised_once(self):
+        b = start(mon("snorlax", "thickfat", "protect", item="mirrorherb"), mon("scizor", "technician", "bulkup"))
+        game.play_turn(b, [Move(1, 0, "bulkup", None)])
+        holder = b.sides[0].team[0]
+        self.assertEqual((holder.stages["atk"], holder.stages["def"], holder.item), (1, 1, None))
+        self.assertFalse([k for m in (holder, b.sides[1].team[0]) for k in m.volatiles if k.startswith("raised:")])

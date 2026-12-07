@@ -1,8 +1,10 @@
 """Item handlers. See engine/items.py for the hook each one uses."""
-from .. import items
+from ...calc.typechart import effectiveness
+from .. import decisions, items
 from ..actions import Switch
 from ..hooks import on
 from ..stages import change_stat
+from ..state import STAT_KEYS
 
 
 def _berry(name):
@@ -175,3 +177,29 @@ def red_card(battle, ctx):
     if bench:
         items.consume(battle, holder, cause="red_card")
         run_switch(battle, Switch(attacker.side, _slot(battle, attacker), battle.rng.choice(bench, "redcard")))
+
+
+@on("on_damaging_hit", "item:weaknesspolicy")
+def weakness_policy(battle, ctx):
+    t = ctx.current
+    if t.fainted or effectiveness(ctx.move["type"], t.types, decisions.ignore_for(ctx.user, ctx.move, t)) <= 1:
+        return
+    items.consume(battle, t, cause="policy")
+    for stat in ("atk", "spa"):
+        change_stat(battle, t, stat, 2, source=t)
+
+
+@on("on_update", "item:mirrorherb")
+def mirror_herb(battle, mon):
+    """Copy what the foes raised since the last update, then it's used up."""
+    raised = {}
+    for _, foe in battle.sides[1 - mon.side].alive_active():
+        for k, n in foe.volatiles.items():
+            if k.startswith("raised:"):
+                raised[k[7:]] = raised.get(k[7:], 0) + n
+    if not raised:
+        return
+    items.consume(battle, mon, cause="herb")
+    for stat in STAT_KEYS:
+        if stat in raised:
+            mon.boost(stat, -raised[stat] if mon.ability == "contrary" else raised[stat], cause="mirrorherb")

@@ -33,13 +33,15 @@ MODELED_ITEMS = (set(TYPE_BOOST) | set(RESIST_BERRY) | set(STATUS_BERRIES) | set
     "muscleband", "wiseglasses", "lifeorb", "expertbelt", "lightball", "choicescarf", "leftovers", "shellbell",
     "rockyhelmet", "focussash", "focusband", "kingsrock", "scopelens", "widelens", "zoomlens", "brightpowder",
     "bigroot", "bindingband", "shedshell", "ironball", "airballoon", "ejectbutton", "redcard", "mentalherb",
-    "whiteherb", "sitrusberry", "oranberry", "lumberry", "persimberry", "leppaberry"})
+    "whiteherb", "sitrusberry", "oranberry", "lumberry", "persimberry", "leppaberry", "choiceband", "choicespecs",
+    "assaultvest", "toxicorb", "flameorb", "weaknesspolicy", "adrenalineorb", "mirrorherb"})
+CHOICE_ITEMS = ("choiceband", "choicespecs", "choicescarf")      # each locks its holder into one move
+STATUS_ORBS = {"toxicorb": "tox", "flameorb": "brn"}              # give their holder the status at the end of a turn
 # Held but with nothing to do: Mega Stones are added from the data (Mega is rejected at the choice, so the stone is
 # only carried).
 INERT_ITEMS = set()
 # Known gaps: these raise Unsupported rather than being carried silently.
-UNMODELED_ITEMS = {"leek", "metronome", "normalgem", "assaultvest", "choiceband", "choicespecs", "toxicorb",
-                   "flameorb", "weaknesspolicy", "adrenalineorb", "mirrorherb"}
+UNMODELED_ITEMS = {"leek", "metronome", "normalgem"}
 
 
 @lru_cache(maxsize=None)
@@ -110,6 +112,14 @@ def can_eat(battle, mon):
     return bool(mon.item) and not any(f.ability == "unnerve" for _, f in battle.sides[1 - mon.side].alive_active())
 
 
+def forget_raises(battle):
+    """Drop the notes of what was raised since the last update (Mirror Herb has had its look)."""
+    for s in battle.sides:
+        for m in s.team:
+            for k in [k for k in m.volatiles if k.startswith("raised:")]:
+                del m.volatiles[k]
+
+
 def update_all(battle):
     """Showdown's Update event: every active mon may use a berry, herb or seed, in Speed order."""
     from .turn import speed
@@ -118,6 +128,7 @@ def update_all(battle):
     for m in mons:
         if m.item and not m.fainted:
             fire(battle, "on_update", m, [f"item:{m.item}"])
+    forget_raises(battle)
 
 
 def cap_damage(battle, target, dmg):

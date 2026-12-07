@@ -5,7 +5,8 @@ use crate::data::{data, intern, Id, ATK, DEF, SPA};
 use crate::game;
 use crate::moves::Ctx;
 use crate::rules::*;
-use crate::state::{Battle, Volatile, Who, V};
+use crate::calc::effectiveness;
+use crate::state::{Battle, Volatile, Who, RAISED, V};
 
 /// The abilities with modeled behaviour. Anything else the data calls modeled is refused, per game.
 pub const ABILITIES: [&str; 77] = [
@@ -240,9 +241,7 @@ fn trick(b: &mut Battle, ctx: &mut Ctx) {
         }
     }
     for who in [user, target] {
-        if b.mon(who).item != Some("choicescarf") {
-            b.mon_mut(who).pop_vol("choicelock");
-        }
+        b.mon_mut(who).pop_vol("choicelock");
     }
 }
 
@@ -460,6 +459,15 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
             }
         }
         Some("airballoon") => consume(b, target, "popped", None),
+        Some("weaknesspolicy") if !b.mon(target).fainted() => {
+            let ignore = ignored_immunities(b.mon(user), &ctx.mv, b.mon(target));
+            if ctx.mv.kind.is_some_and(|k| effectiveness(k, &b.mon(target).types, ignore) > 1.0) {
+                consume(b, target, "policy", None);
+                for stat in [ATK, SPA] {
+                    change_stat(b, target, stat, 2, Some(target), Cause::Own);
+                }
+            }
+        }
         _ => {}
     }
     match ability {
@@ -577,6 +585,21 @@ pub fn on_update(b: &mut Battle, who: Who) {
                     let mv = b.mon(who).moves[i];
                     consume(b, who, "eat", Some(("move", V::S(mv))));
                     b.mon_mut(who).pp[i] = data().move_pp.get(mv).copied().unwrap_or(10).min(10);
+                }
+            }
+        }
+        "mirrorherb" => {
+            let mut raised = [0i64; 7];
+            for foe in b.foes(who.0) {
+                for (i, name) in RAISED.iter().enumerate() {
+                    raised[i] += b.mon(foe).vol(name).map_or(0, Volatile::int);
+                }
+            }
+            if raised.iter().any(|n| *n != 0) {
+                consume(b, who, "herb", None);
+                let sign = if b.mon(who).ability == "contrary" { -1 } else { 1 };
+                for (stat, n) in raised.into_iter().enumerate().filter(|(_, n)| *n != 0) {
+                    b.boost(who, stat, sign * n, vec![("cause", V::S("mirrorherb"))]);
                 }
             }
         }

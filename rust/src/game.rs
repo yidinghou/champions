@@ -480,6 +480,14 @@ fn run_residuals(b: &mut Battle) {
         if m.ability == "speedboost" && m.turns_out > 0 && !m.fainted() {
             b.boost(who, SPE, 1, vec![("cause", V::S("speedboost"))]);
         }
+        let orb = match b.mon(who).item {
+            Some("toxicorb") => Some("tox"),
+            Some("flameorb") => Some("brn"),
+            _ => None,
+        };
+        if let Some(status) = orb.filter(|_| !b.mon(who).fainted()) {
+            rules::try_set_status(b, who, status, Some(who), None, false); // after its own status damage
+        }
         if let Some(Volatile::Types(types)) = b.mon_mut(who).pop_vol("roost") {
             b.mon_mut(who).types = types; // Roost's type loss lasts the turn
         }

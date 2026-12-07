@@ -661,7 +661,7 @@ pub fn forced_move(mon: &Mon, move_id: Id) -> Id {
 
 pub fn choice_allows(mon: &Mon, move_id: &str) -> bool {
     match mon.vol("choicelock") {
-        Some(Volatile::Name(lock)) => !(mon.item == Some("choicescarf") && move_id != *lock),
+        Some(Volatile::Name(lock)) => !(mon.item.is_some_and(|i| CHOICE_ITEMS.contains(&i)) && move_id != *lock),
         _ => true,
     }
 }
@@ -677,7 +677,7 @@ pub fn can_choose(mon: &Mon, move_id: &str, status_move: bool) -> bool {
             return false;
         }
     }
-    !(mon.has_vol("taunt") && status_move)
+    !(status_move && (mon.has_vol("taunt") || mon.item == Some("assaultvest")))
 }
 
 pub fn is_trapped(b: &Battle, who: Who) -> bool {
@@ -872,6 +872,9 @@ pub fn change_stat(b: &mut Battle, mon: Who, stat: usize, n: i64, source: Option
                 change_stat(b, to, stat, original, Some(mon), Cause::MirrorArmor);
             }
         }
+        if cause == Cause::Intimidate {
+            adrenaline(b, mon); // even a blocked Intimidate sets it off
+        }
         return 0;
     }
     let change = b.boost(mon, stat, ctx.n, extra(vec![("cause", V::S(cause.name()))]));
@@ -886,20 +889,35 @@ pub fn change_stat(b: &mut Battle, mon: Who, stat: usize, n: i64, source: Option
             b.boost(mon, stat, n, vec![("cause", V::S(ability))]);
         }
     }
+    if cause == Cause::Intimidate && change != 0 {
+        adrenaline(b, mon);
+    }
     change
+}
+
+/// Adrenaline Orb: used up for +1 Speed when its holder is Intimidated.
+fn adrenaline(b: &mut Battle, mon: Who) {
+    let m = b.mon(mon);
+    if m.item == Some("adrenalineorb") && !m.fainted() && m.stages[SPE] < 6 {
+        consume(b, mon, "orb", None);
+        change_stat(b, mon, SPE, 1, Some(mon), Cause::Own);
+    }
 }
 
 // ---- held items ----
 
 /// The items this engine models, besides the type boosts and resist berries the calc knows.
-pub const ITEMS: [&str; 41] = [
+pub const ITEMS: [&str; 49] = [
     "muscleband", "wiseglasses", "lifeorb", "expertbelt", "lightball", "choicescarf", "leftovers", "shellbell",
     "rockyhelmet", "focussash", "focusband", "kingsrock", "scopelens", "widelens", "zoomlens", "brightpowder",
     "bigroot", "bindingband", "shedshell", "ironball", "airballoon", "ejectbutton", "redcard", "mentalherb",
     "whiteherb", "sitrusberry", "oranberry", "lumberry", "persimberry", "leppaberry", "cheriberry", "chestoberry",
     "pechaberry", "rawstberry", "aspearberry", "electricseed", "grassyseed", "mistyseed", "psychicseed", "heatrock",
-    "damprock",
+    "damprock", "choiceband", "choicespecs", "assaultvest", "toxicorb", "flameorb", "weaknesspolicy", "adrenalineorb",
+    "mirrorherb",
 ];
+/// Each locks its holder into one move.
+pub const CHOICE_ITEMS: [&str; 3] = ["choiceband", "choicespecs", "choicescarf"];
 pub const MORE_ITEMS: [&str; 4] = ["smoothrock", "icyrock", "terrainextender", "lightclay"];
 
 pub fn models_item(item: &str) -> bool {
@@ -933,6 +951,12 @@ pub fn update_all(b: &mut Battle) {
     for who in mons {
         if !b.mon(who).fainted() {
             effects::on_update(b, who);
+        }
+    }
+    // Mirror Herb has had its look at what was raised
+    for side in &mut b.sides {
+        for m in &mut side.team {
+            m.volatiles.retain(|(name, _)| !name.starts_with("raised:"));
         }
     }
 }

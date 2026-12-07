@@ -371,6 +371,14 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     {
         d = d * 3 / 2;
     }
+    if held {
+        if attacker.item == Some(if special { "choicespecs" } else { "choiceband" }) {
+            a = modify(a, 6144);
+        }
+        if defender.item == Some("assaultvest") && special {
+            d = modify(d, 6144);
+        }
+    }
     let guts = attacker.ability == "guts" && attacker.status.is_some() && !special;
     if guts {
         a = a * 3 / 2;
