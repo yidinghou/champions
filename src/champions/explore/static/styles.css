@@ -28,16 +28,16 @@ h2 { font-size: 12px; margin: 0 0 10px; text-transform: uppercase; letter-spacin
 .chip.mon { background: var(--track); color: var(--ink); padding: 2px 9px 2px 3px; }
 .chip.mon.me { background: var(--me); color: #fff; } .chip.mon.foe { background: var(--foe); color: #fff; }
 @media (prefers-color-scheme: dark) { .chip.mon.me, .chip.mon.foe { color: #151514; } }
-.chip.mon img, .mon-card img { width: 28px; height: 28px; image-rendering: pixelated; }
+.chip.mon img, .mon-card img { width: 35px; height: 35px; image-rendering: pixelated; }
 .chip.mon img { background: rgba(255,255,255,.9); border-radius: 50%; }
-.chip.mon.mini { font-size: 12px; padding: 1px 8px 1px 2px; } .chip.mon.mini img { width: 22px; height: 22px; }
+.chip.mon.mini { font-size: 12px; padding: 1px 8px 1px 2px; } .chip.mon.mini img { width: 28px; height: 28px; }
 .chip.type { font-size: 11px; padding: 0 7px 0 4px; gap: 3px; text-transform: uppercase; letter-spacing: .04em; }
-.chip.type img { width: 11px; height: 11px; }
+.chip.type img { width: 14px; height: 14px; }
 /* a move sits on a type-coloured arrow from its user to its target (no arrow when it has no target to show) */
 .mv { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.mv .ico { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--ty);
+.mv .ico { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--ty);
            display: inline-flex; align-items: center; justify-content: center; }
-.mv .ico img { width: 12px; height: 12px; }
+.mv .ico img { width: 15px; height: 15px; }
 .mv .cat { font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: .03em; }
 .mv.to { position: relative; padding: 0 4px 2px; border-bottom: 2px solid var(--ty); margin: 0 8px 0 2px; }
 .mv.to::after { content: ''; position: absolute; right: -8px; bottom: -6px;
@@ -58,13 +58,13 @@ svg.wires { position: absolute; left: 0; top: 0; width: 100%; height: 100%; over
 @media (max-width: 720px) { .boards { grid-template-columns: 1fr; } }
 .side-title { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
 .side-title.me { color: var(--me); } .side-title.foe { color: var(--foe); }
-.mon-card { display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: start; padding: 6px 8px; border-radius: 10px;
+.mon-card { display: grid; grid-template-columns: 42px 1fr; gap: 8px; align-items: start; padding: 6px 8px; border-radius: 10px;
             margin-bottom: 6px; border: 1px solid var(--line); }
 .mon-card.active.me { background: var(--me-soft); border-color: var(--me); }
 .mon-card.active.foe { background: var(--foe-soft); border-color: var(--foe); }
 .mon-card.bench { opacity: .6; }
 .mon-card.fainted { opacity: .35; filter: grayscale(1); }
-.mon-card img { width: 34px; height: 34px; }
+.mon-card img { width: 42px; height: 42px; }
 .mon-card > img { margin-top: 2px; }
 .mon-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; }
 .mon-top b { font-weight: 650; }
@@ -129,12 +129,12 @@ pre.log { margin: 6px 0 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, M
 .hy-more.r:hover { background: color-mix(in srgb, var(--me) 18%, var(--panel)); }
 .mini-slot { display: flex; align-items: center; gap: 3px; font-size: 11px; white-space: nowrap; height: 19px; }
 .mini-slot .g { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-.mini-slot img { width: 18px; height: 18px; image-rendering: pixelated; }
+.mini-slot img { width: 22px; height: 22px; image-rendering: pixelated; }
 .mini-slot .g + .g { margin-left: 1px; }
 .mini-slot img.sd { background: rgba(255,255,255,.9); border-radius: 50%; box-shadow: 0 0 0 2px var(--me); margin: 0 1px; }
 .mini-slot img.sd.foe { box-shadow: 0 0 0 2px var(--foe); }
-.mini-slot .ico { width: 13px; height: 13px; border-radius: 50%; background: var(--ty); display: inline-flex; align-items: center; justify-content: center; }
-.mini-slot .ico img { width: 9px; height: 9px; }
+.mini-slot .ico { width: 16px; height: 16px; border-radius: 50%; background: var(--ty); display: inline-flex; align-items: center; justify-content: center; }
+.mini-slot .ico img { width: 11px; height: 11px; }
 .mini-slot .to { color: var(--muted); }
 .scale-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin: 0 0 8px; }
 .legend { display: inline-flex; align-items: center; gap: 8px; }
@@ -343,8 +343,8 @@ svg.ov { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflo
 .fd .bench .lab { font-size: 10px; color: var(--muted); align-self: center; }
 .bmini { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 4px; border-radius: 8px;
          background: var(--panel); border: 1px solid var(--line); }
-.bmini img { width: 28px; height: 28px; image-rendering: pixelated; }
-.bmini .mb { width: 28px; height: 4px; background: var(--track); border-radius: 2px; overflow: hidden; }
+.bmini img { width: 35px; height: 35px; image-rendering: pixelated; }
+.bmini .mb { width: 35px; height: 4px; background: var(--track); border-radius: 2px; overflow: hidden; }
 .bmini .mb i { display: block; height: 100%; }
 .bmini.down { opacity: .35; filter: grayscale(1); }
 .banner { margin-top: 10px; min-height: 46px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px;

@@ -1,0 +1,91 @@
+/* The play page: the team and bring screen, and the battle screen. The cards, field and editor are the explorer's. */
+.play .mon-card { position: relative; margin-bottom: 6px; }
+.play .mon-card.out { opacity: .45; }
+.play .mon-card.bringing { box-shadow: 0 0 0 2px var(--me); }
+.play .mon-card.foebring { box-shadow: 0 0 0 2px var(--foe); }
+.bnum { position: absolute; top: -7px; left: -7px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; z-index: 2;
+        display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; cursor: pointer;
+        background: var(--panel); border: 1.5px solid var(--line); color: var(--muted); }
+.bnum.on { background: var(--me); border-color: var(--me); color: #fff; }
+.bnum.foe.on { background: var(--foe); border-color: var(--foe); cursor: default; }
+.bnum.off { font-weight: 600; font-size: 11px; cursor: pointer; }
+.bnum.foe.off { cursor: default; }
+.play .brings { font-size: 12px; color: var(--muted); margin: 0 0 8px; min-height: 18px; }
+.play .brings b { color: var(--ink); }
+.play .startbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.play .startbar .btn { font-size: 14px; padding: 8px 22px; }
+.play .brokenmon { border-style: dashed; border-color: var(--red); }
+.problems { margin: 0 0 10px; padding: 6px 10px; border-radius: 9px; background: color-mix(in srgb, var(--red) 12%, var(--panel)); font-size: 13px; }
+.problems div { color: var(--red); font-weight: 600; }
+.casebox summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.casebox ol { margin: 6px 0 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
+.casebox li { margin: 2px 0; }
+
+/* the battle screen */
+.turnhead { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.turnhead h2 { margin: 0; }
+#panel h3 { margin: 0 0 8px; font-size: 16px; }
+.cmd { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin: 6px 0 8px; }
+.tabs { display: inline-flex; gap: 0; margin-right: 6px; }
+.tabs button { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 14px; border: 1px solid var(--line); background: var(--panel);
+               color: var(--ink); cursor: pointer; }
+.tabs button:first-child { border-radius: 8px 0 0 8px; } .tabs button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.tabs button.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.opt { position: relative; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; font: inherit; text-align: left;
+       padding: 7px 12px; min-width: 150px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--panel);
+       color: var(--ink); cursor: pointer; }
+.opt:hover { border-color: var(--ink); }
+.opt.ne { border-style: dashed; }
+.opt .sub2 { font-size: 11px; color: var(--muted); }
+.notexp { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--warn); border: 1px dashed var(--warn);
+          border-radius: 999px; padding: 0 6px; white-space: nowrap; }
+.megat { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+         border: 1.5px solid var(--line); cursor: pointer; user-select: none; }
+.megat.on { background: var(--warn); border-color: var(--warn); color: #1d1d1b; }
+.picks { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 14px; }
+.picks .pk { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.picks .pk button { font: inherit; font-size: 11px; border: 0; background: none; color: var(--muted); text-decoration: underline; cursor: pointer; }
+.lockbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.lockbar .btn { font-size: 14px; padding: 8px 26px; }
+.fslot.aim { outline: 2.5px dashed var(--ink); outline-offset: 2px; border-radius: 10px; cursor: pointer; position: relative; }
+.fslot .aimtag { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); background: var(--panel); z-index: 3; }
+.thought { font-size: 13px; color: var(--muted); margin: 4px 0; }
+.said { font-size: 14px; margin: 3px 0; } .said b { display: inline-block; min-width: 46px; }
+.bars { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.bar2 { display: grid; grid-template-columns: 68px 1fr; gap: 8px; align-items: center; font-size: 13px; }
+.bar2 .track { height: 16px; border-radius: 4px; background: var(--track); position: relative; }
+.bar2 .track i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--foe); opacity: .75; }
+.bar2 .track span { position: relative; padding-left: 6px; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.bar2.played .track i { opacity: 1; }
+.blog { display: flex; flex-direction: column; gap: 2px; }
+.blog details { margin: 0; } .blog summary { color: var(--ink); }
+.blog pre { margin: 4px 0 6px 14px; font-size: 12px; white-space: pre-wrap; color: var(--muted); }
+.over { font-size: 18px; font-weight: 700; margin: 4px 0 8px; }
+
+/* the turn panel, over the field: absolute inside .fd, so it never moves the page */
+.panelbox { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 6; max-height: 72%; overflow: auto; padding: 8px 12px 10px;
+            border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25);
+            background: color-mix(in srgb, var(--panel) 94%, transparent); }
+.panelbox[hidden] { display: none; }
+.panelbox .phead { display: flex; justify-content: flex-end; margin: -2px 0 -22px; position: relative; z-index: 2; }
+.pill { font: inherit; font-size: 11px; font-weight: 600; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--line);
+        background: var(--panel); color: var(--muted); cursor: pointer; }
+.panelbox.folded { padding: 2px 6px; width: auto; left: auto; border-radius: 999px; }
+.panelbox.folded .phead { margin: 0; }
+.panelbox.compact { padding: 4px 10px; }
+.panelbox.compact .cmd { margin: 2px 0; } .panelbox.compact .tag { margin: 0 0 2px; }
+.panelbox.compact .opt { min-width: 0; padding: 3px 10px; flex-direction: row; align-items: center; gap: 6px; }
+.panelbox h3 { font-size: 15px; margin: 0 0 6px; padding-right: 60px; }
+.opt img { width: 35px; height: 35px; image-rendering: pixelated; }
+.opt { align-items: flex-start; }
+
+/* the hint: a snapshot, drawn inside the panel, which scrolls inside itself if it has to */
+.hint { margin: 4px 0 8px; display: flex; flex-direction: column; gap: 3px; }
+.hint .hh { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 13px; }
+.hbar { display: grid; grid-template-columns: 52px 1fr auto; gap: 8px; align-items: center; text-align: left; font: inherit; font-size: 12px;
+        padding: 3px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.hbar:hover { border-color: var(--ink); }
+.hbar .hp { font-weight: 700; } .hbar .hs { font-weight: 700; white-space: nowrap; }
+.hbar .star { color: var(--warn); font-weight: 700; font-size: 11px; }
+.nums { font-weight: 700; color: var(--ink) !important; }
+.picks .sum { border-top: 1px dashed var(--line); padding-top: 3px; }

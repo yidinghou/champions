@@ -1,7 +1,7 @@
 // The play page at /new. It draws what the server holds (GET /api/play) and sends my picks; it works out no battle rule:
 // the menu, the legal pairs, how effective a move is, why one can't be chosen, who comes in, and what the engine did all
 // come from the server.
-import {$, D, esc, num, sprite, moveChip} from './chips.js';
+import {$, D, esc, num, sprite, spriteSrc, moveChip} from './chips.js';
 import {monCard, DIE} from './board.js';
 import {Player, playerKey} from './player.js';
 
@@ -289,8 +289,7 @@ function slotPanel(s) {
   const tabs = G.step ? `<button class="btn ghost sm" data-act="cancel">&larr; back</button>`
     : `<span class="tabs"><button class="${tab === 'fight' ? 'on' : ''}" data-act="tab" data-s="${s}" data-v="fight">Fight</button><button class="${tab === 'switch' ? 'on' : ''}" data-act="tab" data-s="${s}" data-v="switch">Switch</button></span>`;
   const other = slots() > 1 ? `<button class="btn ghost sm" data-act="other" title="the other Pokémon (Tab)">Tab: other</button>` : '';
-  const hintBtn = `<button class="btn ghost sm" data-act="hint" ${G.busy ? 'disabled' : ''}>${G.hint ? 'Hint again' : 'Hint'}</button>`;
-  return `<h3>What will ${esc(who)} do?</h3><div class="cmd" style="align-items:center">${tabs}${G.step ? '' : mega}${hintBtn}${other}</div>${body}`;
+  return `<h3>What will ${esc(who)} do?</h3><div class="cmd" style="align-items:center">${tabs}${G.step ? '' : mega}${other}</div>${body}`;
 }
 function picksLine() {
   return G.picks.map((k, s) => (k == null ? '' : `<div class="pk"><span>${esc(slotText(menu(s)[k].view))}</span><button data-act="change" data-s="${s}">change</button></div>`)).join('') + summaryLine();
@@ -505,11 +504,18 @@ function usePair(key) {
 
 // ---- the side column ----
 const rowText = r => comboText(r.view);
+const mini = sp => `<img class="mini" src="${spriteSrc(sp)}" alt="">`;
+function slotPic(v) {
+  if (v.switch) return `<span class="sl">${mini(v.species)}<em>⇄</em>${mini(v.to)}</span>`;
+  return `<span class="sl">${mini(v.species)}${v.mega ? '<sup>M</sup>' : ''}<b>${esc(v.move)}</b>${v.target_species ? `<em>→</em>${mini(v.target_species)}` : v.target ? `<em>→ ${esc(v.target)}</em>` : ''}${
+    v.charges ? '<em>?</em>' : ''}${v.pivot ? `<em>↩ ${esc(v.pivot)}</em>` : ''}</span>`;
+}
+const pics = r => r.view.map(slotPic).join('');
 const shade = v => (v == null ? '' : `style="background:color-mix(in srgb, ${v >= 0 ? 'var(--me)' : 'var(--foe)'} ${Math.round(Math.min(1, Math.abs(v)) * 45)}%, transparent)"`);
 function matrixTable(t) {
   const {row, col} = t.played;
-  const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}">${share(c.p)}<span>${esc(rowText(c))}</span></th>`).join('');
-  const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th>${share(r.p)}<span>${esc(rowText(r))}</span></th>${
+  const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}</b>${pics(c)}</th>`).join('');
+  const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th title="${esc(rowText(r))}"><b class="pct">${share(r.p)}</b>${pics(r)}</th>${
     t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
   return `<div class="mxwrap"><table class="mx"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
@@ -534,7 +540,7 @@ function hintCard() {
   const when = h.stopped_by === 'fixed' ? `as of ${h.iterations.toLocaleString('en-US')} iterations (this case fixes it)`
     : h.stopped_by === 'peek' ? `as of ${kilo(h.iterations)} iterations &middot; ${h.seconds.toFixed(1)} s` : `as of ${kilo(h.iterations)} iterations &middot; stopped at its cap`;
   const bars = h.options.map((r, i) => `<button class="hbar" data-act="usepair" data-pair="${r.picks.join(',')}"><span class="hp">${share(r.p)}</span>
-    <span class="hl">${esc(comboText(r.choices.map((c, s) => menu(s)[r.picks[s]].view)))}</span><span class="hs">${num(r.score)}${i === h.best ? ' <b class="star">&#9733; best reply</b>' : ''}</span></button>`).join('');
+    <span class="hl" title="${esc(comboText(r.choices.map((c, s) => menu(s)[r.picks[s]].view)))}">${r.choices.map((c, s) => slotPic(menu(s)[r.picks[s]].view)).join('')}</span><span class="hs">${num(r.score)}${i === h.best ? ' <b class="star">&#9733; best reply</b>' : ''}</span></button>`).join('');
   return `<div class="card hint" data-rate="hint"><div class="hh"><b>MCTS would play for you</b><span class="tag">${when} &middot; value ${num(h.value)}</span></div>${bars}</div>`;
 }
 function thoughtLine(t) {
@@ -567,10 +573,10 @@ function logCard() {
 // ---- drawing ----
 function battleScreen() {
   const caseBox = '';
-  return `${caseBox}<div class="stagewrap"><div><div class="stage" data-rate="field">${evalBar()}<div id="field"></div></div>
+  return `${caseBox}<div class="stagewrap"><div class="stagegrid"><div><div class="stage" data-rate="field">${evalBar()}<div id="field"></div></div>
     <div class="choosebox" data-rate="choose window" id="choose">${choosePanel()}</div>
-    <p class="keys">Keys: a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S, M and H press Fight, Switch, Mega and Hint</p></div>
-    <div class="side">${hintCard()}${lastCard()}${matrixCard()}${logCard()}</div></div>`;
+    <p class="keys">Keys: a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S and M press Fight, Switch and Mega</p></div>
+    <div class="side">${lastCard()}${logCard()}</div></div>${matrixCard()}</div>`;
 }
 let drawn = null;
 function render() {
@@ -697,7 +703,6 @@ addEventListener('keydown', e => {
   else if (k === 'f') { const s = current(); if (s != null) { G.tab[s] = 'fight'; G.step = null; render(); } }
   else if (k === 's') { const s = current(); if (s != null) { G.tab[s] = 'switch'; G.step = null; render(); } }
   else if (k === 'm') { const s = current(); if (s != null && canMega(s)) { G.mega[s] = !G.mega[s]; render(); } }
-  else if (k === 'h') hint();
 });
 document.addEventListener('change', e => {
   const el = e.target.closest('select[data-act="recroll"]');

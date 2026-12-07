@@ -10,7 +10,7 @@ from ..engine import labels
 from . import api, board, catalog
 
 STATIC = Path(__file__).resolve().parent / "static"
-FILES = {"styles.css": "text/css", "chips.js": "text/javascript", "board.js": "text/javascript", "draft.js": "text/javascript",
+FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/javascript", "board.js": "text/javascript", "draft.js": "text/javascript",
          "usage.js": "text/javascript", "pose.js": "text/javascript", "weather.js": "text/javascript",
          "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
          "new.js": "text/javascript", "new.css": "text/css"}
