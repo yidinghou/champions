@@ -397,22 +397,24 @@ class Refusals(unittest.TestCase):
         with self.assertRaisesRegex(play.PlayError, "nowhere.json: no such team file"):
             play.make_play("nowhere.json")
 
-    def test_the_old_pages_lead_to_new(self):
+    def test_the_page_is_at_the_root(self):
         app = Server(fresh())
         srv = serve(app, 0)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
             import http.client
-            for path in ("/", "/play"):
-                conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
-                conn.request("GET", path)
-                reply = conn.getresponse()
-                self.assertEqual((reply.status, reply.getheader("Location")), (302, "/new"))
             conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
-            conn.request("GET", "/new")
+            conn.request("GET", "/play")
+            reply = conn.getresponse()
+            self.assertEqual((reply.status, reply.getheader("Location")), (302, "/"))
+            conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+            conn.request("GET", "/")
             body = conn.getresponse().read()
             self.assertIn(b"Play against MCTS", body)
             self.assertNotIn(b"__DATA__", body)
+            conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+            conn.request("GET", "/new")
+            self.assertEqual(conn.getresponse().status, 404)
         finally:
             srv.shutdown()
             srv.server_close()

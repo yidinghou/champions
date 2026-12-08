@@ -1,4 +1,4 @@
-"""The play server: the page at /new, its files, species icons and the JSON endpoints. The game is the play session's."""
+"""The play server: the page at /, its files, species icons and the JSON endpoints. The game is the play session's."""
 from __future__ import annotations
 
 import json
@@ -109,11 +109,11 @@ def make_handler(app):
             path = self.path.split("?")[0]
             try:
                 icon = ICON.match(path)
-                if path in ("/", "/play"):
+                if path == "/play":
                     self.send_response(302)
-                    self.send_header("Location", "/new")
+                    self.send_header("Location", "/")
                     self.end_headers()
-                elif path == "/new":
+                elif path == "/":
                     self._send(200, app.page().encode(), "text/html; charset=utf-8")
                 elif path == "/api/play":
                     self._json(200, app.play_data())

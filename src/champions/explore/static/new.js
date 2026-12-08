@@ -1,4 +1,4 @@
-// The play page at /new. It draws what the server holds (GET /api/play) and sends my picks; it works out no battle rule:
+// The play page at /. It draws what the server holds (GET /api/play) and sends my picks; it works out no battle rule:
 // the menu, the legal pairs, how effective a move is, why one can't be chosen, who comes in, and what the engine did all
 // come from the server.
 import {$, D, esc, num, sprite, spriteSrc, moveChip, tyIcon, typeColor, ICON} from './chips.js';

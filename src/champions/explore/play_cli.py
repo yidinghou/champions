@@ -1,4 +1,4 @@
-"""`champions play`: a game against the engine's search, at /new."""
+"""`champions play`: a game against the engine's search, at /."""
 import argparse
 import sys
 import webbrowser
@@ -40,7 +40,7 @@ def main(argv=None):
         sys.exit(f"cannot serve on port {args.port}: {e.strerror or e}")
     if session.case:
         print(cases.describe(session.case), file=sys.stderr)
-    url = f"http://127.0.0.1:{server.server_address[1]}/new"
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"play at {url}  (Ctrl-C to stop)", file=sys.stderr)
     if not args.no_open:
         webbrowser.open(url)

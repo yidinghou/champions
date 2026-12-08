@@ -1,4 +1,4 @@
-/* The play page at /new: a top bar, the stage (the field with its bar, and the window I choose in), and a side column. */
+/* The play page at /: a top bar, the stage (the field with its bar, and the window I choose in), and a side column. */
 body.new { margin: 0; }
 #top { display: flex; gap: 18px; align-items: center; padding: 8px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
        position: sticky; top: 0; z-index: 20; flex-wrap: wrap; }
