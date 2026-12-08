@@ -231,6 +231,38 @@ class Flow(unittest.TestCase):
         self.assertTrue(self.s.game.record["turns"][0]["real"]["both"])
         self.assertEqual([r["state"] for r, _ in play.replay(self.s.game.record)], [self.s.game.snaps[-1]])
 
+    def test_each_card_says_how_far_the_animation_has_got(self):
+        self.open()
+        reply = self.s.expect(self.turn())
+        upto = [c["upto"] for c in reply["cards"]]
+        self.assertEqual(upto, sorted(upto))
+        self.assertGreater(upto[0], 0)
+        self.assertEqual(upto[-1], len(reply["steps"]))
+
+    def test_a_turn_can_be_reopened_with_what_was_entered_and_later_turns_dropped(self):
+        self.open()
+        start = self.s.game.snaps[-1]
+        body = self.turn(fixes={"end": {"0:0": {"status": "par"}}})
+        self.s.record(body)
+        end = self.s.game.snaps[-1]
+        self.s.record({})
+        out = self.s.reopen({"turn": 1})
+        self.assertEqual((out["game"]["now"]["turn"], len(self.s.game.nodes), self.s.game.record["turns"]), (1, 1, []))
+        self.assertEqual(self.s.game.snaps[-1], start)
+        self.assertEqual((out["record"]["said"], out["record"]["fixes"]), (body["said"], body["fixes"]))
+        self.s.record(out["record"])
+        self.assertEqual(self.s.game.snaps[-1], end)
+        with self.assertRaisesRegex(api.ApiError, "hasn't been played"):
+            self.s.reopen({"turn": 5})
+
+    def test_a_name_given_by_mistake_can_be_taken_back(self):
+        self.open()
+        names = [spec["species"] for spec in self.s.game.teams[0]]
+        other = next(s["species"] for s in self.s.team["team"] if s["species"] not in names)
+        index = self.s.reveal({"side": 0, "species": other})["index"]
+        self.assertEqual(self.s.release({"keep": [[index], []]})["game"]["unseen"][0], [i for i in (2, 3) if i != index])
+        self.assertEqual(self.s.release({"keep": [[], []]})["game"]["unseen"], [[2, 3], [2, 3]])
+
     def test_bad_answers_are_refused_in_words(self):
         self.open()
         with self.assertRaisesRegex(api.ApiError, "isn't one of its choices"):

@@ -118,7 +118,7 @@ export function cardHtml(rec, card, title) {
   else if (pane === 'after') body = `<div class="marks">${afterHtml(rec, card)}</div>`;
   else if (pane === 'all') body = card.mons.map(m => hpRow(rec, card, m, m === selected(rec, card))).join('') + anything(rec, card);
   return `<div class="rcard2"><div class="rtitle"><b>${title}</b>${steps || (PANES[pane] ? `<span class="pstep on">${PANES[pane]}</span>` : '')}</div>
-    ${card.lines.length ? `<p class="rlog">${card.lines.map(esc).join(' · ')}</p>` : ''}${body}
+    ${body}
     <p class="keys">${HINT[pane]} · <kbd>Enter</kbd> next · <button class="link" data-act="recmore"><kbd>a</kbd> ${rec.more ? 'close' : 'something else'}</button></p></div>`;
 }
 

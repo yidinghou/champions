@@ -119,6 +119,7 @@ def play_recorded(battle, turn, seed):
                     sends={_spot(k): v for k, v in told["sends"].items()}, fixes=told.get("fixes", {}))
 
 
+ENTERED = ("said", "mega", "order", "told", "fixes", "sends")       # a record body, kept so a turn can be reopened
 CARD_FIELDS = ("hp", "status", "boosts", "item", "confused")
 
 
@@ -428,6 +429,8 @@ class RealMixin:
                  for s in reply["steps"] if s.get("k") == "move"]
         asked = [self._send(reply, q) for q in reply.get("sends", [])]
         return {"order": acted, "draws": rng.draws, "board": masked(reply["after"], g.unseen),
+                "steps": [_step(st, g.unseen) for st in reply["steps"]], "before": masked(reply["before"], g.unseen),
+                "arena_before": reply["arena_before"],
                 "log": [in_percent(line) for line in reply["log"]], "winner": reply["winner"], "sends": asked,
                 "first_out": self._first_out(reply, asked), "cards": [self._card(c, rng) for c in reply["cards"]]}
 
@@ -469,7 +472,7 @@ class RealMixin:
         lines = [in_percent(line) for line in card["lines"]]
         for name in hidden:
             lines = [line.replace(name, "?") for line in lines]
-        return {"key": card["key"], "draws": draws, "lines": lines, "confused": labels.EFFECT_NAMES["confusion"],
+        return {"key": card["key"], "draws": draws, "lines": lines, "upto": card["upto"], "confused": labels.EFFECT_NAMES["confusion"],
                 "mons": sorted(mons, key=lambda m: (m["side"], m["slot"]))}
 
     def _rolls(self, request, rng):
@@ -543,7 +546,8 @@ class RealMixin:
                                   "hints": list(entry["hinted"]),
                                   "real": {"both": True, "told": rng.told, "order": [list(o) for o in order],
                                            "sends": {f"{s},{sl}": v for (s, sl), v in sends.items()},
-                                           "unseen": self._hidden(), "fixes": fixes}})
+                                           "unseen": self._hidden(), "fixes": fixes,
+                                           "entered": {k: request.get(k) or ([] if k == "order" else {}) for k in ENTERED}}})
         g.analysis.append(self._analysis(entry, result, running, mine, theirs, col if col is not None else 0, reveal, node))
         at = len(g.nodes)
         g.nodes.append(node)
@@ -552,6 +556,40 @@ class RealMixin:
         self._open()
         self._finish()
         return {"game": self.view(at)}
+
+    # -- going back
+
+    def reopen(self, request):
+        """Go back to a turn: it and every turn after are dropped, and the reply's `record` is what was entered for it."""
+        g = self.game
+        turn = request.get("turn")
+        if g is None or not g.real or g.stage != "play":
+            raise api.ApiError("no real game is open")
+        if isinstance(turn, bool) or not isinstance(turn, int) or not 1 <= turn <= len(g.record["turns"]):
+            raise api.ApiError("that turn hasn't been played")
+        entered = g.record["turns"][turn - 1]["real"]["entered"]
+        if g.entry:
+            g.entry["search"].kill()
+        del g.nodes[turn:], g.snaps[turn:], g.record["turns"][turn - 1:], g.analysis[turn - 1:]
+        g.entry = g.saved = None
+        named = [(c["side"], c.get("switch", c.get("pivot_to"))) for c in entered["said"].values()]
+        named += [(_spot(k)[0], v) for k, v in entered["sends"].items()]
+        g.unseen = [set(g.nodes[-1]["unseen"][side]) - {i for s, i in named if s == side} for side in (0, 1)]
+        self._open()
+        return {"game": self.view(0), "record": entered}
+
+    def release(self, request):
+        """Take back a name I gave by mistake: a species named but never yet on the field, and not in `keep` (the team
+        indexes per side the open turn still uses), is a guess again."""
+        g = self.game
+        keep = request.get("keep")
+        if g is None or not g.real or g.stage != "play" or not (isinstance(keep, list) and len(keep) == 2):
+            raise api.ApiError("say what each side still uses")
+        for side in (0, 1):
+            boards = [b for n in g.nodes for b in [n["board"], n.get("before"), *[st["board"] for st in n.get("steps", [])]] if b]
+            seen = {i for b in boards for i, m in enumerate(b[side]) if m.get("active")}
+            g.unseen[side] |= set(range(len(g.teams[side]))) - seen - set(keep[side])
+        return {"game": self.view(len(g.nodes) - 1)}
 
     def reveal(self, request):
         """A species of one side shows itself: it takes the place of that side's last guess never seen (or confirms the

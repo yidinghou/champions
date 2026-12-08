@@ -85,6 +85,7 @@ class Cards:
 
     def __init__(self, battle, fixes):
         self.fixes, self.cards = fixes or {}, []
+        self.group = lambda: 0                          # the recorder's frame group now, so a card knows its steps
         self.last, self.draws, self.events = snapshot(battle), 0, len(battle.log)
 
     def __call__(self, battle, choice):
@@ -100,7 +101,7 @@ class Cards:
             apply(battle, {ref: {"hp": f["hp"]} for ref, f in fix.items() if "hp" in f})      # ... and the HP I saw stands
         now = snapshot(battle)
         draws = getattr(battle.rng, "draws", [])
-        self.cards.append({"key": key, "choice": choice, "before": self.last, "engine": engine, "after": now,
+        self.cards.append({"key": key, "choice": choice, "group": self.group(), "before": self.last, "engine": engine, "after": now,
                            "draws": [d["key"] for d in draws[self.draws:]], "events": (self.events, len(battle.log)),
                            "marks": [(e.kind, e.data.get("mon"), e.data.get("move")) for e in battle.log[self.events:]]})
         self.last, self.draws, self.events = now, len(draws), len(battle.log)

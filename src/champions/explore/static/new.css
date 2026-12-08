@@ -50,10 +50,6 @@ main { padding: 12px 18px 60px; max-width: 1500px; margin: 0 auto; }
 
 .opt.sel { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
 /* a real game's record: the turn so far, then one card per action */
-.rlines { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
-.rline { font: inherit; font-size: 12px; text-align: left; padding: 2px 8px; border: 0; border-left: 3px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
-.rline.side0, .rmon.side0 { border-left-color: var(--me); } .rline.side1, .rmon.side1 { border-left-color: var(--foe); }
-.rlog { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .rtitle { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 2px; font-size: 14px; }
 .rmon { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 8px; margin: 3px 0; border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; cursor: pointer; }
 .rmon.on { box-shadow: 0 0 0 2px var(--ink); }
@@ -94,6 +90,8 @@ button.link { font: inherit; background: none; border: 0; padding: 0; color: var
 .whorow img { width: 32px; height: 32px; image-rendering: pixelated; }
 .whorow .opt { padding: 6px 8px; min-width: 0; width: 100%; box-sizing: border-box; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .choosebox .who { flex-direction: column; flex-wrap: nowrap; }
+.redo { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: 12px; } .redo .mini { margin-left: 4px; }
+.steplist .step[hidden], .scrub .sg[hidden] { display: none; }
 /* the matrix */
 .mxwrap { overflow: visible; }
 table.mx { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; font-size: 12px; }

@@ -144,6 +144,8 @@ def record_turn(battle, choices, seed=None, hold=None, rng=None, order=None, sen
         after.after_action = Cards(after, fixes)
         after.cards = after.after_action.cards
     tape = _Tape(after)
+    if fixes is not None:
+        after.after_action.group = lambda: tape.group
     after_mega = False
     originals = {(game, "run_action"): game.run_action, (game, "run_residuals"): game.run_residuals,
                  (game, "request_replacements"): game.request_replacements, (mega, "evolve"): mega.evolve}

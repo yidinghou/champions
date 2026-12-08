@@ -11,6 +11,10 @@ in", and then: "replace real game. HP make it be % only not value. MCTS keep it 
   Mega Evolved. Then, for either side, 023's questions: who moved, what it used, at whom, and its panes.
 - **A Pokémon not seen yet is named when it appears,** from that side's species not shown; the turn's record is kept.
 - **Who was sent in is asked for either side,** and Done waits for it.
+- **Each action I confirm plays on the field and joins the move list** to its right; there is no separate text log.
+  Clicking a move in the list reopens it.
+- **Any played turn can be redone** ("Redo turn N", or Esc on a fresh turn): it comes back as entered, and the turns
+  after it are dropped. The owner, 2026-12-07: "later turns simpler is right".
 - **HP is a percentage everywhere:** cards, field, move list and log.
 - **MCTS stays on screen,** its rows and columns under the players' names.
 
@@ -33,6 +37,9 @@ None.
   two of side 2's]} opens turn 1. The game's `unseen` is a list per side. `lock` and `unlock` don't apply.
 - **`now`** in a turn is {`kind`: "record", `turn`, `menu`: per side, {slot: options}}. An option is {`choice`, `view`},
   with `reveal`: species when it names one not seen yet (its choice then lacks the team index).
+- **`reopen`** {`turn`} replies {`game`, `record`: the body entered for that turn}. **`release`** {`keep`: team indexes
+  per side} makes a guess again of any species named but never on the field and not kept.
+- **`expect`** also replies `steps`, `before`, `arena_before`; each card's `upto` counts the steps up to it.
 - **`reveal`** {`side`, `species`, `index`?} replies {`game`, `index`}: where that species now sits in the team.
 - **`expect` and `record`** take `said` {"SIDE,SLOT": choice}, `mega` {"SIDE,SLOT": true}, `order`, `told`, `fixes` and
   `sends` {"SIDE,SLOT": index}. A release's aim is told as `aim|SIDE,SLOT`.

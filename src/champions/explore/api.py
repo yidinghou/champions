@@ -84,7 +84,8 @@ def _reply(before, boards, after, frames, groups, start, seed, hold=None):
     if getattr(after, "told_sends", None) is not None:         # a real game: who of theirs had to be sent in
         reply["sends"] = after.sends
     if getattr(after, "cards", None) is not None:               # a real game: what each action left, for its card
-        reply["cards"] = [{**c, "lines": log_lines(after.log[slice(*c["events"])])} for c in after.cards]
+        upto = lambda group: len(turn_steps(before, [f for f in frames if f["group"] <= group], groups))
+        reply["cards"] = [{**c, "lines": log_lines(after.log[slice(*c["events"])]), "upto": upto(c["group"])} for c in after.cards]
     return reply
 
 

@@ -731,7 +731,7 @@ class Play(real.RealMixin):
         name = path[len("/api/play/"):] if path.startswith("/api/play/") else None
         if name == "new":
             return self.new_game(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "expect", "record"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "expect", "record"):
             return getattr(self, name)(request)
         return None
 

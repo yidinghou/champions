@@ -6,7 +6,8 @@ import {chipOf} from './field.js';
 // A change in HP: the number with its share, or in a real game the share alone.
 const change = (sign, amount, max) => (D.pct ? `${sign}${pct(amount / max)}` : `${sign}${amount} <small>${pct(amount / max)}</small>`);
 const who_ = s => esc((D.names || PLAYER)[s]);
-const named = text => (D.names ? text.replace(/\(P([12])\)/g, (_, n) => `(${D.names[n - 1].split(' ')[0]})`) : text);
+const first = n => D.names[n - 1].split(' ')[0];
+const named = text => (D.names ? text.replace(/\(P([12])\)/g, (_, n) => `(${first(n)})`).replace(/\bP([12])'s\b/g, (_, n) => `${first(n)}'s`) : text);
 
 export function stepRow(T, st, n) {
   const S = T.boards[n], N = T.boards[n + 1], c = (mon, bd = N) => chipOf(bd, mon, false), mini = mon => chipOf(N, mon);
