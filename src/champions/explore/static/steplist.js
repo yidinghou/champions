@@ -2,6 +2,7 @@
 import {D, PLAYER, esc, pct, moveChip, sprite, typeColor, ICON} from './chips.js';
 import {OUT, boostText, hpColor, stepClass} from './pose.js';
 import {chipOf} from './field.js';
+import {noteFor} from './closed.js';
 
 // A change in HP: the number with its share, or in a real game the share alone.
 const change = (sign, amount, max) => (D.pct ? `${sign}${pct(amount / max)}` : `${sign}${amount} <small>${pct(amount / max)}</small>`);
@@ -32,7 +33,8 @@ function lineRow(T, st, n) {
                 ...(st.effects || []).map(e => brief(named(e.text)))];
     // a yellow M, as in the MCTS table, on the move of one that Mega Evolved this turn
     const evolved = T.steps.slice(0, n).some(x => x.mega && x.mon && x.mon[0] === st.user[0] && x.mon[1] === st.user[1]);
-    body = `${mon(st.user)} ${evolved ? '<sup class="mg">M</sup>' : ''}<span class="cmv" style="--ty:${typeColor(st.move.type)}">${esc(st.move.move)}</span>${tg ? ` → ${tg}` : ''}${dots(fx)}`;
+    body = `${mon(st.user)} ${evolved ? '<sup class="mg">M</sup>' : ''}<span class="cmv" style="--ty:${typeColor(st.move.type)}">${esc(st.move.move)}</span>${tg ? ` → ${tg}` : ''}${dots(fx)}${
+      st.user[0] === 1 ? noteFor(N[1][st.user[1]].species, st.move.move) : ''}`;
   } else if (st.k === 'switch') {
     body = st.out != null && !st.replace ? `${who_(st.side)}: ${mon([st.side, st.out], S)} → <b>${mon([st.side, st.in])}</b>`
       : `${who_(st.side)} sent in <b>${mon([st.side, st.in])}</b>`;

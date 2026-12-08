@@ -299,9 +299,73 @@ body.watch #choose .cmd.inorder .opt > b, body.watch #choose .cmd.inorder .opt .
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 body.watch #choose .cmd.inorder .opt.side0, body.watch #choose .cmd.inorder .opt.side1 { border-width: 2px; }
 
+/* a closed-sheet game (027): the guess in the move list, the card's "Item or ability" step, notes under log lines */
+#choose .closedmoves .opt { position: relative; }
+#choose:not(.typing) .closedmoves .cx, #choose .closedmoves .cx.nomatch { display: none; }
+.cpct { position: absolute; top: -7px; right: 6px; font: 800 10px ui-sans-serif, system-ui; padding: 0 5px; border-radius: 999px;
+        background: var(--warn); color: #1d1d1b; pointer-events: none; }
+.cpct.seen { background: var(--good); }
+.cnoengine { opacity: .6; } .cnoengine .cpct::after { content: ' · engine can\'t play'; }
+.cnote { margin-top: 4px; }
+.cshown { margin: 4px 0 8px; } .cshown .cwho { margin-bottom: 4px; }
+.cshown .crow, .cpop .crow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 3px 0; }
+.cshown .crow > .tag { width: 46px; }
+.cpct2 { margin-left: 5px; color: var(--muted); font-size: 10.5px; } .tog.on .cpct2 { color: inherit; }
+.cother { font: inherit; font-size: 12px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 110px; }
+.cnoteline { font-size: 11px; color: var(--warn); margin-top: 1px; }
+.tiles > div > .cnamerow, .tiles > div > .csix { grid-column: 1 / -1; }
+.cnamerow { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.cnamerow input, .csix input { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.cnamerow .cname { flex: 1; max-width: 340px; }
+.csix { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ctile { border: 1px solid var(--line); border-left: 3px solid var(--foe); border-radius: 10px; padding: 8px 10px; background: var(--panel); min-height: 150px; }
+.chead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.chead img, .cblank { width: 40px; height: 40px; image-rendering: pixelated; flex: none; }
+.chead input { flex: 1; min-width: 0; font-weight: 700; }
+.cmoves { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.cmv4 { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 12.5px; padding-left: 6px; border-left: 3px solid var(--ty); }
+.cmv4 b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmv4 i, .cline i { font-style: normal; color: var(--muted); font-size: 11px; }
+.cline { margin: 4px 0 0; font-size: 12px; }
+
 /* "Did it happen?" a row per Pokémon: a spread move asks each target on its own */
 .bgroup { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); }
 .bgroup:first-child { border-top: 0; }
 .bgroup .mhead { width: 130px; flex: none; }
 .bgroup .marks { margin: 0; }
 .dpct { font-style: normal; color: var(--muted); font-size: 10.5px; }
+
+/* a closed sheet: their plate shows what is confirmed, and a click opens Item and Ability */
+.plate.cplate { cursor: pointer; } .plate.cplate:hover { outline: 1px dashed var(--foe); outline-offset: 2px; }
+.cseen { font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 999px; background: var(--good); color: #10140f; }
+.plate .csh:empty { display: none; } .plate .csh { display: inline-flex; gap: 2px; }
+.cpop { position: absolute; z-index: 50; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--foe);
+        border-radius: 10px; padding: 8px 10px; box-shadow: 0 8px 28px rgba(0,0,0,.35); max-width: 460px; }
+.cpop .cwho { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.cpop .crow > .tag, .cshown .crow > .tag { width: 46px; }
+.chint { font-size: 11px; margin: 4px 0 0; }
+
+.tog.citem { padding: 2px 8px 2px 4px; display: inline-flex; align-items: center; }
+.cicon { width: 24px; height: 24px; image-rendering: pixelated; }
+.cseenitem { padding: 0 2px; background: var(--good); display: inline-flex; } .cseenitem .cicon { width: 16px; height: 16px; }
+.cbuild { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+/* the stat panel, as the game's training screen */
+.cstats { display: grid; gap: 3px; min-width: 400px; }
+.cshead { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+.csrow { display: grid; grid-template-columns: 62px 14px 92px 1fr 64px; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; background: var(--bg); font-size: 12.5px; }
+.csn { font-weight: 700; } .csm { text-align: center; font-size: 11px; } .csm .up { color: #e8556b; } .csm .dn { color: #4a8fe0; }
+.csv { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; } .csv i, .csp i { font-style: normal; font-weight: 500; color: var(--muted); font-size: 10.5px; margin-left: 4px; }
+.csbar { position: relative; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--line) 70%, transparent); overflow: hidden; }
+.csfill { position: absolute; left: 0; top: 0; bottom: 0; background: #f0a030; border-radius: 3px; }
+.csp { font-variant-numeric: tabular-nums; font-size: 12px; }
+.caligns { display: flex; gap: 6px; align-items: center; }
+.calign { padding: 3px 14px; border-radius: 999px; background: #c6e84f; color: #1d2410; font-weight: 800; font-size: 12.5px; }
+.calign i { font-style: normal; font-weight: 600; font-size: 10.5px; opacity: .75; }
+.calign.second { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 600; }
+.cknown { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 12.5px; }
+.fslot.me .plate.cplate:hover { outline-color: var(--me); }
+.cpop.mine { border-left-color: var(--me); }
+.cpop { overflow-y: auto; box-sizing: border-box; }
+.cpop { padding: 6px 10px; } .cpop .cwho { margin-bottom: 2px; } .cpop .crow { margin: 2px 0; }
+.cpop .cother { width: 84px; } .cpop .tog.citem { padding: 1px 6px 1px 3px; } .cpop .cicon { width: 20px; height: 20px; }
+.cpop .cstats { gap: 2px; } .cpop .csrow { padding: 1px 8px; } .cpop .cbuild { margin-top: 4px; padding-top: 4px; }

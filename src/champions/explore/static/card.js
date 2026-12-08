@@ -1,11 +1,12 @@
 // A real game's card for one action (spec 023), in up to three panes: before (did it happen), damage (the HP left), and
 // after (its effects). Each pane holds only what this move can have done; "Something else" sets anything. It works out no
 // battle rule: the server's card says who was hurt and what applies, and what I change is kept in `rec.fixes`.
+import {hasShown, shownHtml, shownSummary} from './closed.js';
 import {esc, sprite, hpPercent} from './chips.js';
 
 const STATUS = [['brn', 'b', 'Burn'], ['par', 'p', 'Paralysis'], ['slp', 's', 'Sleep'], ['frz', 'f', 'Freeze'], ['psn', 'o', 'Poison'], ['tox', 'x', 'Toxic']];
 const STATS = [['atk', 'q', 'Atk'], ['def', 'w', 'Def'], ['spa', 'e', 'SpA'], ['spd', 'r', 'SpD'], ['spe', 't', 'Spe']];
-const PANES = {before: 'Did it happen?', damage: 'Damage', after: 'After effects', none: '', all: 'Something else'};
+const PANES = {before: 'Did it happen?', damage: 'Damage', after: 'After effects', shown: 'Item or ability', none: '', all: 'Something else'};
 const nameOfStatus = id => (STATUS.find(s => s[0] === id) || [])[2] || id;
 const nameOfStat = id => (STATS.find(s => s[0] === id) || [])[2] || id;
 const signed = n => (n > 0 ? `+${n}` : `−${-n}`);
@@ -95,6 +96,7 @@ export function summary(rec, card, pane) {
     return `${m.name} ${v.hp <= 0 ? 'fainted' : hpText(m, v.hp)}${critOf(card, m).some(d => d.value) ? ', crit' : ''}`;
   }).join(' · ');
   if (pane === 'after') return effects(card).filter(e => isOn(rec, card, e)).map(e => e.text).join(', ') || 'none';
+  if (pane === 'shown') return shownSummary(card);
   return '';
 }
 export function panes(card) {
@@ -102,6 +104,7 @@ export function panes(card) {
   if (beforeDraws(card).length) out.push('before');
   if (card.mons.some(m => m.hurt)) out.push('damage');
   if (effects(card).length) out.push('after');
+  if (hasShown(card)) out.push('shown');                  // a closed sheet (027): did one of theirs show its item or ability?
   return out.length ? out : ['none'];
 }
 export const paneOf = (rec, card) => (rec.more ? 'all' : panes(card)[Math.min(rec.pane, panes(card).length - 1)]);
@@ -146,6 +149,7 @@ const HINT = {
   before: 'A number changes that line.',
   damage: 'Type the HP left · <kbd>←→</kbd> ±1, <kbd>[ ]</kbd> ±10 · <kbd>↑↓</kbd> Pokémon',
   after: 'A number turns that effect on or off.',
+  shown: 'Only what showed (recoil, a berry, a Sash, a Choice lock, an ability\'s message) · again takes it back · nothing: <kbd>Shift Enter</kbd>',
   none: 'Nothing to fill in.',
   all: '<kbd>↑↓</kbd> Pokémon · type the HP · a letter sets it, <kbd>Shift</kbd> raises a stat · <kbd>z</kbd> undo',
 };
@@ -157,6 +161,7 @@ export function cardHtml(rec, card, title, bare = false) {        // bare: the c
   if (pane === 'before') body = beforeHtml(card);
   else if (pane === 'damage') body = hurt(card).map(m => hpRow(rec, card, m, m === selected(rec, card))).join('');
   else if (pane === 'after') body = `<div class="marks">${afterHtml(rec, card)}</div>`;
+  else if (pane === 'shown') body = shownHtml(card);
   else if (pane === 'all') body = card.mons.map(m => hpRow(rec, card, m, m === selected(rec, card))).join('') + anything(rec, card);
   const head = bare ? (rec.more ? `<div class="rtitle"><span class="pstep on">${PANES.all}</span></div>` : '')
     : `<div class="rtitle"><b>${title}</b>${steps || (PANES[pane] ? `<span class="pstep on">${PANES[pane]}</span>` : '')}</div>`;

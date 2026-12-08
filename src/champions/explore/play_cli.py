@@ -1,4 +1,4 @@
-"""`champions play`: a game against the engine's search, at /."""
+"""`champions play`: a game against the engine's search, at /; a closed-sheet game at /closed-sheet."""
 import argparse
 import sys
 import webbrowser
@@ -23,6 +23,8 @@ def main(argv=None):
                     "0 brings the team file's four, shown (a case fixes its own count)")
     ap.add_argument("--port", type=int, default=play.PORT)
     ap.add_argument("--no-open", action="store_true", help="don't open the browser")
+    ap.add_argument("--closed-sheet", action="store_true", help="open at /closed-sheet: a game where you know only the "
+                    "opponent's species, and their sets are guessed (the page is at /closed-sheet either way)")
     args = ap.parse_args(argv)
     if bool(args.team) == bool(args.case):
         ap.error("give a team file, or --case NAME")
@@ -40,7 +42,7 @@ def main(argv=None):
         sys.exit(f"cannot serve on port {args.port}: {e.strerror or e}")
     if session.case:
         print(cases.describe(session.case), file=sys.stderr)
-    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    url = f"http://127.0.0.1:{server.server_address[1]}/{'closed-sheet' if args.closed_sheet else ''}"
     print(f"play at {url}  (Ctrl-C to stop)", file=sys.stderr)
     if not args.no_open:
         webbrowser.open(url)

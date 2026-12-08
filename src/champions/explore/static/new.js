@@ -7,11 +7,14 @@ import {Player, playerKey} from './player.js';
 import {roster} from './field.js';
 import {cardHtml, cardKey, edit, setHp, panes, results, switches, summary} from './card.js';
 import {pickKey, paintPicks, clearTyped} from './pick.js';
+import * as Closed from './closed.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
   picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], real: false, redo: null, onField: null, ending: false, sends: {}, holding: null};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
+if (D.closed_page) G.real = true;              // /closed-sheet: a closed-sheet game (027), always a real one
+G.closedForm = {name: D.closed || D.vs.name || '', species: D.vs.cards.map(c => c.name)};
 
 async function api(path, body) {
   const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
@@ -53,7 +56,9 @@ const apply = reply => {                       // merge the nodes the server sen
   if (!g) { G.game = null; return; }
   const prior = G.game ? G.game.nodes.slice(0, g.at) : [];
   G.game = {...g, nodes: [...prior, ...g.nodes]};
+  Closed.closed.game = G.game;
 };
+Closed.closed.game = G.game;
 
 // ---- the team screen ----
 function toggleBring(i) {
@@ -97,7 +102,25 @@ function watchScreen() {                       // a real game: two other players
     <div class="boards tiles">${column(0)}${column(1)}</div>
     <div class="startbar">${modeSwitch()}<button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Enter starts.</span><span class="err">${esc(G.error)}</span></div></div>`;
 }
+function keepFocus() {                         // redraw the start screen, and keep the box being typed in, and what it holds
+  const a = document.activeElement, at = a && a.matches && a.matches('[data-closed-species], [data-closed-name]') ? a : null;
+  const sel = at && (at.dataset.closedSpecies != null ? `[data-closed-species="${at.dataset.closedSpecies}"]` : '[data-closed-name]');
+  const value = at && at.value, pos = at && at.selectionStart;
+  render();
+  const b = sel && document.querySelector(sel);
+  if (b) { b.value = value; b.focus(); try { b.setSelectionRange(pos, pos); } catch (e) { /* not text */ } }
+}
+function closedScreen() {                      // /closed-sheet: my team from its file; theirs typed in as six names
+  Closed.loadPreviews(G.closedForm.species, api, keepFocus);
+  const mine = D.team.cards.map(m => teamTile(m, '', 'me')).join('');
+  return `<div class="card" data-rate="team screen"><h2>A closed-sheet game</h2>
+    <p class="brings">You know your own sets. Of theirs, only the species: their sets are guessed and learn from what you log. Say who each side led with once it starts.</p>
+    <div class="boards tiles"><div><div class="side-head"><div class="side-title me">${esc(D.team.name)} <span class="tag">${esc(D.team.path)}</span></div></div>${mine}</div>
+      ${Closed.startColumn(G.closedForm.species, D.closed_page.species, G.closedForm.name)}</div>
+    <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="err">${esc(G.error)}</span></div></div>`;
+}
 function teamScreen() {
+  if (D.closed_page) return closedScreen();
   if (G.real) return watchScreen();
   const {cards, sets, problems} = D.team, ready = G.bring.length === 4, full = G.bring.length >= 4;
   const mine = cards.map((m, i) => {
@@ -131,7 +154,10 @@ async function begin() {
   const tick = setInterval(() => { if (!G.game) render(); }, 1000);
   G.busy = 'Starting…'; render();
   try {
-    apply(await api('/api/play/start', {bring: G.bring, seed: G.seed, real: G.real}));
+    const closed = D.closed_page ? {closed: {name: G.closedForm.name, species: G.closedForm.species.filter(Boolean)}} : {};
+    const out = await api('/api/play/start', {bring: G.bring, seed: G.seed, real: G.real, ...closed});
+    if (out.vs) D.vs = out.vs;                  // a closed sheet: the six named, with the stand-ins the engine plays
+    apply(out);
     G.busy = '';
     resetTurn();
     G.shown = null; G.leads = [[], []];
@@ -158,6 +184,7 @@ function playNode(i, from, autoplay, onlyReplaced) {
     boxOf = i;
     return;
   }
+  Closed.setTurn(n.turn);
   player = arm(new Player(field, {before: n.before, arena_before: n.arena_before, steps: n.steps}, [from, nameOf(n.turn)], autoplay, chain || done), !!chain);
   boxOf = i;
 }
@@ -519,6 +546,7 @@ function showTurn() {
   const was = G.onField;
   if (was && was.sig === sig && player && player.box === $('#field') && was.player === player) return;
   if (player) player.stop();
+  Closed.setTurn(turn);
   player = new Player($('#field'), {before: G.exp.before, arena_before: G.exp.arena_before, steps}, [turn > 1 ? nameOf(turn - 1) : 'Leads', nameOf(turn)], false);
   G.onField = {sig, turn, count, player};
   player.box.querySelectorAll('.steplist .step').forEach((e, i) => {        // the first step only holds the turn's start
@@ -596,6 +624,7 @@ function arrive() {                              // play just those coming in, a
   const n = last(), from = n.steps.findIndex(st => st.k === 'switch' && st.replace);
   if (from < 0 || !$('#field')) return;
   if (player) player.stop();
+  Closed.setTurn(n.turn);
   player = new Player($('#field'), {before: n.before, arena_before: n.arena_before, steps: n.steps}, [nameOf(n.turn - 1), nameOf(n.turn)], false);
   player.t = player.T.start[from];
   player.play();
@@ -746,6 +775,7 @@ function usable(o) {
 // What it used: the move first, then, when it matters, at whom.
 function usedButtons(o) {
   const r = G.rec, opts = usable(o);
+  if (Closed.on() && o[0] === 1 && !r.using) return Closed.moveList(actorOf(o).species);       // theirs: the guess, and any move by typing
   const chip = x => moveChip({move: x.view.move, type: x.view.type, cat: x.view.cat, bp: x.view.bp});
   // options that read the same (Helping Hand, a move on the user, a pivot's choices of who comes in) are one choice
   const distinct = (list, key) => [...new Map(list.map(x => [key(x[0].view), x])).values()];
@@ -829,7 +859,7 @@ function recordPanel() {
   return html + stepsBar(label && {act: 'recundo', label}, fwd) + (G.error ? `<p class="err">${esc(G.error)}</p>` : '');
 }
 // ---- the checklist: once a move is picked, it names the move and each step it needs, ticked off as they're filled ----
-const STEP_NAMES = {target: 'Target', before: 'Did it hit', damage: 'Damage', after: 'After effects', came: 'Came in'};
+const STEP_NAMES = {target: 'Target', before: 'Did it hit', damage: 'Damage', after: 'After effects', shown: 'Item or ability', came: 'Came in'};
 const aimOf = v => `${v.target}|${v.target_side}`;
 function moveSteps(step) {
   const r = G.rec, o = step.o;
@@ -928,6 +958,70 @@ async function showSpecies(side, species, index) {
   syncLive();
   return reply.index;
 }
+// ---- a closed sheet: what theirs used, or showed, goes on its sheet; a move its stand-in lacks is put in first ----
+async function closedSeen(body) {
+  const out = await api('/api/play/seen', body);
+  apply(out);
+  G.exp = null; G.error = '';
+  syncLive();
+  return out;
+}
+async function closedUse(move) {
+  const r = G.rec, step = recStep(), o = step.o;
+  if (!o) return;
+  try {
+    const sh = G.game.closed.species[actorOf(o).species] || {seen: {moves: []}};
+    if (!sh.seen.moves.includes(move)) {
+      const out = await closedSeen({species: actorOf(o).species, move});
+      if (!out.playable) { G.error = `The engine can't play that move yet. It's on the sheet now: pick what it should play as.`; render(); return; }
+    }
+    const opts = usable(o).filter(([x]) => x.choice.move === move);
+    if (!opts.length) { G.error = 'That move is not open to it now.'; render(); return; }
+    const aims = new Set(opts.map(([x]) => `${x.view.target}|${x.view.target_side}`));
+    if (aims.size > 1) { r.using = move; recChanged(); return; }
+    await say(o, opts[0][0]);
+  } catch (e) { G.error = e.message; render(); }
+}
+async function closedShown(species, kind, value) {
+  try {
+    const sh = G.game.closed.species[species];
+    await closedSeen({species, [kind]: value, remove: sh && sh.seen[kind] === value});
+    if (G.rec && now().kind === 'record') recChanged(); else render();
+    paintPop();
+  } catch (e) { G.error = e.message; render(); }
+}
+// their plate on the field opens Item and Ability, to confirm any time
+let pop = null;                                 // {species, name, plate}
+function paintPop() {
+  let box = document.getElementById('cpop');
+  if (!pop) { if (box) box.remove(); return; }
+  if (!box) { box = Object.assign(document.createElement('div'), {id: 'cpop', className: 'cpop'}); document.body.appendChild(box); }
+  box.className = `cpop ${pop.side ? '' : 'mine'}`;
+  box.innerHTML = Closed.plateSheet(pop.species, pop.name, pop.side);
+  const plate = document.querySelector(`.plate.cplate[data-side="${pop.side}"][data-species="${pop.species}"]`) || pop.plate, r = plate.getBoundingClientRect();
+  const fd = (document.querySelector('#field .fd') || plate).getBoundingClientRect();   // it stays on the field: mine open up, theirs down
+  box.style.maxHeight = `${fd.height - 12}px`;
+  box.style.left = `${Math.max(fd.left + 6, Math.min(fd.right - box.offsetWidth - 6, r.left)) + scrollX}px`;
+  const h = box.offsetHeight;
+  const top = pop.side ? Math.min(r.bottom + 6, fd.bottom - h - 6) : Math.max(fd.top + 6, r.top - h - 6);
+  box.style.top = `${top + scrollY}px`;
+}
+document.addEventListener('click', e => {
+  const plate = e.target.closest('.plate.cplate');
+  if (plate) {
+    const side = +plate.dataset.side, same = pop && pop.species === plate.dataset.species && pop.side === side;
+    pop = same ? null : {species: plate.dataset.species, name: plate.dataset.name, side, plate};
+    paintPop(); return;
+  }
+  if (pop && !e.target.closest('#cpop')) { pop = null; paintPop(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { pop = null; paintPop(); e.stopPropagation(); } }, true);
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.matches('[data-closed-species]')) { G.closedForm.species[+t.dataset.closedSpecies] = t.value.trim(); setTimeout(keepFocus); }
+  else if (t.matches('[data-closed-name]')) G.closedForm.name = t.value.trim();
+  else if (t.matches('[data-closed-other]') && t.value.trim()) closedShown(t.dataset.species, t.dataset.closedOther, t.value.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+});
 async function say(o, option) {
   const r = G.rec, key = keyOf(o);
   let choice = {...option.choice};
@@ -1277,6 +1371,7 @@ const act = {
   theme() { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = t; try { localStorage.setItem('newPageTheme', t); } catch (e) { /* no storage */ } render(); },
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
   start: begin, again, teams: toTeams, lock, hint, begin: begin2,
+  closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value), closedpopclose() { pop = null; paintPop(); },
   opp({v}) { G.real = v === '1'; try { localStorage.setItem('newPageReal', v); } catch (e) { /* no storage */ } render(); },
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i); render(); },
   reccomer: d => recAct('reccomer', d), recmega: d => recAct('recmega', d), recstage: d => recAct('recstage', d), rectab: d => recAct('rectab', d), recconfirm: d => recAct('recconfirm', d), leadback: () => leadBack(), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: reopen, redono() { G.redo = null; render(); }, endgame() { G.ending = true; G.error = ''; render(); }, endno() { G.ending = false; render(); },
