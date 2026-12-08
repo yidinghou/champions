@@ -13,6 +13,10 @@ first letter", "4 in one row", "a clear move between states like a back button",
 - **A switch and a Mega each have a mark, on the Pokémon** (the owner: "that should be PER pokemon, not on the tab"): on
   Pre-move and Mega, on each one that could; on every tab, on each one that has; and on their lines in the log.
 - **Moves is 023's flow:** who moved (the expected one outlined), what it used, at whom, and its panes.
+- **Once a move is picked, a checklist beside it names the move** (in its type's colour, and who used it) **and the steps
+  that move needs:** Target when it could be more than one, Did it hit, Damage, After effects, and Came in for a switch it
+  causes. Each is ticked with what was entered; at the end it reads "Ready · Shift → confirms". The owner, 2026-12-08:
+  "something … that persists so we know this workflow is all for Parting Shot", and "it checklists after selecting a move".
 - **Every switch a move or item causes is asked the same way, after its panes:** "Who came in for …?", the same row of
   Pokémon with the switch mark. U-turn, Parting Shot and the rest ask it only when the move landed; Roar, Dragon Tail,
   Circle Throw and Whirlwind ask it for their target, Red Card for the attacker and Eject Button for its holder. Until

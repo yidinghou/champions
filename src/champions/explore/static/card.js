@@ -40,6 +40,7 @@ function effects(card) {
   const out = [];
   const after = card.draws.filter(d => d.after);                   // a die the server names stands in for its buttons
   for (const m of card.mons) {
+    if (m.species === '?') continue;                               // a guess not seen yet: nothing about it is shown
     const covered = kind => after.some(d => d.instead === kind && d.on === refOf(m));
     if (!covered('status')) for (const id of m.can.status) out.push({m, kind: 'status', id, text: nameOfStatus(id)});
     if (!covered('stats')) for (const [id, n] of Object.entries(m.can.stats)) out.push({m, kind: 'stat', id, n, text: `${nameOfStat(id)} ${signed(n)}`});
@@ -67,6 +68,17 @@ export function results(rec, card) {
     return `${m.name}: ${hpText(m, m.was.hp)} → ${v.hp <= 0 ? 'fainted' : hpText(m, v.hp)}${critOf(card, m).some(d => d.value) ? ' · crit' : ''}`;
   });
   return hurt.concat(effects(card).filter(e => isOn(rec, card, e)).map(e => `${e.m.name}: ${e.text}`));
+}
+// What a pane holds once filled in, in a few words, for the checklist beside the card.
+export function summary(rec, card, pane) {
+  if (pane === 'before') return beforeDraws(card).map(d => d.kind === 'chance' ? `${d.text}: ${d.value ? 'yes' : 'no'}`
+    : d.kind === 'pick' ? `${d.text}: ${(d.options.find(o => o.slot === d.value) || {}).name || ''}` : `${d.text}: ${d.value}`).join(' · ');
+  if (pane === 'damage') return hurt(card).map(m => {
+    const v = view(rec, card, m);
+    return `${m.name} ${v.hp <= 0 ? 'fainted' : hpText(m, v.hp)}${critOf(card, m).some(d => d.value) ? ', crit' : ''}`;
+  }).join(' · ');
+  if (pane === 'after') return effects(card).filter(e => isOn(rec, card, e)).map(e => e.text).join(', ') || 'none';
+  return '';
 }
 export function panes(card) {
   const out = [];
@@ -119,7 +131,7 @@ const HINT = {
   all: '<kbd>↑↓</kbd> Pokémon · type the HP · a letter sets it, <kbd>Shift</kbd> raises a stat · <kbd>z</kbd> undo',
 };
 
-export function cardHtml(rec, card, title) {
+export function cardHtml(rec, card, title, bare = false) {        // bare: the checklist beside it names the move and its steps
   const pane = paneOf(rec, card), list = panes(card);
   const steps = rec.more || list.length < 2 ? '' : list.map(p => `<span class="pstep ${p === pane ? 'on' : ''}">${PANES[p]}</span>`).join('');
   let body = '';
@@ -127,7 +139,9 @@ export function cardHtml(rec, card, title) {
   else if (pane === 'damage') body = hurt(card).map(m => hpRow(rec, card, m, m === selected(rec, card))).join('');
   else if (pane === 'after') body = `<div class="marks">${afterHtml(rec, card)}</div>`;
   else if (pane === 'all') body = card.mons.map(m => hpRow(rec, card, m, m === selected(rec, card))).join('') + anything(rec, card);
-  return `<div class="rcard2"><div class="rtitle"><b>${title}</b>${steps || (PANES[pane] ? `<span class="pstep on">${PANES[pane]}</span>` : '')}</div>
+  const head = bare ? (rec.more ? `<div class="rtitle"><span class="pstep on">${PANES.all}</span></div>` : '')
+    : `<div class="rtitle"><b>${title}</b>${steps || (PANES[pane] ? `<span class="pstep on">${PANES[pane]}</span>` : '')}</div>`;
+  return `<div class="rcard2">${head}
     ${body}
     <p class="keys">${HINT[pane]} · <button class="link" data-act="recmore"><kbd>a</kbd> ${rec.more ? 'close' : 'something else'}</button></p></div>`;
 }

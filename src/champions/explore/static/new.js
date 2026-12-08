@@ -5,7 +5,7 @@ import {$, D, esc, num, sprite, spriteSrc, moveChip, tyIcon, typeColor, ICON} fr
 import {monCard, DIE} from './board.js';
 import {Player, playerKey} from './player.js';
 import {roster} from './field.js';
-import {cardHtml, cardKey, edit, setHp, panes, results, switches} from './card.js';
+import {cardHtml, cardKey, edit, setHp, panes, results, switches, summary} from './card.js';
 import {pickKey, paintPicks, clearTyped} from './pick.js';
 
 const SEED_NEXT = 1;
@@ -752,7 +752,7 @@ function usedButtons(o) {
   const aim = v => `${v.target}|${v.target_side}`;
   const used = opts.filter(([x]) => x.choice.move === r.using);
   if (used.length) {
-    return `<div class="rtitle">${chip(used[0][0])}<span>at whom?</span></div><div class="cmd">${distinct(used, aim).map(([x, k]) => {
+    return `<p class="tag">At whom?</p><div class="cmd">${distinct(used, aim).map(([x, k]) => {
       const v = x.view, side = v.target_side == null ? '' : `side${v.target_side}`;
       return keyed(`<button class="opt ${side}" data-act="recsay" data-k="${k}"><!--k-->${v.target_species ? sprite(v.target_species) : ''}<b>${esc(v.target || 'no target')}</b>${
         side ? `<span class="sub2 ${v.target_side ? 'foename' : 'myname'}">${esc(short(v.target_side))}</span>` : ''}</button>`);
@@ -804,15 +804,19 @@ function recordPanel() {
     const yes = step.draw.value;                     // Enter takes the engine's likely answer
     html += `<p class="tag">Was ${whose(step.o)} able to move?</p><div class="cmd">${button(1, 'It moved', yes ? 'data-enter="1"' : '')}${button(0, "It couldn't move", yes ? '' : 'data-enter="1"')}</div>`;
   } else if (step.ask === 'move') {
-    html += `<p class="tag">What did ${whose(step.o)} use?</p>${usedButtons(step.o)}`;
+    html += r.using ? besideList(step, usedButtons(step.o)) : `<p class="tag">What did ${whose(step.o)} use?</p>${usedButtons(step.o)}`;
   } else if (step.ask === 'comer') {
-    html += comerButtons(step.draw);
+    html += besideList(step, comerButtons(step.draw));
     fwd = {act: 'recnext', label: 'Confirm', off: G.expStale || !comerOf(step.draw)};
   } else if (step.ask === 'card') {
     const o = step.o, who = o && actorOf(o), switched = o && r.switched.includes(keyOf(o));
     if (!step.card) html += `<p class="tag">${esc(who.name)} didn't get to move.</p>`;
-    else html += cardHtml(r, step.card, o ? `${r.done + 1} · ${whose(o)}` : 'End of turn');
-    if (o && !switched && r.said[keyOf(o)]) html += '<div class="cmd"><button class="btn ghost sm" data-act="recredo">It used something else</button></div>';
+    else {
+      const listed = !!checklist(step);
+      const body = cardHtml(r, step.card, o ? `${r.done + 1} · ${whose(o)}` : 'End of turn', listed)
+        + (o && !switched && r.said[keyOf(o)] ? '<div class="cmd"><button class="btn ghost sm" data-act="recredo">It used something else</button></div>' : '');
+      html += besideList(step, body);
+    }
     fwd = {act: 'recnext', label: step.card && (r.pane < panes(step.card).length - 1 || switches(step.card).length) ? 'Next' : 'Confirm', off: G.expStale};
   } else {
     const e = G.exp;
@@ -824,6 +828,42 @@ function recordPanel() {
   const label = backLabel();
   return html + stepsBar(label && {act: 'recundo', label}, fwd) + (G.error ? `<p class="err">${esc(G.error)}</p>` : '');
 }
+// ---- the checklist: once a move is picked, it names the move and each step it needs, ticked off as they're filled ----
+const STEP_NAMES = {target: 'Target', before: 'Did it hit', damage: 'Damage', after: 'After effects', came: 'Came in'};
+const aimOf = v => `${v.target}|${v.target_side}`;
+function moveSteps(step) {
+  const r = G.rec, o = step.o;
+  if (!o || r.switched.includes(keyOf(o)) || step.stuck) return null;
+  const said = r.said[keyOf(o)], id = said ? said.move : step.ask === 'move' ? r.using : null;
+  if (!id) return null;
+  const opts = usable(o).filter(([x]) => x.choice.move === id), view = opts.length ? opts[0][0].view : null;
+  if (!view) return null;
+  const aims = new Set(opts.map(([x]) => aimOf(x.view)));
+  const target = said ? (opts.find(([x]) => String(x.choice.target) === String(said.target)) || [])[0]?.view.target : null;
+  const out = [];
+  if (aims.size > 1) out.push({k: 'target', val: target ? esc(target) : ''});
+  if (step.ask === 'move') return {view, out, at: 0};                       // the rest shows once the engine has played it
+  const card = step.card;
+  if (card) for (const p of panes(card)) if (p !== 'none') out.push({k: p, val: esc(summary(r, card, p))});
+  if (card) for (const d of switches(card)) out.push({k: 'came', val: comerOf(d) ? esc(comerOf(d).name) : ''});
+  const first = aims.size > 1 ? 1 : 0;
+  const at = step.ask === 'comer' ? first + panes(card).filter(p => p !== 'none').length + r.coming : first + r.pane;
+  return {view, out, at};
+}
+function checklist(step) {
+  const c = moveSteps(step);
+  if (!c) return '';
+  const {view, out, at} = c, o = step.o;
+  const rows = out.map((x, i) => {
+    const state = i < at ? 'done' : i === at ? 'now' : 'todo';
+    return `<div class="ck ${state}"><span class="ring">${i < at ? '✓' : ''}</span><span>${STEP_NAMES[x.k]}<span class="val">${i <= at ? x.val || (i === at ? 'now' : '') : ''}</span></span></div>`;
+  }).join('');
+  const ready = at >= out.length ? '<div class="ckready">✓ Ready · Shift → confirms</div>' : '';
+  return `<div class="checklist" style="--ty:${typeColor(view.type)}">${moveChip({move: view.move, type: view.type, cat: view.cat, bp: view.bp})}
+    <div class="ckby">by ${sideSpan(o[0], actorOf(o).name)} · ${esc(short(o[0]))}</div>${rows || '<div class="tag">Nothing to fill in.</div>'}${ready}</div>`;
+}
+const besideList = (step, body) => { const c = checklist(step); return c ? `<div class="withlist">${c}<div>${body}</div></div>` : body; };
+
 // what going back would do now, in words; it follows recUndo
 function backLabel() {
   const r = G.rec, redo = turns().length ? `turn ${turns().length}` : null;
