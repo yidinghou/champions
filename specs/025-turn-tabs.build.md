@@ -2,7 +2,8 @@
 
 ## Plan
 
-Page only: `new.js` (tabs, the log's draft entry), a new `pick.js` (picking by name), `card.js` (the draft's lines).
+`new.js` (tabs, the log's draft entry, back and forward), a new `pick.js` (picking by name), `card.js` (the draft's
+lines). `engine/steps.py` flags a Mega's step so the log can mark it.
 
 ## Choices
 

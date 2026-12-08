@@ -116,7 +116,7 @@ class _Turn:
                       "replace": fainted or self.groups[self.group] == "replace"}, state)
         elif kind == "mega":
             self.close()
-            self.add({"k": "note", "mon": mon, "text": frame["text"]}, state)
+            self.add({"k": "note", "mon": mon, "text": frame["text"], "mega": True}, state)     # the page draws its mark
         elif kind == "start":
             leads = [[s, i] for s, side in enumerate(state["sides"]) for i in side["active"] if i is not None]
             self.add({"k": "leads", "mons": leads}, state)

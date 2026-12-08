@@ -12,6 +12,11 @@ class Rng:
 
     at = None   # (user ref, target ref) of the draw being made, set by the move pipeline for a real game's record
 
+    def send(self, mon, bench, default):
+        """Who takes `mon`'s place when a move or item switches it out: `default`, the game's own pick. Only a TellingRng
+        asks the record. Draws nothing."""
+        return default
+
     def aim(self, user=None, target=None):
         """Say who the next draws are about. Only a TellingRng reads it."""
         self.at = (getattr(user, "ref", None), getattr(target, "ref", None)) if user is not None else None
@@ -262,3 +267,14 @@ class TellingRng(Rng):
 
     def choice(self, seq, label="choice"):
         return seq[0]
+
+    def send(self, mon, bench, default):
+        slot = ("switch", mon.ref)
+        n = self._seen.get(slot, 0)
+        self._seen[slot] = n + 1
+        key = f"switch|{mon.ref}|{n}"
+        told = self.told.get(key)
+        value = told if told in bench else default
+        self.draws.append({"key": key, "user": mon.ref, "target": mon.ref, "kind": "switch", "text": "Came in",
+                           "value": value, "told": told in bench, "options": list(bench)})
+        return value

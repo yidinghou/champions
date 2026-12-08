@@ -160,7 +160,8 @@ def eject_button(battle, ctx):
     bench = items.switch_candidates(battle, holder)
     if holder.item == "ejectbutton" and bench and not holder.fainted:
         items.consume(battle, holder, cause="eject")
-        run_switch(battle, Switch(holder.side, _slot(battle, holder), bench[0]))     # TODO(policy): the player picks
+        to = battle.rng.send(holder, bench, bench[0])                                 # TODO(policy): the player picks
+        run_switch(battle, Switch(holder.side, _slot(battle, holder), to))
 
 
 @on("on_after_hit_target", "item:redcard")
@@ -174,4 +175,5 @@ def red_card(battle, ctx):
     bench = items.switch_candidates(battle, attacker)
     if bench:
         items.consume(battle, holder, cause="red_card")
-        run_switch(battle, Switch(attacker.side, _slot(battle, attacker), battle.rng.choice(bench, "redcard")))
+        to = battle.rng.send(attacker, bench, battle.rng.choice(bench, "redcard"))
+        run_switch(battle, Switch(attacker.side, _slot(battle, attacker), to))

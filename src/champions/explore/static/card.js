@@ -31,7 +31,9 @@ const refOf = m => `p${m.side + 1}:${m.species}`;
 const baseOf = d => d.key.split(/[:|]/)[0];
 const targetOf = (card, d) => card.mons.find(m => d.target === refOf(m));
 
-const beforeDraws = card => card.draws.filter(d => !d.after && !['able', 'crit', 'secondary', 'damage_roll'].includes(baseOf(d)));
+// a switch the action caused is asked after the panes, as a switch
+export const switches = card => (card ? card.draws.filter(d => d.kind === 'switch') : []);
+const beforeDraws = card => card.draws.filter(d => !d.after && d.kind !== 'switch' && !['able', 'crit', 'secondary', 'damage_roll'].includes(baseOf(d)));
 const critOf = (card, m) => card.draws.filter(d => baseOf(d) === 'crit' && d.target === refOf(m));
 // The after pane: a yes or no for each thing that applies.
 function effects(card) {
@@ -111,7 +113,7 @@ function anything(rec, card) {
 
 const HINT = {
   before: 'A number changes that line.',
-  damage: 'Type the HP left · <kbd>←→</kbd> ±1, with <kbd>Shift</kbd> ±10 · <kbd>↑↓</kbd> Pokémon',
+  damage: 'Type the HP left · <kbd>←→</kbd> ±1, <kbd>[ ]</kbd> ±10 · <kbd>↑↓</kbd> Pokémon',
   after: 'A number turns that effect on or off.',
   none: 'Nothing to fill in.',
   all: '<kbd>↑↓</kbd> Pokémon · type the HP · a letter sets it, <kbd>Shift</kbd> raises a stat · <kbd>z</kbd> undo',
@@ -127,7 +129,7 @@ export function cardHtml(rec, card, title) {
   else if (pane === 'all') body = card.mons.map(m => hpRow(rec, card, m, m === selected(rec, card))).join('') + anything(rec, card);
   return `<div class="rcard2"><div class="rtitle"><b>${title}</b>${steps || (PANES[pane] ? `<span class="pstep on">${PANES[pane]}</span>` : '')}</div>
     ${body}
-    <p class="keys">${HINT[pane]} · <kbd>Enter</kbd> next · <button class="link" data-act="recmore"><kbd>a</kbd> ${rec.more ? 'close' : 'something else'}</button></p></div>`;
+    <p class="keys">${HINT[pane]} · <button class="link" data-act="recmore"><kbd>a</kbd> ${rec.more ? 'close' : 'something else'}</button></p></div>`;
 }
 
 function flip(rec, d) {
@@ -187,9 +189,10 @@ function hpKey(rec, card, e) {
     rec.sel = all[(all.indexOf(m) + (e.key === 'ArrowUp' ? all.length - 1 : 1)) % all.length].ref;
     return 'look';
   }
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+  const step = {ArrowLeft: -1, ArrowRight: 1, '[': -10, ']': 10}[e.key];     // Shift with an arrow goes back or on
+  if (step) {
     rec.sel = m.ref;
-    setHp(rec, card, m.ref, shown(m, view(rec, card, m).hp) + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1));
+    setHp(rec, card, m.ref, shown(m, view(rec, card, m).hp) + step);
     return 'edit';
   }
   return null;

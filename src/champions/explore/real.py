@@ -5,6 +5,7 @@ engine makes of what I said."""
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from ..engine import arena, labels
 from ..engine import told as told_marks
@@ -37,6 +38,17 @@ def in_percent(line):
     for pattern, words in HP_TEXTS:
         line = pattern.sub(lambda m: words.format(f"{percent(int(m[1]), int(m[2]))}%"), line)
     return HP_LOSSES.sub(lambda m: re.sub(r" took \d+ damage", " took the hit", m[1]), line)
+
+
+def _came_in(battle, choices, rng):
+    """A pivot's choice names who the record says came in, so the saved turn and the search's table read as it went."""
+    came = {d["key"]: d["value"] for d in rng.draws if d["kind"] == "switch"}
+    for side in (0, 1):
+        for k, c in enumerate(choices[side]):
+            if isinstance(c, Move) and move_effects(c.move).get("pivot"):
+                key = f"switch|{battle.sides[side].mon_at(c.slot).ref}|0"
+                if key in came:
+                    choices[side][k] = replace(c, pivot_to=came[key])
 
 
 def masked(board, unseen):
@@ -376,7 +388,10 @@ class RealMixin:
                         choice = Move(choice.side, choice.slot, choice.move, choice.target, mega=True, pivot_to=choice.pivot_to)
                 except (KeyError, TypeError, ValueError):
                     raise api.ApiError(f"{key}: that isn't a choice") from None
-                if choice not in options:
+                # who a pivot brings in may be left to the record's switch question
+                unnamed = isinstance(choice, Move) and choice.pivot_to is None and any(
+                    isinstance(o, Move) and replace(o, pivot_to=None) == choice for o in options)
+                if choice not in options and not unnamed:
                     raise api.ApiError(f"{key}: that isn't one of its choices")
                 choices[side].append(choice)
         told = request.get("told") or {}
@@ -425,6 +440,7 @@ class RealMixin:
         except ValueError as e:
             raise api.ApiError(str(e)) from None
         rng.draws[:0] = aims
+        _came_in(battle, choices, rng)
         return battle, choices, rng, order, sends, fixes, reply
 
     def expect(self, request):
@@ -475,12 +491,24 @@ class RealMixin:
                          "was": {k: was[k] for k in CARD_FIELDS},
                          "engine": {k: engine[k] for k in CARD_FIELDS}})
         _can(card, mons)
-        draws = [_after(card, d) for d in draws]
+        draws = [self._comers(card, d) if d["kind"] == "switch" else _after(card, d) for d in draws]
         lines = [in_percent(line) for line in card["lines"]]
         for name in hidden:
             lines = [line.replace(name, "?") for line in lines]
         return {"key": card["key"], "draws": draws, "lines": lines, "upto": card["upto"], "confused": labels.EFFECT_NAMES["confusion"],
                 "mons": sorted(mons, key=lambda m: (m["side"], m["slot"]))}
+
+    def _comers(self, card, draw):
+        """A switch a move or item caused, as the page asks it: who left, and who could have come in, like a send-in."""
+        from .play import species_name
+        side = int(draw["target"][1]) - 1
+        team = {int(ref.split(":")[1]): mon for ref, mon in card["after"].items() if int(ref.split(":")[0]) == side}
+        unseen = self.game.unseen[side]
+        options = [{"to": i, "species": team[i]["species"], "name": species_name(team[i]["species"])}
+                   for i in draw["options"] if i not in unseen]
+        if any(i in unseen for i in draw["options"]):
+            options += [{"reveal": species, "name": name} for species, name in self._unrevealed(side)]
+        return {**draw, "side": side, "value": draw["value"] if draw["told"] else None, "options": options}
 
     def _rolls(self, request, rng):
         """For the damage roll the page asks about (`slider`: its key), what each of the 16 rolls leaves its target with: the
@@ -620,6 +648,7 @@ class RealMixin:
         g.owed = []
         entered = {**entered, "sends": {}}                    # who came in is asked again
         named = [(c["side"], c.get("switch", c.get("pivot_to"))) for c in entered["said"].values()]
+        named += [(int(key.split("|")[1][1]) - 1, to) for key, to in entered["told"].items() if key.startswith("switch|")]
         g.unseen = [set(g.nodes[-1]["unseen"][side]) - {i for s, i in named if s == side} for side in (0, 1)]
         self._open()
         return {"game": self.view(0), "record": entered}

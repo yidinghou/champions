@@ -2,19 +2,30 @@
 
 Depends on 023 and 024, and replaces 024's "Before anyone moved". The owner, 2026-12-08: "3 tabs, premove, mega, the
 moves … select a pokemon, then it should start logging in the game log", "if I type C then it's selecting charizard",
-and then "it should maybe eliminate the rest … and let me press enter".
+and then "it should maybe eliminate the rest … and let me press enter". After a first build: "not have the exaggerated
+first letter", "4 in one row", "a clear move between states like a back button", and "shift ->".
 
 ## What
 
-- **Pre-move, Mega, Moves.** Pre-move and Mega show only the Pokémon on the field. A click starts one entry: for a
-  switch, then who came in. Clicking one already entered takes it back.
-- **A switch or a Mega is confirmed on its entry in the game log;** then it plays on the field. One entry at a time.
-- **Moves is 023's flow:** who moved, what it used, at whom, and its panes. Its last pane's button is Confirm, and the
-  game log shows the entry as it is being filled in.
+- **Pre-move, Mega, Moves.** All three show only the four Pokémon on the field, in one row and the same places: player
+  2's two, then player 1's. A click starts one entry: for a switch, then who came in. Clicking one entered takes it back.
+- **One entry at a time,** shown in the game log as it is written. Confirmed, it plays on the field.
+- **A switch and a Mega each have a mark, on the Pokémon** (the owner: "that should be PER pokemon, not on the tab"): on
+  Pre-move and Mega, on each one that could; on every tab, on each one that has; and on their lines in the log.
+- **Moves is 023's flow:** who moved (the expected one outlined), what it used, at whom, and its panes.
+- **Every switch a move or item causes is asked the same way, after its panes:** "Who came in for …?", the same row of
+  Pokémon with the switch mark. U-turn, Parting Shot and the rest ask it only when the move landed; Roar, Dragon Tail,
+  Circle Throw and Whirlwind ask it for their target, Red Card for the attacker and Eject Button for its holder. Until
+  it is answered, the engine's own pick stands in. The owner, 2026-12-08: "U-turn and Parting Shot should have the same
+  switch UI … same with Roar".
 - **A tab with nothing to ask is greyed and skipped.** Mega goes on to Moves once everyone who could has (one a side);
   while someone still could, Enter goes on.
-- **Typing picks:** the letters that tell a name apart show as a key cap. Typing outlines the first match and fades the
-  rest; arrows or Tab move between matches; Enter picks. With nothing typed, Enter does the next step, as before.
+- **Typing picks:** a tinted search box at the top left of the window shows what's typed, and
+  beside it whom Enter would take. Typing marks the letters that
+  match, outlines the first and fades the rest; arrows or Tab move between matches. Nothing is marked before typing.
+- **Two ways to move, each a button that says what it will do:** forward (Shift →: Confirm, Next, Finalize turn) and
+  back (Shift ←), which rejects one thing: what's typed, a half-made choice, then the last entry, reopened first and
+  discarded on a second press. Enter only picks. Esc and Backspace only edit what's typed.
 - A click on a switch or Mega in the log reopens its tab. A change there asks the move cards again.
 
 ## Why
@@ -32,9 +43,14 @@ None.
 
 ## Contracts
 
-None: the server's endpoints and the record's body are as in 024.
+- **A card's draws** may hold one of `kind` "switch": {`key` "switch|REF|n", `side`, `target` (the one leaving), `value`
+  (a team index once told, else null), `options` (as a send-in's: `to`, or `reveal`)}. It is told in `told` like any
+  draw. A pivot's choice in `said` may leave out `pivot_to`; the saved turn's choice holds who came in.
 
 ## Non-goals
 
-- Typing to set a card's HP, crit or effects: its keys are 023's.
+- Typing to set a card's HP, crit or effects: its keys are 023's, but HP moves by 10 with [ and ], since Shift with an
+  arrow goes back or on.
 - Picking by name when playing against MCTS.
+- Asking who comes in when playing against MCTS: a pivot there still names it in the choice, and a forced switch is still
+  the engine's draw.

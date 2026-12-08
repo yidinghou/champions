@@ -1,5 +1,5 @@
-// Picking by name (spec 025): typing narrows the buttons in the choose window, and Enter takes the outlined one. The
-// letters that tell a button apart are drawn as a key cap, so what to type shows before I type.
+// Picking by name (spec 025): a search box at the top left of the window shows what I've typed, which narrows them; Enter takes the outlined
+// one. Nothing is marked until I type.
 import {esc} from './chips.js';
 
 let typed = '', cursor = 0, offered = '';
@@ -9,33 +9,52 @@ const letters = name => name.replace(/^Mega /, '').toLowerCase().replace(/[^a-z]
 const keyOf = b => letters(label(b).dataset.name);
 const matching = () => buttons().filter(b => keyOf(b).startsWith(typed));
 
-// how many letters tell this name apart from every other name on offer
-function needed(name, all) {
-  let n = 1;
-  while (n < name.length && all.some(o => o !== name && o.startsWith(name.slice(0, n)))) n++;
-  return n;
-}
-// the name with its first `count` letters wrapped, past any "Mega " and counting letters only
-function wrapped(name, count, cls) {
+// the name with the letters I've typed marked, past any "Mega " and counting letters only
+function marked(name, count) {
   const head = name.startsWith('Mega ') ? 'Mega ' : '';
   const from = name.slice(head.length).search(/[a-z]/i) + head.length;
   let end = from;
   for (let seen = 0; end < name.length && seen < count; end++) if (/[a-z]/i.test(name[end])) seen++;
-  return `${esc(name.slice(0, from))}<span class="${cls}">${esc(name.slice(from, end))}</span>${esc(name.slice(end))}`;
+  return `${esc(name.slice(0, from))}<mark>${esc(name.slice(from, end))}</mark>${esc(name.slice(end))}`;
 }
-// Draw the hints; what I've typed stays while the same names are on offer.
+// what Enter would take, with whose it is
+function named(b) {
+  const owner = b.querySelector('.sub2.myname, .sub2.foename');
+  return `<b>${esc(label(b).dataset.name)}</b>${owner ? ` · ${esc(owner.textContent)}` : ''}`;
+}
+function paintBar(hits) {
+  const box = document.querySelector('#choose');
+  if (!box) return;
+  box.querySelectorAll('.typebar').forEach(e => e.remove());
+  box.classList.toggle('typing', !!typed);
+  const list = buttons();
+  if (!list.length) return;
+  const expected = box.querySelector('.opt[data-enter]');
+  const enter = typed ? `Enter picks ${named(hits[cursor])}` : expected ? `Enter picks ${named(expected)} (expected)` : '';
+  const title = box.querySelector('h3'), html = `<div class="typebar"><span class="search"><span class="typed">${esc(typed)}<i></i></span>${
+    typed ? '' : '<span class="ph">Type search</span>'}</span>${enter ? `<span class="enter">${enter}</span>` : ''}</div>`;
+  if (title) title.insertAdjacentHTML('afterend', html); else box.insertAdjacentHTML('afterbegin', html);     // top left, always
+}
+// Draw the bar and the marks; what I've typed stays while the same names are on offer.
 export function paintPicks() {
-  const all = buttons().map(keyOf), now = all.join();
+  const now = buttons().map(keyOf).join();
   if (now !== offered) { offered = now; typed = ''; cursor = 0; }
   const hits = typed ? matching() : [];
   for (const b of buttons()) {
     const el = label(b), on = hits.includes(b);
-    el.innerHTML = on ? wrapped(el.dataset.name, typed.length, 'tk typed') : wrapped(el.dataset.name, needed(keyOf(b), all), 'tk');
+    el.innerHTML = on ? marked(el.dataset.name, typed.length) : esc(el.dataset.name);
     b.classList.toggle('nomatch', !!typed && !on);
     b.classList.toggle('cursor', on && b === hits[cursor]);
   }
+  paintBar(hits);
 }
 const clear = () => { typed = ''; cursor = 0; };
+// True when there was something typed to drop.
+export function clearTyped() {
+  if (!typed) return false;
+  clear(); paintPicks();
+  return true;
+}
 
 // True when the key was part of picking by name.
 export function pickKey(e) {

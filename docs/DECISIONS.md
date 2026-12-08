@@ -421,8 +421,13 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 
 ## 052 · A watched game's turn is logged in three tabs, picked by name
 
-- Pre-move, Mega and Moves replace 024's "Before anyone moved". A switch or a Mega is confirmed on its entry in the game
-  log; a move on its card in the window, while the log shows what is being entered.
+- Pre-move, Mega and Moves replace 024's "Before anyone moved". The log shows the entry being written.
 - Typing the start of a name only narrows; Enter picks. It replaces number keys in a watched game, so a slip costs a
   Backspace, not a wrong entry. Playing against MCTS keeps its number keys.
+- Shift → goes forward and Shift ← back one step, so neither is Enter or the far-off Esc. A rejected entry is reopened
+  before it is discarded, so a stray press loses nothing.
 - Mock-ups came first, at the owner's ask, and were removed once built.
+- Who a move or item brings in (a pivot, Roar and the like, Red Card, Eject Button) is asked through one engine hook,
+  `rng.send`, after the switch is known to happen. A normal game's hook returns the engine's own pick and draws nothing,
+  so parity is unchanged; the record's asks. Before this, a pivot's replacement was asked with the move, before knowing
+  whether it landed, and a forced switch was never asked: the record took the first on the bench.

@@ -29,6 +29,10 @@ export const monChip = (name, sp, side, attr = '') => `<span class="chip mon ${S
 export const tyIcon = ty => (D.typeicons[ty] ? `<img src="${D.typeicons[ty]}" alt="">` : '');
 export const typeColor = ty => TYPE[ty] || '#888';
 export const typeChip = ty => `<span class="chip type" style="background:${typeColor(ty)}">${tyIcon(ty)}${esc(ty)}</span>`;
+// a switch and a Mega Evolution, each with its own mark
+const mark = (kind, path) => `<svg class="kico ${kind}" viewBox="0 0 16 16" role="img" aria-label="${kind}"><circle cx="8" cy="8" r="8"/><path d="${path}"/></svg>`;
+export const ICON = {switch: mark('switch', 'M4 5.8h7.4M9.2 3.6l2.2 2.2-2.2 2.2M12 10.4H4.6M6.8 8.2l-2.2 2.2 2.2 2.2'),
+  mega: mark('mega', 'M5 3c0 4.5 6 5.5 6 10M11 3c0 4.5-6 5.5-6 10M6 5h4M6 11h4')};
 export const moveChip = (m, cls = '', attr = '') => `<span class="mv ${cls}" ${attr} style="--ty:${typeColor(m.type)}" title="${esc(m.type)}">
   <span class="ico">${tyIcon(m.type)}</span><span class="mvn">${esc(m.move)}</span><span class="cat">${CAT[m.cat] || ''}${m.bp ? ' ' + m.bp : ''}</span></span>`;
 

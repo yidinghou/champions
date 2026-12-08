@@ -176,6 +176,53 @@ class Flow(unittest.TestCase):
         self.assertEqual((mons["1:1"]["hp"], mons["1:1"]["item"]), (40, None))            # her Sitrus Berry
         self.assertEqual({m["ref"]: m for m in again["cards"][1]["mons"]}["1:0"]["was"]["hp"], 7)
 
+    def switch_draw(self, reply, key):
+        return next((d for d in self.card(reply, key)["draws"] if d["kind"] == "switch"), None)
+
+    def parting_shot(self):
+        """My Grimmsnarl's Parting Shot at their Charizard, with nobody named to come in."""
+        options = self.s._now_record()["menu"][0]["0"]
+        choice = next(o["choice"] for o in options if o["view"].get("move") == "Parting Shot" and o["view"]["target_species"] == "charizard")
+        return {k: v for k, v in choice.items() if k != "pivot_to"}
+
+    def active(self, board, side):
+        return {m["slot"]: m["species"] for m in board[side] if m.get("active")}
+
+    def test_a_pivot_that_lands_asks_who_came_in_and_that_one_does(self):
+        self.open()
+        body = {"said": {"0,0": self.parting_shot()}}
+        draw = self.switch_draw(self.s.expect(body), "0,0")
+        self.assertEqual((draw["side"], draw["target"], draw["value"]), (0, "p1:grimmsnarl", None))
+        self.assertEqual(len([o for o in draw["options"] if o.get("reveal")]), 4)
+        species = draw["options"][-1]["reveal"]
+        body["told"] = {draw["key"]: self.s.reveal({"side": 0, "species": species})["index"]}
+        self.assertEqual(self.active(self.s.expect(body)["board"], 0)[0], species)
+        self.s.record(body)
+        self.assertEqual(self.active(self.s.game.nodes[-1]["board"], 0)[0], species)
+        self.assertEqual(self.s.game.record["turns"][-1]["row"][0]["pivot_to"], body["told"][draw["key"]])
+        self.assertEqual([r["state"] for r, _ in play.replay(self.s.game.record)], [self.s.game.snaps[-1]])
+        self.assertEqual(self.s.reopen({"turn": 1})["record"]["told"], body["told"])
+
+    def test_a_pivot_that_is_protected_against_switches_nobody(self):
+        self.open()
+        body = {"said": {"0,0": self.parting_shot(), "1,0": self.said(1, 0, move="Protect")}}
+        reply = self.s.expect(body)
+        self.assertIsNone(self.switch_draw(reply, "0,0"))
+        self.assertEqual(self.active(reply["board"], 0)[0], "grimmsnarl")
+
+    def test_a_move_that_drags_one_out_asks_who_not_the_first_on_the_bench(self):
+        self.s = real_game()
+        self.s.leads({"leads": [[1, 0], [3, 0]]})                              # their Garchomp has Dragon Tail
+        first, second = (self.s.reveal({"side": 0, "species": s})["index"] for s in ("pelipper", "venusaur"))
+        options = self.s._now_record()["menu"][1]["0"]
+        tail = next(o["choice"] for o in options if o["view"].get("move") == "Dragon Tail" and o["view"]["target_species"] == "charizard")
+        body = {"said": {"1,0": tail}}
+        draw = self.switch_draw(self.s.expect(body), "1,0")
+        self.assertEqual((draw["side"], draw["target"], sorted(o["to"] for o in draw["options"])), (0, "p1:charizard", sorted([first, second])))
+        for index, species in ((first, "pelipper"), (second, "venusaur")):
+            reply = self.s.expect({**body, "told": {draw["key"]: index}})
+            self.assertEqual(self.active(reply["board"], 0)[1], species)
+
     def test_who_came_in_for_a_fainted_one_is_asked_as_the_next_turn_opens(self):
         for side in (0, 1):
             self.open()
