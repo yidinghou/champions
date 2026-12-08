@@ -1,7 +1,7 @@
 // A real game's card for one action (spec 023), in up to three panes: before (did it happen), damage (the HP left), and
 // after (its effects). Each pane holds only what this move can have done; "Something else" sets anything. It works out no
 // battle rule: the server's card says who was hurt and what applies, and what I change is kept in `rec.fixes`.
-import {esc, sprite} from './chips.js';
+import {esc, sprite, hpPercent} from './chips.js';
 
 const STATUS = [['brn', 'b', 'Burn'], ['par', 'p', 'Paralysis'], ['slp', 's', 'Sleep'], ['frz', 'f', 'Freeze'], ['psn', 'o', 'Poison'], ['tox', 'x', 'Toxic']];
 const STATS = [['atk', 'q', 'Atk'], ['def', 'w', 'Def'], ['spa', 'e', 'SpA'], ['spd', 'r', 'SpD'], ['spe', 't', 'Spe']];
@@ -10,11 +10,10 @@ const nameOfStatus = id => (STATUS.find(s => s[0] === id) || [])[2] || id;
 const nameOfStat = id => (STATS.find(s => s[0] === id) || [])[2] || id;
 const signed = n => (n > 0 ? `+${n}` : `−${-n}`);
 
-// Their HP is a percentage, as the game shows it; mine is the number.
-const shown = (m, hp) => (m.side === 0 || hp <= 0 ? Math.max(0, hp) : hp >= m.max ? 100 : Math.min(99, Math.max(1, Math.round(hp * 100 / m.max))));
-const top = m => (m.side === 0 ? m.max : 100);
-const toHp = (m, v) => (m.side === 0 ? v : v <= 0 ? 0 : v >= 100 ? m.max : Math.min(m.max - 1, Math.max(1, Math.round(v * m.max / 100))));
-const hpText = (m, hp) => (m.side === 0 ? `${shown(m, hp)}/${m.max}` : `${shown(m, hp)}%`);
+// HP is a percentage, as the screen of a watched game shows it.
+const shown = (m, hp) => hpPercent(hp, m.max);
+const toHp = (m, v) => (v <= 0 ? 0 : v >= 100 ? m.max : Math.min(m.max - 1, Math.max(1, Math.round(v * m.max / 100))));
+const hpText = (m, hp) => `${shown(m, hp)}%`;
 
 const fixOf = (rec, card, ref) => (rec.fixes[card.key] || {})[ref] || {};
 // What the card shows for a Pokémon: the engine's card, with what I changed since it was sent for.
@@ -88,7 +87,7 @@ function hpRow(rec, card, m, on) {
   const crit = critOf(card, m).map((d, i) => toggle('recflip', {key: d.key, side: m.side}, d.value, d.told ? 'said' : '', on && !i ? 'k' : '', 'Crit')).join('');
   return `<div class="rmon side${m.side} ${on ? 'on' : ''}" data-act="recsel" data-ref="${m.ref}">${face(m)}
     <div class="hpline"><span class="was">${hpText(m, m.was.hp)} →</span>
-      <input type="range" class="hpr ${tone} ${said}" min="0" max="${top(m)}" value="${shown(m, v.hp)}" data-ref="${m.ref}" aria-label="${esc(m.name)} HP" style="--p:${pct}%">
+      <input type="range" class="hpr ${tone} ${said}" min="0" max="100" value="${shown(m, v.hp)}" data-ref="${m.ref}" aria-label="${esc(m.name)} HP" style="--p:${pct}%">
       <output class="${said}">${v.hp <= 0 ? 'fainted' : hpText(m, v.hp)}</output>${crit}</div></div>`;
 }
 function afterHtml(rec, card) {
@@ -154,9 +153,9 @@ export function edit(rec, card, name, d) {
   else return false;
   return true;
 }
-export function setHp(rec, card, ref, value) {            // value as the row shows it: HP for mine, percent for theirs
+export function setHp(rec, card, ref, value) {            // value in percent, as the row shows it
   const m = card.mons.find(x => x.ref === ref);
-  if (m) set(rec, card, ref, 'hp', toHp(m, Math.max(0, Math.min(top(m), value))));
+  if (m) set(rec, card, ref, 'hp', toHp(m, Math.max(0, Math.min(100, value))));
 }
 
 function hpKey(rec, card, e) {
@@ -164,7 +163,7 @@ function hpKey(rec, card, e) {
   if (!m) return null;
   if (/^[0-9]$/.test(e.key)) {
     let typed = (rec.typed || '') + e.key;
-    if (+typed > top(m)) typed = e.key;
+    if (+typed > 100) typed = e.key;
     rec.typed = typed; rec.sel = m.ref;
     setHp(rec, card, m.ref, +typed);
     return 'edit';

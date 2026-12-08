@@ -411,3 +411,10 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - Nine moves and three abilities were modeled for them, in Python and Rust, by the main games' gen 9 rules.
 - In a real game, whether Sucker Punch worked is asked ("It worked?"), since the target's move may not be said yet.
 - Fixed on the way: Rust let an Encored Pokémon choose its Disabled move.
+
+## 051 · A real game is one I watch, not one I play
+
+- It replaces 021's and 047's game against a real opponent: neither side's four is known, there is no lock-in, and both
+  sides' choices, send-ins and Megas are told. `engine/game.request_replacements_for` takes told send-ins for either side.
+- HP reaches the page only as a percentage.
+- A species not seen is named as it appears: it takes a guess's place and the record is replayed from the opening.

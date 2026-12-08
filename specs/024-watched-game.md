@@ -1,0 +1,44 @@
+# 024 A real game is one I watch: two other players, no lock-in, HP in percent
+
+Depends on 021 and 023, and replaces their view of a real game as mine against an opponent. The owner, 2026-12-07: "for a
+real game, we don't know which team brought if we are a 3rd party observer … also maybe don't require player 1 to lock
+in", and then: "replace real game. HP make it be % only not value. MCTS keep it on screen".
+
+## What
+
+- **Start asks nothing but who each side led with.** Neither side's four is picked; each side's other two stay "?".
+- **No lock-in.** A turn opens on its record. First "Before anyone moved": who switched out and who came in, and who
+  Mega Evolved. Then, for either side, 023's questions: who moved, what it used, at whom, and its panes.
+- **A Pokémon not seen yet is named when it appears,** from that side's species not shown; the turn's record is kept.
+- **Who was sent in is asked for either side,** and Done waits for it.
+- **HP is a percentage everywhere:** cards, field, move list and log.
+- **MCTS stays on screen,** its rows and columns under the players' names.
+
+## Why
+
+- A watched game shows neither bring and has no "my turn": everything is seen as it happens.
+- The screen watched shows HP as a percentage.
+
+## Default
+
+None.
+
+## Case
+
+`play-real`: `python3 -m champions play --case play-real`. Look-for lines in `cases/play-real.json`.
+
+## Contracts
+
+- **`start`** with `real: true` takes no `bring`; `now` is {`kind`: "leads"}. **`leads`** {`leads`: [two of side 1's six,
+  two of side 2's]} opens turn 1. The game's `unseen` is a list per side. `lock` and `unlock` don't apply.
+- **`now`** in a turn is {`kind`: "record", `turn`, `menu`: per side, {slot: options}}. An option is {`choice`, `view`},
+  with `reveal`: species when it names one not seen yet (its choice then lacks the team index).
+- **`reveal`** {`side`, `species`, `index`?} replies {`game`, `index`}: where that species now sits in the team.
+- **`expect` and `record`** take `said` {"SIDE,SLOT": choice}, `mega` {"SIDE,SLOT": true}, `order`, `told`, `fixes` and
+  `sends` {"SIDE,SLOT": index}. A release's aim is told as `aim|SIDE,SLOT`.
+- **A saved turn's `real`** adds `both: true`, and its `sends` are keyed "SIDE,SLOT". Older turns still replay.
+
+## Non-goals
+
+- Choosing who a Roar, Dragon Tail or Red Card brings in: the engine picks, and only an unseen one can be renamed.
+- Logging a game I'm playing myself.

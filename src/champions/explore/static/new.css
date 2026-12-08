@@ -53,8 +53,8 @@ main { padding: 12px 18px 60px; max-width: 1500px; margin: 0 auto; }
 .rlines { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
 .rline { font: inherit; font-size: 12px; text-align: left; padding: 2px 8px; border: 0; border-left: 3px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
 .rline.side0, .rmon.side0 { border-left-color: var(--me); } .rline.side1, .rmon.side1 { border-left-color: var(--foe); }
-.rtitle { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 2px; font-size: 14px; }
 .rlog { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.rtitle { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 2px; font-size: 14px; }
 .rmon { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 8px; margin: 3px 0; border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; cursor: pointer; }
 .rmon.on { box-shadow: 0 0 0 2px var(--ink); }
 .mhead { display: flex; align-items: center; gap: 6px; font-size: 13px; } .mhead img { width: 32px; height: 32px; image-rendering: pixelated; }
@@ -87,6 +87,13 @@ button.link { font: inherit; background: none; border: 0; padding: 0; color: var
 .choosebox .cmd.inorder { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
 .choosebox .opt .sub2.myname { color: var(--me); font-weight: 800; } .choosebox .opt .sub2.foename { color: var(--foe); font-weight: 800; }
 .myname { color: var(--me); } .foename { color: var(--foe); }
+.who { display: flex; flex-wrap: wrap; gap: 14px; }
+.whoside { flex: 1; min-width: 300px; padding: 6px 10px 8px; border-radius: 10px; border: 2px solid var(--sidec); background: color-mix(in srgb, var(--sidec) 12%, transparent); }
+.whoside .whohead { display: block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--sidec); margin-bottom: 4px; }
+.whorow { display: grid; grid-template-columns: 34px minmax(80px, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr); gap: 6px; align-items: center; margin: 4px 0; font-size: 13px; }
+.whorow img { width: 32px; height: 32px; image-rendering: pixelated; }
+.whorow .opt { padding: 6px 8px; min-width: 0; width: 100%; box-sizing: border-box; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.choosebox .who { flex-direction: column; flex-wrap: nowrap; }
 /* the matrix */
 .mxwrap { overflow: visible; }
 table.mx { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; font-size: 12px; }

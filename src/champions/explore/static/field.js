@@ -1,6 +1,6 @@
 // The battle field: the actives and the bench, the wires of the step being played, and the text box under it.
 // draw(T, k, p, P, t, ends) sets styles and rewrites text only when it changes, so a 60 fps tick stays cheap.
-import {SIDE, esc, sprite, spriteSrc, monChip} from './chips.js';
+import {SIDE, esc, sprite, spriteSrc, monChip, D, hpPercent} from './chips.js';
 import {seg, arrowsOf, boostText, hpColor} from './pose.js';
 
 import {arenaLayers, drawArena} from './weather.js';
@@ -121,7 +121,7 @@ export class Field {
       q.fill.style.background = hpColor(m.hp / info.max);
       q.lag.style.width = (m.lag / info.max * 100) + '%';
       setHtml(q.nm, esc(info.name));
-      setHtml(q.hp, `${Math.round(m.hp)}/${info.max}`);
+      setHtml(q.hp, D.pct ? `${hpPercent(m.hp, info.max)}%` : `${Math.round(m.hp)}/${info.max}`);
       setHtml(q.st, m.status ? `<span class="status">${esc(m.status.toUpperCase())}</span>` : '');
       setHtml(q.bst, boostChips(m.boosts));
       setPop(q.pop, m.pop);
@@ -134,7 +134,7 @@ export class Field {
         const i = here[species], m = i == null ? null : P[s + ',' + i];
         const blank = (cls, title) => `<span class="bmini ${cls}" title="${title}">${sprite(species)}<span class="mb"></span></span>`;
         // theirs not seen yet: nothing says whether it was brought, until four others have shown
-        if (s && !roster.seen[s].has(species)) return roster.seen[s].size >= 4 ? blank('off', 'not brought') : blank('unknown', 'not seen yet');
+        if ((s || D.pct) && !roster.seen[s].has(species)) return roster.seen[s].size >= 4 ? blank('off', 'not brought') : blank('unknown', 'not seen yet');
         if (!m) return blank('off', 'not brought');
         const f = m.hp / m.m.max, on = P.slots[s].includes(i);
         const down = m.fade >= 1 || m.hp <= 0;

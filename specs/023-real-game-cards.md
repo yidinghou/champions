@@ -42,7 +42,7 @@ editing goes: "set anything, but the UI should help me and we should be able to 
 
 ## Case
 
-`play-real-cards`: `python3 -m champions play --case play-real-cards`. Look-for lines in `cases/play-real-cards.json`.
+`play-real` (024 folded this spec's case into it): `python3 -m champions play --case play-real`.
 
 ## Contracts
 

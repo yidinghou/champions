@@ -54,7 +54,7 @@ def replays_to_the_same_end(record, final_snap):
     battle = opening.battle
     for turn in record["turns"]:
         reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
-        if reply["replace"] is not None:
+        if reply.get("replace") is not None:
             if "replace" not in turn:
                 return False
             reply = api.replace(restore(reply["state"]), 0, turn["replace"])
@@ -86,12 +86,12 @@ def save(play, game, directory=None):
         data = {"version": VERSION, "format": "doubles", "seed": record["seed"], "teams": record["teams"],
                 "turns": record["turns"],
                 "title": f"{play.team.get('name') or 'My team'} against {play.vs.get('name') or 'MCTS'}"
-                         + (" (a real opponent)" if getattr(game, "real", False) else ""),
+                         + (" (a real game, watched)" if getattr(game, "real", False) else ""),
                 "look_for": play.case["look_for"] if play.case else [],
                 "analysis": game.analysis,
                 "play": {"me": 0, "team": play.team.get("name"), "team_file": play.shown_team(), "vs": play.vs.get("name"),
                          "case": play.case["_name"] if play.case else None,
-                         "sixes": [play.team["team"], play.vs["team"]], "bring": game.bring, "engine": "per-slot",
+                         "sixes": [play.team["team"], play.vs["team"]], "bring": game.bring, "watched": bool(getattr(game, "real", False)), "engine": "per-slot",
                          "preview": game.preview, "floor": play.floor, "cap_mb": play.cap_mb, "iterations": play.iterations,
                          "commit": _commit(), "started": started.isoformat(timespec="seconds"),
                          "ended": datetime.datetime.now().isoformat(timespec="seconds"), "winner": winner,
@@ -169,7 +169,8 @@ def report(directory=None, replay=False, out=print):
         marks = surprises(data)
         for turn, before, after in marks:
             a = next(x for x in data["analysis"] if x and x["turn"] == turn)
-            out(f"  surprise after turn {turn}: value {before:+.2f} → {after:+.2f}; you played {a.get('mine_label', '?')}")
+            who = p["team"] if p.get("watched") else "you"
+            out(f"  surprise after turn {turn}: value {before:+.2f} → {after:+.2f}; {who} played {a.get('mine_label', '?')}")
         if not marks:
             out("  no surprises")
         if replay:

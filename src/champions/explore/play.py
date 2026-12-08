@@ -271,8 +271,8 @@ class Game:
     def __init__(self, seed, bring, teams, preview, opening, snap):
         self.seed, self.bring, self.teams, self.preview = seed, bring, teams, preview
         self.nodes, self.snaps = ([opening], [snap]) if opening is not None else ([], [])
-        self.real, self.stage, self.pending = False, "play", None       # a real game (021): who they led with, what I locked in
-        self.vs_bring, self.unseen = [], set()
+        self.real, self.stage = False, "play"                           # a real game (021, 024): watched, both sides told
+        self.vs_bring, self.unseen = [], [set(), set()]                 # per side, the guesses not seen yet
         self.entry = self.waiting = None
         self.record = {"seed": seed, "teams": teams, "preview": preview, "turns": []}
         self.analysis = []                      # per searched turn, what MCTS thought (020)
@@ -389,7 +389,7 @@ class Play(real.RealMixin):
             names = [sets[i]["species"] for i in want or []]
             raise api.ApiError(f"this case plays turns for one bring: {', '.join(names)}, in that order")
         if request.get("real"):
-            return self._start_real(request, seed)
+            return self._start_real(seed)
         theirs, thought = self._engine_bring(sets, seed)
         teams = self.teams_for(request.get("bring"), theirs)
         try:
@@ -442,7 +442,7 @@ class Play(real.RealMixin):
         g = self.game
         return {"at": at, "nodes": [real.mask_node(n) for n in g.nodes[at:]], "now": self._now(), "seed": g.seed,
                 "bring": g.bring, "preview": g.preview, "saved": g.saved, "real": g.real,
-                "unseen": sorted(g.unseen) if g.real else []}
+                "unseen": self._hidden() if g.real else [[], []]}
 
     def _new_game(self, seed, bring, teams, preview, opening, snap):
         return Game(seed, bring, teams, preview, opening, snap)
@@ -450,13 +450,13 @@ class Play(real.RealMixin):
     def _now(self):
         g = self.game
         if g.real and g.stage == "leads":
-            return {"kind": "leads", "six": [s["species"] for s in self.vs["team"]]}
+            return {"kind": "leads"}
         if g.nodes[-1]["winner"] is not None or g.nodes[-1]["turn"] >= api.game.MAX_TURNS:
             return {"kind": "over", "winner": g.nodes[-1]["winner"]}
         if g.waiting is not None:
             return {"kind": "replace", **g.waiting}
         e = g.entry
-        if g.pending is not None:
+        if g.real:
             return self._now_record()
         return {"kind": "choose", "menu": e["menu"], "pairs": e["pairs"], "refused": e["refusals"], "eff": e["eff"],
                 "unusable": e["unusable"]}
@@ -470,7 +470,7 @@ class Play(real.RealMixin):
         g.entry = g.waiting = None
         if api.over(battle):
             return
-        waiting = game.waiting_options(battle, 0)
+        waiting = None if g.real else game.waiting_options(battle, 0)      # a real game says who came in with the turn
         if waiting is not None:
             g.waiting = api.replace_view(battle, 0)
             return
@@ -503,7 +503,7 @@ class Play(real.RealMixin):
         if g is None:
             raise api.ApiError("no game is open: start one")
         if g.real and g.stage == "leads":
-            raise api.ApiError("say who they led with first")
+            raise api.ApiError("say who each side led with first")
         if g.entry is None:
             raise api.ApiError("choose who comes in first" if g.waiting is not None else "no turn is open")
         return g.entry
@@ -529,7 +529,7 @@ class Play(real.RealMixin):
 
     def lock(self, request):
         if self.game is not None and self.game.real:
-            return self._lock_real(request)
+            raise api.ApiError("a real game has no lock-in: say what happened")
         entry = self._turn()
         g = self.game
         mine = self._picked(entry, request.get("picks"))          # the engine's mix isn't read until this is settled
@@ -649,9 +649,12 @@ class Play(real.RealMixin):
         result, stopped_by, seconds = self._read(entry)
         order = self._top(result.rows)
         best = self._best(result.rows, order)
+        table = self._table(entry["battle"], result, order)
+        if self.game.real:
+            table = real.mask_table(table, self.game.unseen)
         return {"value": result.value, "iterations": result.iterations, "seconds": seconds, "stopped_by": stopped_by,
-                "table": self._table(entry["battle"], result, order),
-                "best": {"view": [_view(entry["battle"], c) for c in result.rows[order[best]].choices]} if best is not None else None}
+                "table": table,
+                "best": {"view": table["rows"][best]["view"]} if best is not None else None}
 
     @staticmethod
     def _top(pairs):
@@ -728,7 +731,7 @@ class Play(real.RealMixin):
         name = path[len("/api/play/"):] if path.startswith("/api/play/") else None
         if name == "new":
             return self.new_game(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "unlock", "expect", "record"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "expect", "record"):
             return getattr(self, name)(request)
         return None
 
@@ -750,7 +753,7 @@ def replay(record, search=native.solve_slot):
     for turn in record["turns"]:
         result = None if turn.get("preplayed") else search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED)
         reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
-        if reply["replace"] is not None:
+        if reply.get("replace") is not None:
             if "replace" not in turn:
                 raise ValueError(f"turn {battle.turn + 1} waited on a replacement pick that the record doesn't have")
             reply = api.replace(restore(reply["state"]), 0, turn["replace"])

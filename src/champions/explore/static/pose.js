@@ -1,6 +1,6 @@
 // The timing of a turn: what every Pokémon looks like at a moment of it. It only moves between the boards the server
 // sent (the board before the turn, then each step's) and works out no rule. Pokémon are [side, team index].
-import {D, SIDE, clamp, typeColor} from './chips.js';
+import {D, SIDE, clamp, typeColor, hpPercent} from './chips.js';
 
 export const seg = (p, a, b) => clamp((p - a) / (b - a), 0, 1);
 const ease = x => (x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
@@ -70,17 +70,18 @@ export function pose(T, k, p) {
     if (p >= .45) { q.boosts = n.boosts; q.status = n.status; }
   }));
   const pop = (mon, text, cls, a) => { P[key(mon)].pop = {text, cls, o: seg(p, a, a + .08), y: ease(seg(p, a, a + .3))}; };
+  const amount = (mon, v) => (D.pct ? `${hpPercent(v, N[mon[0]][mon[1]].max)}%` : v);       // a real game shows no HP numbers
   const hitFx = (mon, a) => Object.assign(P[key(mon)], {shake: bump(p, a, a + .2), flash: bump(p, a, a + .12)});
   const actor = mon => Object.assign(P[key(mon)], {glow: seg(p, 0, .1), hop: bump(p, 0, .22)});
   switch (st.k) {
     case 'move':
       actor(st.user); P.draw = seg(p, .1, .4);
       st.hits.forEach(h => {
-        if (h.dmg) { hitFx(h.mon, .4); pop(h.mon, `−${h.dmg}${h.crit ? ' crit!' : ''}`, 'dmg', .4); }
-        else if (h.heal) pop(h.mon, `+${h.heal}`, 'up', .4);
+        if (h.dmg) { hitFx(h.mon, .4); pop(h.mon, `−${amount(h.mon, h.dmg)}${h.crit ? ' crit!' : ''}`, 'dmg', .4); }
+        else if (h.heal) pop(h.mon, `+${amount(h.mon, h.heal)}`, 'up', .4);
         else if (h.out !== 'hit') pop(h.mon, OUT[h.out] || h.out, 'out', .4);
       });
-      st.self.forEach(e => pop(st.user, e.dmg ? `−${e.dmg} ${e.why}` : `+${e.heal} ${e.why}`, e.dmg ? 'dmg' : 'up', .62));
+      st.self.forEach(e => pop(st.user, e.dmg ? `−${amount(st.user, e.dmg)} ${e.why}` : `+${amount(st.user, e.heal)} ${e.why}`, e.dmg ? 'dmg' : 'up', .62));
       break;
     case 'ability':
       if (st.mon) { actor(st.mon); pop(st.mon, st.ability, 'out', .05); }
@@ -103,8 +104,8 @@ export function pose(T, k, p) {
       Object.assign(P[key(st.mon)], {glow: seg(p, 0, .1), shake: bump(p, .1, .5) * .6}); pop(st.mon, st.why, 'out', .1);
       break;
     case 'residual':
-      if (st.dmg) { hitFx(st.mon, .25); pop(st.mon, `−${st.dmg} ${st.why}`, 'dmg', .25); }
-      else pop(st.mon, `+${st.heal} ${st.why}`, 'up', .25);
+      if (st.dmg) { hitFx(st.mon, .25); pop(st.mon, `−${amount(st.mon, st.dmg)} ${st.why}`, 'dmg', .25); }
+      else pop(st.mon, `+${amount(st.mon, st.heal)} ${st.why}`, 'up', .25);
       break;
     case 'note':
       if (st.mon) actor(st.mon);

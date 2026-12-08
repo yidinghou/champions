@@ -9,6 +9,7 @@ export const PLAYER = ['Player 1', 'Player 2'];
 export const $ = s => document.querySelector(s);
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const pct = x => (x * 100).toFixed(x < .1 ? 1 : 0) + '%';
+export const hpPercent = (hp, max) => (hp <= 0 ? 0 : hp >= max ? 100 : Math.min(99, Math.max(1, Math.round(hp * 100 / max))));   // as the server words it
 export const num = v => (Math.abs(v) < .005 ? '0.00' : (v > 0 ? '+' : '') + v.toFixed(2));
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const sideTitle = s => `${PLAYER[s]} <span class="tag">MCTS</span>`;

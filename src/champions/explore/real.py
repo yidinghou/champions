@@ -1,6 +1,10 @@
-"""A real game (spec 021): the opponent is a person, so after I lock in I say what happened, in the order it happened, and
-the engine replays that, forced. This is the server's half: what is asked, and what the engine makes of what I said."""
+"""A real game (specs 021, 023, 024): two other people are playing and I watch. I say what each side did, in the order it
+happened, and the engine replays that, forced. Neither side's four is known: the unseen ones are the engine's guess, shown
+as '?'. HP is a percentage everywhere, as the screen shows it. This is the server's half: what is asked, and what the
+engine makes of what I said."""
 from __future__ import annotations
+
+import re
 
 from ..engine import arena, labels
 from ..engine import told as told_marks
@@ -17,47 +21,102 @@ MASK = {"name": "?", "species": "?", "moves": [], "item": None, "ability": "", "
         "boosts": {}, "status": None, "hp": 1, "max": 1}
 
 
+HP_TEXTS = ((re.compile(r"takes \d+ damage \((\d+)/(\d+)\)"), "is down to {}"),
+            (re.compile(r"recovers \d+ \((\d+)/(\d+)\)"), "recovers to {}"),
+            (re.compile(r"HP is (\d+)/(\d+)"), "HP is {}"))
+HP_LOSSES = re.compile(r"(is hurt by recoil|The substitute took \d+ damage for [^(!]*?)\s*(?:\(\d+(?: left)?\))")
+
+
+def percent(hp, most):
+    """HP as a percentage: 0 only when fainted, 100 only when untouched."""
+    return 0 if hp <= 0 else 100 if hp >= most else min(99, max(1, int(hp * 100 / most + 0.5)))
+
+
+def in_percent(line):
+    """A log line with no HP numbers."""
+    for pattern, words in HP_TEXTS:
+        line = pattern.sub(lambda m: words.format(f"{percent(int(m[1]), int(m[2]))}%"), line)
+    return HP_LOSSES.sub(lambda m: re.sub(r" took \d+ damage", " took the hit", m[1]), line)
+
+
 def masked(board, unseen):
-    """A board with their unseen Pokémon shown as '?': the engine's guess is never on the page."""
-    if not unseen:
-        return board
+    """A board with each side's unseen Pokémon shown as '?': the engine's guess is never on the page."""
     out = [list(side) for side in board]
-    for i in unseen:
-        if i < len(out[1]):
-            out[1][i] = {**out[1][i], **MASK, "active": out[1][i].get("active", False), "slot": out[1][i].get("slot")}
+    for s, hidden in enumerate(unseen or ()):
+        for i in hidden:
+            if i < len(out[s]):
+                out[s][i] = {**out[s][i], **MASK, "active": out[s][i].get("active", False), "slot": out[s][i].get("slot")}
     return out
 
 
+def _step(step, unseen):
+    """A step of the animation: unseen ones masked, and its words without HP numbers."""
+    out = dict(step)
+    if step.get("board"):
+        out["board"] = masked(step["board"], unseen)
+    if step.get("notes"):
+        out["notes"] = [in_percent(note) for note in step["notes"]]
+    if step.get("effects"):
+        out["effects"] = [{**e, "text": in_percent(e["text"])} for e in step["effects"]]
+    if step.get("text"):
+        out["text"] = in_percent(step["text"])
+    return out
+
+
+def mask_pairs(pairs, unseen):
+    """MCTS's pairs ({choices, view}) as the page may see them: a switch or pivot to one not seen names nobody."""
+    out = []
+    for pair in pairs:
+        views = []
+        for choice, view in zip(pair["choices"], pair["view"]):
+            if choice.get("switch") in unseen[choice["side"]]:
+                view = {**view, "switch": "?", "to": None}
+            if choice.get("pivot_to") in unseen[choice["side"]]:
+                view = {**view, "pivot": "?", "pivot_to": None}
+            views.append(view)
+        out.append({**pair, "view": views})
+    return out
+
+
+def mask_table(table, unseen):
+    return {**table, "rows": mask_pairs(table["rows"], unseen), "cols": mask_pairs(table["cols"], unseen)}
+
+
 def mask_node(node):
+    """A node of a real game as the page may see it. A game that isn't real has no `unseen` and is left alone."""
     unseen = node.get("unseen")
-    if not unseen:
+    if unseen is None:
         return node
     out = dict(node)
     for key in ("board", "before"):
         if node.get(key) is not None:
             out[key] = masked(node[key], unseen)
-    out["steps"] = [{**st, "board": masked(st["board"], unseen)} if st.get("board") else st for st in node.get("steps", [])]
-    if node.get("replaced"):
-        rep = node["replaced"]
-        out["replaced"] = {**rep, "before": masked(rep["before"], unseen),
-                           "steps": [{**st, "board": masked(st["board"], unseen)} if st.get("board") else st for st in rep["steps"]]}
+    out["steps"] = [_step(st, unseen) for st in node.get("steps", [])]
+    out["log"] = [in_percent(line) for line in node.get("log", [])]
     return out
+
+
+def _spot(key):
+    """(side, slot) from "side,slot"; an older record's bare slot is theirs."""
+    side, _, slot = str(key).rpartition(",")
+    return (int(side or 1), int(slot))
 
 
 def play_recorded(battle, turn, seed):
     """One recorded turn played again: the choices of both sides, and for a real game's turn what I told (its dice, the
     order it happened in and who was sent in). Returns the step reply."""
     choices = [from_dict(d) for d in turn["row"]] + [from_dict(d) for d in turn["col"]]
+    told = turn.get("real")
+    both = bool(told and told.get("both"))                  # a watched game (024): neither side is mine
     for c in choices:                                      # a release's aim was told when it hit: the charge is held there
         mon = battle.mon(c.side, c.slot)
-        if c.side == 1 and isinstance(c, Move) and mon is not None and "charging" in mon.volatiles and c.target:
+        if (c.side == 1 or both) and isinstance(c, Move) and mon is not None and "charging" in mon.volatiles and c.target:
             mon.volatiles["charging"]["target"] = list(c.target)
-    told = turn.get("real")
     if not told:
         return api.play(battle, choices, seed, hold=0)
-    return api.play(battle, choices, seed, hold=0, rng=TellingRng(told["told"]),
+    return api.play(battle, choices, seed, hold=None if both else 0, rng=TellingRng(told["told"]),
                     order=[tuple(o) for o in told["order"]] or None,
-                    sends={int(k): v for k, v in told["sends"].items()}, fixes=told.get("fixes", {}))
+                    sends={_spot(k): v for k, v in told["sends"].items()}, fixes=told.get("fixes", {}))
 
 
 CARD_FIELDS = ("hp", "status", "boosts", "item", "confused")
@@ -173,7 +232,7 @@ def starts_charge(battle, choice):
     return not (entry.get("skip") and arena.weather_for(battle, user) == entry["skip"])
 
 
-def releases(battle, side=1):
+def releases(battle, side):
     """[(slot, mon)] of `side` releasing a charge this turn."""
     return [(slot, m) for slot, m in battle.sides[side].alive_active() if "charging" in m.volatiles]
 
@@ -181,33 +240,41 @@ def releases(battle, side=1):
 class RealMixin:
     """The real-game half of `Play`."""
 
-    # -- start: who they led with
+    # -- start: who each side led with
 
-    def _start_real(self, request, seed):
-        sets = self.team["team"]
-        teams = self.teams_for(request.get("bring"), [])
-        g = self._new_game(seed, list(request["bring"]), teams, None, None, None)
-        g.real, g.stage = True, "leads"
+    def _start_real(self, seed):
+        g = self._new_game(seed, [], [[], []], None, None, None)
+        g.real, g.stage, g.unseen = True, "leads", [set(), set()]
         self.game = g
         return {"game": self.view(0)}
+
+    def _data(self, side):
+        return self.team if side == 0 else self.vs
 
     def leads(self, request):
         g = self.game
         if g is None or not g.real or g.stage != "leads":
-            raise api.ApiError("no game is waiting for their leads")
-        six = self.vs["team"]
+            raise api.ApiError("no game is waiting for its leads")
+        from .play import brought
         picked = request.get("leads")
-        if (not isinstance(picked, list) or len(picked) != 2 or len(set(picked)) != 2
-                or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(six) for i in picked)):
-            raise api.ApiError("say which two they led with")
-        guess = [i for i in [*self._file_bring(), *range(len(six))] if i not in picked]
-        bring = [*picked, *dict.fromkeys(guess)][:4]
-        g.vs_bring, g.unseen, g.stage = bring, {2, 3}, "play"
-        g.teams[1] = [dict(six[i]) for i in bring]
-        for spec in g.teams[1]:
+        if not (isinstance(picked, list) and len(picked) == 2):
+            raise api.ApiError("say which two each side led with")
+        teams, brings = [], []
+        for side, two in enumerate(picked):
+            six = self._data(side)["team"]
+            if (not isinstance(two, list) or len(two) != 2 or len(set(map(str, two))) != 2
+                    or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(six) for i in two)):
+                raise api.ApiError("say which two each side led with")
+            guess = [i for i in [*brought(self._data(side)), *range(len(six))] if i not in two]
+            brings.append([*two, *dict.fromkeys(guess)][:4])
+            teams.append([dict(six[i]) for i in brings[side]])
+        g.bring, g.vs_bring, g.stage = brings[0], brings[1], "play"
+        g.unseen = [set(range(2, len(t))) for t in teams]
+        for spec in teams[1]:
             if spec["species"] in (self.case or {}).get("vs_hp", {}):
                 spec["hp"] = self.case["vs_hp"][spec["species"]]
-        g.record["teams"] = g.teams
+        g.teams = teams
+        g.record["teams"] = teams
         try:
             from ..engine.recorder import record_start
             opening = cases.build(g.teams, self._turn_seed(g.seed, 0), "the teams", record_start)
@@ -215,155 +282,164 @@ class RealMixin:
             raise api.ApiError(str(e)) from None
         first = api.start_node(opening)
         g.snaps.append(first.pop("state"))
-        first["unseen"] = sorted(g.unseen)
+        first["unseen"] = self._hidden()
         g.nodes.append(first)
         self._open()
         return {"game": self.view(0)}
 
-    def _file_bring(self):
-        from .play import brought
-        return brought(self.vs)
+    def _hidden(self):
+        return [sorted(side) for side in self.game.unseen]
 
-    # -- the turn: lock in plays nothing
+    # -- the open turn is the record
 
-    def _lock_real(self, request):
+    def _unrevealed(self, side):
+        """The species of `side`'s six that haven't shown themselves, with the names the page offers."""
+        from .play import species_name
         g = self.game
-        entry = self._turn()
-        if g.pending is not None:
-            raise api.ApiError("the turn is being recorded: unlock it to change your picks")
-        g.pending = self._picked(entry, request.get("picks"))
-        return {"game": self.view(len(g.nodes) - 1)}
+        shown = {spec["species"] for i, spec in enumerate(g.teams[side]) if i not in g.unseen[side]}
+        return [(spec["species"], species_name(spec["species"])) for spec in self._data(side)["team"]
+                if g.unseen[side] and spec["species"] not in shown]
 
-    def unlock(self, request):
-        g = self.game
-        if g is None or g.pending is None:
-            raise api.ApiError("nothing is locked in")
-        g.pending = None
-        return {"game": self.view(len(g.nodes) - 1)}
-
-    def _theirs(self, battle):
-        """Their options per active slot as the record offers them: a switch to a Pokémon of theirs not seen yet is one
-        option, 'a Pokémon not seen yet', so the guess behind it never shows."""
+    def _menu(self, battle, side):
+        """{slot: options} of a side. A switch (or pivot) to one not seen yet is offered as each species it could be, with
+        `reveal`, so the guess behind it never shows."""
         from .play import _view
         g = self.game
-        per = [per for _, per in sorted(slot_choices(battle, 1).items())]
-        menu = []
-        for options in per:
+        menu = {}
+        for slot, options in sorted(slot_choices(battle, side).items()):
             seen, out = set(), []
             for c in options:
                 if starts_charge(battle, c):                    # nobody sees where it is aimed: one option, with no target
                     key = ("charge", c.move, c.mega)
+                    if key not in seen:
+                        seen.add(key)
+                        out.append({"choice": c.to_dict(), "view": {**_view(battle, c), "target": None, "target_side": None,
+                                                                    "target_species": None, "charges": True}})
+                    continue
+                into = c.to if isinstance(c, Switch) else c.pivot_to
+                if into is not None and into in g.unseen[side]:
+                    key = ("switch",) if isinstance(c, Switch) else ("pivot", c.move, c.target, c.mega)
                     if key in seen:
                         continue
                     seen.add(key)
-                    out.append({"choice": c.to_dict(), "view": {**_view(battle, c), "target": None, "target_side": None,
-                                                                "target_species": None, "charges": True}})
+                    blank = c.to_dict()
+                    blank.pop("switch" if isinstance(c, Switch) else "pivot_to")
+                    for species, name in self._unrevealed(side):
+                        words = {"switch": name, "to": species} if isinstance(c, Switch) else {"pivot": name, "pivot_to": species}
+                        view = {**_view(battle, c), **words}
+                        out.append({"choice": blank, "reveal": species, "view": view})
                     continue
-                if isinstance(c, Move) and c.pivot_to in g.unseen:          # a pivot sending in one not seen: one option
-                    key = ("pivot", c.move, c.target, c.mega)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    out.append({"choice": c.to_dict(), "view": {**_view(battle, c), "pivot": "a Pokémon not seen yet", "pivot_to": None}})
-                    continue
-                if isinstance(c, Switch) and c.to in g.unseen:
-                    if "unseen" in seen:
-                        continue
-                    seen.add("unseen")
-                    out.append({"choice": c.to_dict(), "view": {**_view(battle, c), "switch": "a Pokémon not seen yet", "to": "?",
-                                                                "unseen": True}})
-                    continue
-                out.append({"choice": c.to_dict(), "view": _view(battle, c)})
-            menu.append(out)
-        return per, menu
+                view = _view(battle, c)
+                if isinstance(c, Move) and c.pivot_to is not None:
+                    view["pivot_to"] = battle.sides[side].team[c.pivot_to].species
+                out.append({"choice": c.to_dict(), "view": view})
+            menu[str(slot)] = out
+        return menu
 
     def _now_record(self):
-        g = self.game
-        battle = restore(g.snaps[-1])
-        per, menu = self._theirs(battle)
-        from .play import _view
-        return {"kind": "record", "picks": [_view(battle, c) for c in g.pending], "menu": menu,
-                "slots": [sorted(slot_choices(battle, 1))[i] for i in range(len(per))],
-                "mine": [c.to_dict() for c in g.pending]}
+        battle = restore(self.game.snaps[-1])
+        return {"kind": "record", "turn": battle.turn + 1, "menu": [self._menu(battle, side) for side in (0, 1)]}
 
     # -- what I said, and what the engine makes of it
 
     def _said(self, request):
-        """(their choices, the told draws, the order, the sends) from a record body, or an ApiError in words."""
+        """(the battle, [side 0's choices, side 1's], the told draws, the order, the sends, the fixes) from a record
+        body, or an ApiError in words. `said` is {"side,slot": the choice}; what isn't said plays as a stand-in."""
         g = self.game
-        if g is None or g.pending is None:
-            raise api.ApiError("lock in your picks first")
+        if g is None or not g.real or g.entry is None:
+            raise api.ApiError("no turn of a real game is open")
         battle = restore(g.snaps[-1])
-        per, menu = self._theirs(battle)
-        said = request.get("theirs") or [None] * len(per)
-        if not isinstance(said, list) or len(said) != len(per):
-            raise api.ApiError("say what each of theirs used, or leave it out")
-        mega = request.get("mega") or {}
-        theirs = []
-        for s, k in enumerate(said):
-            options = per[s]
-            if k is None or not isinstance(k, int) or isinstance(k, bool) or not 0 <= k < len(menu[s]):
-                theirs.append(_stand_in(battle, options))        # a move of theirs not said plays as a stand-in
-                continue
-            choice = from_dict(menu[s][k]["choice"])
-            if isinstance(choice, Move) and mega.get(str(s)):
-                choice = Move(choice.side, choice.slot, choice.move, choice.target, mega=True, pivot_to=choice.pivot_to)
-            theirs.append(choice)
+        said, mega = request.get("said") or {}, request.get("mega") or {}
+        if not isinstance(said, dict) or not isinstance(mega, dict):
+            raise api.ApiError("say what each Pokémon did, or leave it out")
+        choices = [[], []]
+        for side in (0, 1):
+            for slot, options in sorted(slot_choices(battle, side).items()):
+                key = f"{side},{slot}"
+                if key not in said:
+                    stand = _stand_in(battle, options)
+                    if mega.get(key) and isinstance(stand, Move):          # it evolved before anyone moved, said or not
+                        evolved = Move(stand.side, stand.slot, stand.move, stand.target, mega=True, pivot_to=stand.pivot_to)
+                        stand = evolved if evolved in options else stand
+                    choices[side].append(stand)
+                    continue
+                try:
+                    choice = from_dict(said[key])
+                    if isinstance(choice, Move) and mega.get(key):
+                        choice = Move(choice.side, choice.slot, choice.move, choice.target, mega=True, pivot_to=choice.pivot_to)
+                except (KeyError, TypeError, ValueError):
+                    raise api.ApiError(f"{key}: that isn't a choice") from None
+                if choice not in options:
+                    raise api.ApiError(f"{key}: that isn't one of its choices")
+                choices[side].append(choice)
         told = request.get("told") or {}
         if not isinstance(told, dict):
             raise api.ApiError("told is a map of what happened")
         for key in told:
-            if key.startswith("aim|") and not (key[4:].isdigit() and told[key] in (0, 1)):
-                raise api.ApiError(f"{key}: an aim is told as my slot, 0 or 1")
+            if key.startswith("aim|") and told[key] not in (0, 1):
+                raise api.ApiError(f"{key}: an aim is told as a slot, 0 or 1")
         order = [tuple(o) for o in request.get("order") or []]
-        sends = {int(k): v for k, v in (request.get("sends") or {}).items()}
-        return battle, theirs, told, order, sends, _fixes(battle, request.get("fixes"))
+        try:
+            sends = {_spot(k): v for k, v in (request.get("sends") or {}).items()}
+        except ValueError:
+            raise api.ApiError("a send-in is told by side and slot") from None
+        return battle, choices, told, order, sends, _fixes(battle, request.get("fixes"))
 
-    def _aims(self, battle, theirs, told):
-        """The aim of each release of theirs with two of mine to choose from: the choice's target and the charge's own are set to
-        the aim I told (the left one until I do). Returns the aim draws for the page."""
-        mine = [slot for slot, _ in battle.sides[0].alive_active()]
+    def _aims(self, battle, choices, told):
+        """The aim of each release with two foes to choose from: the choice's target and the charge's own are set to the aim
+        I told (the left one until I do). Returns the aim draws for the page."""
+        from .play import species_name
         draws = []
-        if len(mine) < 2:
-            return draws
-        for slot, m in releases(battle):
-            aim = int(told.get(f"aim|{slot}", mine[0]))
-            m.volatiles["charging"]["target"] = [0, aim]
-            for k, c in enumerate(theirs):
-                if isinstance(c, Move) and c.slot == slot:
-                    theirs[k] = Move(c.side, c.slot, c.move, (0, aim), mega=c.mega, pivot_to=c.pivot_to)
-            from .play import species_name
-            draws.append({"key": f"aim|{slot}", "user": m.ref, "target": None, "kind": "pick", "text": "Aimed at", "value": aim,
-                          "told": f"aim|{slot}" in told,
-                          "options": [{"slot": sl, "name": species_name(battle.sides[0].mon_at(sl).species)} for sl in mine]})
+        for side in (0, 1):
+            foes = [slot for slot, _ in battle.sides[1 - side].alive_active()]
+            if len(foes) < 2:
+                continue
+            for slot, m in releases(battle, side):
+                key = f"aim|{side},{slot}"
+                aim = int(told.get(key, foes[0]))
+                m.volatiles["charging"]["target"] = [1 - side, aim]
+                for k, c in enumerate(choices[side]):
+                    if isinstance(c, Move) and c.slot == slot:
+                        choices[side][k] = Move(c.side, c.slot, c.move, (1 - side, aim), mega=c.mega, pivot_to=c.pivot_to)
+                draws.append({"key": key, "user": m.ref, "target": None, "kind": "pick", "text": "Aimed at", "value": aim,
+                              "told": key in told,
+                              "options": [{"slot": sl, "name": species_name(battle.sides[1 - side].mon_at(sl).species)} for sl in foes]})
         return draws
 
     def _run(self, request):
         g = self.game
-        battle, theirs, told, order, sends, fixes = self._said(request)
-        aims = self._aims(battle, theirs, told)
+        battle, choices, told, order, sends, fixes = self._said(request)
+        aims = self._aims(battle, choices, told)
         rng = TellingRng({k: v for k, v in told.items() if not k.startswith("aim|")})
         seed = self._turn_seed(g.seed, battle.turn + 1)
         try:
-            reply = api.play(battle, list(g.pending) + theirs, seed, hold=0, rng=rng, order=order or None, sends=sends,
-                             fixes=fixes)
+            reply = api.play(battle, choices[0] + choices[1], seed, rng=rng, order=order or None, sends=sends, fixes=fixes)
         except ValueError as e:
             raise api.ApiError(str(e)) from None
         rng.draws[:0] = aims
-        return battle, theirs, rng, order, sends, fixes, reply
+        return battle, choices, rng, order, sends, fixes, reply
 
     def expect(self, request):
         """The turn as said so far, without playing it: what the engine has happen, in the order it happens."""
         g = self.game
-        battle, theirs, rng, order, sends, _, reply = self._run(request)
+        battle, choices, rng, order, sends, _, reply = self._run(request)
         slot_of = lambda side, idx: reply["before"][side][idx].get("slot")
         acted = [{"side": s["user"][0], "mon": s["user"][1], "slot": slot_of(*s["user"]), "move": s["move"]["move"]}
                  for s in reply["steps"] if s.get("k") == "move"]
-        rolls = self._rolls(request, rng)
-        return {"order": acted, "draws": rng.draws, "rolls": rolls, "steps": reply["steps"], "before": reply["before"],
-                "arena_before": reply["arena_before"], "board": masked(reply["after"], g.unseen), "log": reply["log"],
-                "winner": reply["winner"], "sends": reply.get("sends", []), "first_out": self._first_out(battle, reply),
-                "cards": [self._card(c, rng) for c in reply["cards"]]}
+        asked = [self._send(reply, q) for q in reply.get("sends", [])]
+        return {"order": acted, "draws": rng.draws, "board": masked(reply["after"], g.unseen),
+                "log": [in_percent(line) for line in reply["log"]], "winner": reply["winner"], "sends": asked,
+                "first_out": self._first_out(reply, asked), "cards": [self._card(c, rng) for c in reply["cards"]]}
+
+    def _send(self, reply, question):
+        """Who could be sent in for a fainted one: those seen, and each species the unseen ones could be."""
+        g, side = self.game, question["side"]
+        team = reply["after"][side]
+        options = [{"to": i, "species": team[i]["species"], "name": team[i]["name"]}
+                   for i in question["options"] if i not in g.unseen[side]]
+        if any(i in g.unseen[side] for i in question["options"]):
+            options += [{"reveal": species, "name": name} for species, name in self._unrevealed(side)]
+        return {"side": side, "slot": question["slot"], "options": options}
 
     def _card(self, card, rng):
         """One action's card: its draws, its log lines and the field's Pokémon as it left them. `was` is before the action,
@@ -372,15 +448,15 @@ class RealMixin:
         unseen = self.game.unseen
         draws = [d for d in rng.draws if d["key"] in card["draws"]]
         choice = card["choice"]
-        if choice is not None and choice.side == 1:                      # the aim of a release is asked on its card
-            draws = [d for d in rng.draws if d["key"] == f"aim|{choice.slot}"] + draws
+        if choice is not None:                                           # the aim of a release is asked on its card
+            draws = [d for d in rng.draws if d["key"] == f"aim|{choice.side},{choice.slot}"] + draws
         mons, hidden = [], []
         for ref, now in card["after"].items():
             side, idx = (int(x) for x in ref.split(":"))
             was = card["before"][ref]
             if now["slot"] is None:                                      # on the bench, or switched out by this action
                 continue
-            guess = side == 1 and idx in unseen
+            guess = idx in unseen[side]
             if guess:
                 hidden.append(species_name(now["species"]))
             engine = card["engine"][ref]
@@ -390,7 +466,7 @@ class RealMixin:
                          "engine": {k: engine[k] for k in CARD_FIELDS}})
         _can(card, mons)
         draws = [_after(card, d) for d in draws]
-        lines = card["lines"]
+        lines = [in_percent(line) for line in card["lines"]]
         for name in hidden:
             lines = [line.replace(name, "?") for line in lines]
         return {"key": card["key"], "draws": draws, "lines": lines, "confused": labels.EFFECT_NAMES["confusion"],
@@ -412,87 +488,101 @@ class RealMixin:
             out.append({"roll": roll, "hp": mon.hp if mon else None, "max": mon.max_hp if mon else None})
         return out
 
-    def _their_view(self, battle, choice):
-        """How their choice reads: a charge that starts this turn has no target, since nobody sees where it is aimed."""
+    def _said_view(self, battle, choice):
+        """How a choice reads: a charge that starts this turn has no target, since nobody sees where it is aimed."""
         from .play import _view
         view = _view(battle, choice)
         if starts_charge(battle, choice):
             view.update(target=None, target_side=None, target_species=None, charges=True)
         return view
 
-    def _first_out(self, battle, reply):
-        """Their Pokémon not seen before that came onto the field this turn: [{team index, slot}]."""
+    def _first_out(self, reply, asked):
+        """Pokémon not seen before that the engine brought in by itself this turn (a forced switch): [{side, team, slot}].
+        One still to be named as a send-in isn't asked twice."""
         g = self.game
+        waiting = {(q["side"], q["slot"]) for q in asked}
         out = []
-        for idx in sorted(g.unseen):
-            if idx < len(reply["after"][1]) and reply["after"][1][idx].get("active"):
-                out.append({"team": idx, "slot": reply["after"][1][idx].get("slot")})
+        for side in (0, 1):
+            for idx in sorted(g.unseen[side]):
+                mon = reply["after"][side][idx]
+                if mon.get("active") and (side, mon.get("slot")) not in waiting:
+                    out.append({"side": side, "team": idx, "slot": mon.get("slot"),
+                                "options": [{"species": sp, "name": name} for sp, name in self._unrevealed(side)]})
         return out
 
     def record(self, request):
         """Done: the turn is played as said, and the next one opens."""
         g = self.game
-        battle, theirs, rng, order, sends, fixes, reply = self._run(request)
+        battle, choices, rng, order, sends, fixes, reply = self._run(request)
+        if any(sends.get((q["side"], q["slot"])) not in q["options"] for q in reply.get("sends", [])):
+            raise api.ApiError("say who was sent in first")
         entry = g.entry
-        from .play import _view, turn_seed
         running = entry["search"]
         self._wait_floor(entry)
         result = running.stop()
-        mine = g.pending
-        col = next((j for j, c in enumerate(result.cols) if list(c.choices) == list(theirs)), None)
+        mine, theirs = choices
+        col = next((j for j, c in enumerate(result.cols) if list(c.choices) == theirs), None)
         reveal = self._reveal(entry["battle"], result, entry, mine, col)
         stopped = {"stop": "you", "nodes": "cap", "budget": "cap", "fixed": "fixed"}[running.stopped_by]
-        seen = [i for i in sorted(g.unseen) if reply["after"][1][i].get("active")]
-        g.unseen -= set(seen)
-        node = self._node(reply, mine={"choices": [c.to_dict() for c in mine], "view": [_view(battle, c) for c in mine]},
+        for side in (0, 1):
+            g.unseen[side] -= {i for i in g.unseen[side] if reply["after"][side][i].get("active")}
+        best = reveal["best"]
+        reveal = {**reveal, "table": mask_table(reveal["table"], g.unseen), "options": mask_pairs(reveal["options"], g.unseen),
+                  "best": mask_pairs([best], g.unseen)[0] if best else None}
+        node = self._node(reply, mine={"choices": [c.to_dict() for c in mine], "view": [self._said_view(battle, c) for c in mine]},
                           engine={"choices": [c.to_dict() for c in theirs],
-                                  "view": [self._their_view(battle, c) for c in theirs],
+                                  "view": [self._said_view(battle, c) for c in theirs],
                                   "p": result.cols[col].p if col is not None else None, "contenders": None,
                                   "real": True, "moved": col is not None},
                           thought={"seconds": running.seconds, "iterations": result.iterations, "tree_mb": running.tree_mb,
                                    "stopped_by": stopped},
                           reveal=reveal, analysis={"value": reveal["value"], "best": reveal["best"], "table": reveal["table"]},
-                          hinted=list(entry["hinted"]), unseen=sorted(g.unseen))
+                          hinted=list(entry["hinted"]), unseen=self._hidden())
         g.record["turns"].append({"turn": entry["turn"], "seed": reply["seed"], "row": [c.to_dict() for c in mine],
                                   "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
                                   "hints": list(entry["hinted"]),
-                                  "real": {"told": rng.told, "order": [list(o) for o in order], "sends": {str(k): v for k, v in sends.items()},
-                                           "unseen": sorted(g.unseen), "fixes": fixes}})
+                                  "real": {"both": True, "told": rng.told, "order": [list(o) for o in order],
+                                           "sends": {f"{s},{sl}": v for (s, sl), v in sends.items()},
+                                           "unseen": self._hidden(), "fixes": fixes}})
         g.analysis.append(self._analysis(entry, result, running, mine, theirs, col if col is not None else 0, reveal, node))
         at = len(g.nodes)
         g.nodes.append(node)
         g.snaps.append(reply["state"])
-        g.entry = g.pending = None
-        if reply["replace"]:
-            g.waiting = reply["replace"]
-        else:
-            self._open()
-            self._finish()
+        g.entry = None
+        self._open()
+        self._finish()
         return {"game": self.view(at)}
 
     def reveal(self, request):
-        """One of theirs not among the four takes the place of the last guess never seen, and the turn opens again on it."""
+        """A species of one side shows itself: it takes the place of that side's last guess never seen (or confirms the
+        guess), and the turn opens again on it. The reply's `index` is where it sits in the team."""
         g = self.game
         if g is None or not g.real or g.stage != "play":
             raise api.ApiError("no real game is open")
-        if not g.unseen:
-            raise api.ApiError("all four of theirs are known")
-        species = request.get("species")
-        six = self.vs["team"]
+        side, species = request.get("side"), request.get("species")
+        if side not in (0, 1):
+            raise api.ApiError("say which side")
+        if not g.unseen[side]:
+            raise api.ApiError("all four of that side are known")
+        six = self._data(side)["team"]
         names = [s["species"] for s in six]
         if species not in names:
             raise api.ApiError("that isn't one of their six")
-        placed = [g.teams[1][i]["species"] for i in range(len(g.teams[1]))]
+        placed = [spec["species"] for spec in g.teams[side]]
+        at = request.get("index")                                # where the engine itself brought one in
         if species in placed:
-            if any(g.teams[1][i]["species"] == species for i in g.unseen):
-                g.unseen = {i for i in g.unseen if g.teams[1][i]["species"] != species} | set()
-                return {"game": self.view(len(g.nodes) - 1)}          # it was the guess: now known
-            raise api.ApiError(f"{species} has already been seen")
-        last = max(g.unseen)
-        g.teams[1][last] = dict(six[names.index(species)])
-        g.unseen.discard(last)
+            was = placed.index(species)
+            if was not in g.unseen[side]:
+                raise api.ApiError(f"{species} has already been seen")
+            if at not in g.unseen[side] or at == was:
+                g.unseen[side].discard(was)                      # it was the guess: now known
+                return {"game": self.view(len(g.nodes) - 1), "index": was}
+            g.teams[side][was] = g.teams[side][at]               # the two guesses change places
+        index = at if at in g.unseen[side] else max(g.unseen[side])
+        g.teams[side][index] = dict(six[names.index(species)])
+        g.unseen[side].discard(index)
         self._rebuild()
-        return {"game": self.view(0)}
+        return {"game": self.view(0), "index": index}
 
     def _rebuild(self):
         """Play the record again from the opening with the teams as they now are: the states change, what I thought and
@@ -506,19 +596,19 @@ class RealMixin:
         opening = cases.build(g.teams, turn_seed(g.seed, 0), "the teams", record_start)
         first = api.start_node(opening)
         snaps = [first.pop("state")]
-        first["unseen"] = sorted(g.unseen)
+        first["unseen"] = self._hidden()
         kept = [n for n in g.nodes[1:]]
         nodes = [first]
         battle = restore(snaps[0])
         for turn, old in zip(g.record["turns"], kept):
             reply = play_recorded(battle, turn, turn["seed"])
-            if reply["replace"] is not None and "replace" in turn:
+            if reply.get("replace") is not None and "replace" in turn:
                 reply = api.replace(restore(reply["state"]), 0, turn["replace"])
-            nodes.append({**old, **self._node(reply), "unseen": old.get("unseen", [])})
+            nodes.append({**old, **self._node(reply), "unseen": old.get("unseen", [[], []])})
             snaps.append(reply["state"])
             battle = restore(reply["state"])
         g.nodes, g.snaps = nodes, snaps
-        g.pending = None
+        g.entry = None
         self._open()
 
     @staticmethod
