@@ -461,7 +461,8 @@ function recStep() {
     if (!r.said[keyOf(o)] && !flinched && !downed(before, o) && menuOf(o).length) return {ask: 'move', o};
     return {ask: 'card', o, card};
   }
-  const won = G.exp.winner != null && !cardOf('end');
+  // over only if what I have confirmed ended it: the stand-ins for those not yet asked may end it on their own
+  const won = G.exp.winner != null && !!before && before === G.exp.cards[G.exp.cards.length - 1];
   const left = won ? [] : actors().filter(a => !r.order.some(o => same(a, o)) && !downed(before, [a.side, a.slot]));
   if (left.length > 1) {                          // the engine's own order, by priority and Speed, is the suggestion
     const keys = G.exp.cards.map(c => c.key), rank = a => { const i = keys.indexOf(`${a.side},${a.slot}`); return i < 0 ? keys.length : i; };
