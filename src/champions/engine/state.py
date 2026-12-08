@@ -68,6 +68,8 @@ class Mon:
         return dealt
 
     def heal(self, amount, cause=None):
+        if "healblock" in self.volatiles and cause not in ("regenerator", "told"):
+            return 0
         gained = max(0, min(amount, self.max_hp - self.hp))
         self.hp += gained
         if gained:

@@ -1,4 +1,4 @@
-"""Nobody sees where a charge is aimed (spec 022): not MCTS's search, and not my record of a real game."""
+"""Nobody sees where a charge is aimed (spec 022): not MCTS's search, and not the record of a real game."""
 import json
 import unittest
 from pathlib import Path
@@ -51,56 +51,54 @@ class SearchCannotSeeTheAim(unittest.TestCase):
 def real_aim():
     s = play.make_play(case="play-real-aim")
     s.iterations = 300
-    s.start({"bring": [0, 1, 2, 3], "seed": 1, "real": True})
-    s.leads({"leads": [3, 1]})
+    s.start({"seed": 1, "real": True})
+    s.leads({"leads": [[0, 1], [3, 1]]})
     return s
+
+
+def shots(s):
+    return [o for o in s._now_record()["menu"][1]["0"] if o["view"].get("move") == "Electro Shot"]
 
 
 @needs_rust
 class RecordCannotSeeTheAim(unittest.TestCase):
     def charged(self):
         s = real_aim()
-        s.lock({"picks": [0, 0]})
-        electro = next(k for k, o in enumerate(s._now_record()["menu"][0]) if o["view"].get("move") == "Electro Shot")
-        s.record({"theirs": [electro, 0], "told": {}})
-        return s, electro
+        s.record({"said": {"1,0": shots(s)[0]["choice"]}})
+        return s
 
-    def test_their_charge_asks_no_target_and_reads_aim_unseen(self):
+    def test_a_charge_asks_no_target_and_reads_aim_unseen(self):
         s = real_aim()
-        game = s.lock({"picks": [0, 0]})["game"]
-        shots = [o for o in game["now"]["menu"][0] if o["view"].get("move") == "Electro Shot"]
-        self.assertEqual(len(shots), 1)
-        self.assertEqual((shots[0]["view"]["target"], shots[0]["view"]["charges"]), (None, True))
+        offered = shots(s)
+        self.assertEqual(len(offered), 1)
+        self.assertEqual((offered[0]["view"]["target"], offered[0]["view"]["charges"]), (None, True))
         s.drop()
 
     def test_the_turn_it_hits_asks_aimed_at_and_the_aim_moves_the_hit(self):
-        s, electro = self.charged()
-        node = s.game.nodes[-1]
-        self.assertIn("(aim unseen)", " ".join(("%s %s" % (v["move"], "(aim unseen)" if v.get("charges") else "")) for v in node["engine"]["view"]))
-        s.lock({"picks": [0, 0]})
-        asked = s.expect({"theirs": [0, 0]})
-        aim = next(d for d in asked["draws"] if d["kind"] == "pick")
-        self.assertEqual((aim["key"], aim["text"], aim["value"], aim["told"]), ("aim|0", "Aimed at", 0, False))
+        s = self.charged()
+        self.assertTrue(s.game.nodes[-1]["engine"]["view"][0]["charges"])
+        left = s.expect({})
+        aim = next(d for d in left["draws"] if d["kind"] == "pick")
+        self.assertEqual((aim["key"], aim["text"], aim["value"], aim["told"]), ("aim|1,0", "Aimed at", 0, False))
         self.assertEqual(len(aim["options"]), 2)
-        left = s.expect({"theirs": [0, 0]})
-        right = s.expect({"theirs": [0, 0], "told": {"aim|0": 1}})
+        right = s.expect({"told": {"aim|1,0": 1}})
         again = next(d for d in right["draws"] if d["kind"] == "pick")
         self.assertEqual((again["value"], again["told"]), (1, True))
-        self.assertTrue(any(l.startswith("Charizard (P1) takes") for l in left["log"]))
-        self.assertTrue(any(l.startswith("Farigiraf (P1) takes") for l in right["log"]))
-        s.record({"theirs": [0, 0], "told": {"aim|0": 1}})
+        self.assertTrue(any(l.startswith("Charizard (P1) is down to") for l in left["log"]), left["log"])
+        self.assertTrue(any(l.startswith("Farigiraf (P1) is down to") for l in right["log"]), right["log"])
+        reply = s.expect({"told": {"aim|1,0": 1}})
+        s.record({"told": {"aim|1,0": 1}, "sends": {f"{q['side']},{q['slot']}": 2 for q in reply["sends"]}})
         turn = s.game.record["turns"][-1]
-        self.assertEqual(turn["col"][0]["target"], [0, 1])                     # the aim is in their choice
-        self.assertNotIn("aim|0", turn["real"]["told"])
+        self.assertEqual(turn["col"][0]["target"], [0, 1])                     # the aim is in the choice
+        self.assertNotIn("aim|1,0", turn["real"]["told"])
         self.assertEqual(len(list(play.replay(s.game.record))), 2)             # and the game replays the same way
         s.drop()
 
-    def test_an_aim_that_is_not_my_slot_is_refused_in_words(self):
-        s, _ = self.charged()
-        s.lock({"picks": [0, 0]})
+    def test_an_aim_that_is_not_a_slot_is_refused_in_words(self):
+        s = self.charged()
         from champions.explore import api
-        with self.assertRaisesRegex(api.ApiError, "aim\\|0: an aim is told as my slot"):
-            s.expect({"theirs": [0, 0], "told": {"aim|0": 5}})
+        with self.assertRaisesRegex(api.ApiError, "aim\\|1,0: an aim is told as a slot"):
+            s.expect({"told": {"aim|1,0": 5}})
         s.drop()
 
 

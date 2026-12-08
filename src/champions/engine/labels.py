@@ -16,14 +16,14 @@ MEGA_USED_NAME = "Mega used"
 # bookkeeping (protect_chain) have no label: between turns they mean nothing.
 EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore", "disable": "Disabled",
                 "leechseed": "Seeded", "trapped": "Trapped", "yawn": "Drowsy", "substitute": "Substitute",
-                "choicelock": "Locked into", "protean": "Type changed"}
+                "choicelock": "Locked into", "protean": "Type changed", "throatchop": "Throat Chop", "healblock": "Heal Block"}
 
 
 STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}
 # What damaged or healed a Pokemon, when the engine's cause is not an item or an ability.
 CAUSE_WORDS = {"brn": "burn", "psn": "poison", "tox": "poison", "recoil": "recoil", "drain": "drain",
                "confusion": "confusion", "substitute": "substitute", "leechseed": "Leech Seed", "trapped": "trap",
-               "grassy": "Grassy Terrain", "sand": "sandstorm"}
+               "grassy": "Grassy Terrain", "sand": "sandstorm", "told": "as seen"}
 
 
 def cause_label(cause):

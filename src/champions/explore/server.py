@@ -1,4 +1,4 @@
-"""The play server: the page at /new, its files, species icons and the JSON endpoints. The game is the play session's."""
+"""The play server: the page at /, its files, species icons and the JSON endpoints. The game is the play session's."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/javascript", "board.js": "text/javascript", "draft.js": "text/javascript",
          "usage.js": "text/javascript", "pose.js": "text/javascript", "weather.js": "text/javascript",
          "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
-         "new.js": "text/javascript", "new.css": "text/css"}
+         "new.js": "text/javascript", "new.css": "text/css", "card.js": "text/javascript", "pick.js": "text/javascript"}
 BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
 MAX_BODY = 20_000_000               # a request can carry a rating's markdown
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
@@ -109,11 +109,11 @@ def make_handler(app):
             path = self.path.split("?")[0]
             try:
                 icon = ICON.match(path)
-                if path in ("/", "/play"):
+                if path == "/play":
                     self.send_response(302)
-                    self.send_header("Location", "/new")
+                    self.send_header("Location", "/")
                     self.end_headers()
-                elif path == "/new":
+                elif path == "/":
                     self._send(200, app.page().encode(), "text/html; charset=utf-8")
                 elif path == "/api/play":
                     self._json(200, app.play_data())

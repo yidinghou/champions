@@ -11,6 +11,7 @@ from collections import namedtuple
 from . import game, mega
 from .pretty import _describe, mon_name, move_name
 from .rng import Rng
+from .told import Cards
 from .teams import build_battle
 
 # Bookkeeping that is not a frame of its own. A `hit` still names a move's target and outcome.
@@ -126,7 +127,7 @@ def record_start(teams, seed=0, format="doubles"):
     return Opening(battle, before, tape.frames, tape.groups)
 
 
-def record_turn(battle, choices, seed=None, hold=None, rng=None, order=None, sends=None):
+def record_turn(battle, choices, seed=None, hold=None, rng=None, order=None, sends=None, fixes=None):
     """Play one turn of `choices` on a recording copy of `battle`. seed: the turn's luck; None uses a copy of the
     battle's own. Returns (the battle after the turn, the frames, {group number: its kind}). `battle` is untouched.
 
@@ -134,11 +135,17 @@ def record_turn(battle, choices, seed=None, hold=None, rng=None, order=None, sen
     `action` (a move and everything it causes; a Mega Evolution shares its move's), `residual` or `replace`.
     hold: a side that chooses its own replacements (see `game.request_replacements`).
     rng: the dice to use (a real game's record); order: [(side, slot)] in the order they acted, if told.
+    fixes: a real game's corrections per action (`told.Cards`); not None also keeps a card per action in `after.cards`.
     """
     after = battle.clone(rng=rng if rng is not None else Rng(seed) if seed is not None else None, record=True)
     after.told_order = order
     after.told_sends, after.sends = sends, []
+    if fixes is not None:
+        after.after_action = Cards(after, fixes)
+        after.cards = after.after_action.cards
     tape = _Tape(after)
+    if fixes is not None:
+        after.after_action.group = lambda: tape.group
     after_mega = False
     originals = {(game, "run_action"): game.run_action, (game, "run_residuals"): game.run_residuals,
                  (game, "request_replacements"): game.request_replacements, (mega, "evolve"): mega.evolve}

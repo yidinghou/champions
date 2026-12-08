@@ -9,6 +9,7 @@ from collections import namedtuple
 
 from . import arena, screens, status, volatiles
 from .actions import Switch
+from .effects_table import move_effects
 from .hooks import fire
 from .handlers.field import tick_field
 from .teams import moves_data
@@ -38,7 +39,8 @@ def speed(battle, mon):
 def move_priority(battle, mon, move_id):
     """The move's priority now: Prankster adds 1 to status moves (re-read after a Mega Evolution changes the ability)."""
     data = moves_data()[move_id]
-    return data["priority"] + (1 if mon.ability == "prankster" and data["category"] == "Status" else 0)
+    bonus = 1 if mon.ability == "prankster" and data["category"] == "Status" else 0
+    return data["priority"] + bonus + arena.terrain_priority(battle, move_effects(move_id), mon)
 
 
 def _placed(battle, choice):
@@ -113,6 +115,7 @@ def run_residuals(battle):
         m.volatiles.pop("endure", None)
         m.volatiles.pop("followme", None)
         m.volatiles.pop("ragepowder", None)
+        m.volatiles.pop("helpinghand", None)
     for side in battle.sides:
         for g in ("wideguard", "quickguard"):          # these last the turn they were used
             if side.conditions.pop(g, None):

@@ -10,6 +10,8 @@ TODO(weather): Cloud Nine and Air Lock, Hydration, Dry Skin, Solar Power, Foreca
 """
 from __future__ import annotations
 
+from ..calc.abilities import breaks
+
 from ..calc.abilities import ATE_TYPE
 from ..calc.field import is_grounded, modify
 
@@ -104,10 +106,27 @@ def blocks_volatile(battle, mon, name):
     return None
 
 
+def priority_block(battle, user, target, priority, pranked=False):
+    """What stops a priority move aimed at a foe, or None: Psychic Terrain (for a grounded one), or Armor Tail on its side.
+    pranked: Prankster raised the move's priority, which Armor Tail counts."""
+    if target.side == user.side:
+        return None
+    if priority > 0 and terrain(battle) == "psychic" and is_grounded(target):
+        return "psychic_terrain"
+    if (priority > 0 or pranked) and any(m.ability == "armortail" and not breaks(user, m)
+                                         for _, m in battle.sides[target.side].alive_active()):
+        return "armortail"
+    return None
+
+
 def blocks_priority(battle, user, target, priority):
-    """Psychic Terrain stops a priority move aimed at a grounded foe."""
-    return (terrain(battle) == "psychic" and priority > 0 and target.side != user.side
-            and is_grounded(target))
+    return priority_block(battle, user, target, priority) is not None
+
+
+def terrain_priority(battle, effects, user):
+    """+1 for Grassy Glide from a grounded user on Grassy Terrain."""
+    wanted = effects.get("terrain_priority")
+    return int(bool(wanted) and user is not None and terrain(battle) == wanted and is_grounded(user))
 
 
 WEATHER_BALL_TYPE = {"sun": "Fire", "rain": "Water", "sand": "Rock", "snow": "Ice"}
@@ -119,6 +138,8 @@ def marked(move, effects):
     weak = effects.get("charge", {}).get("weak_in")
     out = {**move, "weak_in": weak} if weak else move
     marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off") if effects.get(k)}
+    if effects.get("super_vs"):
+        marks["super_vs"] = effects["super_vs"]
     if marks.get("weight_power"):
         marks["base_power"] = 20                       # a placeholder: the real power comes with the target (`against`)
     return {**out, **marks} if marks else out
@@ -151,6 +172,11 @@ def adjust_move(battle, move, effects, user=None):
     if effects.get("terrain_spread") and user is not None and terrain(battle) == effects["terrain_spread"] \
             and is_grounded(user):
         move = {**move, "target": "allAdjacentFoes", "bp_mod": 6144}     # Expanding Force: both foes, x1.5
+    if terrain_priority(battle, effects, user):
+        move = {**move, "priority": move["priority"] + 1}
+    if effects.get("fallen_power") and user is not None:                 # Last Respects: +50 for each fainted ally
+        fallen = sum(1 for m in battle.sides[user.side].team if m.fainted)
+        move = {**move, "base_power": move["base_power"] * (1 + fallen)}
     kind = weather_for(battle, user)
     if effects.get("weather_ball") and kind:
         return {**move, "type": WEATHER_BALL_TYPE[kind], "base_power": move["base_power"] * 2}

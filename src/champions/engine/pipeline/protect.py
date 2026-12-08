@@ -3,7 +3,6 @@ Quick Guard stop spread and priority moves aimed at their side."""
 from ...calc.abilities import breaks  # noqa: F401  (Mold Breaker does not get past Protect)
 from ..stages import change_stat
 from ..status import try_set_status
-from ..teams import moves_data
 
 SPREAD_KINDS = ("allAdjacentFoes", "allAdjacent")
 
@@ -24,7 +23,7 @@ def _contact_effect(ctx, shield, target):
 def check(ctx):
     move, b = ctx.move, ctx.battle
     kept = []
-    natural = moves_data()[ctx.move_id]["priority"]
+    natural = move["priority"]                    # without Prankster's +1
     for t in ctx.targets:
         if t is ctx.user:
             kept.append(t)

@@ -19,7 +19,7 @@ MOLD_BREAKERS = ("moldbreaker", "teravolt", "turboblaze")
 BREAKABLE = frozenset({            # defender abilities a Mold Breaker user's move ignores
     "voltabsorb", "waterabsorb", "lightningrod", "stormdrain", "sapsipper", "motordrive", "levitate", "eelevate",
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
-    "hypercutter", "guarddog", "mirrorarmor", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive"})
+    "hypercutter", "guarddog", "mirrorarmor", "solidrock", "armortail", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive"})
 
 
 def breaks(user, target):
@@ -71,6 +71,6 @@ def defense_mod(defender, eff, move=None):
         mod = chain(mod, 2048)
     if defender.ability == "multiscale" and defender.hp == defender.max_hp:
         mod = chain(mod, 2048)
-    if defender.ability == "filter" and eff > 1:
+    if defender.ability in ("filter", "solidrock") and eff > 1:
         mod = chain(mod, 3072)
     return mod

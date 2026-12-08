@@ -14,6 +14,7 @@ CONFUSION_SELF_HIT_PCT = 100 / 3
 TAUNT_TURNS = 3
 ENCORE_TURNS = 3
 DISABLE_TURNS = 4
+TIMED = {"throatchop": 2, "healblock": 2}     # turns, counting the one it lands on
 SELF_HIT = {"base_power": 40, "category": "Physical", "type": None}     # typeless, never a crit
 
 
@@ -69,21 +70,29 @@ def trap(battle, target, user, move_id, turns, dmg):
     return True
 
 
-def before_move(battle, mon, move_id, move):
+def self_hit(battle, mon):
+    """Confusion's hit on its own user. Returns why the mon didn't act."""
+    mon.take(damage(mon, mon, SELF_HIT, crit=False, roll=battle.rng.randint(85, 100, "damage_roll")), cause="confusion")
+    return "confused"
+
+
+def before_move(battle, mon, move_id, move, confusion=True):
     """Disable, Taunt and confusion can stop a move. Returns a reason if the mon cannot act, else None."""
     dis = mon.volatiles.get("disable")
     if dis and dis["move"] == move_id:
         return "disabled"
     if mon.volatiles.get("taunt") and move["category"] == "Status":
         return "taunted"
-    if "confusion" in mon.volatiles:
+    if mon.volatiles.get("throatchop") and "sound" in move["flags"]:
+        return "throat_chop"
+    if mon.volatiles.get("healblock") and "heal" in move["flags"]:
+        return "heal_block"
+    if confusion and "confusion" in mon.volatiles:
         mon.volatiles["confusion"] -= 1
         if mon.volatiles["confusion"] <= 0:
             mon.remove_volatile("confusion")           # snaps out of it and acts
         elif battle.rng.chance(CONFUSION_SELF_HIT_PCT, "confusion_hit"):
-            mon.take(damage(mon, mon, SELF_HIT, crit=False, roll=battle.rng.randint(85, 100, "damage_roll")),
-                     cause="confusion")
-            return "confused"
+            return self_hit(battle, mon)
     return None
 
 
@@ -108,6 +117,10 @@ def _cant_choose(mon, move_id, move):
         return "Disable: this move is disabled"
     if mon.volatiles.get("taunt") and move["category"] == "Status":
         return "Taunt: it can't use status moves"
+    if mon.volatiles.get("throatchop") and "sound" in move["flags"]:
+        return "Throat Chop: it can't use sound moves"
+    if mon.volatiles.get("healblock") and "heal" in move["flags"]:
+        return "Heal Block: it can't use healing moves"
     return None
 
 
@@ -162,7 +175,7 @@ def residual(battle, mon):
                 tr["turns"] -= 1
                 if tr["turns"] <= 0:
                     mon.remove_volatile("trapped")
-    for name in ("taunt", "encore", "disable"):
+    for name in ("taunt", "encore", "disable", "throatchop", "healblock"):
         v = mon.volatiles.get(name)
         if v is None or mon.fainted:
             continue

@@ -215,6 +215,8 @@ pub struct Arena {
     pub moved: Vec<Id>,
     /// actions still to come this turn, while one is being run
     pub pending: Option<i64>,
+    /// (who, move) of each Pokemon that chose a move this turn, while the turn runs (Sucker Punch)
+    pub choices: Vec<(Who, Id)>,
 }
 
 /// The game's dice: every draw is logged with its label.
@@ -334,6 +336,9 @@ impl Battle {
     }
 
     pub fn heal(&mut self, who: Who, amount: i64, cause: Option<Id>) -> i64 {
+        if self.mon(who).has_vol("healblock") && cause != Some("regenerator") {
+            return 0;
+        }
         let m = self.mon_mut(who);
         let gained = amount.min(m.max_hp - m.hp).max(0);
         m.hp += gained;

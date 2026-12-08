@@ -20,9 +20,9 @@ pub const ABILITIES: [&str; 77] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 12] = [
+pub const MORE_ABILITIES: [&str; 15] = [
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
-    "rockhead", "mirrorarmor", "unburden",
+    "rockhead", "mirrorarmor", "unburden", "flamebody", "solidrock", "armortail",
 ];
 
 // ---- on_switch_in ----
@@ -181,6 +181,14 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 }
             }
             "secondary" => secondary(b, ctx),
+            "helping_hand" => {
+                if b.arena.moved.contains(&b.mon(current).id) {
+                    fail(b, user, Some(id), "too_late");
+                    ctx.failed = true;
+                } else if !b.mon(current).has_vol("helpinghand") {
+                    b.add_volatile(current, "helpinghand", Volatile::True);
+                }
+            }
             _ => {}
         }
     }
@@ -341,13 +349,24 @@ fn shed_tail(b: &mut Battle, ctx: &mut Ctx) {
 
 fn secondary(b: &mut Battle, ctx: &mut Ctx) {
     let (user, target, id) = (ctx.user, ctx.current, ctx.mv.id);
-    if target == user || b.mon(target).fainted() {
+    if target == user {
         return;
     }
     let Some(all) = &ctx.fx.secondary else { return };
     // the label is only read by the log
     let label = if b.record { format!("secondary:{id}") } else { String::new() };
     for sec in all {
+        if sec.own {
+            if !b.mon(user).fainted() && b.chance(sec.chance, &label) {
+                for (stat, n) in &sec.boost {
+                    change_stat(b, user, *stat, *n, Some(user), Cause::Own);
+                }
+            }
+            continue;
+        }
+        if b.mon(target).fainted() {
+            continue;
+        }
         if sec.volatile == Some("flinch")
             && (b.arena.moved.contains(&b.mon(target).id) || b.mon(target).ability == "innerfocus")
         {
@@ -359,6 +378,11 @@ fn secondary(b: &mut Battle, ctx: &mut Ctx) {
         match sec.volatile {
             Some("confusion") => {
                 apply_volatile(b, target, "confusion", user, id, false);
+            }
+            Some(name @ ("throatchop" | "healblock")) => {
+                if !b.mon(target).has_vol(name) {
+                    b.add_volatile(target, name, Volatile::Int(2));
+                }
             }
             Some(name) => b.add_volatile(target, name, Volatile::True),
             None => {}
@@ -472,6 +496,11 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
                 change_stat(b, target, ATK, 1, Some(target), Cause::Own);
             }
         }
+        "flamebody" => {
+            if ctx.mv.flag("contact") && !b.mon(user).fainted() && b.chance(30.0, "flamebody") {
+                try_set_status(b, user, "brn", Some(target), Some(ctx.mv.id), false);
+            }
+        }
         "spicyspray" => {
             if !b.mon(user).fainted() {
                 try_set_status(b, user, "brn", Some(target), Some(ctx.mv.id), false);
@@ -545,7 +574,7 @@ pub fn on_update(b: &mut Battle, who: Who) {
     let (hp, max, status) = (m.hp, m.max_hp, m.status);
     match item {
         "sitrusberry" | "oranberry" => {
-            if eat && hp * 2 <= max {
+            if eat && hp * 2 <= max && !b.mon(who).has_vol("healblock") {
                 consume(b, who, "eat", None);
                 let amount = if item == "sitrusberry" { (max / 4).max(1) } else { 10 };
                 b.heal(who, amount, Some(item));

@@ -1,0 +1,84 @@
+{
+ "name": "Sam Pletcher",
+ "team": [
+  {
+   "species": "camerupt",
+   "ability": "solidrock",
+   "item": "cameruptite",
+   "nature": "quiet",
+   "sp": "32/0/2/32/0/0",
+   "moves": [
+    "protect",
+    "heatwave",
+    "earthpower",
+    "ancientpower"
+   ]
+  },
+  {
+   "species": "raichu",
+   "ability": "lightningrod",
+   "item": "raichunitey",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "protect",
+    "zapcannon",
+    "focusblast",
+    "substitute"
+   ]
+  },
+  {
+   "species": "aurorus",
+   "ability": "snowwarning",
+   "item": "lifeorb",
+   "nature": "modest",
+   "sp": "32/0/2/32/0/0",
+   "moves": [
+    "protect",
+    "blizzard",
+    "freezedry",
+    "earthpower"
+   ]
+  },
+  {
+   "species": "farigiraf",
+   "ability": "armortail",
+   "item": "sitrusberry",
+   "nature": "bold",
+   "sp": "32/0/32/0/2/0",
+   "moves": [
+    "protect",
+    "psychicnoise",
+    "trickroom",
+    "helpinghand"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "charcoal",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "flareblitz",
+    "throatchop",
+    "partingshot",
+    "fakeout"
+   ]
+  },
+  {
+   "species": "rillaboom",
+   "ability": "grassysurge",
+   "item": "miracleseed",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "grassyglide",
+    "woodhammer",
+    "uturn",
+    "fakeout"
+   ]
+  }
+ ],
+ "source": "the owner's screenshot of the team list, 2026-12-07; stat points aren't shown there, so they are typical spreads guessed from the nature"
+}

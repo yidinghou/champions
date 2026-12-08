@@ -355,7 +355,9 @@ svg.ov { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflo
 .bmini.down { position: relative; box-shadow: inset 0 0 0 2px #d64541; }
 .bmini.down img, .bmini.down .mb { opacity: .35; filter: grayscale(1); }
 .bmini.down::after { content: '\2715'; position: absolute; left: 0; right: 0; top: 5px; text-align: center; font-size: 28px; line-height: 35px; font-weight: 700; color: #d64541; }
-.bmini.off { opacity: .4; filter: grayscale(1); }
+/* a watched game's six: seen (brought) full colour, could still be brought a little faded, can't have been brought grey */
+.bmini.unknown { opacity: .55; }
+.bmini.off { opacity: .35; filter: grayscale(1); }
 .bmini.off .mb, .bmini.unknown .mb { visibility: hidden; }
 .bmini.on { box-shadow: 0 0 0 2px var(--sidec, var(--ink)); }
 .banner { margin-top: 10px; min-height: 46px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px;

@@ -83,10 +83,13 @@ def _reply(before, boards, after, frames, groups, start, seed, hold=None):
         reply["replace"] = replace_view(after, hold)
     if getattr(after, "told_sends", None) is not None:         # a real game: who of theirs had to be sent in
         reply["sends"] = after.sends
+    if getattr(after, "cards", None) is not None:               # a real game: what each action left, for its card
+        upto = lambda group: len(turn_steps(before, [f for f in frames if f["group"] <= group], groups))
+        reply["cards"] = [{**c, "lines": log_lines(after.log[slice(*c["events"])]), "upto": upto(c["group"])} for c in after.cards]
     return reply
 
 
-def play(battle, choices, seed=None, hold=None, rng=None, order=None, sends=None):
+def play(battle, choices, seed=None, hold=None, rng=None, order=None, sends=None, fixes=None):
     """Play one turn from `battle` and return the step reply. The one place that reply is built. `battle` is left as
     it was. seed: the turn's luck; None uses the battle's own. hold: a side that chooses its own replacements; the reply
     then has `replace` (what it must choose, or None)."""
@@ -94,7 +97,7 @@ def play(battle, choices, seed=None, hold=None, rng=None, order=None, sends=None
     boards = board.board(battle)
     with RECORDER_LOCK:
         try:
-            after, frames, groups = record_turn(battle, choices, seed, hold, rng, order, sends)
+            after, frames, groups = record_turn(battle, choices, seed, hold, rng, order, sends, fixes)
         except ValueError as e:
             raise ApiError(str(e)) from None
         except (KeyError, TypeError, IndexError, AttributeError) as e:

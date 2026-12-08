@@ -35,7 +35,7 @@ def pivot(ctx):
     bench = switch_candidates(b, user)
     if not bench:
         return
-    to = ctx.pivot_to if ctx.pivot_to in bench else bench[0]
+    to = b.rng.send(user, bench, ctx.pivot_to if ctx.pivot_to in bench else bench[0])
     passing = None
     if ctx.effects["pivot"] == "baton":
         passing = {"stages": dict(user.stages),
@@ -55,4 +55,5 @@ def force_out(ctx):
             continue
         bench = switch_candidates(b, t)
         if bench:
-            run_switch(b, Switch(t.side, _slot(b, t), b.rng.choice(bench, "forceswitch")), cause=ctx.move_id)
+            to = b.rng.send(t, bench, b.rng.choice(bench, "forceswitch"))
+            run_switch(b, Switch(t.side, _slot(b, t), to), cause=ctx.move_id)

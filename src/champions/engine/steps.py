@@ -116,7 +116,7 @@ class _Turn:
                       "replace": fainted or self.groups[self.group] == "replace"}, state)
         elif kind == "mega":
             self.close()
-            self.add({"k": "note", "mon": mon, "text": frame["text"]}, state)
+            self.add({"k": "note", "mon": mon, "text": frame["text"], "mega": True}, state)     # the page draws its mark
         elif kind == "start":
             leads = [[s, i] for s, side in enumerate(state["sides"]) for i in side["active"] if i is not None]
             self.add({"k": "leads", "mons": leads}, state)
@@ -186,6 +186,16 @@ class _Turn:
     def hp_change(self, frame, mon):
         data, state, key = frame["data"], frame["state"], "dmg" if frame["kind"] == "damage" else "heal"
         cause, self.cause = data.get("cause") or self.cause, None
+        if self.move and cause == "told":                   # a correction folds into the hit it corrects
+            hit = next((h for h in self.move["step"]["hits"] if h["mon"] == mon and "dmg" in h), None)
+            if key == "heal" and mon in self.move["faints"]:        # I say it survived: no knock-out to draw
+                self.move["faints"].remove(mon)
+                if hit:
+                    hit.pop("ko", None)
+            if hit:
+                hit["dmg"] = max(0, hit["dmg"] + (data["amount"] if key == "dmg" else -data["amount"]))
+                self.move["step"]["_state"] = state
+                return
         if self.move:
             user = self.move["step"]["user"]
             aimed = any(self.at[t["mon"]] == mon for t in self.move["frame"]["targets"])

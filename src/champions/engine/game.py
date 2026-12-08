@@ -199,15 +199,17 @@ def request_replacements(battle, hold=None):
 def request_replacements_for(battle, si):
     """One side's KO'd actives, replaced by the first living bench mon (or left empty when nobody is left)."""
     s = battle.sides[si]
-    told = getattr(battle, "told_sends", None) if si == 1 else None       # a real game says who they sent in (spec 021)
+    told = getattr(battle, "told_sends", None)                  # a real game says who was sent in: {(side, slot): index}
     for slot, idx in enumerate(s.active):
         if idx is not None and s.team[idx].fainted:
             bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
             if bench:
                 pick = bench[0]
                 if told is not None:
-                    battle.sends = [*getattr(battle, "sends", []), {"slot": slot, "options": list(bench)}]
-                    pick = told.get(slot) if told.get(slot) in bench else pick
+                    battle.sends = [*getattr(battle, "sends", []), {"side": si, "slot": slot, "options": list(bench)}]
+                    if (si, slot) in told and told[(si, slot)] is None:
+                        continue                                      # not said yet: the slot waits
+                    pick = told.get((si, slot)) if told.get((si, slot)) in bench else pick
                 run_switch(battle, Switch(si, slot, pick))
             else:
                 s.active[slot] = None
@@ -236,7 +238,9 @@ def play_turn(battle, choices, hold=None):
     battle.turn += 1
     battle.arena["moved"] = []
     battle.log_event("turn", number=battle.turn)
+    after_action = getattr(battle, "after_action", None)      # a real game's cards and corrections (spec 023)
     chosen_by = {(c.side, c.slot): battle.mon(c.side, c.slot) for c in choices}
+    battle.arena["choices"] = {(c.side, chosen_by[(c.side, c.slot)].idx): c.move for c in choices if isinstance(c, Move)}   # by place: a Mega changes the name
     queue = order_actions(battle, choices)
     while queue:
         queue = resort(battle, queue, chosen_by)      # Speed is re-read after every action
@@ -254,12 +258,18 @@ def play_turn(battle, choices, hold=None):
             continue                                  # its move comes later in the queue
         run_action(battle, c)
         update_all(battle)
+        if after_action:
+            after_action(battle, c)
         if check_winner(battle) is not None:
             battle.arena.pop("pending", None)
+            battle.arena.pop("choices", None)
             return battle
     battle.arena.pop("pending", None)
+    battle.arena.pop("choices", None)
     run_residuals(battle)
     update_all(battle)
+    if after_action:
+        after_action(battle, None)
     request_replacements(battle, hold)
     check_winner(battle)
     return battle

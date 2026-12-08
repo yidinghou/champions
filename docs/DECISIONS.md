@@ -395,3 +395,42 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   options my slots by name. `told` takes `aim|SLOT: MY SLOT` and refuses anything else under `aim|` in words. The saved turn
   keeps the aim in their choice's target, not in `told`, and replay holds the charge there.
 - Not done: hiding the aim from the tree below the root, MCTS's own charge from me, aims at an ally.
+
+## 049 · A real game is recorded one move at a time, and what I see overrides the engine
+
+- **Per action:** who moved, what it used, then its card, confirmed before the next question.
+- **Fixes** (HP, status, stages, item gone, confused) are applied by the engine after that action (`engine/told.py`), on
+  the recording copy only, and saved with the turn so a replay matches. This relaxes 021's "the state never leaves the
+  engine's rules": their set is a guess, so the screen wins.
+- HP typed is kept: reactions (a berry) run, then my HP is set again.
+
+## 050 · The two tournament teams of 2026-12-07 are saved and playable
+
+- `teams/conner-pietrusinski.json` and `teams/sam-pletcher.json`, read from the owner's screenshots. **Stat points are
+  guesses** (typical spreads for each nature): the lists don't show them.
+- Nine moves and three abilities were modeled for them, in Python and Rust, by the main games' gen 9 rules.
+- In a real game, whether Sucker Punch worked is asked ("It worked?"), since the target's move may not be said yet.
+- Fixed on the way: Rust let an Encored Pokémon choose its Disabled move.
+
+## 051 · A real game is one I watch, not one I play
+
+- It replaces 021's and 047's game against a real opponent: neither side's four is known, there is no lock-in, and both
+  sides' choices, send-ins and Megas are told. `engine/game.request_replacements_for` takes told send-ins for either side.
+- HP reaches the page only as a percentage.
+- A species not seen is named as it appears: it takes a guess's place and the record is replayed from the opening.
+
+## 052 · A watched game's turn is logged in three tabs, picked by name
+
+- Pre-move, Mega and Moves replace 024's "Before anyone moved". The log shows the entry being written.
+- Typing the start of a name only narrows; Enter picks. It replaces number keys in a watched game, so a slip costs a
+  Backspace, not a wrong entry. Playing against MCTS keeps its number keys.
+- Shift Enter goes forward (first Shift →) and Shift ← back one step: Enter alone only picks, and the far-off Esc does neither. A rejected entry is reopened
+  before it is discarded, so a stray press loses nothing.
+- Mock-ups came first, at the owner's ask, and were removed once built.
+- A watched game puts the logger and the log in their own columns beside the field, so the field, the logger and a
+  whole turn's log fit one screen, and the MCTS table below keeps its width. Only the page's styles and a body class
+  change; playing against MCTS is laid out as before.
+- Who a move or item brings in (a pivot, Roar and the like, Red Card, Eject Button) is asked through one engine hook,
+  `rng.send`, after the switch is known to happen. A normal game's hook returns the engine's own pick and draws nothing,
+  so parity is unchanged; the record's asks. Before this, a pivot's replacement was asked with the move, before knowing
+  whether it landed, and a forced switch was never asked: the record took the first on the bench.

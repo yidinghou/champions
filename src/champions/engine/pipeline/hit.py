@@ -60,7 +60,7 @@ def run(ctx):
                              berry_ok=items.can_eat(b, target), screens=() if user.ability == "infiltrator" else screens.active_screens(b, target.side),
                              doubles=b.format == "doubles")
                 if dmg and items.can_eat(b, target) and berry_halves(target.item, ctx.move["type"],
-                                        effectiveness(ctx.move["type"], target.types, ignore)):
+                                        effectiveness(ctx.move["type"], target.types, ignore, ctx.move.get("super_vs"))):
                     items.consume(b, target, cause="weaken", move=ctx.move_id)   # the calc already halved this hit
                 if behind(ctx, target):                  # the Substitute takes the hit; nothing reaches the mon
                     sub_state = target.volatiles["substitute"]

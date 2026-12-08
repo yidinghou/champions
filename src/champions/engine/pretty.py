@@ -35,7 +35,8 @@ def side_style(ref):
     return "bold " + SIDE_COLORS[0 if side == "p1" else 1]
 STATUS_WORDS = {"brn": "burned", "psn": "poisoned", "tox": "badly poisoned", "par": "paralyzed",
                 "slp": "asleep", "frz": "frozen"}
-VOLATILE_WORDS = {"confusion": "confused", "taunt": "taunted", "encore": "encored", "disable": "disabled",
+VOLATILE_WORDS = {"throatchop": "unable to use sound moves", "healblock": "unable to heal", "helpinghand": "being helped",
+                  "confusion": "confused", "taunt": "taunted", "encore": "encored", "disable": "disabled",
                   "leechseed": "seeded", "trapped": "trapped", "yawn": "drowsy", "substitute": "behind a substitute", "followme": "the center of attention", "ragepowder": "the center of attention", "choicelock": "locked into a move"}
 HIDDEN_VOLATILES = {"protect_chain", "charging"}      # engine bookkeeping, not something a player sees
 from .arena import TERRAIN_WORDS, WEATHER_WORDS  # noqa: E402
@@ -98,6 +99,10 @@ def _describe(e):
     if k == "prepare":
         from .charge import prepare_text
         return f"{mon_name(d['mon'])} {prepare_text(d['move'])}"
+    if k in ("damage", "heal") and d.get("cause") == "told":
+        return f"{mon_name(d['mon'])}'s HP is {d['hp']} (as seen)"
+    if k == "item" and d.get("cause") == "told":
+        return f"{mon_name(d['mon'])}'s {item_name(d['item'])} is gone (as seen)"
     if k == "damage":
         return f"{mon_name(d['mon'])} takes {d['amount']} damage ({d['hp']})"
     if k == "recoil":
@@ -174,6 +179,8 @@ def _describe(e):
         return f"{mon_name(d['mon'])} avoided the attack"
     if k == "blocked" and d.get("reason") == "psychic_terrain":
         return f"Psychic Terrain protects {mon_name(d['mon'])} from {move_name(d['move'])}"
+    if k == "blocked" and d.get("reason") == "armortail":
+        return f"Armor Tail protects {mon_name(d['mon'])} from {move_name(d['move'])}"
     if k == "blocked":
         return f"{mon_name(d['mon'])}'s {d.get('ability', 'ability')} blocked the {d.get('stat')} drop"
     if k == "status":

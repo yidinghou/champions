@@ -269,8 +269,29 @@ pub fn blocks_volatile(b: &Battle, mon: Who, name: &str) -> Option<Id> {
     }
 }
 
+/// What stops a priority move aimed at a foe: Psychic Terrain, or Armor Tail on the target's side.
+pub fn priority_block(b: &Battle, user: Who, target: Who, priority: i64, pranked: bool) -> Option<Id> {
+    if target.0 == user.0 {
+        return None;
+    }
+    if priority > 0 && terrain(b) == Some("psychic") && is_grounded(b.mon(target), None) {
+        return Some("psychic_terrain");
+    }
+    let tail = |w: &Who| b.mon(*w).ability == "armortail" && !breaks(b.mon(user), b.mon(*w));
+    if (priority > 0 || pranked) && b.alive_active(target.0).into_iter().any(|(_, w)| tail(&w)) {
+        return Some("armortail");
+    }
+    None
+}
+
 pub fn blocks_priority(b: &Battle, user: Who, target: Who, priority: i64) -> bool {
-    terrain(b) == Some("psychic") && priority > 0 && target.0 != user.0 && is_grounded(b.mon(target), None)
+    priority_block(b, user, target, priority, false).is_some()
+}
+
+/// +1 for Grassy Glide from a grounded user on Grassy Terrain.
+pub fn terrain_priority(b: &Battle, who: Who, id: Id) -> i64 {
+    let wanted = checked(id).effects.terrain_priority;
+    i64::from(wanted.is_some() && wanted == terrain(b) && is_grounded(b.mon(who), None))
 }
 
 /// The move as `user` would use it now.
@@ -284,12 +305,17 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     mv.weight_power = m.effects.weight_power;
     mv.stage_power = m.effects.stage_power;
     mv.knock_off = m.effects.knock_off;
+    mv.super_vs = m.effects.super_vs;
     if mv.weight_power {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
     }
     if m.effects.terrain_spread.is_some() && m.effects.terrain_spread == terrain(b) && is_grounded(b.mon(user), None) {
         mv.target = "allAdjacentFoes"; // Expanding Force: both foes, x1.5
         mv.bp_mod = 6144;
+    }
+    mv.priority += terrain_priority(b, user, id);
+    if m.effects.fallen_power {
+        mv.base_power *= 1 + b.sides[user.0].team.iter().filter(|m| m.fainted()).count() as i64;
     }
     let kind = weather_for(b, user);
     if m.effects.weather_ball {
@@ -626,6 +652,10 @@ pub fn trap(b: &mut Battle, target: Who, user: Who, move_id: Id, turns: Option<(
 }
 
 /// Disable, Taunt and confusion can stop a move.
+fn has_flag(move_id: &str, flag: &str) -> bool {
+    data().moves.get(move_id).is_some_and(|m| m.flags.iter().any(|f| *f == flag))
+}
+
 pub fn volatile_before_move(b: &mut Battle, who: Who, move_id: Id, status_move: bool) -> Option<Id> {
     if let Some(Volatile::Timed { mv, .. }) = b.mon(who).vol("disable") {
         if *mv == move_id {
@@ -634,6 +664,12 @@ pub fn volatile_before_move(b: &mut Battle, who: Who, move_id: Id, status_move: 
     }
     if b.mon(who).has_vol("taunt") && status_move {
         return Some("taunted");
+    }
+    if b.mon(who).has_vol("throatchop") && has_flag(move_id, "sound") {
+        return Some("throat_chop");
+    }
+    if b.mon(who).has_vol("healblock") && has_flag(move_id, "heal") {
+        return Some("heal_block");
     }
     if let Some(left) = b.mon(who).vol("confusion").map(Volatile::int) {
         b.mon_mut(who).set_vol("confusion", Volatile::Int(left - 1));
@@ -666,12 +702,17 @@ pub fn choice_allows(mon: &Mon, move_id: &str) -> bool {
 
 pub fn can_choose(mon: &Mon, move_id: &str, status_move: bool) -> bool {
     if let Some(Volatile::Timed { mv, .. }) = mon.vol("encore") {
-        return *mv == move_id;
+        if *mv != move_id {
+            return false;
+        }
     }
     if let Some(Volatile::Timed { mv, .. }) = mon.vol("disable") {
         if *mv == move_id {
             return false;
         }
+    }
+    if mon.has_vol("throatchop") && has_flag(move_id, "sound") || mon.has_vol("healblock") && has_flag(move_id, "heal") {
+        return false;
     }
     !(mon.has_vol("taunt") && status_move)
 }
@@ -722,7 +763,7 @@ pub fn volatile_residual(b: &mut Battle, who: Who) {
             }
         }
     }
-    for name in ["taunt", "encore", "disable"] {
+    for name in ["taunt", "encore", "disable", "throatchop", "healblock"] {
         if b.mon(who).fainted() {
             continue;
         }
