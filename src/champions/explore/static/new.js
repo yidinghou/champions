@@ -411,7 +411,7 @@ function recStart() {
   // said: each choice I gave, by "side,slot"; order: who acted, as said; done: cards I have confirmed; switched and hand:
   // which places came from "before anyone moved" and which I picked myself
   G.rec = {said: {}, mega: {}, before: false, entering: null, switched: [], order: [], hand: [], done: 0, ended: false, told: {}, fixes: {}, sends: {},
-    sel: null, typed: '', pane: 0, more: false, asked: {}, using: null};
+    sel: null, typed: '', pane: 0, more: false, asked: {}, using: null, at: null};
   G.exp = null;
 }
 const recBody = () => ({said: G.rec.said, mega: G.rec.mega, order: G.rec.order, told: G.rec.told, fixes: G.rec.fixes, sends: G.rec.sends});
@@ -555,20 +555,29 @@ function comesInButtons(o) {
   return `<p class="tag">Who came in for ${whose(o)}?</p><div class="cmd">${menuOf(o).map((x, k) => [x, k]).filter(([x]) => x.view.switch && !(x.choice.switch != null && taken.includes(x.choice.switch)))
     .map(([x, k]) => keyed(`<button class="opt side${o[0]}" data-act="recsay" data-k="${k}"><!--k-->${sprite(x.view.to)}<b>${esc(x.view.switch)}</b>${x.reveal ? '<span class="sub2">first time out</span>' : ''}</button>`)).join('')}</div>`;
 }
-// What it used: the move first, then, when it matters, at whom.
+// What it used: the move first, then, when it matters, at whom, and for a move that switches out, who came in: a screen each.
 function usedButtons(o) {
   const r = G.rec, menu = menuOf(o), mega = !!r.mega[keyOf(o)], matching = menu.some(x => !!x.choice.mega === mega);
   const opts = menu.map((x, k) => [x, k]).filter(([x]) => x.view.move && (!matching || !!x.choice.mega === mega));
   const chip = x => moveChip({move: x.view.move, type: x.view.type, cat: x.view.cat, bp: x.view.bp});
   // options that read the same (Helping Hand, a move on the user) are one choice
-  const alike = list => [...new Map(list.map(x => [`${x[0].view.target}|${x[0].view.target_side}|${x[0].view.pivot}`, x])).values()];
-  const picked = alike(opts.filter(([x]) => x.choice.move === r.using));
-  if (picked.length) {
-    return `<div class="rtitle">${chip(picked[0][0])}<span>at whom?</span></div><div class="cmd">${picked.map(([x, k]) => {
-      const v = x.view, side = v.target_side == null ? '' : `side${v.target_side}`;
-      return keyed(`<button class="opt ${side}" data-act="recsay" data-k="${k}"><!--k-->${v.target_species ? sprite(v.target_species) : ''}<b>${esc(v.target || 'no target')}</b>${v.pivot ? `<span class="sub2">then ${esc(v.pivot)}</span>` : ''}${
-        side ? `<span class="sub2 ${v.target_side ? 'foename' : 'myname'}">${esc(short(v.target_side))}</span>` : ''}</button>`);
-    }).join('')}</div>`;
+  const distinct = (list, key) => [...new Map(list.map(x => [key(x[0].view), x])).values()];
+  const aim = v => `${v.target}|${v.target_side}`, pivot = v => `${v.pivot}`;
+  const used = opts.filter(([x]) => x.choice.move === r.using);
+  if (used.length) {
+    const targets = distinct(used, aim);
+    if (targets.length > 1 && r.at == null) {
+      return `<div class="rtitle">${chip(used[0][0])}<span>at whom?</span></div><div class="cmd">${targets.map(([x, k]) => {
+        const v = x.view, side = v.target_side == null ? '' : `side${v.target_side}`;
+        const more = distinct(used.filter(([y]) => aim(y.view) === aim(v)), pivot).length > 1;
+        return keyed(`<button class="opt ${side}" ${more ? `data-act="recat" data-at="${esc(aim(v))}"` : `data-act="recsay" data-k="${k}"`}><!--k-->${v.target_species ? sprite(v.target_species) : ''}<b>${esc(v.target || 'no target')}</b>${
+          side ? `<span class="sub2 ${v.target_side ? 'foename' : 'myname'}">${esc(short(v.target_side))}</span>` : ''}</button>`);
+      }).join('')}</div>`;
+    }
+    const here = r.at == null ? used : used.filter(([x]) => aim(x.view) === r.at);
+    const into = distinct(here, pivot), at = here[0][0].view.target;
+    return `<div class="rtitle">${chip(used[0][0])}${at ? `<span>→ ${esc(at)}</span>` : ''}<span>who came in?</span></div><div class="cmd">${into.map(([x, k]) =>
+      keyed(`<button class="opt side${o[0]}" data-act="recsay" data-k="${k}"><!--k-->${x.view.pivot_to ? sprite(x.view.pivot_to) : ''}<b>${esc(x.view.pivot || 'no one')}</b>${x.reveal ? '<span class="sub2">first time out</span>' : ''}</button>`)).join('')}</div>`;
   }
   const moves = new Map();
   for (const [x, k] of opts) {
@@ -577,7 +586,8 @@ function usedButtons(o) {
   }
   return `<div class="cmd">${[...moves.values()].map(list => {
     const [x, k] = list[0];
-    const act = alike(list).length > 1 ? `data-act="recuse" data-move="${esc(x.choice.move)}"` : `data-act="recsay" data-k="${k}"`;
+    const more = distinct(list, v => `${aim(v)}|${pivot(v)}`).length > 1;
+    const act = more ? `data-act="recuse" data-move="${esc(x.choice.move)}"` : `data-act="recsay" data-k="${k}"`;
     return keyed(`<button class="opt" ${act}><!--k-->${chip(x)}${x.view.mega ? '<span class="sub2">(Mega)</span>' : ''}</button>`);
   }).join('')}</div>`;
 }
@@ -624,6 +634,7 @@ const backBtn = on => `${on ? '<div class="cmd"><button class="btn ghost sm" dat
 function recUndo() {                             // one step back: the end, then a move said, a Pokémon placed, a card confirmed
   const r = G.rec;
   r.sel = null; r.typed = '';
+  if (r.at != null) { r.at = null; return; }
   if (r.using) { r.using = null; return; }
   if (r.more) { r.more = false; return; }
   if (r.entering) { r.entering = null; return; }
@@ -657,7 +668,7 @@ async function say(o, option) {
     const index = await showSpecies(o[0], option.reveal);
     if (option.view.switch) choice.switch = index; else choice.pivot_to = index;
   }
-  r.said[key] = choice; r.using = null;
+  r.said[key] = choice; r.using = null; r.at = null;
   if (r.entering) {                              // a switch: it goes first
     r.entering = null; delete r.mega[key];
     r.switched.push(key); r.order.push(o);
@@ -683,7 +694,8 @@ async function recAct(name, data) {
     } else if (name === 'recmegadone') { r.before = true; recChanged(); return; }
     else if (name === 'recorder') { const o = [+data.side, +data.slot]; r.order.push(o); r.hand.push(keyOf(o)); r.sel = null; recChanged(); return; }
     else if (name === 'recable') { r.told[step.draw.key] = data.v === '1'; r.asked[keyOf(step.o)] = true; recChanged(); return; }
-    else if (name === 'recuse') r.using = data.move;
+    else if (name === 'recuse') { r.using = data.move; r.at = null; }
+    else if (name === 'recat') r.at = data.at;
     else if (name === 'recsay') { await say(step.o, menuOf(step.o)[+data.k]); return; }
     else if (name === 'recredo') { r.pane = 0; r.more = false; delete r.said[keyOf(step.o)]; delete r.fixes[keyOf(step.o)]; await release(); return; }
     else if (name === 'recnext') {
@@ -691,7 +703,7 @@ async function recAct(name, data) {
       r.sel = null; r.typed = ''; r.more = false;
       if (step.card && r.pane < panes(step.card).length - 1) r.pane++;
       else { r.pane = 0; if (step.o) r.done++; else r.ended = true; }
-    } else if (name === 'recopen') { r.using = null; if (data.i !== 'end') r.done = +data.i; r.ended = false; r.sel = null; r.typed = ''; r.pane = 0; r.more = false; }
+    } else if (name === 'recopen') { r.using = null; r.at = null; if (data.i !== 'end') r.done = +data.i; r.ended = false; r.sel = null; r.typed = ''; r.pane = 0; r.more = false; }
     else if (name === 'recmore') { r.more = !r.more; r.typed = ''; }
     else if (name === 'recundo') recUndo();
     else if (name === 'recsel') { if (r.sel === data.ref) return; r.sel = data.ref; r.typed = ''; }
@@ -949,7 +961,7 @@ const act = {
   recmega: d => recAct('recmega', d), recmegadone: d => recAct('recmegadone', d), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: reopen, redono() { G.redo = null; render(); }, recswap: d => recAct('recswap', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
   recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), recsend: d => recAct('recsend', d),
   recreveal: d => recAct('recreveal', d), recdone: recDone, recnext: d => recAct('recnext', d), recopen: d => recAct('recopen', d), recredo: d => recAct('recredo', d),
-  recsel: d => recAct('recsel', d), recable: d => recAct('recable', d), recuse: d => recAct('recuse', d), recstatus: d => recAct('recstatus', d), recconfused: d => recAct('recconfused', d), recitem: d => recAct('recitem', d), recboost: d => recAct('recboost', d), mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
+  recsel: d => recAct('recsel', d), recable: d => recAct('recable', d), recuse: d => recAct('recuse', d), recat: d => recAct('recat', d), recstatus: d => recAct('recstatus', d), recconfused: d => recAct('recconfused', d), recitem: d => recAct('recitem', d), recboost: d => recAct('recboost', d), mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
   mega({s}) { G.mega[+s] = !G.mega[+s]; render(); },
   tab({s, v}) { G.tab[+s] = v; render(); },
   move({gi}) { pickMove(current(), +gi); },

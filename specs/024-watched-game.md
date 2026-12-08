@@ -9,6 +9,7 @@ in", and then: "replace real game. HP make it be % only not value. MCTS keep it 
 - **Start asks nothing but who each side led with.** Neither side's four is picked; each side's other two stay "?".
 - **No lock-in.** A turn opens on its record. First "Before anyone moved": who switched out and who came in, and who
   Mega Evolved. Then, for either side, 023's questions: who moved, what it used, at whom, and its panes.
+- **A move that switches its user out** (U-turn, Parting Shot) asks at whom, then, on its own screen, who came in.
 - **A Pokémon not seen yet is named when it appears,** from that side's species not shown; the turn's record is kept.
 - **Who was sent in is asked for either side,** and Done waits for it.
 - **Each action I confirm plays on the field and joins the move list** to its right; there is no separate text log.
