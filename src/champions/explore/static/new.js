@@ -1182,6 +1182,7 @@ let drawn = null;
 function render() {
   $('#top').innerHTML = topBar();
   if (G.game) setRoster();
+  document.body.classList.toggle('watch', !!G.game && watching());          // a watched game: field | logger | log
   if (!G.game) { drawn = null; player = null; $('#view').innerHTML = teamScreen(); paintRatings(); return; }
   if (drawn !== 'battle') {
     $('#view').innerHTML = battleScreen();

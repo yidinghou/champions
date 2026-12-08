@@ -427,6 +427,9 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - Shift Enter goes forward (first Shift →) and Shift ← back one step: Enter alone only picks, and the far-off Esc does neither. A rejected entry is reopened
   before it is discarded, so a stray press loses nothing.
 - Mock-ups came first, at the owner's ask, and were removed once built.
+- A watched game puts the logger and the log in their own columns beside the field, so the field, the logger and a
+  whole turn's log fit one screen, and the MCTS table below keeps its width. Only the page's styles and a body class
+  change; playing against MCTS is laid out as before.
 - Who a move or item brings in (a pivot, Roar and the like, Red Card, Eject Button) is asked through one engine hook,
   `rng.send`, after the switch is known to happen. A normal game's hook returns the engine's own pick and draws nothing,
   so parity is unchanged; the record's asks. Before this, a pivot's replacement was asked with the move, before knowing

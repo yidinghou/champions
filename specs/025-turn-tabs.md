@@ -17,6 +17,12 @@ first letter", "4 in one row", "a clear move between states like a back button",
   that move needs:** Target when it could be more than one, Did it hit, Damage, After effects, and Came in for a switch it
   causes. Each is ticked with what was entered; at the end it reads "Ready · Shift Enter confirms". The owner, 2026-12-08:
   "something … that persists so we know this workflow is all for Parting Shot", and "it checklists after selecting a move".
+- **A watched game is laid out in three columns:** the field, the logger beside it, and the turn's log beside that, as
+  tall as the field and scrolling past it; the MCTS table keeps the full width below. The logger's controls are a size
+  down, and the log's rows are tight. Measured over 2,671 engine turns, a turn's log is 5 entries typically, 10 at the
+  99th percentile and 13 at most, so the log column is sized for about 12. Playing against MCTS keeps its layout. The
+  owner, 2026-12-08, picking it from mock-ups: the log overlaid on the field "feels busy", and the logger "can be
+  smaller buttons".
 - **Every switch a move or item causes is asked the same way, after its panes:** "Who came in for …?", the same row of
   Pokémon with the switch mark. U-turn, Parting Shot and the rest ask it only when the move landed; Roar, Dragon Tail,
   Circle Throw and Whirlwind ask it for their target, Red Card for the attacker and Eject Button for its holder. Until
