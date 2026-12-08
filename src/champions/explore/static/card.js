@@ -33,7 +33,22 @@ const targetOf = (card, d) => card.mons.find(m => d.target === refOf(m));
 
 // a switch the action caused is asked after the panes, as a switch
 export const switches = card => (card ? card.draws.filter(d => d.kind === 'switch') : []);
-const beforeDraws = card => card.draws.filter(d => !d.after && d.kind !== 'switch' && !['able', 'crit', 'secondary', 'damage_roll'].includes(baseOf(d)));
+// Did it happen: grouped by the Pokémon each is about (a spread move rolls to hit each target), in the order they come up.
+function beforeDraws(card) {
+  const all = card.draws.filter(d => !d.after && d.kind !== 'switch' && !['able', 'crit', 'secondary', 'damage_roll'].includes(baseOf(d)));
+  const order = [...new Set(all.map(d => d.target || ''))];
+  return order.flatMap(t => all.filter(d => (d.target || '') === t));
+}
+const drawLabel = d => d.text.replace(/ \([^)]*\)$/, '');            // "Hit (heatwave)" under the Pokémon's name is "Hit"
+const drawValue = d => (d.kind === 'chance' ? (d.value ? 'yes' : 'no') : d.kind === 'pick' ? (d.options.find(o => o.slot === d.value) || {}).name || '' : d.value);
+const byTarget = card => {                                            // [[the Pokémon or null, [[draw, its number]]]]
+  const out = [];
+  beforeDraws(card).forEach((d, i) => {
+    const m = targetOf(card, d) || null, last = out[out.length - 1];
+    if (last && last[0] === m) last[1].push([d, i]); else out.push([m, [[d, i]]]);
+  });
+  return out;
+};
 const critOf = (card, m) => card.draws.filter(d => baseOf(d) === 'crit' && d.target === refOf(m));
 // The after pane: a yes or no for each thing that applies.
 function effects(card) {
@@ -71,8 +86,10 @@ export function results(rec, card) {
 }
 // What a pane holds once filled in, in a few words, for the checklist beside the card.
 export function summary(rec, card, pane) {
-  if (pane === 'before') return beforeDraws(card).map(d => d.kind === 'chance' ? `${d.text}: ${d.value ? 'yes' : 'no'}`
-    : d.kind === 'pick' ? `${d.text}: ${(d.options.find(o => o.slot === d.value) || {}).name || ''}` : `${d.text}: ${d.value}`).join(' · ');
+  if (pane === 'before') return byTarget(card).map(([m, ds]) => {
+    const said = ds.map(([d]) => (baseOf(d) === 'accuracy' ? (d.value ? 'hit' : 'missed') : `${drawLabel(d)}: ${drawValue(d)}`));
+    return m ? `${m.name} ${said.join(', ')}` : said.join(' · ');
+  }).join(' · ');
   if (pane === 'damage') return hurt(card).map(m => {
     const v = view(rec, card, m);
     return `${m.name} ${v.hp <= 0 ? 'fainted' : hpText(m, v.hp)}${critOf(card, m).some(d => d.value) ? ', crit' : ''}`;
@@ -96,11 +113,13 @@ const selected = (rec, card) => rows(rec, card).find(m => m.ref === rec.sel) || 
 const face = m => `<span class="mhead">${m.species === '?' ? '<span class="q">?</span>' : sprite(m.species)}<b>${esc(m.name)}</b></span>`;
 const toggle = (act, data, on, mark, key, text) => `<button class="tog side${data.side} ${on ? 'on' : ''} ${mark}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ')}>${key ? `<kbd>${key}</kbd>` : ''}${text}</button>`;
 
-function beforeHtml(card) {
-  return beforeDraws(card).map((d, i) => {
-    const m = targetOf(card, d), who = m ? ` · ${esc(m.name)}` : '';
-    const value = d.kind === 'chance' ? (d.value ? 'yes' : 'no') : d.kind === 'pick' ? esc((d.options.find(o => o.slot === d.value) || {}).name || '') : d.value;
-    return toggle('recflip', {key: d.key, side: m ? m.side : ''}, d.kind === 'chance' && d.value, d.told ? 'said' : '', i + 1, `${esc(d.text)}${who}: <b>${value}</b>`);
+function beforeHtml(card) {                     // a row per Pokémon: Heat Wave asks "Hit?" of each target on its own
+  return byTarget(card).map(([m, ds]) => {
+    const marks = ds.map(([d, i]) => {
+      const text = m ? drawLabel(d) : d.text, pct = d.kind === 'chance' && d.pct ? ` <i class="dpct">${Math.round(d.pct)}%</i>` : '';
+      return toggle('recflip', {key: d.key, side: m ? m.side : ''}, d.kind === 'chance' && d.value, d.told ? 'said' : '', i + 1, `${esc(text)}${pct}: <b>${esc(String(drawValue(d)))}</b>`);
+    }).join('');
+    return m ? `<div class="bgroup side${m.side}">${face(m)}<div class="marks">${marks}</div></div>` : `<div class="marks">${marks}</div>`;
   }).join('');
 }
 function hpRow(rec, card, m, on) {
@@ -135,7 +154,7 @@ export function cardHtml(rec, card, title, bare = false) {        // bare: the c
   const pane = paneOf(rec, card), list = panes(card);
   const steps = rec.more || list.length < 2 ? '' : list.map(p => `<span class="pstep ${p === pane ? 'on' : ''}">${PANES[p]}</span>`).join('');
   let body = '';
-  if (pane === 'before') body = `<div class="marks">${beforeHtml(card)}</div>`;
+  if (pane === 'before') body = beforeHtml(card);
   else if (pane === 'damage') body = hurt(card).map(m => hpRow(rec, card, m, m === selected(rec, card))).join('');
   else if (pane === 'after') body = `<div class="marks">${afterHtml(rec, card)}</div>`;
   else if (pane === 'all') body = card.mons.map(m => hpRow(rec, card, m, m === selected(rec, card))).join('') + anything(rec, card);

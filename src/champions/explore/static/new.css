@@ -298,3 +298,10 @@ body.watch #choose .cmd.inorder .opt > img { width: 44px; height: 44px; }
 body.watch #choose .cmd.inorder .opt > b, body.watch #choose .cmd.inorder .opt .sub2.myname, body.watch #choose .cmd.inorder .opt .sub2.foename {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 body.watch #choose .cmd.inorder .opt.side0, body.watch #choose .cmd.inorder .opt.side1 { border-width: 2px; }
+
+/* "Did it happen?" a row per Pokémon: a spread move asks each target on its own */
+.bgroup { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); }
+.bgroup:first-child { border-top: 0; }
+.bgroup .mhead { width: 130px; flex: none; }
+.bgroup .marks { margin: 0; }
+.dpct { font-style: normal; color: var(--muted); font-size: 10.5px; }
