@@ -30,7 +30,7 @@ export const tyIcon = ty => (D.typeicons[ty] ? `<img src="${D.typeicons[ty]}" al
 export const typeColor = ty => TYPE[ty] || '#888';
 export const typeChip = ty => `<span class="chip type" style="background:${typeColor(ty)}">${tyIcon(ty)}${esc(ty)}</span>`;
 export const moveChip = (m, cls = '', attr = '') => `<span class="mv ${cls}" ${attr} style="--ty:${typeColor(m.type)}" title="${esc(m.type)}">
-  <span class="ico">${tyIcon(m.type)}</span>${esc(m.move)}<span class="cat">${CAT[m.cat] || ''}${m.bp ? ' ' + m.bp : ''}</span></span>`;
+  <span class="ico">${tyIcon(m.type)}</span><span class="mvn">${esc(m.move)}</span><span class="cat">${CAT[m.cat] || ''}${m.bp ? ' ' + m.bp : ''}</span></span>`;
 
 export const comboText = combo => combo.map(c => c.switch ? `${c.mon} ⇄ ${c.switch}`
   : `${c.mon} ${c.move}${c.target ? ' → ' + c.target : ''}`).join(' + ');

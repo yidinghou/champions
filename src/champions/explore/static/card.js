@@ -58,6 +58,14 @@ function isOn(rec, card, e) {
   if (e.kind === 'item') return !!e.m.was.item && !v.item;
   return !!e.d.value;
 }
+// What the card says happened, a line each, for the entry in the game log.
+export function results(rec, card) {
+  const hurt = card.mons.filter(m => m.hurt).map(m => {
+    const v = view(rec, card, m);
+    return `${m.name}: ${hpText(m, m.was.hp)} → ${v.hp <= 0 ? 'fainted' : hpText(m, v.hp)}${critOf(card, m).some(d => d.value) ? ' · crit' : ''}`;
+  });
+  return hurt.concat(effects(card).filter(e => isOn(rec, card, e)).map(e => `${e.m.name}: ${e.text}`));
+}
 export function panes(card) {
   const out = [];
   if (beforeDraws(card).length) out.push('before');

@@ -69,6 +69,7 @@ place, and 019 removes the explorer.
 | [022](022-hidden-charge-aim.md) | Nobody sees where a charge is aimed: not MCTS, and not my record of a real game | 006, 016, 019, 021 |
 | [023](023-real-game-cards.md) | A real game, one move at a time: who moved, what it used, and what I saw | 021 |
 | [024](024-watched-game.md) | A real game is one I watch: two other players, no lock-in, HP in percent | 021, 023 |
+| [025](025-turn-tabs.md) | A watched turn is logged in three tabs, and picked by typing a name | 023, 024 |
 
 ## Template
 

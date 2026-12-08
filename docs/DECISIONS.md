@@ -418,3 +418,11 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   sides' choices, send-ins and Megas are told. `engine/game.request_replacements_for` takes told send-ins for either side.
 - HP reaches the page only as a percentage.
 - A species not seen is named as it appears: it takes a guess's place and the record is replayed from the opening.
+
+## 052 · A watched game's turn is logged in three tabs, picked by name
+
+- Pre-move, Mega and Moves replace 024's "Before anyone moved". A switch or a Mega is confirmed on its entry in the game
+  log; a move on its card in the window, while the log shows what is being entered.
+- Typing the start of a name only narrows; Enter picks. It replaces number keys in a watched game, so a slip costs a
+  Backspace, not a wrong entry. Playing against MCTS keeps its number keys.
+- Mock-ups came first, at the owner's ask, and were removed once built.
