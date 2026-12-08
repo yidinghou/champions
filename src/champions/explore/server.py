@@ -58,13 +58,7 @@ class Server:
 
     def post(self, path, request):
         if path == "/api/feedback":
-            markdown, state = request.get("markdown"), request.get("state")
-            if not isinstance(markdown, str):
-                raise api.ApiError("send the markdown as text")
-            FEEDBACK.parent.mkdir(parents=True, exist_ok=True)
-            FEEDBACK.write_text(markdown)
-            FEEDBACK.with_suffix(".json").write_text(json.dumps(state))
-            return {"saved": True}
+            return self.add_feedback(request)
         if not path.startswith("/api/play/"):
             return None
         mark = self.sprites.mark()
@@ -76,11 +70,38 @@ class Server:
         return reply
 
     def feedback(self):
-        path = FEEDBACK.with_suffix(".json")
-        try:
-            return {"state": json.loads(path.read_text())}
-        except (OSError, ValueError):
-            return {"state": None}
+        return {"state": read_points()}
+
+    def add_feedback(self, request):
+        """One point is added to what the file holds, never the page's whole list: two tabs, or two points on one
+        part, must not wipe each other out. `clear` empties it; `drop` takes one point out by its index."""
+        points = read_points()
+        if request.get("clear"):
+            points = []
+        elif isinstance(request.get("drop"), int):
+            if 0 <= request["drop"] < len(points):
+                points.pop(request["drop"])
+        else:
+            point = request.get("point")
+            if not isinstance(point, dict) or not isinstance(point.get("part"), str):
+                raise api.ApiError("send a point: {part, up, why}")
+            points.append({"part": point["part"], "up": bool(point.get("up")), "why": str(point.get("why") or "")[:300]})
+        FEEDBACK.parent.mkdir(parents=True, exist_ok=True)
+        FEEDBACK.with_suffix(".json").write_text(json.dumps(points))
+        FEEDBACK.write_text("# Play page ratings\n\n" + "".join(
+            f"- {'👍' if p['up'] else '👎'} **{p['part']}**{': ' + p['why'] if p['why'] else ''}\n" for p in points))
+        return {"saved": True, "state": points}
+
+
+def read_points():
+    """The saved feedback points, as a list of {part, up, why}. An older file kept one per part, as a map."""
+    try:
+        state = json.loads(FEEDBACK.with_suffix(".json").read_text())
+    except (OSError, ValueError):
+        return []
+    if isinstance(state, dict):
+        return [{"part": k, "up": bool(v.get("up")), "why": v.get("why") or ""} for k, v in state.items()]
+    return [p for p in state if isinstance(p, dict) and "part" in p] if isinstance(state, list) else []
 
 
 def make_handler(app):

@@ -1215,20 +1215,19 @@ async function toTeams() {
 }
 
 // ---- ratings: 👍 or 👎 and a why on any part ----
-const KEY = 'newPageRatings';
-try { G.ratings = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { G.ratings = {}; }
+G.ratings = [];                                 // every point saved, in order: {part, up, why}; the server's file holds them
 let rating = null;
 try { G.rateOn = localStorage.getItem('newPageRateOn') === '1'; } catch (e) { G.rateOn = false; }
 function paintRatings() {
   document.querySelectorAll('[data-rate]').forEach(el => {
-    const r = G.rateOn ? G.ratings[el.dataset.rate] : null;
+    const mine = G.rateOn ? G.ratings.filter(p => p.part === el.dataset.rate) : [], r = mine[mine.length - 1];
     el.classList.toggle('up', !!r && r.up); el.classList.toggle('down', !!r && !r.up);
   });
-  const n = Object.keys(G.ratings).length;
+  const n = G.ratings.length;
   $('#rates').innerHTML = G.rateOn ? `${n ? `<span class="badge">${pointsText()}</span>` : ''}<button class="btn ghost sm" data-act="copy" ${n ? '' : 'disabled'}>Copy as Markdown</button><button class="btn ghost sm" data-act="clearrate" ${n ? '' : 'disabled'} title="Remove every saved point">Clear all</button>` : '';
 }
 let noteTimer = null;
-const points = () => Object.keys(G.ratings).length;
+const points = () => G.ratings.length;
 const pointsText = () => `${points()} feedback point${points() === 1 ? '' : 's'}`;
 function note(text, bad) {
   const el = $('#fbnote'); if (!el) return;
@@ -1236,15 +1235,15 @@ function note(text, bad) {
   clearTimeout(noteTimer);
   if (!bad) noteTimer = setTimeout(() => { if ($('#fbnote')) $('#fbnote').textContent = G.rateOn ? pointsText() : ''; }, 3500);
 }
-async function saveRatings() {
-  try { localStorage.setItem(KEY, JSON.stringify(G.ratings)); } catch (e) { /* no storage */ }
-  paintRatings();
+async function saveRatings(body) {               // the server adds the point to its file and sends back all of them
   try {
-    await api('/api/feedback', {markdown: markdown(), state: G.ratings});
+    const out = await api('/api/feedback', body);
+    G.ratings = out.state;
+    paintRatings();
     note(`✓ Feedback saved · ${pointsText()}`);
   } catch (e) { note(`Not saved: ${e.message}`, true); }
 }
-const markdown = () => `# Play page ratings\n\n${Object.entries(G.ratings).map(([part, r]) => `- ${r.up ? '👍' : '👎'} **${part}**${r.why ? `: ${r.why}` : ''}`).join('\n')}\n`;
+const markdown = () => `# Play page ratings\n\n${G.ratings.map(r => `- ${r.up ? '👍' : '👎'} **${r.part}**${r.why ? `: ${r.why}` : ''}`).join('\n')}\n`;
 function showRate(el) {
   const box = $('#rate'), r = el.getBoundingClientRect();
   rating = el.dataset.rate;
@@ -1269,8 +1268,8 @@ $('#rate').addEventListener('click', e => {
 function closeRate() { $('#rate').hidden = true; $('#rate').innerHTML = ''; rating = null; }
 function finishRate() {
   const why = ($('#rate input') || {}).value || '';
-  G.ratings[rating] = {up: $('#rate').dataset.vote === 'up', why};
-  closeRate(); saveRatings();
+  const point = {part: rating, up: $('#rate').dataset.vote === 'up', why};
+  closeRate(); saveRatings({point});
 }
 
 // ---- events ----
@@ -1296,7 +1295,7 @@ const act = {
   comesin: ({to}) => comesIn(to),
   change: ({s}) => change(+s),
   other() { otherSlot(); },
-  async clearrate() { G.ratings = {}; closeRate(); await saveRatings(); note('✓ Cleared · 0 feedback points'); },
+  async clearrate() { closeRate(); await saveRatings({clear: true}); note('✓ Cleared · 0 feedback points'); },
   copy: async () => { try { await navigator.clipboard.writeText(markdown()); } catch (e) { /* clipboard blocked */ } },
 };
 document.addEventListener('click', e => {
@@ -1364,7 +1363,7 @@ renderCase();
 (async () => {
   try {
     const fb = await fetch('/api/feedback').then(r => r.json()).catch(() => null);
-    if (fb) { G.ratings = fb.state || {}; try { localStorage.setItem(KEY, JSON.stringify(G.ratings)); } catch (e) { /* no storage */ } }   // the saved file is the truth: I clear what is done
+    if (fb) G.ratings = fb.state || [];          // the saved file is the truth: I clear what is done
   } catch (e) { /* nothing saved */ }
   render();
   if (G.game) syncLive(); else searchBring().then(render);

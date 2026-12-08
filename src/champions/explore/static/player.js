@@ -34,7 +34,7 @@ export class Player {
         <span class="pos"></span>
         <span class="speeds">${SPEEDS.map(v => `<button data-v="${v}" class="${v === speed ? 'on' : ''}">${v}&times;</button>`).join('')}</span>
       </div>
-      <div class="steplist">${T.steps.map((st, i) => stepRow(T, st, i)).join('')}</div></div></div>`;
+      <div class="steplist" data-rate="turn log">${T.steps.map((st, i) => stepRow(T, st, i)).join('')}</div></div></div>`;
     this.field = new Field(box.querySelector('.fieldbox'));
     const act = {first: () => this.seek(0), back: () => this.back(), play: () => this.toggle(), fwd: () => this.forward(),
                  last: () => this.seek(T.total)};
