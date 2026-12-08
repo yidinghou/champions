@@ -558,7 +558,13 @@ function comesInButtons(o) {
 // What it used: the move first, then, when it matters, at whom, and for a move that switches out, who came in: a screen each.
 function usedButtons(o) {
   const r = G.rec, menu = menuOf(o), mega = !!r.mega[keyOf(o)], matching = menu.some(x => !!x.choice.mega === mega);
-  const opts = menu.map((x, k) => [x, k]).filter(([x]) => x.view.move && (!matching || !!x.choice.mega === mega));
+  // a target is a place: name whoever stands there now, after the switches and moves already confirmed
+  const field = stateAfter(r.done);
+  const standing = x => {
+    const m = x.choice.target && x.view.target_species && monAt(field, x.choice.target);
+    return m ? {...x, view: {...x.view, target: m.name, target_species: m.species}} : x;
+  };
+  const opts = menu.map((x, k) => [standing(x), k]).filter(([x]) => x.view.move && (!matching || !!x.choice.mega === mega));
   const chip = x => moveChip({move: x.view.move, type: x.view.type, cat: x.view.cat, bp: x.view.bp});
   // options that read the same (Helping Hand, a move on the user) are one choice
   const distinct = (list, key) => [...new Map(list.map(x => [key(x[0].view), x])).values()];
