@@ -411,7 +411,7 @@ function recStart() {
   // said: each choice I gave, by "side,slot"; order: who acted, as said; done: cards I have confirmed; switched and hand:
   // which places came from "before anyone moved" and which I picked myself
   G.rec = {said: {}, mega: {}, before: false, entering: null, switched: [], order: [], hand: [], done: 0, ended: false, told: {}, fixes: {}, sends: {},
-    sel: null, typed: '', pane: 0, more: false, asked: {}, using: null, at: null};
+    sel: null, typed: '', pane: 0, more: false, asked: {}, using: null, at: null, stay: false};
   G.exp = null;
 }
 const recBody = () => ({said: G.rec.said, mega: G.rec.mega, order: G.rec.order, told: G.rec.told, fixes: G.rec.fixes, sends: G.rec.sends});
@@ -551,9 +551,12 @@ function beforeButtons() {
   return `<p class="tag">Before anyone moved</p><div class="who">${side(0)}${side(1)}</div>
     <div class="lockbar"><button class="btn" data-act="recmegadone" data-enter="1">${any ? 'Next' : 'No switch or Mega'}</button><span class="tag">Enter</span></div>`;
 }
-function comesInButtons(o) {
+function comersFor(o) {                          // [option, its number in the menu] of each who could come in there
   const taken = Object.entries(G.rec.said).filter(([k]) => +k[0] === o[0]).map(([, c]) => c.switch);
-  return `<p class="tag">Who came in for ${whose(o)}?</p><div class="cmd">${menuOf(o).map((x, k) => [x, k]).filter(([x]) => x.view.switch && !(x.choice.switch != null && taken.includes(x.choice.switch)))
+  return menuOf(o).map((x, k) => [x, k]).filter(([x]) => x.view.switch && !(x.choice.switch != null && taken.includes(x.choice.switch)));
+}
+function comesInButtons(o) {
+  return `<p class="tag">Who came in for ${whose(o)}?</p><div class="cmd">${comersFor(o)
     .map(([x, k]) => keyed(`<button class="opt side${o[0]}" data-act="recsay" data-k="${k}"><!--k-->${sprite(x.view.to)}<b>${esc(x.view.switch)}</b>${x.reveal ? '<span class="sub2">first time out</span>' : ''}</button>`)).join('')}</div>`;
 }
 // What it used: the move first, then, when it matters, at whom, and for a move that switches out, who came in: a screen each.
@@ -607,6 +610,7 @@ function recordPanel() {
   let html = `<h3>Turn ${n.turn} ${redoRow()}</h3>`;
   if (G.redo) return html + redoAsk();
   const step = recStep(), canUndo = r.before || r.entering || r.order.length;
+  answerSoon(step);
   if (step.ask === 'before') return html + beforeButtons() + backBtn(canUndo);
   if (step.ask === 'comesin') return html + comesInButtons(step.o) + backBtn(true);
   if (step.ask === 'wait') return html + '<p class="tag">Working out what the engine has happen…</p>' + backBtn(true);
@@ -640,7 +644,7 @@ function recordPanel() {
 const backBtn = on => `${on ? '<div class="cmd"><button class="btn ghost sm" data-act="recundo">Esc: back</button></div>' : ''}${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
 function recUndo() {                             // one step back: the end, then a move said, a Pokémon placed, a card confirmed
   const r = G.rec;
-  r.sel = null; r.typed = '';
+  r.sel = null; r.typed = ''; r.stay = true;
   if (r.at != null) { r.at = null; return; }
   if (r.using) { r.using = null; return; }
   if (r.more) { r.more = false; return; }
@@ -648,7 +652,7 @@ function recUndo() {                             // one step back: the end, then
   if (!r.before) {
     const key = r.switched.pop();
     if (key) { delete r.said[key]; r.order = r.order.filter(o => keyOf(o) !== key); release(); }
-    else if (turns().length && !Object.values(r.mega).some(Boolean)) G.redo = turns().length;
+    else if (turns().length && !Object.values(r.mega).some(Boolean)) G.redo = turns().length;     // nothing left to undo
     return;
   }
   if (r.pane > 0) { r.pane--; return; }                        // the pane before, on the same card
@@ -658,7 +662,8 @@ function recUndo() {                             // one step back: the end, then
   if (moving && r.said[keyOf(o)]) { delete r.said[keyOf(o)]; recChanged(); return; }
   if (o && r.hand.includes(keyOf(o))) { r.hand = r.hand.filter(k => k !== keyOf(o)); r.order.length = r.done; recChanged(); return; }
   if (r.done > 0) { r.order.length = Math.max(r.done, r.switched.length); r.done--; return; }
-  r.order.length = r.switched.length; r.before = false;
+  r.order.length = r.switched.length;
+  if (canAsk()) r.before = false; else if (turns().length) G.redo = turns().length;
 }
 // a species shows itself: the server puts it in a guess's place and starts the turn's search again; what I said stays
 async function showSpecies(side, species, index) {
@@ -675,12 +680,44 @@ async function say(o, option) {
     const index = await showSpecies(o[0], option.reveal);
     if (option.view.switch) choice.switch = index; else choice.pivot_to = index;
   }
-  r.said[key] = choice; r.using = null; r.at = null;
+  r.said[key] = choice; r.using = null; r.at = null; r.stay = false;
   if (r.entering) {                              // a switch: it goes first
     r.entering = null; delete r.mega[key];
     r.switched.push(key); r.order.push(o);
   }
   recChanged();
+}
+// A question with only one answer answers itself. Going back (Esc, a click on a move) turns this off until I go on.
+const canAsk = () => actors().some(a => menuOf([a.side, a.slot]).some(x => x.view.switch || x.choice.mega));
+function onlyAnswer(step) {
+  const r = G.rec;
+  if (!step || r.stay || G.expStale || G.redo || G.busy) return null;
+  const one = list => (list.length === 1 ? list[0] : null);
+  if (step.ask === 'before') return canAsk() ? null : () => recAct('recmegadone', {});
+  if (step.ask === 'comesin') { const x = one(comersFor(step.o)); return x && (() => say(step.o, x[0])); }
+  if (step.ask === 'move') {
+    const used = menuOf(step.o).filter(x => x.view.move && !!x.choice.mega === !!r.mega[keyOf(step.o)]);
+    const x = one([...new Map(used.map(y => [`${y.view.move}|${y.view.target}|${y.view.target_side}|${y.view.pivot}`, y])).values()]);
+    return x && (() => say(step.o, x));
+  }
+  if (step.ask === 'card') return !step.card || panes(step.card)[0] === 'none' ? () => recAct('recnext', {}) : null;
+  if (step.ask === 'done') {
+    const q = G.exp.sends.findIndex(x => r.sends[`${x.side},${x.slot}`] == null && x.options.length === 1);
+    if (q >= 0) return () => recAct('recsend', {q, i: 0});
+    const f = G.exp.first_out.findIndex(x => x.options.length === 1);
+    if (f >= 0) return () => recAct('recreveal', {q: f, species: G.exp.first_out[f].options[0].species});
+  }
+  return null;
+}
+let answering = null;
+function answerSoon(step) {
+  if (answering || !onlyAnswer(step)) return;
+  answering = setTimeout(async () => {
+    answering = null;
+    const act = onlyAnswer(openStep());
+    if (!act) return;
+    try { await act(); } catch (e) { G.error = e.message; render(); }
+  }, 0);
 }
 // the card on screen, if one is
 function openStep() {
@@ -692,6 +729,7 @@ function openCard() {
 }
 async function recAct(name, data) {
   const r = G.rec, step = openStep();
+  if (['recnext', 'recorder', 'recmegadone', 'recsend', 'recable'].includes(name)) r.stay = false;
   try {
     if (name === 'recmega') { r.mega[data.s] = !r.mega[data.s]; recChanged(); return; }
     if (name === 'recswap') {
@@ -710,7 +748,7 @@ async function recAct(name, data) {
       r.sel = null; r.typed = ''; r.more = false;
       if (step.card && r.pane < panes(step.card).length - 1) r.pane++;
       else { r.pane = 0; if (step.o) r.done++; else r.ended = true; }
-    } else if (name === 'recopen') { r.using = null; r.at = null; if (data.i !== 'end') r.done = +data.i; r.ended = false; r.sel = null; r.typed = ''; r.pane = 0; r.more = false; }
+    } else if (name === 'recopen') { r.stay = true; r.using = null; r.at = null; if (data.i !== 'end') r.done = +data.i; r.ended = false; r.sel = null; r.typed = ''; r.pane = 0; r.more = false; }
     else if (name === 'recmore') { r.more = !r.more; r.typed = ''; }
     else if (name === 'recundo') recUndo();
     else if (name === 'recsel') { if (r.sel === data.ref) return; r.sel = data.ref; r.typed = ''; }

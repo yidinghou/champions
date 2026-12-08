@@ -16,6 +16,8 @@ in", and then: "replace real game. HP make it be % only not value. MCTS keep it 
   Clicking a move in the list reopens it.
 - **Any played turn can be redone** ("Redo turn N", or Esc on a fresh turn): it comes back as entered, and the turns
   after it are dropped. The owner, 2026-12-07: "later turns simpler is right".
+- **A question with one answer isn't asked:** nothing to switch or Mega, the only Pokémon that could come in, the only
+  move, a card with nothing to fill in. Going back to one shows it. The owner, 2026-12-07: "just default it for me".
 - **HP is a percentage everywhere:** cards, field, move list and log.
 - **MCTS stays on screen,** its rows and columns under the players' names.
 
