@@ -559,16 +559,23 @@ function comesInButtons(o) {
   return `<p class="tag">Who came in for ${whose(o)}?</p><div class="cmd">${comersFor(o)
     .map(([x, k]) => keyed(`<button class="opt side${o[0]}" data-act="recsay" data-k="${k}"><!--k-->${sprite(x.view.to)}<b>${esc(x.view.switch)}</b>${x.reveal ? '<span class="sub2">first time out</span>' : ''}</button>`)).join('')}</div>`;
 }
+// The moves it could have used, as [option, its number in the menu], as the field stands after what I've confirmed: a
+// target is a place, so it is named by whoever stands there now, and a place whose Pokémon has fainted is left out
+// while the move has another to go to.
+function usable(o) {
+  const menu = menuOf(o), mega = !!G.rec.mega[keyOf(o)], matching = menu.some(x => !!x.choice.mega === mega);
+  const field = stateAfter(G.rec.done), picks = x => !!(x.choice.target && x.view.target_species);
+  const opts = menu.map((x, k) => [x, k]).filter(([x]) => x.view.move && (!matching || !!x.choice.mega === mega));
+  const up = x => !field || !picks(x) || !downed(field, x.choice.target);
+  const alive = new Set(opts.filter(([x]) => up(x)).map(([x]) => x.choice.move));
+  return opts.filter(([x]) => up(x) || !alive.has(x.choice.move)).map(([x, k]) => {
+    const m = field && picks(x) && monAt(field, x.choice.target);
+    return [m ? {...x, view: {...x.view, target: m.name, target_species: m.species}} : x, k];
+  });
+}
 // What it used: the move first, then, when it matters, at whom, and for a move that switches out, who came in: a screen each.
 function usedButtons(o) {
-  const r = G.rec, menu = menuOf(o), mega = !!r.mega[keyOf(o)], matching = menu.some(x => !!x.choice.mega === mega);
-  // a target is a place: name whoever stands there now, after the switches and moves already confirmed
-  const field = stateAfter(r.done);
-  const standing = x => {
-    const m = x.choice.target && x.view.target_species && monAt(field, x.choice.target);
-    return m ? {...x, view: {...x.view, target: m.name, target_species: m.species}} : x;
-  };
-  const opts = menu.map((x, k) => [standing(x), k]).filter(([x]) => x.view.move && (!matching || !!x.choice.mega === mega));
+  const r = G.rec, opts = usable(o);
   const chip = x => moveChip({move: x.view.move, type: x.view.type, cat: x.view.cat, bp: x.view.bp});
   // options that read the same (Helping Hand, a move on the user) are one choice
   const distinct = (list, key) => [...new Map(list.map(x => [key(x[0].view), x])).values()];
@@ -696,7 +703,7 @@ function onlyAnswer(step) {
   if (step.ask === 'before') return canAsk() ? null : () => recAct('recmegadone', {});
   if (step.ask === 'comesin') { const x = one(comersFor(step.o)); return x && (() => say(step.o, x[0])); }
   if (step.ask === 'move') {
-    const used = menuOf(step.o).filter(x => x.view.move && !!x.choice.mega === !!r.mega[keyOf(step.o)]);
+    const used = usable(step.o).map(([y]) => y);
     const x = one([...new Map(used.map(y => [`${y.view.move}|${y.view.target}|${y.view.target_side}|${y.view.pivot}`, y])).values()]);
     return x && (() => say(step.o, x));
   }
