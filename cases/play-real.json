@@ -2,7 +2,7 @@
   "mode": "play",
   "title": "A real game I watch: both sides' leads, then each turn as it happens, in percentages",
   "look_for": [
-    "Press A real game, then Start (Enter): nobody's four is picked. 'Who did LexiconVGC lead with?': press 2 and 1 (Grimmsnarl, Charizard). 'Who did JoeUX9 lead with?': press 1 and 2 (Charizard, Farigiraf), then Enter.",
+    "Press A real game, then Start (Enter): nobody's four is picked. Player 2 first: 'Who did JoeUX9 lead with?': press 1 and 2 (Charizard, Farigiraf). 'Who did LexiconVGC lead with?': press 2 and 1 (Grimmsnarl, Charizard), then Enter.",
     "The field shows the four, HP in percent, and two '?' a side. Turn 1 asks 'Before anyone moved': a '⇄ Switched out' and, where it can, a 'Mega Evolve' button per Pokémon, grouped under each player. Press Enter ('No switch or Mega'). MCTS's bar and Matrix are up.",
     "'Who moved first?' lists the four in the expected order with the player under each. Pick JoeUX9's Charizard: 'What did JoeUX9's Charizard use?', press Flamethrower, then 'at whom?' Grimmsnarl. Its card shows 'Damage' (Grimmsnarl, a percentage and a Crit button), then 'After effects' with only 'Grimmsnarl: Burn'.",
     "Go on through the others; each is asked what it used. '⇄ Switched out' on turn 2 lists the species not seen as 'first time out'; choosing one keeps what you've said.",

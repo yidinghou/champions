@@ -92,7 +92,7 @@
   "vs": "01-lexiconvgc",
   "think_iterations": 20000,
   "look_for": [
-    "Press A real game, then Start. For JoeUX9 pick Charizard and Farigiraf; for LexiconVGC pick Archaludon and Grimmsnarl; Enter.",
+    "Press A real game, then Start. Player 2 first: for LexiconVGC pick Archaludon and Grimmsnarl; then for JoeUX9 pick Charizard and Farigiraf; Enter.",
     "Turn 1: Enter past 'Before anyone moved', and when LexiconVGC's Archaludon is asked what it used, Electro Shot goes straight to its card with no 'at whom?'. Finish the turn: the move list reads 'Electro Shot', aim unseen.",
     "Turn 2: when Archaludon's card shows, its first pane has 'Aimed at', the left foe on: press 1 to move it to the other one, and the damage moves with it.",
     "Done plays the turn; the saved turn keeps the aim, and `python3 -m champions games --replay` replays the game."

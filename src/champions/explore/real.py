@@ -570,7 +570,7 @@ class RealMixin:
     def _now_sends(self):
         g = self.game
         board = g.nodes[-1]["board"]
-        questions = [{**self._send({"after": board}, q), "for": q["for"]} for q in g.owed]
+        questions = [{**self._send({"after": board}, q), "for": q["for"]} for q in sorted(g.owed, key=lambda q: (-q["side"], q["slot"]))]
         return {"kind": "sends", "turn": g.nodes[-1]["turn"] + 1, "sends": questions}
 
     def send(self, request):

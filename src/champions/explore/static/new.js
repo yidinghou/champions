@@ -385,16 +385,16 @@ async function sendReplace(index) {
 // ---- a real game: who each side led with, then each turn as it happened ----
 function leadsPanel() {
   keyN = 0;
-  const side = G.leads[0].length < 2 ? 0 : 1, sets = side ? D.vs : D.team;
+  const side = G.leads[1].length < 2 ? 1 : 0, sets = side ? D.vs : D.team;       // player 2 picks first, as in the game
   const picked = [0, 1].map(s => G.leads[s].map(i => (s ? D.vs : D.team).cards[i].name).join(' + '));
-  const done = G.leads[1].length === 2;
+  const done = G.leads[0].length === 2;
   return `<h3>Who did ${sideSpan(side, sideName(side))} lead with?</h3>
-    ${picked[0] ? `<p class="tag">${sideSpan(0, short(0))}: ${esc(picked[0])}${picked[1] ? ` · ${sideSpan(1, short(1))}: ${esc(picked[1])}` : ''}</p>` : ''}
+    ${picked[1] ? `<p class="tag">${sideSpan(1, short(1))}: ${esc(picked[1])}${picked[0] ? ` · ${sideSpan(0, short(0))}: ${esc(picked[0])}` : ''}</p>` : ''}
     <div class="cmd">${sets.cards.map((m, i) => keyed(`<button class="opt side${side} ${G.leads[side].includes(i) ? 'sel' : ''}" data-act="leadpick" data-side="${side}" data-i="${i}"><!--k-->${sprite(m.species)}<b>${esc(m.name)}</b></button>`)).join('')}</div>
     <div class="lockbar"><button class="btn" data-act="begin" data-enter="1" ${done && !G.busy ? '' : 'disabled'}>Begin</button><span class="tag">pick two a side · Esc takes one back</span></div>${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
 }
 function leadBack() {
-  const side = G.leads[1].length ? 1 : 0;
+  const side = G.leads[0].length ? 0 : 1;
   G.leads[side].pop();
   render();
 }
@@ -615,7 +615,7 @@ function beforeButtons() {
     return `<div class="whorow">${sprite(a.species)}<b>${esc(a.name)}</b>${swap}${mega}</div>`;
   }).join('')}</div>`;
   const any = Object.keys(r.said).length || Object.values(r.mega).some(Boolean);
-  return `<p class="tag">Before anyone moved</p><div class="who">${side(0)}${side(1)}</div>
+  return `<p class="tag">Before anyone moved</p><div class="who">${side(1)}${side(0)}</div>
     <div class="lockbar"><button class="btn" data-act="recmegadone" data-enter="1">${any ? 'Next' : 'No switch or Mega'}</button><span class="tag">Enter</span></div>`;
 }
 function comersFor(o) {                          // [option, its number in the menu] of each who could come in there

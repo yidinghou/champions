@@ -6,6 +6,7 @@ in", and then: "replace real game. HP make it be % only not value. MCTS keep it 
 
 ## What
 
+- **Where Pokémon are picked, player 2 comes first** (leads, switches and Megas, send-ins), as in the game.
 - **Start asks nothing but who each side led with.** Neither side's four is picked; each side's other two stay "?".
 - **No lock-in.** A turn opens on its record. First "Before anyone moved": who switched out and who came in, and who
   Mega Evolved. Then, for either side, 023's questions: who moved, what it used, at whom, and its panes.
