@@ -384,9 +384,9 @@ async function sendReplace(index) {
   render(); syncLive();
 }
 // ---- a real game: who each side led with, then each turn as it happened ----
-// The two ways to move: back rejects one thing (Shift ←), forward accepts (Shift →). Each button says what it will do.
+// The two ways to move: back rejects one thing (Shift ←), forward accepts (Shift Enter). Each button says what it will do.
 const stepsBar = (back, fwd) => `<div class="steps">${back ? `<button data-back data-act="${back.act}" ${back.attrs || ''}>← Back: ${esc(back.label)}<kbd>Shift ←</kbd></button>` : ''}${
-  fwd ? `<button class="go" data-forward data-act="${fwd.act}" ${fwd.attrs || ''} ${fwd.off ? 'disabled' : ''}>${esc(fwd.label)} →<kbd>Shift →</kbd></button>` : ''}</div>`;
+  fwd ? `<button class="go" data-forward data-act="${fwd.act}" ${fwd.attrs || ''} ${fwd.off ? 'disabled' : ''}>${esc(fwd.label)} →<kbd>Shift Enter</kbd></button>` : ''}</div>`;
 function leadsPanel() {
   keyN = 0;
   const side = G.leads[1].length < 2 ? 1 : 0, sets = side ? D.vs : D.team;       // player 2 picks first, as in the game
@@ -858,7 +858,7 @@ function checklist(step) {
     const state = i < at ? 'done' : i === at ? 'now' : 'todo';
     return `<div class="ck ${state}"><span class="ring">${i < at ? '✓' : ''}</span><span>${STEP_NAMES[x.k]}<span class="val">${i <= at ? x.val || (i === at ? 'now' : '') : ''}</span></span></div>`;
   }).join('');
-  const ready = at >= out.length ? '<div class="ckready">✓ Ready · Shift → confirms</div>' : '';
+  const ready = at >= out.length ? '<div class="ckready">✓ Ready · Shift Enter confirms</div>' : '';
   return `<div class="checklist" style="--ty:${typeColor(view.type)}">${moveChip({move: view.move, type: view.type, cat: view.cat, bp: view.bp})}
     <div class="ckby">by ${sideSpan(o[0], actorOf(o).name)} · ${esc(short(o[0]))}</div>${rows || '<div class="tag">Nothing to fill in.</div>'}${ready}</div>`;
 }
@@ -1155,7 +1155,7 @@ function thoughtLine(t) {
 // ---- drawing ----
 function battleScreen() {
   const caseBox = '';
-  const keys = watching() ? 'type a name, Enter picks it (arrows or Tab move between matches) · Shift → goes on · Shift ← goes back one step · Backspace and Esc edit what you typed' : 'a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S and M press Fight, Switch and Mega';
+  const keys = watching() ? 'type a name, Enter picks it (arrows or Tab move between matches) · Shift Enter goes on · Shift ← goes back one step · Backspace and Esc edit what you typed' : 'a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S and M press Fight, Switch and Mega';
   return `${caseBox}<div class="stagewrap"><div class="stagegrid"><div><div class="stage" data-rate="field">${evalBar()}<div id="field"></div></div>
     <p class="keys">Keys: ${keys}</p></div>
     </div>${matrixCard()}</div>`;
@@ -1317,7 +1317,7 @@ addEventListener('keydown', e => {
     else if (e.key === 'Enter' && G.bring.length === 4 && !G.busy && !D.team.problems.length) begin();
     return;
   }
-  if (watching() && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+  if (watching() && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'Enter')) {       // Enter alone picks; with Shift it goes on
     e.preventDefault();
     if (e.key === 'ArrowLeft' && clearTyped()) return;
     const b = $(e.key === 'ArrowLeft' ? '#choose [data-back]' : '#choose [data-forward]');

@@ -15,7 +15,7 @@ first letter", "4 in one row", "a clear move between states like a back button",
 - **Moves is 023's flow:** who moved (the expected one outlined), what it used, at whom, and its panes.
 - **Once a move is picked, a checklist beside it names the move** (in its type's colour, and who used it) **and the steps
   that move needs:** Target when it could be more than one, Did it hit, Damage, After effects, and Came in for a switch it
-  causes. Each is ticked with what was entered; at the end it reads "Ready · Shift → confirms". The owner, 2026-12-08:
+  causes. Each is ticked with what was entered; at the end it reads "Ready · Shift Enter confirms". The owner, 2026-12-08:
   "something … that persists so we know this workflow is all for Parting Shot", and "it checklists after selecting a move".
 - **Every switch a move or item causes is asked the same way, after its panes:** "Who came in for …?", the same row of
   Pokémon with the switch mark. U-turn, Parting Shot and the rest ask it only when the move landed; Roar, Dragon Tail,
@@ -27,7 +27,8 @@ first letter", "4 in one row", "a clear move between states like a back button",
 - **Typing picks:** a tinted search box at the top left of the window shows what's typed, and
   beside it whom Enter would take. Typing marks the letters that
   match, outlines the first and fades the rest; arrows or Tab move between matches. Nothing is marked before typing.
-- **Two ways to move, each a button that says what it will do:** forward (Shift →: Confirm, Next, Finalize turn) and
+- **Forward is Shift Enter** (the owner, 2026-12-08, replacing Shift →): Enter picks, Shift Enter confirms.
+- **Two ways to move, each a button that says what it will do:** forward (Shift Enter: Confirm, Next, Finalize turn) and
   back (Shift ←), which rejects one thing: what's typed, a half-made choice, then the last entry, reopened first and
   discarded on a second press. Enter only picks. Esc and Backspace only edit what's typed.
 - A click on a switch or Mega in the log reopens its tab. A change there asks the move cards again.

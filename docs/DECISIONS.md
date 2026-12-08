@@ -424,7 +424,7 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - Pre-move, Mega and Moves replace 024's "Before anyone moved". The log shows the entry being written.
 - Typing the start of a name only narrows; Enter picks. It replaces number keys in a watched game, so a slip costs a
   Backspace, not a wrong entry. Playing against MCTS keeps its number keys.
-- Shift → goes forward and Shift ← back one step, so neither is Enter or the far-off Esc. A rejected entry is reopened
+- Shift Enter goes forward (first Shift →) and Shift ← back one step: Enter alone only picks, and the far-off Esc does neither. A rejected entry is reopened
   before it is discarded, so a stray press loses nothing.
 - Mock-ups came first, at the owner's ask, and were removed once built.
 - Who a move or item brings in (a pivot, Roar and the like, Red Card, Eject Button) is asked through one engine hook,
