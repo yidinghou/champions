@@ -277,6 +277,7 @@ class Game:
         self.record = {"seed": seed, "teams": teams, "preview": preview, "turns": []}
         self.analysis = []                      # per searched turn, what MCTS thought (020)
         self.started, self.saved = time.time(), None
+        self.owed = []                          # a watched game: those fainted whose replacement hasn't been said
         self.ended, self.filed = None, None     # a watched game stopped before the last faint {winner}; the file it is in
 
 
@@ -456,6 +457,8 @@ class Play(real.RealMixin):
             return {"kind": "leads"}
         if g.nodes[-1]["winner"] is not None or g.nodes[-1]["turn"] >= api.game.MAX_TURNS:
             return {"kind": "over", "winner": g.nodes[-1]["winner"]}
+        if g.real and g.owed:
+            return self._now_sends()
         if g.waiting is not None:
             return {"kind": "replace", **g.waiting}
         e = g.entry
@@ -471,7 +474,7 @@ class Play(real.RealMixin):
         g = self.game
         battle = restore(g.snaps[-1])
         g.entry = g.waiting = None
-        if api.over(battle):
+        if api.over(battle) or g.owed:                  # nothing to search until who came in is said
             return
         waiting = None if g.real else game.waiting_options(battle, 0)      # a real game says who came in with the turn
         if waiting is not None:
@@ -734,7 +737,7 @@ class Play(real.RealMixin):
         name = path[len("/api/play/"):] if path.startswith("/api/play/") else None
         if name == "new":
             return self.new_game(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "expect", "record"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record"):
             return getattr(self, name)(request)
         return None
 

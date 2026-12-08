@@ -9,7 +9,7 @@ import {cardHtml, cardKey, edit, setHp, panes} from './card.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
-  picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], real: false, redo: null, onField: null, ending: false};
+  picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], real: false, redo: null, onField: null, ending: false, sends: {}, holding: null};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
 
 async function api(path, body) {
@@ -179,6 +179,7 @@ function syncLive() {
   clearInterval(poll);
   G.live = null;
   const live = () => G.game && ['choose', 'record'].includes(now().kind);
+  if (G.game && now().kind === 'sends') paintLive();
   if (!live()) return;
   const read = async () => {
     if (!live() || G.busy) return;
@@ -203,12 +204,13 @@ function topBar() {
   const marks = arcMarks();
   const arc = marks.map((m, i) => `<button class="${m.v > .05 ? 'pos' : m.v < -.05 ? 'neg' : ''} ${G.view === i ? 'sel' : ''}" data-act="mark" data-i="${i}"
     style="height:${Math.max(3, Math.round(Math.abs(m.v) * 24) + 4)}px" title="${m.wait ? 'waiting for the search' : `turn ${i + 1}: ${num(m.v)} for ${watching() ? esc(short(0)) : 'you'}`}"></button>`).join('');
-  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm theme" data-act="theme" title="Switch between the dark and light page">${document.documentElement.dataset.theme === 'light' ? '🌙 Dark' : '☀ Light'}</button>${watching() && now().kind === 'record' && turns().length ? '<button class="btn ghost sm" data-act="endgame" title="A forfeit, or you stopped watching: save what is logged">End game</button>' : ''}<button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
+  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm theme" data-act="theme" title="Switch between the dark and light page">${document.documentElement.dataset.theme === 'light' ? '🌙 Dark' : '☀ Light'}</button>${watching() && ['record', 'sends'].includes(now().kind) && turns().length ? '<button class="btn ghost sm" data-act="endgame" title="A forfeit, or you stopped watching: save what is logged">End game</button>' : ''}<button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
 }
 function thinkText() {
   if (!G.game) return '';
   if (over()) return `Game over · ${num(valueNow())}`;
   if (now().kind === 'replace') return 'MCTS paused: choose who comes in';
+  if (now().kind === 'sends') return 'MCTS waits to hear who came in';
   if (D.think.iterations) return `MCTS thought for ${D.think.iterations.toLocaleString('en-US')} iterations (this case fixes it)${G.live ? ` · reads ${num(G.live.value)}` : ''}`;
   if (!G.live) return 'MCTS thinking…';
   return `MCTS thinking · ${Math.round(G.live.seconds)} s · ${G.live.iterations.toLocaleString('en-US')} iterations · reads ${num(G.live.value)}`;
@@ -476,12 +478,13 @@ function recStep() {
 const uptoOf = key => (cardOf(key) || {}).upto || 0;
 function confirmed() {                           // how many of the engine's steps I have confirmed
   const r = G.rec, step = recStep();
-  if (step.ask === 'done' && !G.exp.sends.some(q => r.sends[`${q.side},${q.slot}`] == null)) return G.exp.steps.length;
+  if (step.ask === 'done') return G.exp.steps.length;
   if (r.ended) return uptoOf('end');
   return Math.max(0, ...r.order.slice(0, r.done).map(o => uptoOf(keyOf(o))));
 }
 function showTurn() {
   if (!G.game || now().kind !== 'record' || G.parked === false || !G.rec || !G.exp || G.expStale || !$('#field')) return;
+  if (G.holding && G.holding === player && player.playing) return;       // let those coming in finish arriving
   const turn = now().turn, count = G.rec.before ? confirmed() : 0;
   const start = {k: 'note', text: `Turn ${turn}`, board: G.exp.before, arena: G.exp.arena_before};
   const steps = [start, ...G.exp.steps.slice(0, count)], sig = JSON.stringify([turn, steps]);
@@ -517,7 +520,7 @@ function redoAsk() {
 async function reopen() {
   try {
     const out = await api('/api/play/reopen', {turn: G.redo});
-    G.redo = null; G.error = ''; apply(out);
+    G.redo = null; G.error = ''; apply(out); G.sends = {}; G.holding = null;
     recStart();
     const r = G.rec, e = out.record;
     Object.assign(r, {said: e.said, mega: e.mega, order: e.order, told: e.told, fixes: e.fixes, sends: e.sends, before: true, ended: true});
@@ -528,6 +531,47 @@ async function reopen() {
     G.parked = true; G.view = null; G.onField = null;
   } catch (e) { G.error = e.message; }
   render(); syncLive();
+}
+// ---- who came in for the fainted: the next turn opens with it ----
+const sendKey = q => `${q.side},${q.slot}`;
+const comers = q => q.options.filter(x => x.to == null || !Object.entries(G.sends).some(([k, i]) => k !== sendKey(q) && +k[0] === q.side && i === x.to));
+function sendsPanel() {
+  keyN = 0;
+  if (G.redo) return redoAsk();
+  if (G.ending) return endAsk();
+  const n = now();
+  const asks = n.sends.map((q, at) => `<p class="tag">Who did ${sideSpan(q.side, short(q.side))} send in for ${esc(q.for)}?</p><div class="cmd">${comers(q).map(x =>
+    keyed(`<button class="opt side${q.side} ${x.to != null && G.sends[sendKey(q)] === x.to ? 'picked' : ''}" data-act="sendin" data-q="${at}" data-i="${q.options.indexOf(x)}"><!--k-->${sprite(x.species || x.reveal)}<b>${esc(x.name)}</b>${x.reveal ? '<span class="sub2">first time out</span>' : ''}</button>`)).join('')}</div>`).join('');
+  const only = n.sends.findIndex(q => G.sends[sendKey(q)] == null && comers(q).length === 1);
+  if (only >= 0 && !G.busy && !G.error) setTimeout(() => sendIn(only, n.sends[only].options.indexOf(comers(n.sends[only])[0])), 0);
+  return `<h3>Turn ${n.turn} ${redoRow()}</h3>${asks}${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
+}
+async function sendIn(at, i) {
+  if (!G.game || now().kind !== 'sends' || G.busy) return;
+  const q = now().sends[at], x = q.options[i], key = sendKey(q);
+  try {
+    G.error = '';
+    if (x.to != null && G.sends[key] === x.to) { delete G.sends[key]; await release(); return; }      // pressed again: take it back
+    G.busy = 'Sending in';
+    G.sends[key] = x.reveal ? await showSpecies(q.side, x.reveal) : x.to;
+    G.busy = '';
+    if (now().sends.every(s => G.sends[sendKey(s)] != null)) {
+      apply(await api('/api/play/send', {sends: G.sends}));
+      G.sends = {}; G.onField = null;
+      arrive();
+    }
+  } catch (e) { G.busy = ''; G.sends = {}; G.error = e.message; }
+  render(); syncLive();
+}
+function arrive() {                              // play just those coming in, at the end of the turn they replaced in
+  const n = last(), from = n.steps.findIndex(st => st.k === 'switch' && st.replace);
+  if (from < 0 || !$('#field')) return;
+  if (player) player.stop();
+  player = new Player($('#field'), {before: n.before, arena_before: n.arena_before, steps: n.steps}, [nameOf(n.turn - 1), nameOf(n.turn)], false);
+  player.t = player.T.start[from];
+  player.play();
+  G.holding = player;
+  setTimeout(() => { G.holding = null; render(); }, (player.T.total - player.t) * 2 + 100);
 }
 // ---- ending a game that stopped before the last faint ----
 function endAsk() {
@@ -555,10 +599,10 @@ function overPanel() {
 // a name I take back (an undone switch or send-in) is a guess again
 async function release() {
   const r = G.rec, keep = [[], []];
-  for (const c of Object.values(r.said)) { const i = c.switch ?? c.pivot_to; if (i != null) keep[c.side].push(i); }
-  for (const [key, i] of Object.entries(r.sends)) keep[+key[0]].push(i);
+  for (const c of Object.values(r ? r.said : {})) { const i = c.switch ?? c.pivot_to; if (i != null) keep[c.side].push(i); }
+  for (const [key, i] of Object.entries(G.sends)) keep[+key[0]].push(i);
   try { apply(await api('/api/play/release', {keep})); } catch (e) { G.error = e.message; }
-  recChanged();
+  if (now().kind === 'record') recChanged(); else render();
 }
 // Before anyone moved: who switched out, and who Mega Evolved.
 function beforeButtons() {
@@ -662,13 +706,9 @@ function recordPanel() {
       o && !switched && r.said[keyOf(o)] ? '<button class="btn ghost sm" data-act="recredo">It used something else</button>' : ''}</div>`;
   } else {
     const e = G.exp;
-    const fallen = q => { const m = monAt(cardOf('end') || stateAfter(r.done), [q.side, q.slot]); return m ? m.name : `slot ${q.slot + 1}`; };
-    html += e.sends.map((q, n) => `<p class="tag">Who did ${sideSpan(q.side, short(q.side))} send in for ${esc(fallen(q))}?</p><div class="cmd">${q.options.map((x, i) =>
-      keyed(`<button class="opt side${q.side} ${x.to != null && r.sends[`${q.side},${q.slot}`] === x.to ? 'sel' : ''}" data-act="recsend" data-q="${n}" data-i="${i}"><!--k-->${sprite(x.species || x.reveal)}<b>${esc(x.name)}</b>${x.reveal ? '<span class="sub2">first time out</span>' : ''}</button>`)).join('')}</div>`).join('');
     html += e.first_out.map((f, n) => `<p class="tag">${sideSpan(f.side, short(f.side))} had one forced in: which is it?</p><div class="cmd">${f.options.map(x =>
       keyed(`<button class="opt side${f.side}" data-act="recreveal" data-q="${n}" data-species="${esc(x.species)}"><!--k-->${sprite(x.species)}<b>${esc(x.name)}</b></button>`)).join('')}</div>`).join('');
-    const waiting = e.sends.some(q => r.sends[`${q.side},${q.slot}`] == null);
-    html += `<div class="lockbar"><button class="btn" data-act="recdone" data-enter="1" ${G.busy || G.expStale || waiting ? 'disabled' : ''}>Done</button><span class="tag">${waiting ? 'Say who was sent in first.' : "That's the turn. To change something, click it in the list on the right."}</span></div>`;
+    html += `<div class="lockbar"><button class="btn" data-act="recdone" data-enter="1" ${G.busy || G.expStale ? 'disabled' : ''}>Done</button><span class="tag">That's the turn. To change something, click it in the list on the right.</span></div>`;
   }
   return html + backBtn(true);
 }
@@ -733,8 +773,6 @@ function onlyAnswer(step) {
   }
   if (step.ask === 'card') return !step.card || panes(step.card)[0] === 'none' ? () => recAct('recnext', {}) : null;
   if (step.ask === 'done') {
-    const q = G.exp.sends.findIndex(x => r.sends[`${x.side},${x.slot}`] == null && x.options.length === 1);
-    if (q >= 0) return () => recAct('recsend', {q, i: 0});
     const f = G.exp.first_out.findIndex(x => x.options.length === 1);
     if (f >= 0) return () => recAct('recreveal', {q: f, species: G.exp.first_out[f].options[0].species});
   }
@@ -760,7 +798,7 @@ function openCard() {
 }
 async function recAct(name, data) {
   const r = G.rec, step = openStep();
-  if (['recnext', 'recorder', 'recmegadone', 'recsend', 'recable'].includes(name)) r.stay = false;
+  if (['recnext', 'recorder', 'recmegadone', 'recable'].includes(name)) r.stay = false;
   try {
     if (name === 'recmega') { r.mega[data.s] = !r.mega[data.s]; recChanged(); return; }
     if (name === 'recswap') {
@@ -783,12 +821,7 @@ async function recAct(name, data) {
     else if (name === 'recmore') { r.more = !r.more; r.typed = ''; }
     else if (name === 'recundo') recUndo();
     else if (name === 'recsel') { if (r.sel === data.ref) return; r.sel = data.ref; r.typed = ''; }
-    else if (name === 'recsend') {
-      const q = G.exp.sends[+data.q], x = q.options[+data.i], key = `${q.side},${q.slot}`;
-      if (x.to != null && r.sends[key] === x.to) { delete r.sends[key]; await release(); return; }      // pressed again: take it back
-      r.sends[key] = x.reveal ? await showSpecies(q.side, x.reveal) : x.to;
-      recChanged(); return;
-    } else if (name === 'recreveal') {
+    else if (name === 'recreveal') {
       const f = G.exp.first_out[+data.q];
       await showSpecies(f.side, data.species, f.team);
       recChanged(); return;
@@ -832,6 +865,7 @@ function choosePanel() {
   const n = now();
   if (n.kind === 'leads') return leadsPanel();
   if (n.kind === 'record') return recordPanel();
+  if (n.kind === 'sends') return sendsPanel();
   if (n.kind === 'over') {
     const w = n.winner;
     const won = w === 0 ? 'You win' : w === 1 ? 'MCTS wins' : w === -1 ? 'A draw' : 'No winner (turn limit)';
@@ -900,6 +934,7 @@ function matrixBody() {
     return n ? matrixTable(n.analysis.table) : '<p class="tag">That state is the one you are choosing in.</p>';
   }
   if (over()) { const t = turns(); return t.length ? matrixTable(t[t.length - 1].analysis.table) : ''; }
+  if (G.game.now.kind === 'sends') return '<p class="tag">MCTS waits to hear who came in.</p>';
   if (!G.live) return '<p class="tag">MCTS is still thinking…</p>';
   return matrixTable(G.live.table);
 }
@@ -964,7 +999,7 @@ function renderCase() {
   if (!D.case) return;
   $('#case').innerHTML = `<div class="card casebox"><details><summary>${esc(D.case.title)}</summary><ol>${D.case.look_for.map(l => `<li>${esc(l)}</li>`).join('')}</ol></details></div>`;
 }
-const forgetRecord = () => Object.assign(G, {rec: null, exp: null, redo: null, ending: false, onField: null, leads: [[], []]});
+const forgetRecord = () => Object.assign(G, {rec: null, exp: null, redo: null, ending: false, onField: null, leads: [[], []], sends: {}, holding: null});
 async function again() {
   G.seed += SEED_NEXT;
   await api('/api/play/new', {});
@@ -1044,7 +1079,7 @@ const act = {
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i); render(); },
   recmega: d => recAct('recmega', d), recmegadone: d => recAct('recmegadone', d), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: reopen, redono() { G.redo = null; render(); }, endgame() { G.ending = true; G.error = ''; render(); }, endno() { G.ending = false; render(); },
   endwith: ({w}) => finish({winner: w === '' ? null : +w}), resume: () => finish({resume: true}), recswap: d => recAct('recswap', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
-  recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), recsend: d => recAct('recsend', d),
+  recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), sendin: ({q, i}) => sendIn(+q, +i),
   recreveal: d => recAct('recreveal', d), recdone: recDone, recnext: d => recAct('recnext', d), recopen: d => recAct('recopen', d), recredo: d => recAct('recredo', d),
   recsel: d => recAct('recsel', d), recable: d => recAct('recable', d), recuse: d => recAct('recuse', d), recat: d => recAct('recat', d), recstatus: d => recAct('recstatus', d), recconfused: d => recAct('recconfused', d), recitem: d => recAct('recitem', d), recboost: d => recAct('recboost', d), mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
   mega({s}) { G.mega[+s] = !G.mega[+s]; render(); },
@@ -1086,6 +1121,16 @@ addEventListener('keydown', e => {
   if (now().kind === 'over') {
     if (G.redo) { if (e.key === 'Enter') reopen(); else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); G.redo = null; render(); } return; }
     if (e.key === 'Enter') again();
+    return;
+  }
+  if (now().kind === 'sends') {
+    if (G.redo && e.key === 'Enter') reopen();
+    else if (/^[1-9]$/.test(e.key)) { const b = [...document.querySelectorAll('#choose .opt')][+e.key - 1]; if (b) b.click(); }
+    else if (e.key === 'Escape' || e.key === 'Backspace') {
+      e.preventDefault();
+      if (G.redo || G.ending) { G.redo = null; G.ending = false; } else G.redo = turns().length;
+      render();
+    }
     return;
   }
   if (now().kind === 'leads') {

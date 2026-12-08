@@ -176,25 +176,40 @@ class Flow(unittest.TestCase):
         self.assertEqual((mons["1:1"]["hp"], mons["1:1"]["item"]), (40, None))            # her Sitrus Berry
         self.assertEqual({m["ref"]: m for m in again["cards"][1]["mons"]}["1:0"]["was"]["hp"], 7)
 
-    def test_one_i_say_fainted_does_not_move_and_must_be_replaced_by_name_before_done(self):
+    def test_who_came_in_for_a_fainted_one_is_asked_as_the_next_turn_opens(self):
         for side in (0, 1):
             self.open()
-            reply = self.s.expect(self.turn())
-            last = [c for c in reply["cards"] if c["key"] != "end"][-1]["key"]
-            first = reply["cards"][0]["key"]
-            ref = self.mon(reply["cards"][0], side, 1)["ref"]
+            ref = self.mon(self.s.expect(self.turn())["cards"][0], side, 1)["ref"]
             body = self.turn(fixes={"end": {ref: {"hp": 0}}})
-            asked = self.s.expect(body)["sends"]
-            self.assertEqual([(q["side"], q["slot"]) for q in asked], [(side, 1)])
-            self.assertTrue(all(o.get("reveal") for o in asked[0]["options"]))
-            with self.assertRaisesRegex(api.ApiError, "sent in first"):
-                self.s.record(body)
-            index = self.s.reveal({"side": side, "species": asked[0]["options"][0]["reveal"]})["index"]
-            game = self.s.record({**body, "sends": {f"{side},1": index}})["game"]
+            game = self.s.record(body)["game"]
+            now = game["now"]
+            self.assertEqual((now["kind"], now["turn"], [(q["side"], q["slot"]) for q in now["sends"]]), ("sends", 2, [(side, 1)]))
+            self.assertTrue(all(o.get("reveal") for o in now["sends"][0]["options"]))
+            self.assertTrue(game["nodes"][-1]["board"][side][1]["active"])          # the fainted one still holds the slot
+            with self.assertRaisesRegex(api.ApiError, "sent in for"):
+                self.s.send({"sends": {}})
+            with self.assertRaisesRegex(api.ApiError, "no turn of a real game"):
+                self.s.expect({})
+            index = self.s.reveal({"side": side, "species": now["sends"][0]["options"][0]["reveal"]})["index"]
+            game = self.s.send({"sends": {f"{side},1": index}})["game"]
+            self.assertEqual(game["now"]["kind"], "record")
             self.assertTrue(self.s.game.nodes[-1]["board"][side][index]["active"])
-            self.assertNotIn(index, game["unseen"][side])
-            del last, first
+            self.assertEqual([r["state"] for r, _ in play.replay(self.s.game.record)], [self.s.game.snaps[-1]])
+            self.assertEqual(self.s.reopen({"turn": 1})["record"]["sends"], {})      # a redone turn asks again
             self.s.drop()
+
+    def test_a_game_can_be_ended_while_someone_is_still_to_come_in(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from champions.explore import saved
+        self.open()
+        ref = self.mon(self.s.expect(self.turn())["cards"][0], 1, 1)["ref"]
+        self.s.record(self.turn(fixes={"end": {ref: {"hp": 0}}}))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(saved, "RUNS", Path(folder)):
+            game = self.s.finish({"winner": 0})["game"]
+            self.assertEqual((game["now"]["kind"], "at" in game["saved"]), ("over", True))
+            self.assertEqual(self.s.finish({"resume": True})["game"]["now"]["kind"], "sends")
 
     def test_a_sleeping_pokemon_is_asked_whether_it_could_move(self):
         self.open()

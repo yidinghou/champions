@@ -11,7 +11,8 @@ in", and then: "replace real game. HP make it be % only not value. MCTS keep it 
   Mega Evolved. Then, for either side, 023's questions: who moved, what it used, at whom, and its panes.
 - **A move that switches its user out** (U-turn, Parting Shot) asks at whom, then, on its own screen, who came in.
 - **A Pokémon not seen yet is named when it appears,** from that side's species not shown; the turn's record is kept.
-- **Who was sent in is asked for either side,** and Done waits for it.
+- **Who came in for a fainted one opens the next turn,** for either side, not the turn it fainted in. The owner,
+  2026-12-07: "should be beginning of next turn not end of first turn".
 - **Each action I confirm plays on the field and joins the move list** to its right; there is no separate text log.
   Clicking a move in the list reopens it.
 - **Any played turn can be redone** ("Redo turn N", or Esc on a fresh turn): it comes back as entered, and the turns
@@ -43,6 +44,8 @@ None.
   two of side 2's]} opens turn 1. The game's `unseen` is a list per side. `lock` and `unlock` don't apply.
 - **`now`** in a turn is {`kind`: "record", `turn`, `menu`: per side, {slot: options}}. An option is {`choice`, `view`},
   with `reveal`: species when it names one not seen yet (its choice then lacks the team index).
+- **`now`** after a faint is {`kind`: "sends", `turn`, `sends` [{`side`, `slot`, `for`, `options`}]}. **`send`**
+  {`sends`: {"SIDE,SLOT": index}} plays the last turn again with them and opens the next.
 - **`finish`** {`winner`: 0, 1 or null} ends and saves; {`resume`: true} takes it back and removes the file. A saved
   game adds `ended_early`, and its result may be "unfinished". Saving the same game again replaces its file.
 - **`reopen`** {`turn`} replies {`game`, `record`: the body entered for that turn}. **`release`** {`keep`: team indexes

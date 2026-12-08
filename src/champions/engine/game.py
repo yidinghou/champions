@@ -207,6 +207,8 @@ def request_replacements_for(battle, si):
                 pick = bench[0]
                 if told is not None:
                     battle.sends = [*getattr(battle, "sends", []), {"side": si, "slot": slot, "options": list(bench)}]
+                    if (si, slot) in told and told[(si, slot)] is None:
+                        continue                                      # not said yet: the slot waits
                     pick = told.get((si, slot)) if told.get((si, slot)) in bench else pick
                 run_switch(battle, Switch(si, slot, pick))
             else:

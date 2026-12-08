@@ -102,6 +102,11 @@ def _spot(key):
     return (int(side or 1), int(slot))
 
 
+def _waiting(sends):
+    """The told send-ins of a watched turn: a slot not named waits, empty, for the next turn to open with it."""
+    return {**{(side, slot): None for side in (0, 1) for slot in (0, 1)}, **sends}
+
+
 def play_recorded(battle, turn, seed):
     """One recorded turn played again: the choices of both sides, and for a real game's turn what I told (its dice, the
     order it happened in and who was sent in). Returns the step reply."""
@@ -114,9 +119,10 @@ def play_recorded(battle, turn, seed):
             mon.volatiles["charging"]["target"] = list(c.target)
     if not told:
         return api.play(battle, choices, seed, hold=0)
+    sends = {_spot(k): v for k, v in told["sends"].items()}
     return api.play(battle, choices, seed, hold=None if both else 0, rng=TellingRng(told["told"]),
-                    order=[tuple(o) for o in told["order"]] or None,
-                    sends={_spot(k): v for k, v in told["sends"].items()}, fixes=told.get("fixes", {}))
+                    order=[tuple(o) for o in told["order"]] or None, sends=_waiting(sends) if both else sends,
+                    fixes=told.get("fixes", {}))
 
 
 ENTERED = ("said", "mega", "order", "told", "fixes", "sends")       # a record body, kept so a turn can be reopened
@@ -414,7 +420,8 @@ class RealMixin:
         rng = TellingRng({k: v for k, v in told.items() if not k.startswith("aim|")})
         seed = self._turn_seed(g.seed, battle.turn + 1)
         try:
-            reply = api.play(battle, choices[0] + choices[1], seed, rng=rng, order=order or None, sends=sends, fixes=fixes)
+            reply = api.play(battle, choices[0] + choices[1], seed, rng=rng, order=order or None, sends=_waiting(sends),
+                             fixes=fixes)
         except ValueError as e:
             raise api.ApiError(str(e)) from None
         rng.draws[:0] = aims
@@ -517,8 +524,6 @@ class RealMixin:
         """Done: the turn is played as said, and the next one opens."""
         g = self.game
         battle, choices, rng, order, sends, fixes, reply = self._run(request)
-        if any(sends.get((q["side"], q["slot"])) not in q["options"] for q in reply.get("sends", [])):
-            raise api.ApiError("say who was sent in first")
         entry = g.entry
         running = entry["search"]
         self._wait_floor(entry)
@@ -553,9 +558,49 @@ class RealMixin:
         g.nodes.append(node)
         g.snaps.append(reply["state"])
         g.entry = None
+        g.owed = [] if reply["winner"] is not None else [
+            {**q, "for": next(m["name"] for m in reply["after"][q["side"]] if m.get("slot") == q["slot"])}
+            for q in reply.get("sends", []) if sends.get((q["side"], q["slot"])) not in q["options"]]
         self._open()
         self._finish()
         return {"game": self.view(at)}
+
+    # -- who came in: asked as the next turn opens
+
+    def _now_sends(self):
+        g = self.game
+        board = g.nodes[-1]["board"]
+        questions = [{**self._send({"after": board}, q), "for": q["for"]} for q in g.owed]
+        return {"kind": "sends", "turn": g.nodes[-1]["turn"] + 1, "sends": questions}
+
+    def send(self, request):
+        """Who came in for each that fainted: {"side,slot": team index}. The last turn is played again with them."""
+        g = self.game
+        if g is None or not g.real or not g.owed or g.ended is not None:
+            raise api.ApiError("nobody is waiting to come in")
+        try:
+            said = {_spot(k): v for k, v in (request.get("sends") or {}).items()}
+        except (ValueError, AttributeError):
+            raise api.ApiError("a send-in is told by side and slot") from None
+        picks = []
+        for q in g.owed:
+            pick = said.get((q["side"], q["slot"]))
+            if pick not in q["options"] or (q["side"], pick) in picks:
+                raise api.ApiError(f"say who was sent in for {q['for']}")
+            picks.append((q["side"], pick))
+        turn = g.record["turns"][-1]
+        turn["real"]["sends"].update({f"{s},{sl}": v for (s, sl), v in said.items()})
+        reply = play_recorded(restore(g.snaps[-2]), turn, turn["seed"])
+        for side, pick in picks:
+            g.unseen[side].discard(pick)
+        node = g.nodes[-1]
+        node.update(self._node(reply), unseen=self._hidden())
+        turn["real"]["unseen"] = self._hidden()
+        g.snaps[-1] = reply["state"]
+        g.owed = []
+        self._open()
+        self._finish()
+        return {"game": self.view(len(g.nodes) - 1)}
 
     # -- going back
 
@@ -572,8 +617,9 @@ class RealMixin:
             g.entry["search"].kill()
         del g.nodes[turn:], g.snaps[turn:], g.record["turns"][turn - 1:], g.analysis[turn - 1:]
         g.entry = g.saved = g.ended = None
+        g.owed = []
+        entered = {**entered, "sends": {}}                    # who came in is asked again
         named = [(c["side"], c.get("switch", c.get("pivot_to"))) for c in entered["said"].values()]
-        named += [(_spot(k)[0], v) for k, v in entered["sends"].items()]
         g.unseen = [set(g.nodes[-1]["unseen"][side]) - {i for s, i in named if s == side} for side in (0, 1)]
         self._open()
         return {"game": self.view(0), "record": entered}
@@ -593,13 +639,14 @@ class RealMixin:
             self._open()
             return {"game": self.view(len(g.nodes) - 1)}
         winner = request.get("winner")
-        if g.ended is not None or g.entry is None:
+        if g.ended is not None or (g.entry is None and not g.owed):
             raise api.ApiError("the game is already over")
         if winner not in (0, 1, None) or isinstance(winner, bool):
             raise api.ApiError("say which side won, or that there was no result")
         if not g.record["turns"]:
             raise api.ApiError("there is no turn to save yet")
-        g.entry["search"].kill()
+        if g.entry:
+            g.entry["search"].kill()
         g.entry, g.ended = None, {"winner": winner}
         g.saved = saved.save(self, g)
         return {"game": self.view(len(g.nodes) - 1)}
