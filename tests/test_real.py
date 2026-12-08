@@ -239,6 +239,25 @@ class Flow(unittest.TestCase):
         self.assertGreater(upto[0], 0)
         self.assertEqual(upto[-1], len(reply["steps"]))
 
+    def test_a_knock_out_i_correct_to_a_sliver_is_not_drawn_as_one(self):
+        from champions.engine.replay import restore, snapshot
+        self.open()
+        flame = self.turn()
+        first = self.card(self.s.expect(flame), "1,0")
+        ref = next(m["ref"] for m in first["mons"] if m["hp"] < m["was"]["hp"])
+        side, idx = (int(x) for x in ref.split(":"))
+        battle = restore(self.s.game.snaps[-1])
+        battle.sides[side].team[idx].hp = 2                     # now the hit knocks it out
+        self.s.game.snaps[-1] = snapshot(battle)
+        self.assertIn("faint", [st["k"] for st in self.s.expect(flame)["steps"]])
+        fixed = self.s.expect({**flame, "fixes": {first["key"]: {ref: {"hp": 1}}}})
+        upto = self.card(fixed, "1,0")["upto"]                    # the corrected action and what came before it
+        mine = fixed["steps"][:upto]
+        self.assertNotIn([side, idx], [st["mon"] for st in mine if st["k"] == "faint"])
+        move = next(st for st in mine if st["k"] == "move" and st["user"][0] == 1)
+        self.assertFalse(any(h.get("ko") for h in move["hits"] if h["mon"] == [side, idx]))
+        self.assertEqual(move["board"][side][idx]["hp"], 1)
+
     def test_a_turn_can_be_reopened_with_what_was_entered_and_later_turns_dropped(self):
         self.open()
         start = self.s.game.snaps[-1]

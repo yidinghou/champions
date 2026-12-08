@@ -188,8 +188,13 @@ class _Turn:
         cause, self.cause = data.get("cause") or self.cause, None
         if self.move and cause == "told":                   # a correction folds into the hit it corrects
             hit = next((h for h in self.move["step"]["hits"] if h["mon"] == mon and "dmg" in h), None)
+            if key == "heal" and mon in self.move["faints"]:        # I say it survived: no knock-out to draw
+                self.move["faints"].remove(mon)
+                if hit:
+                    hit.pop("ko", None)
             if hit:
                 hit["dmg"] = max(0, hit["dmg"] + (data["amount"] if key == "dmg" else -data["amount"]))
+                self.move["step"]["_state"] = state
                 return
         if self.move:
             user = self.move["step"]["user"]
