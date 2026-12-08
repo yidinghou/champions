@@ -33,9 +33,11 @@ updates its row here. The spec itself keeps the one sentence that says why.
 | The live evaluation and the live Matrix | On. After the floor, the bar and the turn's Matrix read the running search once a second, and the thinking line ticks the time and iterations. | The owner, 2026-12-02 and 2026-12-04, overriding "no running numbers" for these. A read costs 0.6 ms and changes nothing the engine does. | [019](019-play-page-new.md) |
 | Saving a game | Every finished game, to `runs/play/`, which git ignores. | The owner, 2026-12-02: "when I beat the computer we should write the history". | [020](020-saved-games.md) |
 | A surprise, in `champions games` | The value moved toward you by 0.3 or more over one turn. | The report's one flag. | [020](020-saved-games.md) |
-| The mode | vs MCTS; the browser keeps the last choice. A real game is one I watch. | Play as before unless I say it's a real game. | [021](021-real-game.md), [024](024-watched-game.md) |
+| The mode | vs MCTS; the browser keeps the last choice. A real game is one I watch; a closed-sheet game is one I play. | Play as before unless I say it's a real game. | [021](021-real-game.md), [024](024-watched-game.md), [027](027-closed-sheet.md) |
 | What a real game's record assumes | A chance I don't tell goes its likely way (50% or more happens), a damage roll is 93 and a 2–5 hit move hits 3 times. | The owner, 2026-12-04, chose the engine replaying the record, with anything not entered going the likely way. | [021](021-real-game.md) |
 | Where a charge pending at the search's root is aimed | Drawn at random among the foes' slots, each iteration, when two foes stand. | The aim was chosen by the other side, unseen; there's nothing better to go on. | [022](022-hidden-charge-aim.md) |
+| A set that misses a spread clue | Kept at 0.5% of its weight, not dropped. | A mistyped entry mustn't wipe out the guess for good; 0.5% is the weight an unlisted move already gets. | [028](028-spreads-from-play.md) |
+| How MCTS sees the opponent's sets in a closed-sheet game | Each iteration draws them from the guess. | The owner, 2026-12-08, over the likeliest set only; a 40-game screen checks it. | [029](029-search-draws-sets.md) |
 | What a real game's card starts with | The engine's own outcome; anything on it can be set. | The owner, 2026-12-07: "set anything". | [023](023-real-game-cards.md) |
 
 ## Order
@@ -70,6 +72,9 @@ place, and 019 removes the explorer.
 | [023](023-real-game-cards.md) | A real game, one move at a time: who moved, what it used, and what I saw | 021 |
 | [024](024-watched-game.md) | A real game is one I watch: two other players, no lock-in, HP in percent | 021, 023 |
 | [025](025-turn-tabs.md) | A watched turn is logged in three tabs, and picked by typing a name | 023, 024 |
+| [027](027-closed-sheet.md) | A closed-sheet game: my sets are known, the opponent's are guessed, and what they show is logged as it happens | 024, 025 |
+| [028](028-spreads-from-play.md) | The guess at a spread learns from turn order and damage, and says why | 027 |
+| [029](029-search-draws-sets.md) | In a closed-sheet game, MCTS draws the opponent's sets from the guess | 016, 027, 028 |
 
 ## Template
 
