@@ -5,6 +5,7 @@ import {$, D, esc, num, sprite, spriteSrc, moveChip, tyIcon, typeColor} from './
 import {monCard, DIE} from './board.js';
 import {Player, playerKey} from './player.js';
 import {roster} from './field.js';
+import {cardHtml, cardKey, edit, setHp, panes} from './card.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
@@ -384,89 +385,210 @@ const actors = () => [0, 1].flatMap(side => last().board[side].filter(m => m.act
 const same = (a, b) => a.side === b[0] && a.slot === b[1];
 function recStart() {
   const n = now(), mineSwitch = n.mine.filter(c => c.switch != null).map(c => [c.side, c.slot]);
-  G.rec = {theirs: [], mega: {}, order: [...mineSwitch], told: {}, sends: {}, megaAsked: false, rolls: {}};
+  // order: who acted, as said; done: how many of their cards I have confirmed; hand: which places I picked myself
+  G.rec = {theirs: [], mega: {}, order: [...mineSwitch], hand: [], done: 0, ended: false, told: {}, fixes: {}, sends: {}, megaAsked: false, sel: null, typed: '', pane: 0, more: false, asked: {}, using: null};
   G.exp = null;
 }
-const recBody = extra => ({theirs: G.rec.theirs.map(k => (k == null ? null : k)), mega: G.rec.mega, order: G.rec.order, told: G.rec.told, sends: G.rec.sends, ...extra});
-async function recExpect() {
-  try { G.exp = await api('/api/play/expect', recBody()); G.error = ''; } catch (e) { G.error = e.message; }
+const recBody = () => ({theirs: theirSlots().map(i => G.rec.theirs[i] ?? null), mega: G.rec.mega, order: G.rec.order, told: G.rec.told, fixes: G.rec.fixes, sends: G.rec.sends});
+let asking = 0, expTimer = null;
+async function recExpect() {                    // only the newest answer counts
+  const mine = ++asking, rec = G.rec;
+  clearTimeout(expTimer); expTimer = null;
+  G.expBusy = true;
+  try {
+    const out = await api('/api/play/expect', recBody());
+    if (mine !== asking || rec !== G.rec) return;
+    G.exp = out; G.error = '';
+  } catch (e) { if (mine !== asking) return; G.error = e.message; }
+  G.expBusy = false;
+  G.expStale = false;
+  render();
+}
+function recChanged(wait) {                     // what I said changed: show it at once, ask the engine shortly after
+  asking++;
+  G.expStale = true;
+  clearTimeout(expTimer);
+  expTimer = setTimeout(recExpect, wait || 0);
   render();
 }
 const theirSlots = () => now().menu.map((_, s) => s);
 const canMegaTheirs = s => now().menu[s].some(o => o.choice.mega);
+const keyOf = o => `${o[0]},${o[1]}`;
+const actorOf = o => actors().find(a => same(a, o)) || {name: '?', species: ''};
+const cardOf = key => G.exp && G.exp.cards.find(c => c.key === key);
+function stateAfter(done) {                     // the field as my confirmed cards left it, or null at the turn's start
+  for (let i = done - 1; i >= 0; i--) { const c = cardOf(keyOf(G.rec.order[i])); if (c) return c; }
+  return null;
+}
+const monAt = (card, o) => card && card.mons.find(m => m.side === o[0] && m.slot === o[1]);
+const downed = (card, o) => !!card && (!monAt(card, o) || monAt(card, o).hp <= 0);
+// Where the record stands: which question is next.
+function recStep() {
+  const r = G.rec;
+  if (theirSlots().some(canMegaTheirs) && !r.megaAsked) return {ask: 'mega'};
+  if (!G.exp) return {ask: 'wait'};
+  const before = stateAfter(r.done);
+  if (r.done < r.order.length) {
+    const o = r.order[r.done], flinched = (monAt(before, o) || {}).flinched;
+    const card = cardOf(keyOf(o)), able = card && card.draws.find(d => d.key.startsWith('able|'));
+    if (able && !r.asked[keyOf(o)]) return {ask: 'able', o, draw: able};            // before what it used: could it move?
+    if (able && !able.value) return {ask: 'card', o, card, stuck: true};
+    if (o[0] === 1 && r.theirs[o[1]] == null && !flinched && !downed(before, o) && now().menu[o[1]]) return {ask: 'move', o};
+    return {ask: 'card', o, card};
+  }
+  const won = G.exp.winner != null && !cardOf('end');
+  const left = won ? [] : actors().filter(a => !r.order.some(o => same(a, o)) && !downed(before, [a.side, a.slot]));
+  if (left.length > 1) {                          // the engine's own order, by priority and Speed, is the suggestion
+    const keys = G.exp.cards.map(c => c.key), rank = a => { const i = keys.indexOf(`${a.side},${a.slot}`); return i < 0 ? keys.length : i; };
+    return {ask: 'who', left, guess: [...left].sort((a, b) => rank(a) - rank(b))};
+  }
+  if (left.length === 1) { r.order.push([left[0].side, left[0].slot]); return recStep(); }     // only one can be next
+  if (!r.ended && cardOf('end')) return {ask: 'card', o: null, card: cardOf('end')};
+  return {ask: 'done'};
+}
+function recLog() {                              // the turn so far, a line per action; any of them reopens it
+  const r = G.rec;
+  const lines = r.order.slice(0, r.done).map((o, i) => {
+    const card = cardOf(keyOf(o));
+    const unsaid = o[0] === 1 && r.theirs[o[1]] == null && card && card.draws.some(d => d.key.startsWith('able|') && !d.value);   // its stand-in's name is not what it did
+    return `<button class="rline side${o[0]}" data-act="recopen" data-i="${i}"><b>${i + 1} ${esc(actorOf(o).name)}</b> ${esc(unsaid ? "couldn't move" : card ? card.lines.join(' · ') || 'nothing happened' : "didn't get to move")}</button>`;
+  });
+  if (r.ended && cardOf('end')) lines.push(`<button class="rline" data-act="recopen" data-i="end"><b>End of turn</b> ${esc(cardOf('end').lines.join(' · ') || 'nothing happened')}</button>`);
+  return lines.length ? `<div class="rlines">${lines.join('')}</div>` : '';
+}
+// What theirs used: the move first (a switch is one button each), then, when it matters, at whom.
+function usedButtons(s) {
+  const r = G.rec, menu = now().menu[s], mega = !!r.mega[s], matching = menu.some(o => !!o.choice.mega === mega);
+  const opts = menu.map((o, k) => [o, k]).filter(([o]) => !matching || !!o.choice.mega === mega);
+  const chip = o => moveChip({move: o.view.move, type: o.view.type, cat: o.view.cat, bp: o.view.bp});
+  // options that read the same (Helping Hand, a move on the user) are one choice
+  const alike = list => [...new Map(list.map(x => [`${x[0].view.target}|${x[0].view.target_side}|${x[0].view.pivot}`, x])).values()];
+  const picked = alike(opts.filter(([o]) => o.choice.move && o.choice.move === r.using));
+  if (picked.length) {
+    return `<div class="rtitle">${chip(picked[0][0])}<span>at whom?</span></div><div class="cmd">${picked.map(([o, k]) => {
+      const v = o.view, side = v.target_side == null ? '' : `side${v.target_side}`;
+      return keyed(`<button class="opt ${side}" data-act="recsay" data-s="${s}" data-k="${k}"><!--k-->${v.target_species ? sprite(v.target_species) : ''}<b>${esc(v.target || 'no target')}</b>${v.pivot ? `<span class="sub2">then ${esc(v.pivot)}</span>` : ''}${
+        side ? `<span class="sub2 ${v.target_side ? 'foename' : 'myname'}">${v.target_side ? 'theirs' : 'yours'}</span>` : ''}</button>`);
+    }).join('')}</div>`;
+  }
+  const moves = new Map();
+  for (const [o, k] of opts) {
+    const key = o.choice.move || `switch ${k}`;
+    if (!moves.has(key)) moves.set(key, []);
+    moves.get(key).push([o, k]);
+  }
+  return `<div class="cmd">${[...moves.values()].map(list => {
+    const [o, k] = list[0];
+    if (!o.choice.move) return keyed(`<button class="opt" data-act="recsay" data-s="${s}" data-k="${k}"><!--k--><b>⇄ ${esc(o.view.switch)}</b></button>`);
+    const act = alike(list).length > 1 ? `data-act="recuse" data-move="${esc(o.choice.move)}"` : `data-act="recsay" data-s="${s}" data-k="${k}"`;
+    return keyed(`<button class="opt" ${act}><!--k-->${chip(o)}${o.view.mega ? '<span class="sub2">(Mega)</span>' : ''}</button>`);
+  }).join('')}</div>`;
+}
 function recordPanel() {
   keyN = 0;
   const n = now();
   if (!G.rec) recStart();
-  const r = G.rec, acts = actors();
-  const mine = n.picks.map(slotText).join(' + ');
-  let html = `<h3>${esc(mine)} <span class="tag">locked in</span></h3>`;
-  const needMega = theirSlots().filter(canMegaTheirs);
-  if (needMega.length && !r.megaAsked) {
-    const theirActors = acts.filter(a => a.side === 1);
-    html += `<p class="tag">Before anyone moved: did any of theirs Mega Evolve?</p><div class="cmd">${needMega.map(s => `<button class="opt ${r.mega[s] ? 'sel' : ''}" data-act="recmega" data-s="${s}">${sprite((theirActors[s] || {}).species)}<b>${esc((theirActors[s] || {}).name || '')}</b><span class="sub2">${r.mega[s] ? 'Mega Evolved' : 'did not'}</span></button>`).join('')}</div><div class="lockbar"><button class="btn" data-act="recmegadone">Next</button></div>`;
+  const r = G.rec;
+  if (!G.exp && !G.expBusy && !expTimer) recExpect();
+  let html = `<h3>${esc(n.picks.map(slotText).join(' + '))} <span class="tag">locked in</span></h3>`;
+  const step = recStep(), canUndo = r.order.length || r.megaAsked;
+  if (step.ask === 'mega') {
+    const theirActors = actors().filter(a => a.side === 1);
+    const megaSlots = theirSlots().filter(canMegaTheirs);
+    html += `<p class="tag">Before anyone moved</p><div class="cmd">${megaSlots.map(s => keyed(`<button class="opt side1 ${r.mega[s] ? 'picked' : ''}" data-act="recmega" data-s="${s}"><!--k-->${sprite((theirActors[s] || {}).species)}<b>${r.mega[s] ? '✔ Mega Evolved' : 'Mega Evolve'}</b><span class="sub2">their ${esc((theirActors[s] || {}).name || '')}</span></button>`)).join('')}</div><div class="lockbar"><button class="btn" data-act="recmegadone" data-enter="1">${megaSlots.some(s => r.mega[s]) ? 'Next' : 'No Mega'}</button><span class="tag">Enter</span></div>`;
     return html + unlockBtn();
   }
-  const left = acts.filter(a => !r.order.some(o => same(a, o)));
-  if (left.length) {
-    html += `<p class="tag">Who moved first? Click the Pokémon in the order they moved${r.order.length ? ` (${r.order.map(o => { const a = acts.find(x => same(x, o)); return a ? a.name : ''; }).join(' → ')})` : ''}</p>
-      <div class="cmd">${left.map(a => keyed(`<button class="opt" data-act="recorder" data-side="${a.side}" data-slot="${a.slot}"><!--k-->${sprite(a.species)}<b>${esc(a.name)}</b><span class="sub2">${a.side ? 'theirs' : 'yours'}</span></button>`)).join('')}</div>`;
-    return html + unlockBtn(r.order.length ? 'recundo' : null);
+  if (step.ask === 'wait') return html + '<p class="tag">Working out what the engine has happen…</p>' + unlockBtn();
+  html += recLog();
+  if (step.ask === 'who') {
+    html += `<p class="tag">${r.done ? 'Who moved next?' : 'Who moved first?'}</p><div class="cmd inorder">${step.guess.map((a, i) =>
+      keyed(`<button class="opt side${a.side} ${i ? '' : 'likely'}" data-act="recorder" data-side="${a.side}" data-slot="${a.slot}" ${i ? '' : 'data-enter="1"'}><!--k-->${sprite(a.species)}<b>${esc(a.name)}</b><span class="sub2 ${a.side ? 'foename' : 'myname'}">${a.side ? 'theirs' : 'yours'}</span></button>`)).join('')}</div>`;
+  } else if (step.ask === 'able') {
+    const a = actorOf(step.o), button = (v, text, extra) => keyed(`<button class="opt side${step.o[0]}" data-act="recable" data-v="${v}" ${extra}><!--k--><b>${text}</b></button>`);
+    const yes = step.draw.value;                     // Enter takes the engine's likely answer
+    html += `<p class="tag">Was <b class="${step.o[0] ? 'foename' : 'myname'}">${step.o[0] ? 'their' : 'your'} ${esc(a.name)}</b> able to move?</p><div class="cmd">${button(1, 'It moved', yes ? 'data-enter="1"' : '')}${button(0, "It couldn't move", yes ? '' : 'data-enter="1"')}</div>`;
+  } else if (step.ask === 'move') {
+    html += `<p class="tag">What did <b class="foename">their ${esc(actorOf(step.o).name)}</b> use?</p>${usedButtons(step.o[1])}`;
+  } else if (step.ask === 'card') {
+    const who = step.o && actorOf(step.o);
+    if (step.stuck && step.o[0] === 1 && r.theirs[step.o[1]] == null) step.card = {...step.card, lines: [`${who.name} couldn't move`]};
+    if (!step.card) html += `<p class="tag">${esc(who.name)} didn't get to move.</p>`;
+    else html += cardHtml(r, step.card, step.o ? `${r.done + 1} · <span class="${step.o[0] ? 'foename' : 'myname'}">${step.o[0] ? 'Their' : 'Your'} ${esc(who.name)}</span>` : 'End of turn');
+    html += `<div class="lockbar"><button class="btn" data-act="recnext" data-enter="1" ${G.expStale ? 'disabled' : ''}>Next</button><span class="tag">Enter</span>${
+      step.o && step.o[0] === 1 && r.theirs[step.o[1]] != null ? '<button class="btn ghost sm" data-act="recredo">It used something else</button>' : ''}</div>`;
+  } else {
+    const e = G.exp;
+    html += e.sends.map(q => `<p class="tag">Who did they send in?</p><div class="cmd">${q.options.map(i => keyed(`<button class="opt ${r.sends[q.slot] === i ? 'sel' : ''}" data-act="recsend" data-slot="${q.slot}" data-i="${i}"><!--k--><b>${esc(sendName(i))}</b></button>`)).join('')}</div>`).join('');
+    if (e.first_out.length) {
+      const six = seenSix().filter(m => !m.seen);
+      html += e.first_out.map(() => `<p class="tag">First time out: which of theirs is it?</p><div class="cmd">${six.map(m => keyed(`<button class="opt" data-act="recreveal" data-species="${esc(m.species)}"><!--k-->${sprite(m.species)}<b>${esc(m.name)}</b><span class="sub2">first time out</span></button>`)).join('')}</div>`).join('');
+    }
+    const waiting = e.sends.some(q => r.sends[q.slot] == null);
+    html += `<div class="lockbar"><button class="btn" data-act="recdone" data-enter="1" ${G.busy || G.expStale || waiting ? 'disabled' : ''}>Done</button><span class="tag">${waiting ? 'Say who they sent in first.' : "That's the turn. Check it, then Done."}</span></div>`;
   }
-  const ask = r.order.find(o => o[0] === 1 && r.theirs[o[1]] == null);
-  if (ask) {
-    const s = ask[1], a = acts.find(x => same(x, ask));
-    html += `<p class="tag">What did ${esc(a.name)} use?</p><div class="cmd">${n.menu[s].map((o, k) => [o, k]).filter(([o]) => !!o.choice.mega === !!r.mega[s] || !n.menu[s].some(x => !!x.choice.mega === !!r.mega[s])).map(([o, k]) => keyed(`<button class="opt" data-act="recsay" data-s="${s}" data-k="${k}"><!--k-->${o.view.move ? moveChip({move: o.view.move, type: o.view.type, cat: o.view.cat, bp: o.view.bp}) : ''}<b>${esc(o.view.switch ? `⇄ ${o.view.switch}` : (o.view.target ? `→ ${o.view.target}` : ''))}${o.view.mega ? ' (Mega)' : ''}</b></button>`)).join('')}</div>`;
-    return html + unlockBtn('recundo');
-  }
-  if (!G.exp) { recExpect(); return html + '<p class="tag">Working out what the engine has happen…</p>'; }
-  const e = G.exp;
-  html += `<p class="tag">What the engine has happen. A dashed chip is its assumption, a solid one what you said.</p>`;
-  for (const row of e.order) {
-    const who = actors().find(a => a.side === row.side && a.slot === row.slot) || {name: '?', species: ''};
-    const ref = `p${row.side + 1}:${who.species}`;
-    const mine = e.draws.filter(d => d.user === ref);
-    html += `<div class="rcard"><b>${esc(who.name)}</b> used ${esc(row.move)}${mine.map(d => drawChip(d)).join('')}</div>`;
-  }
-  if (e.sends.length) {
-    html += e.sends.map(q => `<p class="tag">Who did they send in?</p><div class="cmd">${q.options.map(i => `<button class="opt ${r.sends[q.slot] === i ? 'sel' : ''}" data-act="recsend" data-slot="${q.slot}" data-i="${i}"><b>${esc(sendName(i))}</b></button>`).join('')}</div>`).join('');
-  }
-  const firsts = e.first_out;
-  if (firsts.length) {
-    const six = seenSix().filter(m => !m.seen);
-    html += firsts.map(f => `<p class="tag">First time out: which of theirs is it?</p><div class="cmd">${six.map(m => `<button class="opt" data-act="recreveal" data-species="${esc(m.species)}">${sprite(m.species)}<b>${esc(m.name)}</b><span class="sub2">first time out</span></button>`).join('')}</div>`).join('');
-  }
-  html += `<div class="lockbar"><button class="btn" data-act="recdone" ${G.busy ? 'disabled' : ''}>Done</button><span class="tag">That's the turn. Check it, then Done.</span></div>`;
-  return html + unlockBtn('recundo') + (G.error ? `<p class="err">${esc(G.error)}</p>` : '');
+  return html + unlockBtn(canUndo ? 'recundo' : null);
 }
 const sendName = i => { const m = last().board[1][i]; return m && m.name !== '?' ? m.name : 'a Pokémon not seen yet'; };
-const unlockBtn = (undo) => `<div class="cmd">${undo ? `<button class="btn ghost sm" data-act="${undo}">Esc: undo</button>` : ''}<button class="btn ghost sm" data-act="unlock">Change my picks</button></div>${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
-function drawChip(d) {
-  const mark = d.told ? 'told' : 'assumed';
-  if (d.kind === 'chance') return `<span class="chip2 ${mark}" data-act="recflip" data-key="${esc(d.key)}" title="click to flip">${esc(d.text)}: ${d.value ? 'yes' : 'no'}</span>`;
-  if (d.kind === 'pick') return `<span class="chip2 ${mark}">${esc(d.text)}: ${d.options.map(o => `<button class="mini ${d.value === o.slot ? 'on' : ''}" data-act="recaim" data-key="${esc(d.key)}" data-n="${o.slot}">${esc(o.name)}</button>`).join('')}</span>`;
-  if (d.kind === 'hits') return `<span class="chip2 ${mark}">${esc(d.text)}: ${[2, 3, 4, 5].map(n => `<button class="mini ${d.value === n ? 'on' : ''}" data-act="rechits" data-key="${esc(d.key)}" data-n="${n}">${n}</button>`).join('')}</span>`;
-  const rolls = G.rec.rolls[d.key];
-  const sel = rolls ? `<select data-act="recroll" data-key="${esc(d.key)}">${rolls.map(x => `<option value="${x.roll}" ${x.roll === d.value ? 'selected' : ''}>${x.hp}/${x.max} HP left (roll ${x.roll})</option>`).join('')}</select>` : `<button class="mini" data-act="recslider" data-key="${esc(d.key)}">set HP left…</button>`;
-  return `<span class="chip2 ${mark}">${esc(d.text)}: ${d.value} ${sel}</span>`;
+const unlockBtn = (undo) => `<div class="cmd">${undo ? `<button class="btn ghost sm" data-act="${undo}">Esc: back</button>` : ''}<button class="btn ghost sm" data-act="unlock">Change my picks</button></div>${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
+function recUndo() {                             // one step back: the end, then a move said, a Pokémon placed, a card confirmed
+  const r = G.rec, switches = now().mine.filter(c => c.switch != null).length;
+  r.sel = null; r.typed = '';
+  if (r.using) { r.using = null; return; }
+  if (r.more) { r.more = false; return; }
+  if (r.pane > 0) { r.pane--; return; }                        // the pane before, on the same card
+  if (r.ended) { r.ended = false; return; }
+  const o = r.order[r.done];
+  if (o && r.asked[keyOf(o)] && !(o[0] === 1 && r.theirs[o[1]] != null)) { delete r.asked[keyOf(o)]; return; }
+  if (o && o[0] === 1 && r.theirs[o[1]] != null) { r.theirs[o[1]] = null; recChanged(); return; }
+  if (o && r.hand.includes(keyOf(o))) { r.hand = r.hand.filter(k => k !== keyOf(o)); r.order.length = r.done; recChanged(); return; }
+  if (r.done > 0) { if (r.done >= switches) r.order.length = Math.max(r.done, switches); r.done--; return; }
+  r.order.length = switches; r.megaAsked = false;
+}
+// the card on screen, if one is
+function openStep() {
+  return G.game && G.rec && G.exp && now().kind === 'record' ? recStep() : null;
+}
+function openCard() {
+  const step = openStep();
+  return step && step.ask === 'card' ? step : null;
 }
 async function recAct(name, data) {
-  const r = G.rec;
-  if (name === 'recmega') r.mega[data.s] = !r.mega[data.s];
-  else if (name === 'recmegadone') r.megaAsked = true;
-  else if (name === 'recorder') r.order.push([+data.side, +data.slot]);
-  else if (name === 'recsay') { r.theirs[+data.s] = +data.k; G.exp = null; }
-  else if (name === 'recundo') { if (r.order.length > now().mine.filter(c => c.switch != null).length) r.order.pop(); G.exp = null; r.theirs = []; }
-  else if (name === 'recflip') { const d = G.exp.draws.find(x => x.key === data.key); r.told[data.key] = !d.value; G.exp = null; }
-  else if (name === 'rechits' || name === 'recaim') { r.told[data.key] = +data.n; G.exp = null; }
-  else if (name === 'recroll') { r.told[data.key] = +data.value; G.exp = null; }
-  else if (name === 'recsend') { r.sends[+data.slot] = +data.i; G.exp = null; }
-  else if (name === 'recslider') {
-    try { const x = await api('/api/play/expect', recBody({slider: data.key})); r.rolls[data.key] = x.rolls; } catch (e) { G.error = e.message; }
-  } else if (name === 'recreveal') {
+  const r = G.rec, step = openStep();
+  if (name === 'recmega') { r.mega[data.s] = !r.mega[data.s]; recChanged(); return; }
+  if (name === 'recmegadone') r.megaAsked = true;
+  else if (name === 'recorder') { const o = [+data.side, +data.slot]; r.order.push(o); r.hand.push(keyOf(o)); r.sel = null; recChanged(); return; }
+  else if (name === 'recable') { r.told[step.draw.key] = data.v === '1'; r.asked[keyOf(step.o)] = true; recChanged(); return; }
+  else if (name === 'recuse') r.using = data.move;
+  else if (name === 'recsay') { r.using = null; r.theirs[+data.s] = +data.k; recChanged(); return; }
+  else if (name === 'recredo') { r.pane = 0; r.more = false; r.theirs[step.o[1]] = null; delete r.fixes[keyOf(step.o)]; recChanged(); return; }
+  else if (name === 'recnext') {
+    if (G.expStale) return;
+    r.sel = null; r.typed = ''; r.more = false;
+    if (step.card && r.pane < panes(step.card).length - 1) r.pane++;
+    else { r.pane = 0; if (step.o) r.done++; else r.ended = true; }
+  } else if (name === 'recopen') { r.using = null; if (data.i !== 'end') r.done = +data.i; r.ended = false; r.sel = null; r.typed = ''; r.pane = 0; r.more = false; }
+  else if (name === 'recmore') { r.more = !r.more; r.typed = ''; }
+  else if (name === 'recundo') recUndo();
+  else if (name === 'recsel') { if (r.sel === data.ref) return; r.sel = data.ref; r.typed = ''; }
+  else if (name === 'recsend') { r.sends[+data.slot] = +data.i; recChanged(); return; }
+  else if (name === 'recreveal') {
     try { apply(await api('/api/play/reveal', {species: data.species})); G.rec = null; G.exp = null; } catch (e) { G.error = e.message; }
-  }
+  } else if (step && step.ask === 'card' && step.card && edit(r, step.card, name, data)) { recChanged(150); return; }
   render();
+}
+function recKey(e) {                             // true when the key was the record's
+  if (!G.game || !G.rec || now().kind !== 'record') return false;
+  const enter = $('#choose [data-enter]');
+  if (e.key === 'Enter') { e.preventDefault(); if (enter && !enter.disabled) enter.click(); return true; }
+  const step = openCard();
+  if (step && step.card) {
+    const did = cardKey(G.rec, step.card, e);
+    if (did) { e.preventDefault(); if (did === 'look') render(); else recChanged(did === 'edit' ? 250 : 0); return true; }
+  }
+  if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); recAct('recundo', {}); return true; }
+  if (e.key === 'm' || e.key === 'M') { const b = $('#choose [data-act="recmega"]'); if (b) b.click(); return true; }
+  if (/^[1-9]$/.test(e.key)) { const b = [...document.querySelectorAll('#choose .opt')][+e.key - 1]; if (b) b.click(); return true; }
+  return true;
 }
 async function recDone() {
   G.busy = 'Playing'; G.error = ''; render();
@@ -693,8 +815,9 @@ const act = {
   opp({v}) { G.real = v === '1'; try { localStorage.setItem('newPageReal', v); } catch (e) { /* no storage */ } render(); },
   leadpick({i}) { const k = G.leads.indexOf(+i); if (k >= 0) G.leads.splice(k, 1); else if (G.leads.length < 2) G.leads.push(+i); render(); },
   recmega: d => recAct('recmega', d), recmegadone: d => recAct('recmegadone', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
-  recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), rechits: d => recAct('rechits', d), recsend: d => recAct('recsend', d),
-  recslider: d => recAct('recslider', d), recaim: d => recAct('recaim', d), recreveal: d => recAct('recreveal', d), recdone: recDone, mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
+  recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), recsend: d => recAct('recsend', d),
+  recreveal: d => recAct('recreveal', d), recdone: recDone, recnext: d => recAct('recnext', d), recopen: d => recAct('recopen', d), recredo: d => recAct('recredo', d),
+  recsel: d => recAct('recsel', d), recable: d => recAct('recable', d), recuse: d => recAct('recuse', d), recstatus: d => recAct('recstatus', d), recconfused: d => recAct('recconfused', d), recitem: d => recAct('recitem', d), recboost: d => recAct('recboost', d), mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
   mega({s}) { G.mega[+s] = !G.mega[+s]; render(); },
   tab({s, v}) { G.tab[+s] = v; render(); },
   move({gi}) { pickMove(current(), +gi); },
@@ -721,12 +844,13 @@ document.addEventListener('click', e => {
   if (card && !G.busy && card.dataset.s === '0') toggleBring(+card.dataset.i);
 });
 addEventListener('keydown', e => {
-  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ((/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== 'range') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!G.game) {
     if (/^[1-6]$/.test(e.key) && +e.key <= D.team.sets.length) toggleBring(+e.key - 1);
     else if (e.key === 'Enter' && G.bring.length === 4 && !G.busy && !D.team.problems.length) begin();
     return;
   }
+  if (recKey(e)) return;                       // while I record, the arrows and letters belong to the card
   if (player && playerKey(player, e)) return;
   const k = e.key.toLowerCase();
   if (now().kind === 'over') { if (e.key === 'Enter') again(); return; }
@@ -738,9 +862,17 @@ addEventListener('keydown', e => {
   else if (k === 's') { const s = current(); if (s != null) { G.tab[s] = 'switch'; G.step = null; render(); } }
   else if (k === 'm') { const s = current(); if (s != null && canMega(s)) { G.mega[s] = !G.mega[s]; render(); } }
 });
-document.addEventListener('change', e => {
-  const el = e.target.closest('select[data-act="recroll"]');
-  if (el) recAct('recroll', {key: el.dataset.key, value: el.value});
+document.addEventListener('change', e => {            // an HP bar let go
+  const el = e.target.closest('input.hpr'), step = el && openCard();
+  if (!step) return;
+  el.blur();
+  G.rec.sel = el.dataset.ref; G.rec.typed = '';
+  setHp(G.rec, step.card, el.dataset.ref, +el.value);
+  recChanged();
+});
+document.addEventListener('input', e => {             // and while it is dragged, its number follows
+  const el = e.target.closest('input.hpr');
+  if (el) el.nextElementSibling.textContent = el.max === '100' ? `${el.value}%` : `${el.value}/${el.max}`;
 });
 addEventListener('resize', () => { if (player && player.relayout) player.relayout(); });
 

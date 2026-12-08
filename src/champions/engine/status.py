@@ -87,6 +87,34 @@ def before_move(battle, mon, move):
     return None
 
 
+HINDERS = ("slp", "frz", "par")          # the statuses that can stop a move
+
+
+def likely_able(mon):
+    """Would `mon` move, if nobody says? Sleep and freeze hold until their last turn; paralysis and confusion rarely stop."""
+    if mon.status == "slp":
+        return mon.status_turns <= 1
+    if mon.status == "frz":
+        return mon.status_turns + 1 >= FREEZE_MAX_TURNS
+    return True
+
+
+def told_move(battle, mon, able):
+    """`before_move` when the answer is known (a real game): able to move wakes or thaws it; not able counts the turn.
+    Returns why it can't act, or None (also when confusion alone is what stopped it)."""
+    if mon.status in ("slp", "frz") and able:
+        mon.cure_status()
+    elif mon.status == "slp":
+        mon.status_turns = max(1, mon.status_turns - 1)
+        return "asleep"
+    elif mon.status == "frz":
+        mon.status_turns += 1
+        return "frozen"
+    elif mon.status == "par" and not able:
+        return "paralyzed"
+    return None
+
+
 def residual_damage(mon):
     """HP lost to burn, poison or Toxic at end of turn (0 if none). Toxic grows by 1/16 each turn."""
     if mon.ability == "magicguard":

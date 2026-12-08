@@ -6,7 +6,7 @@ Effect keys: first_turn_only, volatile, target_boost, trap, status, rest, cure_t
 drain [n, d], protect (True | kingsshield | spikyshield | banefulbunker | endure | wideguard | quickguard), crit_stage, trick_room, weather (sun|rain|sand|snow), terrain (electric|grassy|misty|psychic),
 weather_heal, weather_ball, weather_accuracy {weather: True | percent}, side_condition (reflect|lightscreen|auroraveil|tailwind),
 break_screens, redirect (followme|ragepowder), pivot (True | "baton" | "shed"), force_switch, substitute, shed_tail,
-knock_off (1.5x against an item that can be lost, then takes it), weight_power (Low Kick), stage_power (Power Trip), terrain_spread (a terrain that makes the move hit both foes with 1.5x), trick, roost, secondary status_one_of [statuses] (one picked evenly), ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power}.
+knock_off (1.5x against an item that can be lost, then takes it), super_vs (a type it is super effective on), terrain_priority (+1 on that terrain), needs_attack (Sucker Punch), helping_hand, fallen_power (Last Respects), a secondary with `self` boosts the user, weight_power (Low Kick), stage_power (Power Trip), terrain_spread (a terrain that makes the move hit both foes with 1.5x), trick, roost, secondary status_one_of [statuses] (one picked evenly), ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power}.
 """
 from __future__ import annotations
 
@@ -211,6 +211,16 @@ MOVES = {
     "coaching": {"target_boost": {"atk": 1, "def": 1}},
     "roost": {"roost": True},
     "direclaw": {"secondary": [{"chance": 30, "status_one_of": ["psn", "par", "slp"]}]},
+    # the moves of the two tournament teams of 2026-12-07 (spec 023): the main games' rules, not yet checked in Champions
+    "swordsdance": {"target_boost": {"atk": 2}},
+    "ancientpower": {"secondary": [{"chance": 10, "self": True, "boost": {"atk": 1, "def": 1, "spa": 1, "spd": 1, "spe": 1}}]},
+    "freezedry": {"super_vs": "water", "secondary": [{"chance": 10, "status": "frz"}]},
+    "grassyglide": {"terrain_priority": "grassy"},
+    "suckerpunch": {"needs_attack": True},
+    "helpinghand": {"helping_hand": True},
+    "throatchop": {"secondary": [{"chance": 100, "volatile": "throatchop"}]},
+    "psychicnoise": {"secondary": [{"chance": 100, "volatile": "healblock"}]},
+    "lastrespects": {"fallen_power": True},
     # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
     "electroshot": {"charge": {"boost": {"spa": 1}, "skip": "rain"}},
     "meteorbeam": {"charge": {"boost": {"spa": 1}}},
@@ -239,7 +249,7 @@ MODELED_ABILITIES = {
     "eelevate", "regenerator", "contrary", "defiant", "competitive", "solarpower",
     "magicbounce", "trace", "moldbreaker", "healer", "prankster", "thermalexchange", "sheerforce", "berserk", "fairyaura",
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout",
-    "roughskin", "rockhead", "mirrorarmor", "unburden",
+    "roughskin", "rockhead", "mirrorarmor", "unburden", "flamebody", "solidrock", "armortail",
 }
 
 

@@ -227,6 +227,17 @@ class TellingRng(Rng):
                            "text": self.TEXT.get(base, base) + (f" ({label.split(':', 1)[1]})" if ":" in label else ""),
                            "value": value, "told": key in self.told, **extra})
 
+    def ask(self, key, text, likely, user):
+        """A yes or no the record answers that is no die of the engine's: could it move, did Sucker Punch work (spec 023)."""
+        value = bool(self.told.get(key, likely))
+        self.draws.append({"key": key, "user": user, "target": None, "kind": "chance", "text": text,
+                           "value": value, "told": key in self.told})
+        return value
+
+    def able(self, mon, likely):
+        """Was `mon`, asleep, frozen, paralyzed or confused, able to move? Asked once, instead of those dice."""
+        return self.ask(f"able|{mon.ref}", "Able to move?", likely, mon.ref)
+
     def chance(self, pct, label="chance"):
         if pct >= 100:
             return True

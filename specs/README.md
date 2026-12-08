@@ -36,6 +36,7 @@ updates its row here. The spec itself keeps the one sentence that says why.
 | The opponent | vs MCTS; the browser keeps the last choice. | Play as before unless I say it's a real game. | [021](021-real-game.md) |
 | What a real game's record assumes | A chance I don't tell goes its likely way (50% or more happens), a damage roll is 93 and a 2–5 hit move hits 3 times. | The owner, 2026-12-04, chose the engine replaying the record, with anything not entered going the likely way. | [021](021-real-game.md) |
 | Where a charge pending at the search's root is aimed | Drawn at random among the foes' slots, each iteration, when two foes stand. | The aim was chosen by the other side, unseen; there's nothing better to go on. | [022](022-hidden-charge-aim.md) |
+| What a real game's card starts with | The engine's own outcome; anything on it can be set. | The owner, 2026-12-07: "set anything". | [023](023-real-game-cards.md) |
 
 ## Order
 
@@ -66,6 +67,7 @@ place, and 019 removes the explorer.
 | [020](020-saved-games.md) | Every game I play is saved, and a report lists where MCTS was surprised | 016–018 |
 | [021](021-real-game.md) | A real game: after I lock in, I say what happened, in the order it happened | 013, 018–020 |
 | [022](022-hidden-charge-aim.md) | Nobody sees where a charge is aimed: not MCTS, and not my record of a real game | 006, 016, 019, 021 |
+| [023](023-real-game-cards.md) | A real game, one move at a time: who moved, what it used, and what I saw | 021 |
 
 ## Template
 

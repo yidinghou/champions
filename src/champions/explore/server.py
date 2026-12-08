@@ -13,7 +13,7 @@ STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/javascript", "board.js": "text/javascript", "draft.js": "text/javascript",
          "usage.js": "text/javascript", "pose.js": "text/javascript", "weather.js": "text/javascript",
          "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
-         "new.js": "text/javascript", "new.css": "text/css"}
+         "new.js": "text/javascript", "new.css": "text/css", "card.js": "text/javascript"}
 BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
 MAX_BODY = 20_000_000               # a request can carry a rating's markdown
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")

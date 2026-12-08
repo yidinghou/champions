@@ -166,6 +166,98 @@ class Flow(unittest.TestCase):
         self.s.leads({"leads": [0, 1]})
         self.assertIn("real", self.s.view(0))
 
+    def _locked(self):
+        self.s = real_game()
+        self.s.leads({"leads": [0, 1]})
+        lock(self.s)
+        return self.s.expect({"theirs": [0, 0]})
+
+    def test_each_action_has_a_card_and_the_turn_has_one_for_its_end(self):
+        reply = self._locked()
+        keys = [c["key"] for c in reply["cards"]]
+        self.assertEqual(keys, [f"{r['side']},{r['slot']}" for r in reply["order"]] + ["end"])
+        self.assertEqual([(m["side"], m["slot"]) for m in reply["cards"][0]["mons"]], [(0, 0), (0, 1), (1, 0), (1, 1)])
+
+    def test_a_card_marks_only_what_its_move_can_have_done(self):
+        reply = self._locked()
+        card = next(c for c in reply["cards"] if any("used Flamethrower" in line for line in c["lines"]) and c["key"][0] == "1")
+        hurt = [m for m in card["mons"] if m["hurt"]]
+        self.assertEqual(len(hurt), 1)
+        self.assertEqual(hurt[0]["can"], {"status": ["brn"], "stats": {}, "confused": False, "item": False})
+        for m in card["mons"]:
+            if m is not hurt[0]:
+                self.assertEqual(m["can"], {"status": [], "stats": {}, "confused": False, "item": False})
+
+    def test_what_i_saw_replaces_what_the_engine_had_from_that_card_on(self):
+        reply = self._locked()
+        first = reply["cards"][0]["key"]
+        fix = {"1:0": {"hp": 7, "status": "brn", "boosts": {"atk": -2}, "confused": True}, "0:1": {"item": False}}
+        again = self.s.expect({"theirs": [0, 0], "fixes": {first: fix}})
+        mons = {m["ref"]: m for m in again["cards"][0]["mons"]}
+        foe = mons["1:0"]
+        self.assertEqual((foe["hp"], foe["status"], foe["boosts"]["atk"], foe["confused"]), (7, "brn", -2, True))
+        self.assertNotEqual(foe["engine"]["hp"], 7)
+        self.assertIsNone(mons["0:1"]["item"])
+        later = {m["ref"]: m for m in again["cards"][1]["mons"]}
+        self.assertEqual(later["1:0"]["was"]["hp"], 7)
+
+    def test_a_pokemon_i_say_fainted_does_not_move_and_one_i_say_survived_does(self):
+        reply = self._locked()
+        first, second = reply["cards"][0]["key"], reply["cards"][1]["key"]
+        side, slot = (int(x) for x in second.split(","))
+        ref = next(m["ref"] for m in reply["cards"][0]["mons"] if (m["side"], m["slot"]) == (side, slot))
+        down = self.s.expect({"theirs": [0, 0], "fixes": {first: {ref: {"hp": 0}}}})
+        self.assertNotIn(second, [c["key"] for c in down["cards"]])
+        up = self.s.expect({"theirs": [0, 0], "fixes": {first: {ref: {"hp": 1}}}})
+        self.assertIn(second, [c["key"] for c in up["cards"]])
+
+    def test_a_berry_my_number_sets_off_is_used_on_that_card_and_my_number_stands(self):
+        reply = self._locked()
+        first = reply["cards"][0]["key"]
+        farigiraf = next(m for m in reply["cards"][0]["mons"] if m["species"] == "farigiraf")
+        self.assertEqual(farigiraf["item"], "sitrusberry")
+        again = self.s.expect({"theirs": [0, 0], "fixes": {first: {farigiraf["ref"]: {"hp": 40}}}})
+        after = next(m for m in again["cards"][0]["mons"] if m["ref"] == farigiraf["ref"])
+        self.assertEqual((after["hp"], after["item"]), (40, None))
+
+    def test_corrections_are_saved_and_replay_to_the_same_end(self):
+        reply = self._locked()
+        self.s.record({"theirs": [0, 0], "fixes": {reply["cards"][0]["key"]: {"1:0": {"hp": 7}}, "end": {"0:0": {"status": "par"}}}})
+        state = self.s.game.snaps[-1]
+        self.assertEqual([r["state"] for r, _ in play.replay(self.s.game.record)], [state])
+
+    def test_a_bad_correction_is_refused_in_words(self):
+        self._locked()
+        for bad in ({"9,9": {}}, {"end": {"3:0": {"hp": 1}}}, {"end": {"1:0": {"hp": -1}}}, {"end": {"1:0": {"status": "sad"}}},
+                    {"end": {"1:0": {"boosts": {"atk": 9}}}}, {"end": {"1:0": {"item": "leftovers"}}}):
+            with self.assertRaisesRegex(api.ApiError, "a correction"):
+                self.s.expect({"theirs": [0, 0], "fixes": bad})
+
+    def test_a_sleeping_pokemon_is_asked_whether_it_could_move(self):
+        reply = self._locked()
+        first, second = reply["cards"][0]["key"], reply["cards"][1]["key"]
+        side, slot = (int(x) for x in second.split(","))
+        ref = next(m["ref"] for m in reply["cards"][0]["mons"] if (m["side"], m["slot"]) == (side, slot))
+        asleep = {"theirs": [0, 0], "fixes": {first: {ref: {"status": "slp"}}}}
+        card = next(c for c in self.s.expect(asleep)["cards"] if c["key"] == second)
+        ask = next(d for d in card["draws"] if d["key"].startswith("able|"))
+        self.assertFalse(ask["value"])
+        woke = self.s.expect({**asleep, "told": {ask["key"]: True}})
+        card = next(c for c in woke["cards"] if c["key"] == second)
+        self.assertIsNone(next(m for m in card["mons"] if m["ref"] == ref)["status"])
+
+    def test_a_hit_i_say_was_survived_still_does_what_it_does(self):
+        from champions.engine import told as marks
+        from champions.engine.actions import Move
+        from champions.engine.replay import restore
+        self._locked()
+        battle = restore(self.s.game.snaps[-1])
+        engine = marks.snapshot(battle)
+        engine["1:1"]["hp"] = 0
+        battle.sides[1].team[1].hp = 0
+        marks.survived(battle, Move(0, 0, "zapcannon", (1, 1)), engine, {"1:1": {"hp": 5}})
+        self.assertEqual((battle.sides[1].team[1].hp, battle.sides[1].team[1].status), (5, "par"))
+
 
 if __name__ == "__main__":
     unittest.main()

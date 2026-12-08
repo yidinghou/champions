@@ -2,11 +2,14 @@
 the engine replays that, forced. This is the server's half: what is asked, and what the engine makes of what I said."""
 from __future__ import annotations
 
-from ..engine import arena
+from ..engine import arena, labels
+from ..engine import told as told_marks
 from ..engine.actions import Move, Switch, from_dict
 from ..engine.effects_table import move_effects
 from ..engine.replay import restore
 from ..engine.rng import TellingRng
+from ..engine.teams import moves_data
+from ..engine.turn import move_priority
 from ..solver.actions import refusal, slot_choices
 from . import api, cases
 
@@ -54,7 +57,109 @@ def play_recorded(battle, turn, seed):
         return api.play(battle, choices, seed, hold=0)
     return api.play(battle, choices, seed, hold=0, rng=TellingRng(told["told"]),
                     order=[tuple(o) for o in told["order"]] or None,
-                    sends={int(k): v for k, v in told["sends"].items()})
+                    sends={int(k): v for k, v in told["sends"].items()}, fixes=told.get("fixes", {}))
+
+
+CARD_FIELDS = ("hp", "status", "boosts", "item", "confused")
+
+
+def _fixes(battle, said):
+    """My corrections from a record body, checked: {action key: {"side:index": fields}}, or an ApiError in words."""
+    def bad(what):
+        raise api.ApiError(f"a correction {what}")
+
+    def whole(v, low, high):
+        return isinstance(v, int) and not isinstance(v, bool) and low <= v <= high
+
+    said = said or {}
+    if not isinstance(said, dict):
+        bad("is a map from an action to the Pokémon it changed")
+    refs = {f"{s}:{i}": m for s, side in enumerate(battle.sides) for i, m in enumerate(side.team)}
+    for key, fix in said.items():
+        if key != "end" and key not in ("0,0", "0,1", "1,0", "1,1"):
+            bad(f"belongs to an action, not '{key}'")
+        if not isinstance(fix, dict):
+            bad("is a map from a Pokémon to what it shows")
+        for ref, f in fix.items():
+            if ref not in refs or not isinstance(f, dict):
+                bad(f"names a Pokémon in the game, not '{ref}'")
+            for name, v in f.items():
+                if name == "hp" and whole(v, 0, 10 ** 4):
+                    continue
+                if name == "status" and (v is None or v in told_marks.STATUSES):
+                    continue
+                if name == "boosts" and isinstance(v, dict) and all(k in told_marks.STATS and whole(n, -6, 6) for k, n in v.items()):
+                    continue
+                if name == "item" and v is False:
+                    continue
+                if name == "confused" and isinstance(v, bool):
+                    continue
+                bad(f"can't set {name} to {v!r}")
+    return said
+
+
+def _can(card, mons):
+    """Mark each Pokémon on a card with what this action can have done to it: `hurt` (its HP is worth asking about) and
+    `can` {status [], stats {stat: stages}, confused, item}: the move's own effects on those it reached, and whatever did
+    change."""
+    by_ref = {f"p{int(k[0]) + 1}:{v['species']}": k for k, v in card["after"].items()}
+    used = next(((by_ref.get(mon), move) for kind, mon, move in card["marks"] if kind == "move"), None)
+    user, move = used or (None, None)
+    reached = {by_ref.get(mon) for kind, mon, _ in card["marks"] if kind == "hit"}
+    reached -= {by_ref.get(mon) for kind, mon, _ in card["marks"] if kind in ("missed", "protected", "immune")}
+    fx = move_effects(move) if move else {}
+    damaging = bool(move) and moves_data()[move]["category"] != "Status"
+    secondary = [x for x in fx.get("secondary", []) if not x.get("self")]
+    statuses = [x["status"] for x in secondary if "status" in x] + [s for x in secondary for s in x.get("status_one_of", [])]
+    statuses += [fx["status"]] if fx.get("status") else []
+    drops = dict(fx.get("target_boost", {}))
+    for x in secondary:
+        drops.update(x.get("boost", {}))
+    confuses = fx.get("volatile") == "confusion" or any(x.get("volatile") == "confusion" for x in secondary)
+    for m in mons:
+        ref, was = m["ref"], m["was"]
+        hit, own = ref in reached and ref != user, ref == user
+        can = {"status": list(statuses) if hit else [], "stats": dict(drops) if hit else {},
+               "confused": hit and confuses, "item": hit and bool(fx.get("knock_off")) and bool(was["item"])}
+        if own:
+            can["stats"].update(fx.get("self_drop", {}))
+        for seen in (m["engine"], m):                                   # what the engine had change, and what I set
+            if seen["status"] != was["status"] and (seen["status"] or was["status"]) not in can["status"]:
+                can["status"].append(seen["status"] or was["status"])
+            for stat, n in seen["boosts"].items():
+                if n != was["boosts"][stat]:
+                    can["stats"][stat] = n - was["boosts"][stat]
+            can["confused"] = can["confused"] or seen["confused"] != was["confused"]
+            can["item"] = can["item"] or (bool(was["item"]) and not seen["item"])
+        if own and any(k.startswith("able|") for k in card["draws"]):          # waking to move was already answered
+            can["status"] = [s for s in can["status"] if not (s in ("slp", "frz") and not m["status"])]
+        if not m["hp"]:                                  # nothing more happens to one that fainted
+            can = {"status": [], "stats": {}, "confused": False, "item": False}
+        m["can"] = can
+        m["hurt"] = (hit and damaging) or m["engine"]["hp"] != was["hp"] or m["hp"] != was["hp"]
+
+
+def _stand_in(battle, options):
+    """What an unsaid move of theirs plays as: one of normal priority, so the order the engine suggests goes by Speed."""
+    for c in options:
+        if isinstance(c, Move) and not c.mega and not starts_charge(battle, c) and moves_data()[c.move]["category"] != "Status" \
+                and move_priority(battle, battle.mon(c.side, c.slot), c.move) == 0:
+            return c
+    return options[0]
+
+
+def _after(card, draw):
+    """A die that belongs with an action's after effects says what it does (`after`) and to whom (`on`)."""
+    base = draw["key"].split("|")[0].split(":")[0]
+    move = next((m for kind, _, m in card["marks"] if kind == "move"), None)
+    effects = move_effects(move).get("secondary", []) if move else []
+    if base == "flamebody":
+        return {**draw, "after": "Burned by Flame Body", "on": draw["user"], "instead": "status"}
+    if base == "secondary" and any(x.get("self") for x in effects):
+        return {**draw, "after": "All stats +1", "on": draw["user"], "instead": "stats"}
+    if base == "secondary" and any(x.get("volatile") == "flinch" for x in effects):
+        return {**draw, "after": "Flinched", "on": draw["target"]}
+    return draw
 
 
 def starts_charge(battle, choice):
@@ -198,7 +303,7 @@ class RealMixin:
         for s, k in enumerate(said):
             options = per[s]
             if k is None or not isinstance(k, int) or isinstance(k, bool) or not 0 <= k < len(menu[s]):
-                theirs.append(options[0])                        # a move of theirs not said plays as a stand-in
+                theirs.append(_stand_in(battle, options))        # a move of theirs not said plays as a stand-in
                 continue
             choice = from_dict(menu[s][k]["choice"])
             if isinstance(choice, Move) and mega.get(str(s)):
@@ -212,7 +317,7 @@ class RealMixin:
                 raise api.ApiError(f"{key}: an aim is told as my slot, 0 or 1")
         order = [tuple(o) for o in request.get("order") or []]
         sends = {int(k): v for k, v in (request.get("sends") or {}).items()}
-        return battle, theirs, told, order, sends
+        return battle, theirs, told, order, sends, _fixes(battle, request.get("fixes"))
 
     def _aims(self, battle, theirs, told):
         """The aim of each release of theirs with two of mine to choose from: the choice's target and the charge's own are set to
@@ -235,28 +340,61 @@ class RealMixin:
 
     def _run(self, request):
         g = self.game
-        battle, theirs, told, order, sends = self._said(request)
+        battle, theirs, told, order, sends, fixes = self._said(request)
         aims = self._aims(battle, theirs, told)
         rng = TellingRng({k: v for k, v in told.items() if not k.startswith("aim|")})
         seed = self._turn_seed(g.seed, battle.turn + 1)
         try:
-            reply = api.play(battle, list(g.pending) + theirs, seed, hold=0, rng=rng, order=order or None, sends=sends)
+            reply = api.play(battle, list(g.pending) + theirs, seed, hold=0, rng=rng, order=order or None, sends=sends,
+                             fixes=fixes)
         except ValueError as e:
             raise api.ApiError(str(e)) from None
         rng.draws[:0] = aims
-        return battle, theirs, rng, order, sends, reply
+        return battle, theirs, rng, order, sends, fixes, reply
 
     def expect(self, request):
         """The turn as said so far, without playing it: what the engine has happen, in the order it happens."""
         g = self.game
-        battle, theirs, rng, order, sends, reply = self._run(request)
+        battle, theirs, rng, order, sends, _, reply = self._run(request)
         slot_of = lambda side, idx: reply["before"][side][idx].get("slot")
         acted = [{"side": s["user"][0], "mon": s["user"][1], "slot": slot_of(*s["user"]), "move": s["move"]["move"]}
                  for s in reply["steps"] if s.get("k") == "move"]
         rolls = self._rolls(request, rng)
         return {"order": acted, "draws": rng.draws, "rolls": rolls, "steps": reply["steps"], "before": reply["before"],
                 "arena_before": reply["arena_before"], "board": masked(reply["after"], g.unseen), "log": reply["log"],
-                "winner": reply["winner"], "sends": reply.get("sends", []), "first_out": self._first_out(battle, reply)}
+                "winner": reply["winner"], "sends": reply.get("sends", []), "first_out": self._first_out(battle, reply),
+                "cards": [self._card(c, rng) for c in reply["cards"]]}
+
+    def _card(self, card, rng):
+        """One action's card: its draws, its log lines and the field's Pokémon as it left them. `was` is before the action,
+        `engine` what the engine had before my corrections; a guess of theirs not seen yet is '?'."""
+        from .play import species_name
+        unseen = self.game.unseen
+        draws = [d for d in rng.draws if d["key"] in card["draws"]]
+        choice = card["choice"]
+        if choice is not None and choice.side == 1:                      # the aim of a release is asked on its card
+            draws = [d for d in rng.draws if d["key"] == f"aim|{choice.slot}"] + draws
+        mons, hidden = [], []
+        for ref, now in card["after"].items():
+            side, idx = (int(x) for x in ref.split(":"))
+            was = card["before"][ref]
+            if now["slot"] is None:                                      # on the bench, or switched out by this action
+                continue
+            guess = side == 1 and idx in unseen
+            if guess:
+                hidden.append(species_name(now["species"]))
+            engine = card["engine"][ref]
+            mons.append({**now, "ref": ref, "side": side, "name": "?" if guess else species_name(now["species"]),
+                         "species": "?" if guess else now["species"], "item": None if guess else now["item"],
+                         "was": {k: was[k] for k in CARD_FIELDS},
+                         "engine": {k: engine[k] for k in CARD_FIELDS}})
+        _can(card, mons)
+        draws = [_after(card, d) for d in draws]
+        lines = card["lines"]
+        for name in hidden:
+            lines = [line.replace(name, "?") for line in lines]
+        return {"key": card["key"], "draws": draws, "lines": lines, "confused": labels.EFFECT_NAMES["confusion"],
+                "mons": sorted(mons, key=lambda m: (m["side"], m["slot"]))}
 
     def _rolls(self, request, rng):
         """For the damage roll the page asks about (`slider`: its key), what each of the 16 rolls leaves its target with: the
@@ -268,7 +406,7 @@ class RealMixin:
         out = []
         for roll in range(85, 101):
             told = {**(request.get("told") or {}), key: roll}
-            _, _, run, _, _, reply = self._run({**request, "told": told, "slider": None})
+            *_, reply = self._run({**request, "told": told, "slider": None})
             after = restore(reply["state"])
             mon = next((m for side in after.sides for m in side.team if m.ref == draw["target"]), None)
             out.append({"roll": roll, "hp": mon.hp if mon else None, "max": mon.max_hp if mon else None})
@@ -294,7 +432,7 @@ class RealMixin:
     def record(self, request):
         """Done: the turn is played as said, and the next one opens."""
         g = self.game
-        battle, theirs, rng, order, sends, reply = self._run(request)
+        battle, theirs, rng, order, sends, fixes, reply = self._run(request)
         entry = g.entry
         from .play import _view, turn_seed
         running = entry["search"]
@@ -319,7 +457,7 @@ class RealMixin:
                                   "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
                                   "hints": list(entry["hinted"]),
                                   "real": {"told": rng.told, "order": [list(o) for o in order], "sends": {str(k): v for k, v in sends.items()},
-                                           "unseen": sorted(g.unseen)}})
+                                           "unseen": sorted(g.unseen), "fixes": fixes}})
         g.analysis.append(self._analysis(entry, result, running, mine, theirs, col if col is not None else 0, reveal, node))
         at = len(g.nodes)
         g.nodes.append(node)

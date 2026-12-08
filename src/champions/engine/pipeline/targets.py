@@ -19,3 +19,11 @@ def resolve(ctx):
         b.log_event("fail", mon=user.ref, move=ctx.move_id, reason="no_target")
         return ctx.stop()
     ctx.spread = ctx.move["target"] in SPREAD and len(ctx.targets) > 1
+    if ctx.effects.get("needs_attack"):
+        works = decisions.about_to_attack(b, ctx.targets[0])
+        ask = getattr(b.rng, "ask", None)                       # a real game says whether it worked (spec 023)
+        if ask:
+            works = ask(f"works|{user.ref}", "It worked?", works, user.ref)
+        if not works:
+            b.log_event("fail", mon=user.ref, move=ctx.move_id, reason="target_not_attacking")
+            ctx.stop()

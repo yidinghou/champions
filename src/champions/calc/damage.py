@@ -2,7 +2,7 @@
 
 Weather (Sun/Rain damage, Sand Sp. Def for Rock, Snow Def for Ice) and terrain (base power) are modeled.
 Items (type boosts, Muscle Band, Wise Glasses, Life Orb, Expert Belt, Light Ball, resist berries) are in items.py.
-Stubbed to 1.0 for now (TODO S1): screens, abilities (except Guts), Helping Hand.
+Stubbed to 1.0 for now (TODO S1): screens, abilities (except Guts).
 """
 from __future__ import annotations
 
@@ -43,6 +43,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
         chain = items.chain(chain, items.base_power_mod(attacker, move))
         chain = items.chain(chain, abilities.base_power_mod(attacker, move, fairy_aura))
         chain = items.chain(chain, hit_mod)                # Parental Bond's second hit
+        if "helpinghand" in getattr(attacker, "volatiles", ()):
+            chain = items.chain(chain, 6144)
     if move.get("bp_mod"):
         chain = items.chain(chain, move["bp_mod"])         # Knock Off's x1.5, Expanding Force's x1.5
     if chain != 4096:
@@ -67,7 +69,7 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     guts = attacker.ability == "guts" and attacker.status and not special
     if guts:
         a = a * 3 // 2
-    eff = 1.0 if move["type"] is None else effectiveness(move["type"], defender.types, ignore_immunity_to)
+    eff = 1.0 if move["type"] is None else effectiveness(move["type"], defender.types, ignore_immunity_to, move.get("super_vs"))
     if eff == 0:
         return 0
     dmg = (2 * LEVEL // 5 + 2) * bp * a // d // 50 + 2

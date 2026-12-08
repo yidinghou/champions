@@ -24,3 +24,13 @@ def add_volatile(battle, ctx):
 def trap(battle, ctx):
     cfg = ctx.effects["trap"]
     volatiles.trap(battle, ctx.current, ctx.user, ctx.move_id, cfg["turns"], cfg["dmg"])
+
+
+@on("on_hit", "effect:helping_hand")
+def helping_hand(battle, ctx):
+    target = ctx.current
+    if target.ref in battle.arena.get("moved", ()):
+        battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason="too_late")
+        ctx.failed = True
+    elif "helpinghand" not in target.volatiles:
+        target.add_volatile("helpinghand")

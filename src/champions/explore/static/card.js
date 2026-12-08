@@ -1,0 +1,214 @@
+// A real game's card for one action (spec 023), in up to three panes: before (did it happen), damage (the HP left), and
+// after (its effects). Each pane holds only what this move can have done; "Something else" sets anything. It works out no
+// battle rule: the server's card says who was hurt and what applies, and what I change is kept in `rec.fixes`.
+import {esc, sprite} from './chips.js';
+
+const STATUS = [['brn', 'b', 'Burn'], ['par', 'p', 'Paralysis'], ['slp', 's', 'Sleep'], ['frz', 'f', 'Freeze'], ['psn', 'o', 'Poison'], ['tox', 'x', 'Toxic']];
+const STATS = [['atk', 'q', 'Atk'], ['def', 'w', 'Def'], ['spa', 'e', 'SpA'], ['spd', 'r', 'SpD'], ['spe', 't', 'Spe']];
+const PANES = {before: 'Did it happen?', damage: 'Damage', after: 'After effects', none: '', all: 'Something else'};
+const nameOfStatus = id => (STATUS.find(s => s[0] === id) || [])[2] || id;
+const nameOfStat = id => (STATS.find(s => s[0] === id) || [])[2] || id;
+const signed = n => (n > 0 ? `+${n}` : `−${-n}`);
+
+// Their HP is a percentage, as the game shows it; mine is the number.
+const shown = (m, hp) => (m.side === 0 || hp <= 0 ? Math.max(0, hp) : hp >= m.max ? 100 : Math.min(99, Math.max(1, Math.round(hp * 100 / m.max))));
+const top = m => (m.side === 0 ? m.max : 100);
+const toHp = (m, v) => (m.side === 0 ? v : v <= 0 ? 0 : v >= 100 ? m.max : Math.min(m.max - 1, Math.max(1, Math.round(v * m.max / 100))));
+const hpText = (m, hp) => (m.side === 0 ? `${shown(m, hp)}/${m.max}` : `${shown(m, hp)}%`);
+
+const fixOf = (rec, card, ref) => (rec.fixes[card.key] || {})[ref] || {};
+// What the card shows for a Pokémon: the engine's card, with what I changed since it was sent for.
+function view(rec, card, m) {
+  const f = fixOf(rec, card, m.ref);
+  return {hp: f.hp ?? m.hp, status: 'status' in f ? f.status : m.status, boosts: {...m.boosts, ...f.boosts},
+    item: f.item === false ? null : m.item, confused: f.confused ?? m.confused, said: f};
+}
+function set(rec, card, ref, field, value) {
+  const fix = (rec.fixes[card.key] ||= {}), mon = (fix[ref] ||= {});
+  mon[field] = field === 'boosts' ? {...mon.boosts, ...value} : value;
+}
+const unset = (rec, card, ref, field) => { if ((rec.fixes[card.key] || {})[ref]) delete rec.fixes[card.key][ref][field]; };
+const refOf = m => `p${m.side + 1}:${m.species}`;
+const baseOf = d => d.key.split(/[:|]/)[0];
+const targetOf = (card, d) => card.mons.find(m => d.target === refOf(m));
+
+const beforeDraws = card => card.draws.filter(d => !d.after && !['able', 'crit', 'secondary', 'damage_roll'].includes(baseOf(d)));
+const critOf = (card, m) => card.draws.filter(d => baseOf(d) === 'crit' && d.target === refOf(m));
+// The after pane: a yes or no for each thing that applies.
+function effects(card) {
+  const out = [];
+  const after = card.draws.filter(d => d.after);                   // a die the server names stands in for its buttons
+  for (const m of card.mons) {
+    const covered = kind => after.some(d => d.instead === kind && d.on === refOf(m));
+    if (!covered('status')) for (const id of m.can.status) out.push({m, kind: 'status', id, text: nameOfStatus(id)});
+    if (!covered('stats')) for (const [id, n] of Object.entries(m.can.stats)) out.push({m, kind: 'stat', id, n, text: `${nameOfStat(id)} ${signed(n)}`});
+    if (m.can.confused) out.push({m, kind: 'confused', text: card.confused});
+    if (m.can.item) out.push({m, kind: 'item', text: 'Lost its item'});
+  }
+  for (const d of after) {
+    const m = card.mons.find(x => d.on === refOf(x));
+    if (m) out.push({m, kind: 'draw', d, text: d.after});
+  }
+  return out;
+}
+function isOn(rec, card, e) {
+  const v = view(rec, card, e.m);
+  if (e.kind === 'status') return v.status === e.id;
+  if (e.kind === 'stat') return v.boosts[e.id] !== e.m.was.boosts[e.id];
+  if (e.kind === 'confused') return v.confused;
+  if (e.kind === 'item') return !!e.m.was.item && !v.item;
+  return !!e.d.value;
+}
+export function panes(card) {
+  const out = [];
+  if (beforeDraws(card).length) out.push('before');
+  if (card.mons.some(m => m.hurt)) out.push('damage');
+  if (effects(card).length) out.push('after');
+  return out.length ? out : ['none'];
+}
+export const paneOf = (rec, card) => (rec.more ? 'all' : panes(card)[Math.min(rec.pane, panes(card).length - 1)]);
+
+const hurt = card => card.mons.filter(m => m.hurt);
+const rows = (rec, card) => (rec.more ? card.mons : hurt(card));
+const selected = (rec, card) => rows(rec, card).find(m => m.ref === rec.sel) || rows(rec, card)[0];
+
+const face = m => `<span class="mhead">${m.species === '?' ? '<span class="q">?</span>' : sprite(m.species)}<b>${esc(m.name)}</b></span>`;
+const toggle = (act, data, on, mark, key, text) => `<button class="tog side${data.side} ${on ? 'on' : ''} ${mark}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ')}>${key ? `<kbd>${key}</kbd>` : ''}${text}</button>`;
+
+function beforeHtml(card) {
+  return beforeDraws(card).map((d, i) => {
+    const m = targetOf(card, d), who = m ? ` · ${esc(m.name)}` : '';
+    const value = d.kind === 'chance' ? (d.value ? 'yes' : 'no') : d.kind === 'pick' ? esc((d.options.find(o => o.slot === d.value) || {}).name || '') : d.value;
+    return toggle('recflip', {key: d.key, side: m ? m.side : ''}, d.kind === 'chance' && d.value, d.told ? 'said' : '', i + 1, `${esc(d.text)}${who}: <b>${value}</b>`);
+  }).join('');
+}
+function hpRow(rec, card, m, on) {
+  const v = view(rec, card, m), said = 'hp' in v.said ? 'said' : '';
+  const pct = Math.max(0, v.hp) * 100 / m.max, tone = pct > 50 ? 'ok' : pct > 20 ? 'mid' : 'low';
+  const crit = critOf(card, m).map((d, i) => toggle('recflip', {key: d.key, side: m.side}, d.value, d.told ? 'said' : '', on && !i ? 'k' : '', 'Crit')).join('');
+  return `<div class="rmon side${m.side} ${on ? 'on' : ''}" data-act="recsel" data-ref="${m.ref}">${face(m)}
+    <div class="hpline"><span class="was">${hpText(m, m.was.hp)} →</span>
+      <input type="range" class="hpr ${tone} ${said}" min="0" max="${top(m)}" value="${shown(m, v.hp)}" data-ref="${m.ref}" aria-label="${esc(m.name)} HP" style="--p:${pct}%">
+      <output class="${said}">${v.hp <= 0 ? 'fainted' : hpText(m, v.hp)}</output>${crit}</div></div>`;
+}
+function afterHtml(rec, card) {
+  return effects(card).map((e, i) => toggle('receffect', {i, side: e.m.side}, isOn(rec, card, e), '', i < 9 ? i + 1 : '', `${esc(e.m.name)}: <b>${esc(e.text)}</b>`)).join('');
+}
+// Something else: every status and stat of the selected Pokémon.
+function anything(rec, card) {
+  const m = selected(rec, card), v = view(rec, card, m), data = {ref: m.ref, side: m.side};
+  return `<div class="marks">${STATUS.map(([id, key, name]) => toggle('recstatus', {...data, v: id}, v.status === id, '', key, name)).join('')}
+    ${toggle('recconfused', data, v.confused, '', 'c', esc(card.confused))}${m.was.item ? toggle('recitem', data, !v.item, '', 'i', 'Lost its item') : ''}</div>
+    <div class="marks">${STATS.map(([id, key, name]) => `<span class="stat"><kbd>${key}</kbd><button data-act="recboost" data-ref="${m.ref}" data-v="${id}" data-n="-1">−</button><b>${name} ${v.boosts[id] ? signed(v.boosts[id]) : 0}</b><button data-act="recboost" data-ref="${m.ref}" data-v="${id}" data-n="1">+</button></span>`).join('')}</div>`;
+}
+
+const HINT = {
+  before: 'A number changes that line.',
+  damage: 'Type the HP left · <kbd>←→</kbd> ±1, with <kbd>Shift</kbd> ±10 · <kbd>↑↓</kbd> Pokémon',
+  after: 'A number turns that effect on or off.',
+  none: 'Nothing to fill in.',
+  all: '<kbd>↑↓</kbd> Pokémon · type the HP · a letter sets it, <kbd>Shift</kbd> raises a stat · <kbd>z</kbd> undo',
+};
+
+export function cardHtml(rec, card, title) {
+  const pane = paneOf(rec, card), list = panes(card);
+  const steps = rec.more || list.length < 2 ? '' : list.map(p => `<span class="pstep ${p === pane ? 'on' : ''}">${PANES[p]}</span>`).join('');
+  let body = '';
+  if (pane === 'before') body = `<div class="marks">${beforeHtml(card)}</div>`;
+  else if (pane === 'damage') body = hurt(card).map(m => hpRow(rec, card, m, m === selected(rec, card))).join('');
+  else if (pane === 'after') body = `<div class="marks">${afterHtml(rec, card)}</div>`;
+  else if (pane === 'all') body = card.mons.map(m => hpRow(rec, card, m, m === selected(rec, card))).join('') + anything(rec, card);
+  return `<div class="rcard2"><div class="rtitle"><b>${title}</b>${steps || (PANES[pane] ? `<span class="pstep on">${PANES[pane]}</span>` : '')}</div>
+    ${card.lines.length ? `<p class="rlog">${card.lines.map(esc).join(' · ')}</p>` : ''}${body}
+    <p class="keys">${HINT[pane]} · <kbd>Enter</kbd> next · <button class="link" data-act="recmore"><kbd>a</kbd> ${rec.more ? 'close' : 'something else'}</button></p></div>`;
+}
+
+function flip(rec, d) {
+  if (d.kind === 'chance') d.value = !d.value;
+  else if (d.kind === 'hits') d.value = d.value >= 5 ? 2 : d.value + 1;
+  else d.value = d.options[(d.options.findIndex(o => o.slot === d.value) + 1) % d.options.length].slot;
+  rec.told[d.key] = d.value; d.told = true;
+}
+function switchEffect(rec, card, e) {
+  const was = e.m.was, on = isOn(rec, card, e), ref = e.m.ref;
+  if (e.kind === 'status') set(rec, card, ref, 'status', on ? was.status : e.id);
+  else if (e.kind === 'stat') set(rec, card, ref, 'boosts', {[e.id]: on ? was.boosts[e.id] : Math.max(-6, Math.min(6, was.boosts[e.id] + e.n))});
+  else if (e.kind === 'confused') set(rec, card, ref, 'confused', !on);
+  else if (e.kind === 'item') {                            // an item can only be taken, so "kept" is no correction
+    if (on) unset(rec, card, ref, 'item'); else set(rec, card, ref, 'item', false);
+  } else flip(rec, e.d);
+}
+
+// A click on the card. Returns true when what I said changed.
+export function edit(rec, card, name, d) {
+  if (name === 'recflip') { flip(rec, card.draws.find(x => x.key === d.key)); return true; }
+  if (name === 'receffect') { switchEffect(rec, card, effects(card)[+d.i]); return true; }
+  const m = card.mons.find(x => x.ref === d.ref);
+  if (!m) return false;
+  const v = view(rec, card, m);
+  rec.sel = m.ref; rec.typed = '';
+  if (name === 'recstatus') set(rec, card, m.ref, 'status', v.status === d.v ? null : d.v);
+  else if (name === 'recconfused') set(rec, card, m.ref, 'confused', !v.confused);
+  else if (name === 'recitem') { if (v.said.item === false) unset(rec, card, m.ref, 'item'); else set(rec, card, m.ref, 'item', false); }
+  else if (name === 'recboost') set(rec, card, m.ref, 'boosts', {[d.v]: Math.max(-6, Math.min(6, v.boosts[d.v] + +d.n))});
+  else return false;
+  return true;
+}
+export function setHp(rec, card, ref, value) {            // value as the row shows it: HP for mine, percent for theirs
+  const m = card.mons.find(x => x.ref === ref);
+  if (m) set(rec, card, ref, 'hp', toHp(m, Math.max(0, Math.min(top(m), value))));
+}
+
+function hpKey(rec, card, e) {
+  const m = selected(rec, card);
+  if (!m) return null;
+  if (/^[0-9]$/.test(e.key)) {
+    let typed = (rec.typed || '') + e.key;
+    if (+typed > top(m)) typed = e.key;
+    rec.typed = typed; rec.sel = m.ref;
+    setHp(rec, card, m.ref, +typed);
+    return 'edit';
+  }
+  if (e.key === 'Backspace' && rec.typed) {
+    rec.typed = rec.typed.slice(0, -1);
+    if (rec.typed) setHp(rec, card, m.ref, +rec.typed); else unset(rec, card, m.ref, 'hp');
+    return 'edit';
+  }
+  rec.typed = '';
+  const all = rows(rec, card);
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    rec.sel = all[(all.indexOf(m) + (e.key === 'ArrowUp' ? all.length - 1 : 1)) % all.length].ref;
+    return 'look';
+  }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    rec.sel = m.ref;
+    setHp(rec, card, m.ref, shown(m, view(rec, card, m).hp) + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1));
+    return 'edit';
+  }
+  return null;
+}
+// A key on a card. Returns 'edit' (an HP), 'draw' (a yes or no), 'look' (only the page changed), or null.
+export function cardKey(rec, card, e) {
+  const pane = paneOf(rec, card), k = e.key.toLowerCase();
+  if (k === 'a' || (e.key === 'Escape' && rec.more)) { rec.more = !rec.more; rec.typed = ''; return 'look'; }
+  if (pane === 'before' || pane === 'after') {
+    if (!/^[1-9]$/.test(e.key)) return null;
+    const list = pane === 'before' ? beforeDraws(card) : effects(card), item = list[+e.key - 1];
+    if (!item) return null;
+    if (pane === 'before') flip(rec, item); else switchEffect(rec, card, item);
+    return 'draw';
+  }
+  if (pane === 'none') return null;
+  const did = hpKey(rec, card, e);
+  if (did) return did;
+  const m = selected(rec, card);
+  if (k === 'k') { const d = critOf(card, m)[0]; if (!d) return null; flip(rec, d); return 'draw'; }
+  if (pane !== 'all') return null;
+  if (k === 'z') { if (rec.fixes[card.key]) delete rec.fixes[card.key][m.ref]; return 'edit'; }
+  const status = STATUS.find(x => x[1] === k), stat = STATS.find(x => x[1] === k), data = {ref: m.ref};
+  if (status) return edit(rec, card, 'recstatus', {...data, v: status[0]}) && 'draw';
+  if (stat) return edit(rec, card, 'recboost', {...data, v: stat[0], n: e.shiftKey ? 1 : -1}) && 'draw';
+  if (k === 'c') return edit(rec, card, 'recconfused', data) && 'draw';
+  if (k === 'i' && m.was.item) return edit(rec, card, 'recitem', data) && 'draw';
+  return null;
+}

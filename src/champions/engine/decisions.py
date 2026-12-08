@@ -43,6 +43,15 @@ def fails_not_first_turn(user, move_id):
 SELF_SHIELDS = (True, "kingsshield", "spikyshield", "banefulbunker")
 
 
+def about_to_attack(battle, target):
+    """Sucker Punch: is `target` still to use a damaging move this turn?"""
+    chosen = battle.arena.get("choices", {}).get((target.side, target.idx))
+    if chosen is None or target.ref in battle.arena.get("moved", ()):
+        return False
+    encore = target.volatiles.get("encore")
+    return moves_data()[encore["move"] if encore else chosen]["category"] != "Status"
+
+
 def locked_move(mon):
     """(move, target slot or None) if the Pokemon is charging and so must use that move there, else None."""
     held = mon.volatiles.get(CHARGING)
@@ -168,7 +177,7 @@ def type_multiplier(battle, user, move_id, target):
         return None
     if blocked(user, move, target) is not None:
         return 0.0
-    return effectiveness(move["type"], target.types, ignore_for(user, move, target))
+    return effectiveness(move["type"], target.types, ignore_for(user, move, target), move.get("super_vs"))
 
 
 def hit_damage(user, target, move, roll, spread=False, weather=None, doubles=False):

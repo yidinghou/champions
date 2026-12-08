@@ -10,12 +10,18 @@ def _stop(ctx, reason):
 
 def check(ctx):
     user = ctx.user
-    reason = status.before_move(ctx.battle, user, ctx.move)
+    told = getattr(ctx.battle.rng, "able", None)             # a real game answers this itself (spec 023)
+    hindered = told is not None and (user.status in status.HINDERS or "confusion" in user.volatiles)
+    if hindered:
+        able = told(user, status.likely_able(user))
+        reason = status.told_move(ctx.battle, user, able) or (None if able else volatiles.self_hit(ctx.battle, user))
+    else:
+        reason = status.before_move(ctx.battle, user, ctx.move)
     if reason:
         return _stop(ctx, reason)
     if "flinch" in user.volatiles:
         return _stop(ctx, "flinch")
-    reason = volatiles.before_move(ctx.battle, user, ctx.move_id, ctx.move)
+    reason = volatiles.before_move(ctx.battle, user, ctx.move_id, ctx.move, confusion=not hindered)
     if reason:
         return _stop(ctx, reason)
     if decisions.fails_not_first_turn(user, ctx.move_id):

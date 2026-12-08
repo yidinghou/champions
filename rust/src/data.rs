@@ -66,11 +66,12 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 36] = [
+const EFFECT_KEYS: [&str; 41] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
-    "volatile", "weather", "weather_accuracy", "weather_ball", "weather_heal", "weight_power", "yawn", "knock_off",
+    "volatile", "weather", "weather_accuracy", "weather_ball", "weather_heal", "weight_power", "yawn", "knock_off", "super_vs", "terrain_priority", "needs_attack", "helping_hand",
+    "fallen_power",
 ];
 
 const TARGET_KINDS: [&str; 9] =
@@ -84,6 +85,8 @@ pub struct Secondary {
     /// one of these, picked evenly (Dire Claw)
     pub status_one_of: Vec<Id>,
     pub boost: Vec<(usize, i64)>,
+    /// the user's own boost (Ancient Power)
+    pub own: bool,
 }
 
 #[derive(Clone)]
@@ -129,6 +132,14 @@ pub struct Effects {
     pub terrain_spread: Option<Id>,
     pub trick: bool,
     pub roost: bool,
+    /// a type it is super effective on (Freeze-Dry)
+    pub super_vs: Option<Id>,
+    /// +1 priority on this terrain (Grassy Glide)
+    pub terrain_priority: Option<Id>,
+    pub needs_attack: bool,
+    pub helping_hand: bool,
+    /// more power for each fainted ally (Last Respects)
+    pub fallen_power: bool,
     pub charge: Option<Charge>,
 }
 
@@ -292,12 +303,12 @@ fn effects(v: &Json) -> Result<Effects, String> {
                 let mut all = Vec::new();
                 for sec in list(value)? {
                     for (k, _) in object(sec)? {
-                        if !["chance", "volatile", "status", "status_one_of", "boost"].contains(&k.as_str()) {
+                        if !["chance", "volatile", "status", "status_one_of", "boost", "self"].contains(&k.as_str()) {
                             return Err(format!("secondary effect not modeled by the Rust engine: {k}"));
                         }
                     }
                     let volatile = sec.some("volatile").map(text).transpose()?;
-                    if volatile.is_some_and(|name| name != "flinch" && name != "confusion") {
+                    if volatile.is_some_and(|name| !["flinch", "confusion", "throatchop", "healblock"].contains(&name)) {
                         return Err("secondary volatile not modeled by the Rust engine".into());
                     }
                     all.push(Secondary {
@@ -310,6 +321,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
                             .transpose()?
                             .unwrap_or_default(),
                         boost: sec.some("boost").map(stages).transpose()?.unwrap_or_default(),
+                        own: sec.some("self").and_then(Json::as_bool).unwrap_or(false),
                     });
                 }
                 e.secondary = Some(all);
@@ -322,6 +334,11 @@ fn effects(v: &Json) -> Result<Effects, String> {
                 e.protect = Some(known("protect", kind, &PROTECTS)?);
             }
             "crit_stage" => e.crit_stage = number(value)?,
+            "super_vs" => e.super_vs = Some(text(value)?),
+            "terrain_priority" => e.terrain_priority = Some(known("terrain", text(value)?, &TERRAINS)?),
+            "needs_attack" => e.needs_attack = true,
+            "helping_hand" => e.helping_hand = true,
+            "fallen_power" => e.fallen_power = true,
             "type_immunity" => e.type_immunity = true,
             "weather" => e.weather = Some(known("weather", text(value)?, &WEATHERS)?),
             "terrain" => e.terrain = Some(known("terrain", text(value)?, &TERRAINS)?),

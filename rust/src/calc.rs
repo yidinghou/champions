@@ -28,6 +28,8 @@ pub struct Used {
     pub weight_power: bool,
     pub stage_power: bool,
     pub knock_off: bool,
+    /// a type it is super effective on
+    pub super_vs: Option<Id>,
 }
 
 impl Used {
@@ -52,6 +54,7 @@ impl Used {
             weight_power: false,
             stage_power: false,
             knock_off: false,
+            super_vs: None,
         }
     }
     /// Confusion's self-hit.
@@ -75,6 +78,7 @@ impl Used {
             weight_power: false,
             stage_power: false,
             knock_off: false,
+            super_vs: None,
         }
     }
     pub fn flag(&self, name: &str) -> bool {
@@ -97,7 +101,7 @@ const BREAKABLE: [&str; 21] = [
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard",
 ];
-const BREAKABLE_TOO: [&str; 4] = ["contrary", "defiant", "competitive", "mirrorarmor"];
+const BREAKABLE_TOO: [&str; 6] = ["contrary", "defiant", "competitive", "mirrorarmor", "solidrock", "armortail"];
 
 /// Does `user`'s Mold Breaker switch off `target`'s ability against this move?
 pub fn breaks(user: &Mon, target: &Mon) -> bool {
@@ -137,6 +141,16 @@ pub fn effectiveness(move_type: usize, types: &[usize], ignore: &[&str]) -> f64 
         mult *= m;
     }
     mult
+}
+
+/// `effectiveness` for a move as used, with Freeze-Dry's exception.
+pub fn move_effectiveness(mv: &Used, types: &[usize], ignore: &[&str]) -> f64 {
+    let Some(kind) = mv.kind else { return 1.0 };
+    let d = data();
+    types.iter().fold(1.0, |mult, t| {
+        let special = mv.super_vs.is_some_and(|name| d.type_name(*t).eq_ignore_ascii_case(name));
+        mult * if special { 2.0 } else { effectiveness(kind, std::slice::from_ref(t), ignore) }
+    })
 }
 
 /// Showdown's chained modifier: `num` is in 4096ths. Rounds half down.
@@ -328,6 +342,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     if held {
         let (with_item, ability_mod) = attacker_bp_mods(attacker, mv, hit.fairy_aura, bp_chain);
         bp_chain = chain(chain(with_item, ability_mod), hit.hit_mod);
+        if attacker.has_vol("helpinghand") {
+            bp_chain = chain(bp_chain, 6144);
+        }
     }
     if mv.bp_mod != 4096 {
         bp_chain = chain(bp_chain, mv.bp_mod);
@@ -371,7 +388,7 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     if guts {
         a = a * 3 / 2;
     }
-    let eff = mv.kind.map_or(1.0, |k| effectiveness(k, &defender.types, hit.ignore));
+    let eff = move_effectiveness(mv, &defender.types, hit.ignore);
     if eff == 0.0 {
         return 0;
     }
@@ -427,7 +444,7 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         if def_ability == "multiscale" && defender.hp == defender.max_hp {
             defense = chain(defense, 2048);
         }
-        if def_ability == "filter" && eff > 1.0 {
+        if (def_ability == "filter" || def_ability == "solidrock") && eff > 1.0 {
             defense = chain(defense, 3072);
         }
         fm = chain(fm, defense);

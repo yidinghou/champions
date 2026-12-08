@@ -293,7 +293,7 @@ class Unburden(unittest.TestCase):
         self.assertTrue({"unburden", "mirrorarmor"} <= MODELED_ABILITIES)
         for move in ("knockoff", "lowkick", "expandingforce", "trick", "powertrip", "bulkup", "roost", "direclaw", "coaching"):
             self.assertIn(move, MOVES)
-        self.assertEqual(len(MOVES), 201)
+        self.assertEqual(len(MOVES), 210)
 
 
 if __name__ == "__main__":

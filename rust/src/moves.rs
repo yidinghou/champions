@@ -220,7 +220,17 @@ fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
     if ctx.targets.is_empty() {
         fail(b, ctx.user, Some(ctx.mv.id), "no_target");
         ctx.stop();
+    } else if ctx.fx.needs_attack && !about_to_attack(b, ctx.targets[0]) {
+        fail(b, ctx.user, Some(ctx.mv.id), "target_not_attacking");
+        ctx.stop();
     }
+}
+
+/// Sucker Punch: is `target` still to use a damaging move this turn?
+fn about_to_attack(b: &Battle, target: Who) -> bool {
+    let mon = b.mon(target);
+    let Some((_, chosen)) = b.arena.choices.iter().find(|(who, _)| *who == target) else { return false };
+    !b.arena.moved.contains(&mon.id) && !checked(crate::rules::forced_move(mon, chosen)).is_status()
 }
 
 /// What a Spiky Shield, Baneful Bunker or King's Shield does to a contact attacker.
@@ -246,7 +256,7 @@ fn contact_effect(b: &mut Battle, ctx: &Ctx, shield: &str, target: Who) {
 
 fn stage_protect(b: &mut Battle, ctx: &mut Ctx) {
     let id = ctx.mv.id;
-    let natural = checked(id).priority;
+    let natural = ctx.mv.priority;
     let spread = SPREAD.contains(&ctx.mv.target);
     let mut kept = Few::new();
     for t in ctx.targets {
@@ -288,8 +298,8 @@ fn stage_protect(b: &mut Battle, ctx: &mut Ctx) {
 fn stage_terrain(b: &mut Battle, ctx: &mut Ctx) {
     let mut kept = Few::new();
     for t in ctx.targets {
-        if blocks_priority(b, ctx.user, t, ctx.mv.priority) {
-            log_move_event(b, "blocked", t, ctx.mv.id, vec![("reason", V::S("psychic_terrain"))]);
+        if let Some(reason) = priority_block(b, ctx.user, t, ctx.mv.priority, ctx.pranked) {
+            log_move_event(b, "blocked", t, ctx.mv.id, vec![("reason", V::S(reason))]);
         } else {
             kept.push(t);
         }
@@ -533,7 +543,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                 };
                 let mut dmg = calc::damage(b.mon(user), b.mon(target), &against(b.mon(user), b.mon(target), &ctx.mv), &hit);
                 if dmg != 0 && can_eat(b, target) {
-                    let eff = ctx.mv.kind.map_or(1.0, |k| effectiveness(k, &b.mon(target).types, ignore));
+                    let eff = calc::move_effectiveness(&ctx.mv, &b.mon(target).types, ignore);
                     if berry_halves(b.mon(target).item, ctx.mv.kind, eff) {
                         consume(b, target, "weaken", Some(("move", V::S(id))));
                     }

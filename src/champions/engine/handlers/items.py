@@ -27,7 +27,7 @@ def _herb_or_seed(name):
 def _hp_berry(name, amount):
     @_berry(name)
     def eat(battle, mon):
-        if mon.hp * 2 <= mon.max_hp:
+        if mon.hp * 2 <= mon.max_hp and "healblock" not in mon.volatiles:
             items.consume(battle, mon, cause="eat")
             mon.heal(amount(mon), cause=name)
 

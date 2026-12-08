@@ -17,6 +17,12 @@ def rough_skin(battle, ctx):
         ctx.user.take(max(1, ctx.user.max_hp // 8), cause="roughskin")
 
 
+@on("on_damaging_hit", "ability:flamebody")
+def flame_body(battle, ctx):
+    if "contact" in ctx.move["flags"] and not ctx.user.fainted and battle.rng.chance(30, "flamebody"):
+        try_set_status(battle, ctx.user, "brn", ctx.current, ctx.move_id, announce=False)
+
+
 @on("on_damaging_hit", "ability:spicyspray")
 def spicy_spray(battle, ctx):
     if not ctx.user.fainted:

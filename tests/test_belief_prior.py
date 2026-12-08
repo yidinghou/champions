@@ -10,7 +10,7 @@ from champions.stats import MAX_SP_PER_STAT, MAX_SP_TOTAL
 NOW = datetime(2026, 11, 15, tzinfo=timezone.utc)
 
 GARCHOMP = {
-    "moves": {"Earthquake": 90, "Dragon Claw": 80, "Rock Slide": 70, "Protect": 60, "Stone Edge": 40, "Swords Dance": 30},
+    "moves": {"Earthquake": 90, "Dragon Claw": 80, "Rock Slide": 70, "Protect": 60, "Stone Edge": 40, "Stealth Rock": 30},
     "items": {"Life Orb": 50, "Choice Scarf": 30, "Garchompite Z": 20},
     "abilities": {"Rough Skin": 60, "Sand Veil": 40},
     "natures": {"Jolly": 60, "Adamant": 40},

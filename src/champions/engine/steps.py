@@ -186,6 +186,11 @@ class _Turn:
     def hp_change(self, frame, mon):
         data, state, key = frame["data"], frame["state"], "dmg" if frame["kind"] == "damage" else "heal"
         cause, self.cause = data.get("cause") or self.cause, None
+        if self.move and cause == "told":                   # a correction folds into the hit it corrects
+            hit = next((h for h in self.move["step"]["hits"] if h["mon"] == mon and "dmg" in h), None)
+            if hit:
+                hit["dmg"] = max(0, hit["dmg"] + (data["amount"] if key == "dmg" else -data["amount"]))
+                return
         if self.move:
             user = self.move["step"]["user"]
             aimed = any(self.at[t["mon"]] == mon for t in self.move["frame"]["targets"])

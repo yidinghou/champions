@@ -258,10 +258,17 @@ turn (`charge.py`: the game's line, any boost, the weather skip) and hit on the 
 refused. A user that can't move or leaves the field loses it. Solar Beam and Solar Blade are half power in rain, sand
 and snow (`weak_in` on the move as used). Decision 031. Numbers in `tests/test_charge.py`.
 
+The two tournament teams of 2026-12-07 (decision 050) added: Swords Dance, Ancient Power (its 10% boost is the user's),
+Freeze-Dry (super effective on Water), Grassy Glide (+1 priority on Grassy Terrain), Sucker Punch (fails unless the
+target is still to attack), Helping Hand, Throat Chop and Psychic Noise (two turns without sound moves, or without
+healing), Last Respects (+50 power per fainted ally), Flame Body (30% burn on contact), Solid Rock (as Filter) and Armor
+Tail (stops priority moves at its side). The numbers are the main games' gen 9, not checked in Champions. Tests:
+`tests/test_tournament_teams.py`.
+
 ## Deferred
 
 volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,
 counters on switch, Corrosion, Substitute interaction), Cloud Nine and Air Lock, Hydration, Dry Skin, Forecast, Dig, Fly, Dive, Bounce and Phantom Force (they hide while charging), the other terrain moves (Terrain Pulse,
-Rising Voltage, Expanding Force, Grassy Glide, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, hazards, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
+Rising Voltage, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, hazards, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
 accuracy, real residual effects, `verify` stubs that need a
 source check. Each `TODO(...)` comment in `src/` names the mechanic it belongs to.

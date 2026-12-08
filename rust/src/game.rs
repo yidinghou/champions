@@ -350,7 +350,7 @@ struct Action {
 
 fn move_priority(b: &Battle, who: Who, id: Id) -> i64 {
     let data = checked(id);
-    data.priority + i64::from(b.mon(who).ability == "prankster" && data.is_status())
+    data.priority + i64::from(b.mon(who).ability == "prankster" && data.is_status()) + rules::terrain_priority(b, who, id)
 }
 
 fn order_key(a: &Action, reverse: bool) -> (u8, i64, i64) {
@@ -483,7 +483,7 @@ fn run_residuals(b: &mut Battle) {
         if let Some(Volatile::Types(types)) = b.mon_mut(who).pop_vol("roost") {
             b.mon_mut(who).types = types; // Roost's type loss lasts the turn
         }
-        for name in ["flinch", "protect", "endure", "followme", "ragepowder"] {
+        for name in ["flinch", "protect", "endure", "followme", "ragepowder", "helpinghand"] {
             b.mon_mut(who).pop_vol(name);
         }
     }
@@ -575,6 +575,13 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     b.arena.moved.clear();
     let turn = b.turn;
     b.log("turn", [("number", V::I(turn))]);
+    b.arena.choices = chosen
+        .iter()
+        .filter_map(|(c, who)| match c {
+            Choice::Move { mv, .. } => Some((*who, *mv)),
+            Choice::Switch { .. } => None,
+        })
+        .collect();
     let mut queue = order_actions(b, &chosen);
     while !queue.is_empty() {
         resort(b, &mut queue, &chosen);
@@ -594,10 +601,12 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
         rules::update_all(b);
         if check_winner(b) {
             b.arena.pending = None;
+            b.arena.choices.clear();
             return Ok(());
         }
     }
     b.arena.pending = None;
+    b.arena.choices.clear();
     run_residuals(b);
     rules::update_all(b);
     request_replacements(b);

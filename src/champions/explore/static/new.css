@@ -49,12 +49,44 @@ main { padding: 12px 18px 60px; max-width: 1500px; margin: 0 auto; }
 @media (max-width: 1100px) { .anim { grid-template-columns: minmax(0, 1fr); } }
 
 .opt.sel { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
-.rcard { margin: 4px 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.chip2 { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1.5px solid var(--ink); cursor: pointer; }
-.chip2.assumed { border-style: dashed; border-color: var(--muted); color: var(--muted); }
-.chip2 .mini, button.mini { font: inherit; font-size: 11px; padding: 0 5px; margin: 0 1px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--ink); cursor: pointer; }
-.chip2 .mini.on { background: var(--ink); color: var(--panel); }
-.chip2 select { font: inherit; font-size: 11px; }
+/* a real game's record: the turn so far, then one card per action */
+.rlines { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+.rline { font: inherit; font-size: 12px; text-align: left; padding: 2px 8px; border: 0; border-left: 3px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
+.rline.side0, .rmon.side0 { border-left-color: var(--me); } .rline.side1, .rmon.side1 { border-left-color: var(--foe); }
+.rtitle { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 2px; font-size: 14px; }
+.rlog { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.rmon { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 8px; margin: 3px 0; border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; cursor: pointer; }
+.rmon.on { box-shadow: 0 0 0 2px var(--ink); }
+.mhead { display: flex; align-items: center; gap: 6px; font-size: 13px; } .mhead img { width: 32px; height: 32px; image-rendering: pixelated; }
+.mhead .q { width: 32px; text-align: center; font-weight: 800; }
+.pstep { font-size: 11.5px; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.pstep.on { background: var(--ink); border-color: var(--ink); color: var(--panel); font-weight: 700; }
+.hpline { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.hpline .was { color: var(--muted); min-width: 66px; text-align: right; }
+.hpline output { font-weight: 800; min-width: 62px; }
+input.hpr { flex: 1; max-width: 340px; -webkit-appearance: none; appearance: none; height: 10px; border-radius: 6px; cursor: ew-resize; border: 1px dashed var(--muted);
+  --fill: var(--good); background: linear-gradient(90deg, var(--fill) var(--p), transparent var(--p)); }
+input.hpr.mid { --fill: var(--warn); } input.hpr.low { --fill: var(--red); }
+input.hpr.said { border: 1px solid var(--ink); }
+input.hpr::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 18px; border-radius: 3px; background: var(--ink); }
+.marks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.rcard2 kbd { font: 700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; margin-right: 4px; }
+.tog { font: inherit; font-size: 12.5px; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.tog.side0 { border-left: 4px solid var(--me); } .tog.side1 { border-left: 4px solid var(--foe); }
+.tog.on { background: var(--ink); color: var(--panel); }
+.stat, .stat button { font: inherit; font-size: 11.5px; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+.stat { display: inline-flex; align-items: center; gap: 3px; } .stat button { padding: 0 5px; cursor: pointer; }
+button.link { font: inherit; background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; cursor: pointer; }
+@media (max-width: 700px) { .rmon { grid-template-columns: 1fr; } }
+/* yours and theirs, told apart by colour */
+.side0 { --sidec: var(--me); } .side1 { --sidec: var(--foe); }
+.choosebox .opt.side0, .choosebox .opt.side1 { border-color: var(--sidec); background: color-mix(in srgb, var(--sidec) 22%, var(--panel)); }
+.choosebox .opt.picked { background: var(--warn); border-color: var(--warn); color: #1d1d1b; }
+.choosebox .opt.picked .sub2 { color: #1d1d1b; }
+.choosebox .opt.likely { box-shadow: 0 0 0 3px var(--ink); }
+.choosebox .cmd.inorder { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+.choosebox .opt .sub2.myname { color: var(--me); font-weight: 800; } .choosebox .opt .sub2.foename { color: var(--foe); font-weight: 800; }
+.myname { color: var(--me); } .foename { color: var(--foe); }
 /* the matrix */
 .mxwrap { overflow: visible; }
 table.mx { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; font-size: 12px; }

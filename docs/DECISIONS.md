@@ -395,3 +395,19 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   options my slots by name. `told` takes `aim|SLOT: MY SLOT` and refuses anything else under `aim|` in words. The saved turn
   keeps the aim in their choice's target, not in `told`, and replay holds the charge there.
 - Not done: hiding the aim from the tree below the root, MCTS's own charge from me, aims at an ally.
+
+## 049 · A real game is recorded one move at a time, and what I see overrides the engine
+
+- **Per action:** who moved, what it used, then its card, confirmed before the next question.
+- **Fixes** (HP, status, stages, item gone, confused) are applied by the engine after that action (`engine/told.py`), on
+  the recording copy only, and saved with the turn so a replay matches. This relaxes 021's "the state never leaves the
+  engine's rules": their set is a guess, so the screen wins.
+- HP typed is kept: reactions (a berry) run, then my HP is set again.
+
+## 050 · The two tournament teams of 2026-12-07 are saved and playable
+
+- `teams/conner-pietrusinski.json` and `teams/sam-pletcher.json`, read from the owner's screenshots. **Stat points are
+  guesses** (typical spreads for each nature): the lists don't show them.
+- Nine moves and three abilities were modeled for them, in Python and Rust, by the main games' gen 9 rules.
+- In a real game, whether Sucker Punch worked is asked ("It worked?"), since the target's move may not be said yet.
+- Fixed on the way: Rust let an Encored Pokémon choose its Disabled move.

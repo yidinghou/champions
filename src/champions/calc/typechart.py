@@ -13,7 +13,7 @@ def chart():
     return json.loads((DATA / "types.json").read_text())["chart"]
 
 
-def effectiveness(move_type, defender_types, ignore_immunity_to=()):
+def effectiveness(move_type, defender_types, ignore_immunity_to=(), super_vs=None):
     """Product of the multipliers. Types in ignore_immunity_to count as neutral if they would be 0
     (Scrappy: Normal and Fighting hit Ghost)."""
     atk = move_type.capitalize()
@@ -22,6 +22,8 @@ def effectiveness(move_type, defender_types, ignore_immunity_to=()):
         m = chart()[atk][t.capitalize()]
         if m == 0 and t.lower() in ignore_immunity_to:
             m = 1
+        if t.lower() == super_vs:
+            m = 2.0                                     # Freeze-Dry on a Water type
         mult *= m
     return mult
 

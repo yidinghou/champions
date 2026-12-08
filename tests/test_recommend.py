@@ -149,14 +149,14 @@ class RequireMoves(unittest.TestCase):
         self.assertEqual(sum(1 for _ in range(400) if not b.sample(rng, "project", require_moves=True).moves), 0)
 
     def test_resampling_gives_up_after_a_bounded_number_of_tries(self):
-        e = dict(GARCHOMP, moves={"Swords Dance": 90, "Earth Power": 80, "Draco Meteor": 70, "Fire Blast": 60, "Rock Slide": 0.01})
+        e = dict(GARCHOMP, moves={"Stealth Rock": 90, "Earth Power": 80, "Draco Meteor": 70, "Fire Blast": 60, "Rock Slide": 0.01})
         b = Belief.from_prior(build_prior("garchomp", e, "munchstats"))
         rng = random.Random(1)
         h = b.sample(rng, "project", require_moves=True)        # must return (possibly empty), never loop forever
         self.assertIsNotNone(h)
 
     def test_empty_mass_in_coverage(self):
-        c = S.coverage({("swordsdance",): 0.4, ("swordsdance", "protect"): 0.6}, {(None, "emergencyexit", None): 1.0}, {})
+        c = S.coverage({("stealthrock",): 0.4, ("stealthrock", "protect"): 0.6}, {(None, "emergencyexit", None): 1.0}, {})
         self.assertAlmostEqual(c.empty_mass, 0.4)
 
 

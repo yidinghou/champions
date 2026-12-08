@@ -1,0 +1,84 @@
+{
+ "name": "Conner Pietrusinski",
+ "team": [
+  {
+   "species": "froslass",
+   "ability": "cursedbody",
+   "item": "froslassite",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "blizzard",
+    "shadowball",
+    "auroraveil",
+    "protect"
+   ]
+  },
+  {
+   "species": "salamence",
+   "ability": "intimidate",
+   "item": "salamencite",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "hypervoice",
+    "dracometeor",
+    "tailwind",
+    "protect"
+   ]
+  },
+  {
+   "species": "basculegion-male",
+   "ability": "adaptability",
+   "item": "mysticwater",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "wavecrash",
+    "lastrespects",
+    "aquajet",
+    "protect"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "lifeorb",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "kowtowcleave",
+    "suckerpunch",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "sneasler",
+   "ability": "unburden",
+   "item": "whiteherb",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "gunkshot",
+    "closecombat",
+    "fakeout",
+    "protect"
+   ]
+  },
+  {
+   "species": "volcarona",
+   "ability": "flamebody",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "overheat",
+    "strugglebug",
+    "ragepowder",
+    "protect"
+   ]
+  }
+ ],
+ "source": "the owner's screenshot of the team list, 2026-12-07; stat points aren't shown there, so they are typical spreads guessed from the nature"
+}

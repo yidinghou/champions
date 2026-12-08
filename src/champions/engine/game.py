@@ -236,7 +236,9 @@ def play_turn(battle, choices, hold=None):
     battle.turn += 1
     battle.arena["moved"] = []
     battle.log_event("turn", number=battle.turn)
+    after_action = getattr(battle, "after_action", None)      # a real game's cards and corrections (spec 023)
     chosen_by = {(c.side, c.slot): battle.mon(c.side, c.slot) for c in choices}
+    battle.arena["choices"] = {(c.side, chosen_by[(c.side, c.slot)].idx): c.move for c in choices if isinstance(c, Move)}   # by place: a Mega changes the name
     queue = order_actions(battle, choices)
     while queue:
         queue = resort(battle, queue, chosen_by)      # Speed is re-read after every action
@@ -254,12 +256,18 @@ def play_turn(battle, choices, hold=None):
             continue                                  # its move comes later in the queue
         run_action(battle, c)
         update_all(battle)
+        if after_action:
+            after_action(battle, c)
         if check_winner(battle) is not None:
             battle.arena.pop("pending", None)
+            battle.arena.pop("choices", None)
             return battle
     battle.arena.pop("pending", None)
+    battle.arena.pop("choices", None)
     run_residuals(battle)
     update_all(battle)
+    if after_action:
+        after_action(battle, None)
     request_replacements(battle, hold)
     check_winner(battle)
     return battle
