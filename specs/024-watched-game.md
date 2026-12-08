@@ -19,6 +19,8 @@ in", and then: "replace real game. HP make it be % only not value. MCTS keep it 
 - **Targets follow the field:** who stands there after the moves already confirmed, without the ones that have fainted.
 - **A question with one answer isn't asked:** nothing to switch or Mega, the only Pokémon that could come in, the only
   move, a card with nothing to fill in. Going back to one shows it. The owner, 2026-12-07: "just default it for me".
+- **A game that stops before the last faint** (a forfeit) is ended with "End game": who won, or no result. The finished
+  turns are saved; "Back to the game" takes it back. The end screen shows the winner, the turns, the file, and redo.
 - **HP is a percentage everywhere:** cards, field, move list and log.
 - **MCTS stays on screen,** its rows and columns under the players' names.
 
@@ -41,6 +43,8 @@ None.
   two of side 2's]} opens turn 1. The game's `unseen` is a list per side. `lock` and `unlock` don't apply.
 - **`now`** in a turn is {`kind`: "record", `turn`, `menu`: per side, {slot: options}}. An option is {`choice`, `view`},
   with `reveal`: species when it names one not seen yet (its choice then lacks the team index).
+- **`finish`** {`winner`: 0, 1 or null} ends and saves; {`resume`: true} takes it back and removes the file. A saved
+  game adds `ended_early`, and its result may be "unfinished". Saving the same game again replaces its file.
 - **`reopen`** {`turn`} replies {`game`, `record`: the body entered for that turn}. **`release`** {`keep`: team indexes
   per side} makes a guess again of any species named but never on the field and not kept.
 - **`expect`** also replies `steps`, `before`, `arena_before`; each card's `upto` counts the steps up to it.

@@ -46,7 +46,7 @@ def _commit():
         return None
 
 
-def replays_to_the_same_end(record, final_snap):
+def replays_to_the_same_end(record, final_snap, early=False):
     """Does the record, played again from its opening, end where the game ended? No search is rerun: only the choices."""
     from .play import turn_seed
     from ..engine.recorder import record_start
@@ -59,12 +59,17 @@ def replays_to_the_same_end(record, final_snap):
                 return False
             reply = api.replace(restore(reply["state"]), 0, turn["replace"])
         battle = restore(reply["state"])
-    return battle.winner is not None and reply["state"] == final_snap
+    return (early or battle.winner is not None) and reply["state"] == final_snap
+
+
+def _result(winner, ended):
+    """Side 1's result; a game stopped with no winner named is "unfinished"."""
+    return {0: "won", 1: "lost"}.get(winner, "unfinished" if ended else "drew")
 
 
 def file_for(play, game, winner, started):
     """The file's name: when the game started, the teams, a case's name and the result."""
-    result = {0: "won", 1: "lost"}.get(winner, "drew")
+    result = _result(winner, getattr(game, "ended", None))
     mine = _slug(Path(play.team_path).stem if not play.case else (play.team.get("name") or "team"))
     theirs = _slug(re.sub(r"^\d+-", "", Path(play.vs_path).stem))
     case = f"-case-{_slug(play.case['_name'])}" if play.case else ""
@@ -75,9 +80,10 @@ def save(play, game, directory=None):
     """Write the finished game. Returns {at: path} or {error: why}; it never raises."""
     try:
         node = game.nodes[-1]
-        winner = node["winner"]
+        ended = getattr(game, "ended", None)
+        winner = ended["winner"] if ended else node["winner"]
         record = game.record
-        if not replays_to_the_same_end(record, game.snaps[-1]):
+        if not replays_to_the_same_end(record, game.snaps[-1], early=bool(ended)):
             return {"error": "the record doesn't play again to the same end, so it was not saved"}
         started = datetime.datetime.fromtimestamp(game.started)
         out = Path(directory) if directory else RUNS
@@ -95,11 +101,15 @@ def save(play, game, directory=None):
                          "preview": game.preview, "floor": play.floor, "cap_mb": play.cap_mb, "iterations": play.iterations,
                          "commit": _commit(), "started": started.isoformat(timespec="seconds"),
                          "ended": datetime.datetime.now().isoformat(timespec="seconds"), "winner": winner,
-                         "result": {0: "won", 1: "lost"}.get(winner, "drew"), "turns": len(record["turns"]),
+                         "result": _result(winner, ended), "ended_early": bool(ended), "turns": len(record["turns"]),
                          "each_turn": [{"replace": t.get("replace"), "hints": t.get("hints", []),
                                         "preplayed": bool(t.get("preplayed")), "log": n["log"]}
                                        for t, n in zip(record["turns"], [n for n in game.nodes if n.get("mine")])]}}
         path.write_text(json.dumps(data, ensure_ascii=False))
+        before = getattr(game, "filed", None)
+        if before and before != path:
+            before.unlink(missing_ok=True)                  # a turn was redone: this file replaces the one it was in
+        game.filed = path
         return {"at": str(path.relative_to(ROOT_DIR)) if path.is_relative_to(ROOT_DIR) else str(path)}
     except Exception as e:                      # a failure to save must not lose the finished game on screen
         return {"error": f"couldn't save the game: {type(e).__name__}: {e}"}
@@ -127,6 +137,8 @@ def surprises(data):
     end = {"won": 1.0, "lost": -1.0}.get(data["play"]["result"], 0.0)
     out = []
     for k, (turn, value) in enumerate(values):
+        if k + 1 == len(values) and data["play"]["result"] == "unfinished":
+            continue                                        # nothing to judge the last turn against
         nxt = values[k + 1][1] if k + 1 < len(values) else end
         if nxt - value >= SURPRISE - 1e-12:
             out.append((turn, value, nxt))
@@ -162,7 +174,8 @@ def report(directory=None, replay=False, out=print):
     order = sorted(games, key=lambda g: (g[1]["play"]["result"] != "won", g[1]["play"]["started"]))
     won = sum(1 for _, d in games if d["play"]["result"] == "won")
     lost = sum(1 for _, d in games if d["play"]["result"] == "lost")
-    out(f"{len(games)} games: {won} won, {lost} lost, {len(games) - won - lost} drawn")
+    open_ = sum(1 for _, d in games if d["play"]["result"] == "unfinished")
+    out(f"{len(games)} games: {won} won, {lost} lost, {len(games) - won - lost - open_} drawn" + (f", {open_} unfinished" if open_ else ""))
     for path, data in order:
         p = data["play"]
         out(f"\n{path.name}  ({p['result']}, {p['turns']} turns, {p['team']} vs {p['vs']})")

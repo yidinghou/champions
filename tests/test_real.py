@@ -282,6 +282,32 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.s.release({"keep": [[index], []]})["game"]["unseen"][0], [i for i in (2, 3) if i != index])
         self.assertEqual(self.s.release({"keep": [[], []]})["game"]["unseen"], [[2, 3], [2, 3]])
 
+    def test_a_game_ended_early_is_saved_and_can_be_taken_back(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from champions.explore import saved
+        self.open()
+        with self.assertRaisesRegex(api.ApiError, "no turn to save"):
+            self.s.finish({"winner": 0})
+        self.s.record(self.turn())
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(saved, "RUNS", Path(folder)):
+            files = lambda: sorted(p.name.rsplit("-", 1)[-1] for p in Path(folder).glob("*.json"))
+            game = self.s.finish({"winner": None})["game"]
+            self.assertEqual((game["now"]["kind"], game["now"]["early"], files()), ("over", True, ["unfinished.json"]))
+            data = saved.load(folder)[0][1]
+            self.assertEqual((data["play"]["result"], data["play"]["ended_early"], data["play"]["turns"]), ("unfinished", True, 1))
+            with self.assertRaisesRegex(api.ApiError, "no turn of a real game"):
+                self.s.expect({})
+            self.assertEqual(self.s.finish({"resume": True})["game"]["now"]["kind"], "record")
+            self.assertEqual(files(), [])
+            self.s.finish({"winner": 1})
+            self.assertEqual(files(), ["lost.json"])
+            self.s.reopen({"turn": 1})                        # a redone turn: the next save replaces that file
+            self.s.record(self.turn())
+            self.s.finish({"winner": 0})
+            self.assertEqual(files(), ["won.json"])
+
     def test_bad_answers_are_refused_in_words(self):
         self.open()
         with self.assertRaisesRegex(api.ApiError, "isn't one of its choices"):

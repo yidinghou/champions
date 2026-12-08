@@ -277,6 +277,7 @@ class Game:
         self.record = {"seed": seed, "teams": teams, "preview": preview, "turns": []}
         self.analysis = []                      # per searched turn, what MCTS thought (020)
         self.started, self.saved = time.time(), None
+        self.ended, self.filed = None, None     # a watched game stopped before the last faint {winner}; the file it is in
 
 
 class Play(real.RealMixin):
@@ -449,6 +450,8 @@ class Play(real.RealMixin):
 
     def _now(self):
         g = self.game
+        if g.ended is not None:
+            return {"kind": "over", "winner": g.ended["winner"], "early": True}
         if g.real and g.stage == "leads":
             return {"kind": "leads"}
         if g.nodes[-1]["winner"] is not None or g.nodes[-1]["turn"] >= api.game.MAX_TURNS:
@@ -731,7 +734,7 @@ class Play(real.RealMixin):
         name = path[len("/api/play/"):] if path.startswith("/api/play/") else None
         if name == "new":
             return self.new_game(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "expect", "record"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "expect", "record"):
             return getattr(self, name)(request)
         return None
 

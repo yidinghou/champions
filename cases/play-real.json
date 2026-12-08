@@ -8,6 +8,7 @@
     "Go on through the others; each is asked what it used. '⇄ Switched out' on turn 2 lists the species not seen as 'first time out'; choosing one keeps what you've said.",
     "Each Enter that finishes an action plays it on the field and adds it to the list on the right; click a move there to change it. On turn 2, 'Redo turn 1' (or Esc) brings turn 1 back as you entered it.",
     "Done plays the turn and opens turn 2 on 'Before anyone moved'. When one faints, 'Who did … send in?' holds Done until you say. No HP number shows anywhere, only percentages.",
+    "'End game' (top bar) saves a game that stopped before the last faint, as a win for either side or no result.",
     "A finished game saves with '(a real game, watched)' in its title, and `python3 -m champions games --replay` replays it."
   ],
   "seed": 1,

@@ -15,7 +15,7 @@ from ..engine.rng import TellingRng
 from ..engine.teams import moves_data
 from ..engine.turn import move_priority
 from ..solver.actions import refusal, slot_choices
-from . import api, cases
+from . import api, cases, saved
 
 MASK = {"name": "?", "species": "?", "moves": [], "item": None, "ability": "", "types": [], "set": None, "effects": [],
         "boosts": {}, "status": None, "hp": 1, "max": 1}
@@ -571,12 +571,38 @@ class RealMixin:
         if g.entry:
             g.entry["search"].kill()
         del g.nodes[turn:], g.snaps[turn:], g.record["turns"][turn - 1:], g.analysis[turn - 1:]
-        g.entry = g.saved = None
+        g.entry = g.saved = g.ended = None
         named = [(c["side"], c.get("switch", c.get("pivot_to"))) for c in entered["said"].values()]
         named += [(_spot(k)[0], v) for k, v in entered["sends"].items()]
         g.unseen = [set(g.nodes[-1]["unseen"][side]) - {i for s, i in named if s == side} for side in (0, 1)]
         self._open()
         return {"game": self.view(0), "record": entered}
+
+    def finish(self, request):
+        """End a game that stopped before the last faint (a forfeit, or I stopped watching) and save it: `winner` 0, 1 or
+        null for no result. `resume: true` takes that back."""
+        g = self.game
+        if g is None or not g.real or g.stage != "play":
+            raise api.ApiError("no real game is open")
+        if request.get("resume"):
+            if g.ended is None:
+                raise api.ApiError("the game wasn't ended early")
+            if g.filed:
+                g.filed.unlink(missing_ok=True)                # it says the game ended, and it didn't
+            g.ended = g.saved = g.filed = None
+            self._open()
+            return {"game": self.view(len(g.nodes) - 1)}
+        winner = request.get("winner")
+        if g.ended is not None or g.entry is None:
+            raise api.ApiError("the game is already over")
+        if winner not in (0, 1, None) or isinstance(winner, bool):
+            raise api.ApiError("say which side won, or that there was no result")
+        if not g.record["turns"]:
+            raise api.ApiError("there is no turn to save yet")
+        g.entry["search"].kill()
+        g.entry, g.ended = None, {"winner": winner}
+        g.saved = saved.save(self, g)
+        return {"game": self.view(len(g.nodes) - 1)}
 
     def release(self, request):
         """Take back a name I gave by mistake: a species named but never yet on the field, and not in `keep` (the team

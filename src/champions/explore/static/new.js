@@ -9,7 +9,7 @@ import {cardHtml, cardKey, edit, setHp, panes} from './card.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
-  picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], real: false, redo: null, onField: null};
+  picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], real: false, redo: null, onField: null, ending: false};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
 
 async function api(path, body) {
@@ -189,7 +189,7 @@ function syncLive() {
   setTimeout(read, D.think.iterations ? 50 : D.think.floor * 1000 + 50);
   poll = setInterval(read, 1000);
 }
-const valueNow = () => (over() ? ({0: 1, 1: -1}[last().winner] ?? 0) : G.live ? G.live.value : null);
+const valueNow = () => (over() ? ({0: 1, 1: -1}[now().winner] ?? 0) : G.live ? G.live.value : null);
 function arcMarks() {
   const out = turns().map(n => ({v: n.analysis.value, turn: n.turn}));
   const cur = valueNow();
@@ -203,7 +203,7 @@ function topBar() {
   const marks = arcMarks();
   const arc = marks.map((m, i) => `<button class="${m.v > .05 ? 'pos' : m.v < -.05 ? 'neg' : ''} ${G.view === i ? 'sel' : ''}" data-act="mark" data-i="${i}"
     style="height:${Math.max(3, Math.round(Math.abs(m.v) * 24) + 4)}px" title="${m.wait ? 'waiting for the search' : `turn ${i + 1}: ${num(m.v)} for ${watching() ? esc(short(0)) : 'you'}`}"></button>`).join('');
-  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm theme" data-act="theme" title="Switch between the dark and light page">${document.documentElement.dataset.theme === 'light' ? '🌙 Dark' : '☀ Light'}</button><button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
+  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm theme" data-act="theme" title="Switch between the dark and light page">${document.documentElement.dataset.theme === 'light' ? '🌙 Dark' : '☀ Light'}</button>${watching() && now().kind === 'record' && turns().length ? '<button class="btn ghost sm" data-act="endgame" title="A forfeit, or you stopped watching: save what is logged">End game</button>' : ''}<button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
 }
 function thinkText() {
   if (!G.game) return '';
@@ -529,6 +529,29 @@ async function reopen() {
   } catch (e) { G.error = e.message; }
   render(); syncLive();
 }
+// ---- ending a game that stopped before the last faint ----
+function endAsk() {
+  keyN = 0;
+  const choice = (w, text, side) => keyed(`<button class="opt ${side}" data-act="endwith" data-w="${w}"><!--k--><b>${esc(text)}</b></button>`);
+  return `<h3>How did it end?</h3><p class="tag">The ${turns().length} finished turn${turns().length === 1 ? '' : 's'} will be saved. Anything entered for turn ${now().turn} is not.</p>
+    <div class="cmd">${choice(0, `${sideName(0)} won`, 'side0')}${choice(1, `${sideName(1)} won`, 'side1')}${choice('', 'No result', '')}</div>
+    <div class="cmd"><button class="btn ghost sm" data-act="endno">Esc: keep logging</button></div>${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
+}
+async function finish(body) {
+  try {
+    apply(await api('/api/play/finish', body));
+    G.ending = false; G.rec = null; G.exp = null; G.error = ''; G.onField = null; G.parked = true;
+  } catch (e) { G.error = e.message; }
+  render(); syncLive();
+}
+function overPanel() {
+  const w = now().winner, saved = G.game.saved, done = turns().length;
+  return `<div class="over">${w === 0 || w === 1 ? `${esc(sideName(w))} wins` : now().early ? 'No result' : 'A draw'}</div>
+    <p class="tag">${done} turn${done === 1 ? '' : 's'}${now().early ? ' · ended before the last faint' : ''}</p>
+    ${saved ? `<p class="${saved.at ? 'tag' : 'err'}" data-rate="saved line">${saved.at ? `Saved to ${esc(saved.at)}` : esc(saved.error)}</p>` : ''}
+    <p>${redoRow()}</p>
+    <div class="lockbar"><button class="btn" data-act="again">New game</button><span class="tag">Enter</span>${now().early ? '<button class="btn ghost sm" data-act="resume">Back to the game</button>' : ''}</div>${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
+}
 // a name I take back (an undone switch or send-in) is a guess again
 async function release() {
   const r = G.rec, keep = [[], []];
@@ -614,6 +637,7 @@ function recordPanel() {
   if (!G.rec) recStart();
   const r = G.rec;
   if (!G.exp && !G.expBusy && !expTimer) recExpect();
+  if (G.ending) return endAsk();
   let html = `<h3>Turn ${n.turn} ${redoRow()}</h3>`;
   if (G.redo) return html + redoAsk();
   const step = recStep(), canUndo = r.before || r.entering || r.order.length;
@@ -774,6 +798,12 @@ async function recAct(name, data) {
 }
 function recKey(e) {                             // true when the key was the record's
   if (!G.game || !G.rec || now().kind !== 'record') return false;
+  if (G.ending) {                                // only a number answers, so a stray Enter ends nothing
+    e.preventDefault();
+    if (/^[1-3]$/.test(e.key)) { const b = [...document.querySelectorAll('#choose .opt')][+e.key - 1]; if (b) b.click(); }
+    else if (e.key === 'Escape' || e.key === 'Backspace') { G.ending = false; render(); }
+    return true;
+  }
   if (G.redo && (e.key === 'Escape' || e.key === 'Backspace')) { e.preventDefault(); G.redo = null; render(); return true; }
   const enter = $('#choose [data-enter]');
   if (e.key === 'Enter') { e.preventDefault(); if (enter && !enter.disabled) enter.click(); return true; }
@@ -804,9 +834,10 @@ function choosePanel() {
   if (n.kind === 'record') return recordPanel();
   if (n.kind === 'over') {
     const w = n.winner;
-    const won = watching() && (w === 0 || w === 1) ? `${esc(sideName(w))} wins` : w === 0 ? 'You win' : w === 1 ? 'MCTS wins' : w === -1 ? 'A draw' : 'No winner (turn limit)';
+    const won = w === 0 ? 'You win' : w === 1 ? 'MCTS wins' : w === -1 ? 'A draw' : 'No winner (turn limit)';
     if (G.redo) return redoAsk();
-    return `<div class="over">${won}</div>${watching() ? redoRow() : ''}
+    if (watching()) return overPanel();
+    return `<div class="over">${won}</div>
       ${G.game.saved ? `<p class="tag" data-rate="saved line">${G.game.saved.at ? `Saved to ${esc(G.game.saved.at)}` : esc(G.game.saved.error)}</p>` : ''}
       <div class="explore-bar"><button data-act="again">Play again</button><span class="tag">the same teams, the next seed (${G.seed + SEED_NEXT})</span></div>`;
   }
@@ -933,15 +964,16 @@ function renderCase() {
   if (!D.case) return;
   $('#case').innerHTML = `<div class="card casebox"><details><summary>${esc(D.case.title)}</summary><ol>${D.case.look_for.map(l => `<li>${esc(l)}</li>`).join('')}</ol></details></div>`;
 }
+const forgetRecord = () => Object.assign(G, {rec: null, exp: null, redo: null, ending: false, onField: null, leads: [[], []]});
 async function again() {
   G.seed += SEED_NEXT;
   await api('/api/play/new', {});
-  G.game = null; drawn = null; resetTurn(); G.view = null; clearInterval(poll);
+  G.game = null; drawn = null; resetTurn(); forgetRecord(); G.view = null; clearInterval(poll);
   render(); searchBring().then(render);
 }
 async function toTeams() {
   await api('/api/play/new', {});
-  G.game = null; drawn = null; clearInterval(poll); render(); searchBring().then(render);
+  G.game = null; drawn = null; forgetRecord(); clearInterval(poll); render(); searchBring().then(render);
 }
 
 // ---- ratings: 👍 or 👎 and a why on any part ----
@@ -1010,7 +1042,8 @@ const act = {
   start: begin, again, teams: toTeams, lock, hint, begin: begin2,
   opp({v}) { G.real = v === '1'; try { localStorage.setItem('newPageReal', v); } catch (e) { /* no storage */ } render(); },
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i); render(); },
-  recmega: d => recAct('recmega', d), recmegadone: d => recAct('recmegadone', d), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: reopen, redono() { G.redo = null; render(); }, recswap: d => recAct('recswap', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
+  recmega: d => recAct('recmega', d), recmegadone: d => recAct('recmegadone', d), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: reopen, redono() { G.redo = null; render(); }, endgame() { G.ending = true; G.error = ''; render(); }, endno() { G.ending = false; render(); },
+  endwith: ({w}) => finish({winner: w === '' ? null : +w}), resume: () => finish({resume: true}), recswap: d => recAct('recswap', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
   recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), recsend: d => recAct('recsend', d),
   recreveal: d => recAct('recreveal', d), recdone: recDone, recnext: d => recAct('recnext', d), recopen: d => recAct('recopen', d), recredo: d => recAct('recredo', d),
   recsel: d => recAct('recsel', d), recable: d => recAct('recable', d), recuse: d => recAct('recuse', d), recat: d => recAct('recat', d), recstatus: d => recAct('recstatus', d), recconfused: d => recAct('recconfused', d), recitem: d => recAct('recitem', d), recboost: d => recAct('recboost', d), mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
@@ -1050,7 +1083,11 @@ addEventListener('keydown', e => {
   if (recKey(e)) return;                       // while I record, the arrows and letters belong to the card
   if (player && playerKey(player, e)) return;
   const k = e.key.toLowerCase();
-  if (now().kind === 'over') { if (e.key === 'Enter') again(); return; }
+  if (now().kind === 'over') {
+    if (G.redo) { if (e.key === 'Enter') reopen(); else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); G.redo = null; render(); } return; }
+    if (e.key === 'Enter') again();
+    return;
+  }
   if (now().kind === 'leads') {
     if (/^[1-9]$/.test(e.key)) { const b = [...document.querySelectorAll('#choose .opt')][+e.key - 1]; if (b) b.click(); }
     else if (e.key === 'Enter') { const b = $('#choose [data-enter]'); if (b && !b.disabled) b.click(); }
