@@ -23,6 +23,14 @@ first letter", "4 in one row", "a clear move between states like a back button",
   99th percentile and 13 at most, so the log column is sized for about 12. Playing against MCTS keeps its layout. The
   owner, 2026-12-08, picking it from mock-ups: the log overlaid on the field "feels busy", and the logger "can be
   smaller buttons".
+- **The log reads one line an entry:** an icon for its kind (⇄ switch, a yellow M for a Mega Evolution, ✦ ability,
+  ✕ faint, ◷ end of turn), the sprite and name of who acted, the move, its targets with their HP lost, then effects
+  after a dot, stat changes short ("Charizard Atk −1"). A move by one that Mega Evolved this turn carries the yellow M,
+  as the MCTS table marks it. The row of four in the logger shows each Pokémon's sprite alone, in its side's outline;
+  its name still answers type search. The owner, 2026-12-08.
+- **A Pokémon not yet said plays a stand-in that never switches anyone or Mega Evolves**, so a switch or Mega shows in
+  the log only when I say it happened. The owner: "when I make no switches there should be no switches in the log,
+  same with no Megas".
 - **Every switch a move or item causes is asked the same way, after its panes:** "Who came in for …?", the same row of
   Pokémon with the switch mark. U-turn, Parting Shot and the rest ask it only when the move landed; Roar, Dragon Tail,
   Circle Throw and Whirlwind ask it for their target, Red Card for the attacker and Eject Button for its holder. Until

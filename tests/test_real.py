@@ -223,6 +223,13 @@ class Flow(unittest.TestCase):
             reply = self.s.expect({**body, "told": {draw["key"]: index}})
             self.assertEqual(self.active(reply["board"], 0)[1], species)
 
+    def test_one_not_yet_said_never_switches_or_mega_evolves(self):
+        self.s = real_game()
+        self.s.leads({"leads": [[4, 1], [0, 3]]})                              # my Basculegion has Flip Turn
+        out = self.s.expect({})
+        self.assertFalse([st for st in out["steps"] if st["k"] == "switch" or st.get("mega")])
+        self.assertFalse([d for d in out["draws"] if d["kind"] == "switch"])
+
     def test_who_came_in_for_a_fainted_one_is_asked_as_the_next_turn_opens(self):
         for side in (0, 1):
             self.open()

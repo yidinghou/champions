@@ -274,3 +274,27 @@ body.watch .step .subs { flex-direction: row; flex-wrap: wrap; }
 body.watch .step .tag, body.watch .step .badge { font-size: 11.5px; }
 body.watch .step.note { padding: 2px 6px; font-size: 11.5px; }
 body.watch .draftstep { padding: 4px 8px; font-size: 12px; }
+
+/* a real game's log rows: one line where they can be */
+.step.crow { display: grid; grid-template-columns: 16px 14px minmax(0, 1fr); gap: 3px; align-items: center; padding: 2px 4px; margin: 0;
+  border: 0; border-radius: 5px; background: none; font-size: 12px; line-height: 1.3; }
+.steplist .step.crow:nth-child(even) { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.step.crow .num { width: auto; font-size: 10px; text-align: right; padding: 0; }
+.step.crow .ci { text-align: center; font-size: 11px; color: var(--muted); }
+.step.crow.k-switch .ci { color: #5b9cf0; } .step.crow.k-mega .ci { color: var(--warn); font-weight: 800; }
+.step.crow sup.mg { color: var(--warn); font-weight: 800; font-size: 10.5px; margin-right: 2px; } .step.crow.k-faint .ci { color: #d64541; } .step.crow.k-ability .ci { color: #e5b93f; }
+.step.crow .cb { min-width: 0; }
+.step.crow .cb img { width: 20px; height: 20px; vertical-align: -6px; margin-right: 1px; image-rendering: pixelated; }
+.step.crow .fx { color: var(--muted); }
+.step.crow b.up { color: var(--good); }
+.step.crow.k-faint .cb { color: #d64541; }
+.step.crow .cmv { display: inline-block; padding: 0 6px; border-radius: 999px; font-weight: 700; font-size: 11px;
+  background: color-mix(in srgb, var(--ty) 45%, var(--panel)); border: 1px solid var(--ty); }
+.step.crow.cur { box-shadow: 0 0 0 1.5px var(--ink); }
+
+/* a watched game's row of four: the sprite alone, in its side's outline; the name stays for type search, unseen */
+body.watch #choose .cmd.inorder .opt { align-items: center; text-align: center; justify-content: center; min-height: 58px; }
+body.watch #choose .cmd.inorder .opt > img { width: 44px; height: 44px; }
+body.watch #choose .cmd.inorder .opt > b, body.watch #choose .cmd.inorder .opt .sub2.myname, body.watch #choose .cmd.inorder .opt .sub2.foename {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body.watch #choose .cmd.inorder .opt.side0, body.watch #choose .cmd.inorder .opt.side1 { border-width: 2px; }

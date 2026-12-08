@@ -218,12 +218,19 @@ def _can(card, mons):
 
 
 def _stand_in(battle, options):
-    """What an unsaid move of theirs plays as: one of normal priority, so the order the engine suggests goes by Speed."""
-    for c in options:
-        if isinstance(c, Move) and not c.mega and not starts_charge(battle, c) and moves_data()[c.move]["category"] != "Status" \
+    """What an unsaid move plays as: one of normal priority, so the order the engine suggests goes by Speed. It never
+    switches anyone or Mega Evolves: a switch or Mega shows in the log only when I say it happened."""
+    moves = [c for c in options if isinstance(c, Move) and not c.mega and not _switches(c.move)]
+    for c in moves:
+        if not starts_charge(battle, c) and moves_data()[c.move]["category"] != "Status" \
                 and move_priority(battle, battle.mon(c.side, c.slot), c.move) == 0:
             return c
-    return options[0]
+    return (moves or options)[0]
+
+
+def _switches(move):
+    effects = move_effects(move)
+    return bool(effects.get("pivot") or effects.get("force_switch"))
 
 
 def _after(card, draw):
