@@ -36,10 +36,35 @@ def crit_pct(ctx):
     return CRIT_PCT[min(stage, 3)]
 
 
+def roll_damage(ctx, target, crit, roll, parental=False, hits=1):
+    """The damage one hit of the move does to `target` at this roll: the one copy of a hit's damage, read by the hit loop
+    and by an observer weighing other sets (028). It draws nothing and changes nothing."""
+    b, user = ctx.battle, ctx.user
+    ignore = decisions.ignore_for(user, ctx.move, target)
+    return damage(user, target, arena.against(ctx.move, user, target), crit=crit, roll=roll, spread=ctx.spread,
+                  ignore_immunity_to=ignore, weather=arena.weather_for(b, user), terrain=arena.terrain(b),
+                  hit_mod=1024 if parental and hits == 2 else 4096,
+                  fairy_aura=any(m.ability == "fairyaura" for s in b.sides for _, m in s.alive_active()),
+                  berry_ok=items.can_eat(b, target), screens=() if user.ability == "infiltrator" else screens.active_screens(b, target.side),
+                  doubles=b.format == "doubles",
+                  friend_guard=any(m is not target and m.ability == "friendguard"
+                                   for _, m in b.sides[target.side].alive_active()))
+
+
+def last_stand(battle, target, dmg):
+    """Focus Sash, Focus Band and Endure: a hit that would knock `target` out leaves it on 1 HP. Returns the damage."""
+    dmg = items.cap_damage(battle, target, dmg)
+    if "endure" in target.volatiles and dmg >= target.hp:
+        dmg = target.hp - 1                  # Endure: left on 1 HP
+    return dmg
+
+
 def run(ctx):
     b, user = ctx.battle, ctx.user
     damaging = ctx.move["category"] != "Status" and ctx.move["base_power"]
     spread = ctx.move["target"] in SPREAD and len(ctx.targets) > 1   # only if 2+ are actually hit
+    ctx.spread = spread                                # roll_damage reads it
+    seen = getattr(b, "hit_seen", None)                # an observer told of each hit before it lands (028)
     for target in list(ctx.targets):
         total, hits, dealt = 0, 0, 0
         b.rng.aim(user, target)
@@ -53,16 +78,11 @@ def run(ctx):
                 crit = not no_crit and b.rng.chance(crit_pct(ctx), "crit")
                 if crit:
                     b.log_event("crit", mon=target.ref, move=ctx.move_id)
+                if seen:
+                    seen(ctx, target, crit=crit, hits=hits, count=count, parental=parental)
                 roll = b.rng.randint(85, 100, "damage_roll")
                 ignore = decisions.ignore_for(user, ctx.move, target)
-                dmg = damage(user, target, arena.against(ctx.move, user, target), crit=crit, roll=roll, spread=spread,
-                             ignore_immunity_to=ignore, weather=arena.weather_for(b, user), terrain=arena.terrain(b),
-                             hit_mod=1024 if parental and hits == 2 else 4096,
-                             fairy_aura=any(m.ability == "fairyaura" for s in b.sides for _, m in s.alive_active()),
-                             berry_ok=items.can_eat(b, target), screens=() if user.ability == "infiltrator" else screens.active_screens(b, target.side),
-                             doubles=b.format == "doubles",
-                             friend_guard=any(m is not target and m.ability == "friendguard"
-                                              for _, m in b.sides[target.side].alive_active()))
+                dmg = roll_damage(ctx, target, crit, roll, parental, hits)
                 if dmg and items.can_eat(b, target) and berry_halves(target.item, ctx.move["type"],
                                         move_effectiveness(ctx.move, target.types, ignore)):
                     items.consume(b, target, cause="weaken", move=ctx.move_id)   # the calc already halved this hit
@@ -81,9 +101,7 @@ def run(ctx):
                 if target.ability == "sturdy" and target.hp == target.max_hp <= dmg and not breaks(user, target):
                     dmg = target.hp - 1
                     b.log_event("ability", mon=target.ref, ability="sturdy")
-                dmg = items.cap_damage(b, target, dmg)
-                if "endure" in target.volatiles and dmg >= target.hp:
-                    dmg = target.hp - 1                  # Endure: left on 1 HP
+                dmg = last_stand(b, target, dmg)
                 before = target.hp
                 dealt = target.take(dmg)
                 if target.fainted and target.ability == "innardsout" and not user.fainted:

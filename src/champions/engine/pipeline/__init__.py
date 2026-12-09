@@ -30,7 +30,7 @@ class MoveContext:
     bounced: bool = False           # this move was reflected by Magic Bounce (it cannot be reflected again)
     failed: bool = False            # a handler reported that the move did nothing (so a pivot does not follow)
     targets: List[Any] = field(default_factory=list)
-    spread: bool = False   # unused: hit.run decides spread from the targets that are actually hit
+    spread: bool = False   # hit.run sets it from the targets that are actually hit, for roll_damage
     damage: Dict[str, int] = field(default_factory=dict)   # target ref -> total damage dealt
     sub_damage: Dict[str, int] = field(default_factory=dict)  # target ref -> damage a Substitute took
     shed_hp: int = 0                                          # Shed Tail: HP of the substitute the replacement gets
