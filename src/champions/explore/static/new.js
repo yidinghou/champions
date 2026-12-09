@@ -4,6 +4,8 @@
 import {$, D, esc, num, sprite, spriteSrc, moveChip, tyIcon, typeColor, ICON} from './chips.js';
 import {monCard, DIE} from './board.js';
 import {Player, playerKey} from './player.js';
+import {prepTurn} from './pose.js';
+import {stepRow} from './steplist.js';
 import {roster} from './field.js';
 import {cardHtml, cardKey, edit, setHp, panes, results, switches, summary} from './card.js';
 import {pickKey, paintPicks, clearTyped} from './pick.js';
@@ -549,13 +551,26 @@ function showTurn() {
   Closed.setTurn(turn);
   player = new Player($('#field'), {before: G.exp.before, arena_before: G.exp.arena_before, steps}, [turn > 1 ? nameOf(turn - 1) : 'Leads', nameOf(turn)], false);
   G.onField = {sig, turn, count, player};
-  player.box.querySelectorAll('.steplist .step').forEach((e, i) => {        // the first step only holds the turn's start
+  pastLog(turn);
+  player.box.querySelectorAll('.steplist > .step').forEach((e, i) => {        // the first step only holds the turn's start
     if (!i) e.hidden = true;
     else { e.querySelector('.num').textContent = i; e.addEventListener('click', () => openAction(i - 1)); }
   });
   player.box.querySelectorAll('.scrub .sg').forEach((e, i) => { if (!i) e.hidden = true; else e.querySelector('span').textContent = i; });
   if (was && was.turn === turn && count > was.count) { player.t = player.T.start[was.count + 1]; player.play(); }       // only what's new
   paintChoose();
+}
+function pastLog(turn) {                          // the turns already played stay above the one being entered, notes and all
+  const list = player.box.querySelector('.steplist'), done = nodes().filter(n => n.turn >= 1 && n.turn < turn && n.steps && n.steps.length);
+  if (!list || !done.length) return;
+  const html = done.map(n => {
+    const T = prepTurn({before: n.before, arena_before: n.arena_before, steps: n.steps});
+    Closed.setTurn(n.turn);
+    return `<div class="pastturn"><div class="turnhead">Turn ${n.turn}</div>${T.steps.map((st, i) => stepRow(T, st, i)).join('')}</div>`;
+  }).join('');
+  Closed.setTurn(turn);
+  list.insertAdjacentHTML('afterbegin', `<div class="pastlog">${html}<div class="turnhead now">Turn ${turn}</div></div>`);
+  list.scrollTop = list.scrollHeight;
 }
 function openAction(i) {                          // a click on a move in the list: go back to its card
   const r = G.rec;

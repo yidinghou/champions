@@ -40,7 +40,7 @@ export class Player {
                  last: () => this.seek(T.total)};
     box.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => act[b.dataset.a]()));
     box.querySelectorAll('.speeds button').forEach(b => b.addEventListener('click', () => setSpeed(+b.dataset.v)));
-    box.querySelectorAll('.steplist .step').forEach(e => e.addEventListener('click', () => this.only(+e.dataset.n)));
+    box.querySelectorAll('.steplist > .step').forEach(e => e.addEventListener('click', () => this.only(+e.dataset.n)));
     const scrub = box.querySelector('.scrub');
     const at = e => { const r = scrub.getBoundingClientRect(); this.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * T.total); };
     scrub.addEventListener('pointerdown', e => { scrub.setPointerCapture(e.pointerId); at(e); });
@@ -59,7 +59,7 @@ export class Player {
     const T = this.T, box = this.box, {k, p} = locate(T, this.t);
     if (this.ended && !this.once && this.t < T.total) { this.ended = false; if (this.onReplay) this.onReplay(); }   // played again by hand
     this.field.draw(T, k, p, pose(T, k, p), this.t, this.ends);
-    box.querySelectorAll('.steplist .step').forEach((e, i) => {
+    box.querySelectorAll('.steplist > .step').forEach((e, i) => {
       e.classList.toggle('cur', this.t > 0 && i === k);
       e.classList.toggle('future', this.t === 0 || i > k);
     });

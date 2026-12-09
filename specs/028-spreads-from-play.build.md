@@ -82,8 +82,9 @@ Built again from this file on `spec/028-spreads-from-play`, after Reg M-D was me
   Walk the case again after either changes (`docs/FOLLOW_ME_016.md`, Lessons).
 - **Why the notes didn't show in the owner's walk (found 2026-12-09, in a browser):** in a watched game, Finalize turn
   opens the next turn at once, and the log panel shows only the turn being entered, so a finished turn's log, notes
-  and all, is gone from view. Its notes show when the turn is replayed from its mark on the arc in the top bar. Whether
-  the finished turn's log should stay on screen is 025's flow, left for the owner.
+  and all, is gone from view. Its notes show when the turn is replayed from its mark on the arc in the top bar. Fixed on the owner's
+  word (2026-12-09): the log keeps each finished turn, under a "Turn N" heading with its notes, above the turn being
+  entered (`pastLog` in `new.js`). `specs/img/028-notes.png` is now that log at turn 2.
 - **Shift Enter didn't go on from the Damage step** after typing an HP in the browser walk; the Next button did. Not
   looked into: it may be the HP box keeping the key.
 - **A note on a hit theirs took is matched by my move's name.** If both of mine use the same move that turn, both lines

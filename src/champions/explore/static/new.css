@@ -369,3 +369,9 @@ body.watch #choose .cmd.inorder .opt.side0, body.watch #choose .cmd.inorder .opt
 .cpop { padding: 6px 10px; } .cpop .cwho { margin-bottom: 2px; } .cpop .crow { margin: 2px 0; }
 .cpop .cother { width: 84px; } .cpop .tog.citem { padding: 1px 6px 1px 3px; } .cpop .cicon { width: 20px; height: 20px; }
 .cpop .cstats { gap: 2px; } .cpop .csrow { padding: 1px 8px; } .cpop .cbuild { margin-top: 4px; padding-top: 4px; }
+
+/* a watched game's log keeps the turns already played above the one being entered */
+.pastlog .turnhead { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+  padding: 6px 4px 2px; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.pastlog .pastturn:first-child .turnhead { border-top: 0; padding-top: 0; }
+.pastlog .step { cursor: default; opacity: .8; }
