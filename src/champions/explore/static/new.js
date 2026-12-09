@@ -114,12 +114,58 @@ function keepFocus() {                         // redraw the start screen, and k
   const b = sel && document.querySelector(sel);
   if (b) { b.value = value; b.focus(); try { b.setSelectionRange(pos, pos); } catch (e) { /* not text */ } }
 }
+// ---- the lead search (035): my best bring against their six, run from the closed sheet's start screen ----
+const leadNames = () => G.closedForm.species.filter(Boolean);
+function leadBox() {
+  const L = G.lead, names = leadNames(), mine = D.team.cards;
+  const searching = L && !L.result && !L.error;
+  const left = searching ? Math.max(0, Math.ceil((L.end - Date.now()) / 1000)) : 0;
+  const can = names.length >= 4 && names.length <= 6 && !searching && !G.busy;
+  const btn = `<button class="btn ghost" data-act="leadsearch" ${can ? '' : 'disabled'} title="${names.length < 4 ? 'Put in four to six of theirs first' : 'Search my best bring against their six, for 30 s'}">${searching ? `Searching… ${left} s` : 'Best leads'}</button>`;
+  if (!L || !L.result) return `<div class="lbar">${btn}${L && L.error ? `<span class="err">${esc(L.error)}</span>` : ''}</div>`;
+  const R = L.result, theirs = L.names;
+  const signed = v => (v == null ? '–' : `${v > 0 ? '+' : ''}${v.toFixed(2)}`);
+  const row = (b, k) => `<button class="lrow ${L.use === k ? 'on' : ''}" data-act="leaduse" data-k="${k}" title="${esc(b.bring.map(i => mine[i].name).join(', '))}: leads, then the back two in the order they come in">
+      <span class="lmons">${b.bring.slice(0, 2).map(i => sprite(mine[i].species)).join('')}<i>|</i>${b.bring.slice(2).map(i => sprite(mine[i].species)).join('')}</span>
+      <span class="lnum">${pctText(b.p)}</span><span class="lnum ${b.value > 0 ? 'up' : 'down'}">${signed(b.value)}</span></button>`;
+  const pair = l => `<span class="lpair">${l.leads.map(i => esc(theirs[i])).join(' + ')} <i>${pctText(l.p)}</i></span>`;
+  return `<div class="lbar">${btn}<span class="tag">${R.iterations.toLocaleString()} games · ${R.seconds} s</span></div>
+    <div class="lres"><div class="lhead"><span>My bring: leads | back</span><span>share</span><span>value</span></div>
+      ${R.mine.map(row).join('')}
+      <div class="ltheirs"><span class="tag">Their likeliest leads</span>${R.theirs.map(pair).join('')}</div>
+      <p class="tag">${L.use == null ? 'Click one to have its leads picked once the game starts.' : 'Its leads will be picked once the game starts.'}</p></div>`;
+}
+const paintLead = () => { const b = $('#leadbox'); if (b) b.innerHTML = leadBox(); };
+async function leadSearch() {
+  const names = leadNames(), key = names.join('|');
+  const lead = G.lead = {key, names, end: Date.now() + 30000, result: null, error: '', use: null};
+  paintLead();
+  const tick = setInterval(() => (G.lead === lead ? paintLead() : clearInterval(tick)), 1000);
+  try {
+    for (;;) {
+      const r = await api('/api/play/lead-search', {species: names});
+      if (G.lead !== lead) return;                 // their six changed, or the game started: this search is gone
+      if (r.result) { lead.result = r.result; break; }
+      lead.end = Date.now() + r.left * 1000;
+      await new Promise(ok => setTimeout(ok, 1000));
+    }
+  } catch (e) { if (G.lead === lead) lead.error = e.message; }
+  clearInterval(tick);
+  if (G.lead === lead) paintLead();
+}
+function leadDrop() {                            // their six changed: what was searched no longer matches the slots
+  if (!G.lead) return;
+  if (!G.lead.result && !G.lead.error) api('/api/play/lead-search', {stop: true}).catch(() => {});
+  G.lead = null;
+}
 function closedScreen() {                      // /closed-sheet (033): mine in one column, theirs picked by one search, on one screen
+  if (G.lead && G.lead.key !== leadNames().join('|')) leadDrop();
   Closed.loadPreviews(G.closedForm.species, api, keepFocus);
   const mine = D.team.cards.map(m => teamTile(m, '', 'me')).join('');
   return `<div class="card cstart" data-rate="team screen">
     <div class="cmine"><div class="side-head"><div class="side-title me">${esc(sideName(0))} <span class="tag">${esc(D.team.path)}</span></div></div>${mine}
-      <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Say who each side led with once it starts.</span><span class="err">${esc(G.error)}</span></div></div>
+      <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Say who each side led with once it starts.</span><span class="err">${esc(G.error)}</span></div>
+      <div id="leadbox">${leadBox()}</div></div>
     ${Closed.startColumn(G.closedForm, D.closed_page.species)}</div>`;
 }
 function closedPicked(what) {                  // after the picker changed something: redraw, and keep the search focused until the sixth is in
@@ -173,6 +219,9 @@ async function begin() {
     G.busy = '';
     resetTurn();
     G.shown = null; G.leads = [[], []];
+    const L = G.lead;                           // a closed sheet: the bring I chose from the lead search (035) has its leads picked
+    if (D.closed_page && L && L.result && L.use != null) G.leads[0] = L.result.mine[L.use].bring.slice(0, 2);
+    G.lead = null;
   } catch (e) { G.error = e.message; G.busy = ''; }
   clearInterval(tick);
   render();                                     // the battle screen first: the leads play on its field
@@ -1406,6 +1455,8 @@ function finishRate() {
 const act = {
   theme() { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = t; try { localStorage.setItem('newPageTheme', t); } catch (e) { /* no storage */ } render(); },
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
+  leadsearch: () => leadSearch(),
+  leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; paintLead(); } },
   start: begin, again, teams: toTeams, lock, hint, begin: begin2,
   closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value), closedpopclose() { pop = null; paintPop(); },
   opp({v}) { G.real = v === '1'; try { localStorage.setItem('newPageReal', v); } catch (e) { /* no storage */ } render(); },

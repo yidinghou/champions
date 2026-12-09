@@ -207,7 +207,8 @@ export function startColumn(form, list) {
   if (form.species[pick.next]) pick.next = nextEmpty(form.species);
   const n = pick.next >= 0 ? pick.next + 1 : null;
   return `<div class="copp"><div class="side-head"><div class="side-title foe">Opponent · closed sheet</div>
-      <label class="tag cnamerow">Name <input class="cname" data-closed-name value="${esc(form.name || '')}" placeholder="Opponent"></label></div>
+      <div class="cnamebar"><label class="tag cnamerow">Name <input class="cname" data-closed-name value="${esc(form.name || '')}" placeholder="Opponent"></label>
+      <button class="btn ghost cclear" data-closed-clear title="Take out their name and all six, for the next opponent" ${form.name || form.species.some(Boolean) ? '' : 'disabled'}>Clear</button></div></div>
     <div class="cbar">
       <input class="csearch" data-closed-search value="${esc(pick.q)}" autocomplete="off" spellcheck="false"
         placeholder="${n ? `Search for Pokémon ${n}… · ↑↓ · Enter adds · Esc clears` : 'All six are in · ✕ takes one out'}" ${n ? '' : 'disabled'}>
@@ -261,6 +262,11 @@ export function pickerClick(target, form, list) {
   }
   const m = target.closest('[data-closed-match]');
   if (m) return add(form, list, m.dataset.closedMatch);
+  if (target.closest('[data-closed-clear]')) {     // the next opponent: no name, no six, the search back on Pokémon 1
+    form.name = ''; form.species.fill('');
+    Object.assign(pick, {q: '', types: [], at: -1, next: 0});
+    return 'render';
+  }
   const x = target.closest('[data-closed-remove]');
   if (x) { form.species[+x.dataset.closedRemove] = ''; pick.next = +x.dataset.closedRemove; return 'render'; }
   const slot = target.closest('[data-closed-slot]');

@@ -10,17 +10,20 @@ from __future__ import annotations
 
 import json
 import random
+import time
 from functools import lru_cache
 
-from .. import stats
+from .. import rustbin, stats
 from ..belief import AbilitySeen, Belief, ItemSeen, MoveSeen, load_priors
 from ..belief import factors as F
 from ..belief import reference as R
 from ..belief import support as S
 from ..engine import turn as turn_rules
+from ..engine.errors import Unsupported
 from ..engine.pipeline.substitute import behind
 from ..engine.replay import restore
 from ..engine.teams import moves_data
+from ..solver import preview as previewing
 from ..sources.common import key
 from . import api
 
@@ -35,6 +38,8 @@ STAT_NAME = {"hp": "HP", "attack": "Attack", "defense": "Defense", "special-atta
 SHORT = {"attack": "atk", "defense": "def", "special-attack": "spa", "special-defense": "spd", "speed": "spe"}
 ROUNDING = 0.01         # the page shows HP to 1%, so an entered share may be off by this much
 CAT = {"Physical": "physical", "Special": "special", "Status": "status"}
+LEAD_SECONDS = 30.0     # the lead search (035) thinks as long as the engine's own bring does (017)
+LEAD_MINE, LEAD_THEIRS = 5, 3   # it shows my top 5 brings and their top 3 lead pairs
 
 
 @lru_cache(maxsize=1)
@@ -321,12 +326,19 @@ class ClosedSheet:
                 if mega is None:
                     abil[a] = abil.get(a, 0.0) + p
             legal = [a for a in sorted(abil, key=lambda a: -abil[a]) if S.ability_ok(a) and a in R.legal_abilities(sh.slug)]
-            ability = legal[0] if legal else sorted(R.legal_abilities(sh.slug))[0]
+            ability = legal[0] if legal else S.INERT_ABILITY     # none it can have is one the engine plays (Lopunny's Cute Charm)
         nature, spread = max(b.ns, key=b.ns.get) if b.ns else ("hardy", "0/0/0/0/0/0")
         return {"species": sh.slug, "ability": ability, "item": item, "nature": nature, "sp": spread, "moves": moves}
 
     def specs(self):
-        return [dict(sh.spec) for sh in self.sheets]
+        return [dict(sh.spec, ability=self.playable(sh.spec["ability"])) for sh in self.sheets]
+
+    def playable(self, ability):
+        """Commander beside Dondozo isn't modeled: with a Dondozo among their six, Tatsugiri plays with no ability,
+        as a sampled team does (belief/team.py)."""
+        if ability == "commander" and any(sh.slug.startswith("dondozo") for sh in self.sheets):
+            return S.INERT_ABILITY
+        return ability
 
     # -- the sets the search draws from (029)
 
@@ -354,6 +366,7 @@ class ClosedSheet:
                 ability = seen_ability or (h.ability if h.mega_form is None else sh.spec["ability"])
                 if not (S.ability_ok(ability) and ability in R.legal_abilities(sh.slug)):
                     ability = S.INERT_ABILITY if not S.ability_ok(sh.spec["ability"]) else sh.spec["ability"]
+                ability = self.playable(ability)
                 k = (tuple(moves), item, ability, h.nature, h.spread)
                 counts[k] = counts.get(k, 0) + 1
             out.append([{"w": c / n, "set": {"species": sh.slug, "moves": list(mv), "item": item, "ability": ability,
@@ -710,6 +723,21 @@ def _pct(p):
     return "100%" if p >= 0.995 else f"{p * 100:.1f}%" if p < 0.1 else f"{round(p * 100)}%"
 
 
+def lead_result(result):
+    """The lead search's answer as the page shows it: my top brings by share, each {bring, p, value} with my value from -1
+    to +1, and their top lead pairs, each {leads, p}, summed over the brings that lead with that pair."""
+    mine = sorted(result.rows, key=lambda r: -r.p)[:LEAD_MINE]
+    pairs = {}
+    for c in result.cols:
+        pair = tuple(sorted(c.bring[:2]))
+        pairs[pair] = pairs.get(pair, 0.0) + c.p
+    theirs = sorted(pairs.items(), key=lambda kv: (-kv[1], kv[0]))[:LEAD_THEIRS]
+    return {"iterations": result.iterations, "seconds": round(result.seconds, 1),
+            "mine": [{"bring": list(r.bring), "p": round(r.p, 4), "value": round(r.score, 3) if r.score is not None else None}
+                     for r in mine],
+            "theirs": [{"leads": list(k), "p": round(v, 4)} for k, v in theirs]}
+
+
 class ClosedMixin:
     """The closed-sheet half of `Play`: starting one, logging what theirs showed, and keeping the stand-ins in the game."""
 
@@ -720,12 +748,55 @@ class ClosedMixin:
         names = [str(n).strip() for n in ask["species"] if str(n).strip()]
         if not 4 <= len(names) <= 6:
             raise api.ApiError("name four to six of the opponent's Pokémon")
+        self._lead_stop()                       # a lead search (035) is for the start screen only
         self.closed = ClosedSheet(names, str(ask.get("name") or "").strip() or "Opponent")
         self.vs = {"name": self.closed.who, "team": self.closed.specs()}
 
     def _closed_off(self):
         self.closed = None
         self.vs = self.vs_file
+
+    # -- the lead search (035): my best bring against their six, before Start
+
+    def lead_search(self, request):
+        """Start (or keep) the preview search (017) on my six against their named six's stand-ins. Replies at once with
+        `left`, and once done with `result`: my top brings and their likeliest leads. {stop: true} stops it."""
+        if request.get("stop"):
+            self._lead_stop()
+            return {"left": None}
+        names = request.get("species")
+        if not isinstance(names, list):
+            raise api.ApiError("name the opponent's six")
+        names = [str(n).strip() for n in names if str(n).strip()]
+        if not 4 <= len(names) <= 6:
+            raise api.ApiError("name four to six of the opponent's Pokémon")
+        entry = getattr(self, "_leads", None)
+        if not entry or entry["key"] != names:
+            self._lead_stop()
+            theirs = ClosedSheet(names, "Opponent").specs()
+            iterations = (self.case or {}).get("lead_iterations")
+            try:
+                search = previewing.PreviewSearch(self.team["team"], theirs, budget=LEAD_SECONDS, iterations=iterations,
+                                                  seed=api.SEARCH_SEED)
+            except (Unsupported, rustbin.RustUnavailable) as e:
+                raise api.ApiError(str(e)) from None
+            entry = self._leads = {"key": names, "search": search, "born": time.monotonic(), "names": names}
+        search = entry["search"]
+        if search.result is None and search.proc.poll() is None:
+            left = LEAD_SECONDS - (time.monotonic() - entry["born"])
+            return {"left": round(max(left, 0.5), 1)}
+        try:
+            result = search.wait()
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            self._leads = None
+            raise api.ApiError(str(e)) from None
+        return {"left": 0, "result": lead_result(result)}
+
+    def _lead_stop(self):
+        entry = getattr(self, "_leads", None)
+        if entry:
+            entry["search"].kill()
+        self._leads = None
 
     @property
     def is_closed(self):

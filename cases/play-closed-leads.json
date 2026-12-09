@@ -1,0 +1,97 @@
+{
+  "mode": "play",
+  "title": "A closed sheet's lead search: my best bring against their six, before Start (035)",
+  "look_for": [
+    "Open /closed-sheet: Scraftita's six on the left; their six filled in by the case (Sneasler, Rillaboom, Salamence, Heatran, Raichu, Primarina). Under the start bar, 'Best leads' is enabled.",
+    "✕ three of theirs: 'Best leads' is disabled (hover: 'Put in four to six of theirs first'). Put them back in the same slots.",
+    "Click 'Best leads': it reads 'Searching… N s', and Start and the picker still work. The case's search is 100,000 games, so it ends in about 5 s.",
+    "The results: 'My bring: leads | back', five rows. Top: Latios + Rillaboom | Blaziken, Primarina, 14.7%, +0.60; then Blaziken + Rillaboom | Latios, Primarina 11.6% +0.58; Rillaboom + Kingambit | Latios, Blaziken 11.1% +0.54. 'Their likeliest leads': Sneasler + Raichu 16.6%, Raichu + Primarina 15.5%, Sneasler + Salamence 15.0%.",
+    "Click the top row: it is outlined, and the line under it reads 'Its leads will be picked once the game starts.' Click it again: the outline goes; click it once more to keep it.",
+    "Start. In 'Who did Opp lead with?' pick two of theirs: the next step shows Latios and Rillaboom already picked for Me, and Begin is enabled.",
+    "Back on a new game: change one of their six. The results go, and 'Best leads' is enabled again."
+  ],
+  "seed": 1,
+  "team_name": "Scraftita (7RK144RWYP)",
+  "team": [
+    {
+      "species": "blaziken",
+      "ability": "speedboost",
+      "item": "blazikenite",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flareblitz",
+        "closecombat",
+        "rockslide",
+        "detect"
+      ]
+    },
+    {
+      "species": "latios",
+      "ability": "levitate",
+      "item": "choicescarf",
+      "nature": "modest",
+      "sp": "8/0/0/32/1/25",
+      "moves": [
+        "dracometeor",
+        "lusterpurge",
+        "icebeam",
+        "mysticalfire"
+      ]
+    },
+    {
+      "species": "rillaboom",
+      "ability": "grassysurge",
+      "item": "assaultvest",
+      "nature": "adamant",
+      "sp": "32/15/0/0/16/3",
+      "moves": [
+        "fakeout",
+        "woodhammer",
+        "grassyglide",
+        "highhorsepower"
+      ]
+    },
+    {
+      "species": "farigiraf",
+      "ability": "armortail",
+      "item": "sitrusberry",
+      "nature": "calm",
+      "sp": "29/0/14/0/23/0",
+      "moves": [
+        "psychic",
+        "thunderbolt",
+        "helpinghand",
+        "trickroom"
+      ]
+    },
+    {
+      "species": "primarina",
+      "ability": "liquidvoice",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "29/0/0/32/0/5",
+      "moves": [
+        "hypervoice",
+        "moonblast",
+        "dazzlinggleam",
+        "protect"
+      ]
+    },
+    {
+      "species": "kingambit",
+      "ability": "defiant",
+      "item": "chopleberry",
+      "nature": "adamant",
+      "sp": "32/32/2/0/0/0",
+      "moves": [
+        "kowtowcleave",
+        "suckerpunch",
+        "ironhead",
+        "lowkick"
+      ]
+    }
+  ],
+  "vs": "teams/regmd/05-lorcylovesyou.json",
+  "lead_iterations": 100000
+}

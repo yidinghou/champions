@@ -274,5 +274,68 @@ class PickerTest(unittest.TestCase):
         self.assertEqual(C.preview("Charizard")["abilities"][0]["name"], "Blaze")      # Drought is Mega Y's
 
 
+
+class LeadSearchTest(unittest.TestCase):
+    """035: the start screen's lead search, my best bring against their six's stand-ins."""
+
+    def setUp(self):
+        self.pl = P.make_play(case="play-closed-leads")
+        self.pl.case = {**self.pl.case, "lead_iterations": 3000}
+        self.six = [c["name"] for c in self.pl.page_data()["vs"]["cards"]]
+
+    def tearDown(self):
+        self.pl.post("/api/play/lead-search", {"stop": True})
+        self.pl.drop()
+
+    def search(self, six=None):
+        while True:
+            out = self.pl.post("/api/play/lead-search", {"species": six or self.six})
+            if "result" in out:
+                return out["result"]
+
+    def test_five_of_my_brings_and_three_of_their_lead_pairs(self):
+        got = self.search()
+        self.assertEqual(got["iterations"], 3000)
+        self.assertEqual(len(got["mine"]), C.LEAD_MINE)
+        self.assertEqual([b["p"] for b in got["mine"]], sorted((b["p"] for b in got["mine"]), reverse=True))
+        for b in got["mine"]:
+            self.assertEqual(len(set(b["bring"])), 4)
+            self.assertTrue(-1 <= b["value"] <= 1)
+        self.assertEqual(len(got["theirs"]), C.LEAD_THEIRS)
+        for pair in got["theirs"]:
+            self.assertEqual(pair["leads"], sorted(pair["leads"]))
+            self.assertTrue(all(0 <= i < 6 for i in pair["leads"]))
+
+    def test_the_same_six_and_count_give_the_same_answer(self):
+        first = self.search()
+        self.pl.post("/api/play/lead-search", {"stop": True})
+        self.assertEqual(self.search(), first)
+
+    def test_four_to_six_of_theirs(self):
+        with self.assertRaises(api.ApiError):
+            self.pl.post("/api/play/lead-search", {"species": self.six[:3]})
+        self.assertEqual(len(self.search(self.six[:4])["theirs"]), C.LEAD_THEIRS)
+
+    def test_a_species_whose_abilities_the_engine_cant_play_gets_the_inert_one(self):
+        six = ["Lopunny", "Zoroark", "Ditto", "Garchomp"]       # Cute Charm, Illusion, Imposter: none of them played
+        specs = C.ClosedSheet(six, "Them").specs()
+        self.assertEqual([s["ability"] for s in specs[:3]], [C.S.INERT_ABILITY] * 3)
+        self.assertEqual(len(self.search(six)["mine"]), C.LEAD_MINE)
+
+    def test_commander_beside_dondozo_plays_with_no_ability(self):
+        alone = C.ClosedSheet(["Tatsugiri", "Garchomp", "Sneasler", "Raichu"], "Them").specs()
+        self.assertEqual(alone[0]["ability"], "commander")               # no Dondozo: Commander does nothing, and stays
+        six = ["Tatsugiri", "Dondozo", "Sneasler", "Raichu"]
+        self.assertEqual(C.ClosedSheet(six, "Them").specs()[0]["ability"], C.S.INERT_ABILITY)
+        self.assertEqual(len(self.search(six)["mine"]), C.LEAD_MINE)
+        self.pl.post("/api/play/start", {"seed": 1, "closed": {"species": six}})
+        self.assertEqual(self.pl.vs["team"][0]["ability"], C.S.INERT_ABILITY)              # Start would raise "not modeled"
+
+    def test_starting_the_game_stops_it(self):
+        self.pl.post("/api/play/lead-search", {"species": self.six})
+        self.pl.post("/api/play/start", {"seed": 1, "closed": {"species": self.six}})
+        self.assertIsNone(getattr(self.pl, "_leads", None))
+
+
 if __name__ == "__main__":
     unittest.main()

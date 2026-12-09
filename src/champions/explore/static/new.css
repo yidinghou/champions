@@ -393,9 +393,24 @@ body.watch #choose .cmd.inorder .opt.side0, body.watch #choose .cmd.inorder .opt
 .cmine .tl-pic img { width: 40px; height: 40px; }
 .cmine .tl-item { font-size: 0; padding: 0; background: none; width: auto; line-height: 0; }
 .cmine .tl-pic .tl-item img { width: 16px; height: 16px; margin: 0; }
+/* the lead search (035): a button under the start bar, then my top brings and their likeliest leads */
+.lbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lbar .btn { font-size: 13px; padding: 6px 16px; }
+.lres { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.lhead, .lrow { display: grid; grid-template-columns: minmax(0, 1fr) 48px 44px; align-items: center; gap: 6px; }
+.lhead { font-size: 10.5px; color: var(--muted); padding: 0 6px; } .lhead span:not(:first-child) { text-align: right; }
+.lrow { font: inherit; padding: 2px 6px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; text-align: left; }
+.lrow.on { border-color: var(--me); box-shadow: 0 0 0 1.5px var(--me) inset; }
+.lmons { display: flex; align-items: center; gap: 1px; } .lmons img { width: 30px; height: 30px; }
+.lmons i { color: var(--muted); font-style: normal; margin: 0 4px; }
+.lnum { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; } .lnum.up { color: var(--good); } .lnum.down { color: var(--red); }
+.ltheirs { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12px; margin-top: 2px; }
+.lpair i { color: var(--muted); font-style: normal; }
 .cmine .startbar { margin-top: 6px; }
 .copp { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .copp .cnamerow { margin: 0; }
+.cnamebar { display: flex; align-items: center; gap: 8px; }
+.cclear { padding: 4px 12px; font-size: 13px; }
 .copp .cnamerow input { font: inherit; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); width: 200px; }
 .cbar { display: grid; grid-template-columns: minmax(220px, 1fr) auto; gap: 6px 10px; align-items: center; padding: 8px; border: 1.5px solid var(--foe); border-radius: 10px; }
 .csearch { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); min-width: 0; }
