@@ -258,7 +258,10 @@ pub fn start(b: &mut Battle, seed: i64) -> Result<(), String> {
 
 fn send_in(b: &mut Battle, who: Who) {
     b.mon_mut(who).turns_out = 0;
-    effects::on_switch_in(b, who);
+    rules::hazards_on_entry(b, who); // before its ability (038)
+    if !b.mon(who).fainted() {
+        effects::on_switch_in(b, who);
+    }
 }
 
 /// Perish Song (037): the count goes down at the end of each turn; at 0 the Pokémon faints.
@@ -491,9 +494,20 @@ fn request_replacements(b: &mut Battle) {
         for slot in 0..b.sides[side].active.len() {
             let Some(who) = b.at(side, slot) else { continue };
             if b.mon(who).fainted() {
-                match rules::switch_candidates(b, side).first() {
-                    Some(to) => run_switch(b, side, slot, *to, None, None),
-                    None => b.sides[side].active[slot] = None,
+                loop {
+                    match rules::switch_candidates(b, side).first() {
+                        Some(to) => {
+                            let to = *to;
+                            run_switch(b, side, slot, to, None, None);
+                            if !b.mon((side, to)).fainted() {
+                                break; // else it fainted to a hazard: the next one comes (038)
+                            }
+                        }
+                        None => {
+                            b.sides[side].active[slot] = None;
+                            break;
+                        }
+                    }
                 }
             }
         }

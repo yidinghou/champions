@@ -279,10 +279,17 @@ of the turn (`turn.perish_count`). Imprison filters choices and stops moves at t
 switches out after a hit or end-of-turn damage (`pivot.exits`). Moody acts at the end of each turn. Life Dew's target
 kind is `allies`, and Heal Pulse is offered at the ally (`aims_at_ally`). Tests: `tests/test_backlog_moves.py`.
 
+Spec 038 added entry hazards (`hazards.py`, decision 061). Stealth Rock, Spikes and Toxic Spikes are layers in
+`side.conditions` (they don't count down), laid by a `hazard` effect with the new `foeSide` target kind (the user is
+the only target, so Protect doesn't stop it; Magic Bounce sends it back). `send_in` runs `hazards.on_entry` before the
+ability, which doesn't start if the hazard knocked the Pokémon out; a replacement that faints that way is replaced
+again. Toxic Debris lays Toxic Spikes from `on_damaging_hit`; Mortal Spin clears the user's side after all hits.
+Tests: `tests/test_hazards.py`.
+
 ## Deferred
 
 volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,
 counters on switch, Corrosion, Substitute interaction), Cloud Nine and Air Lock, Hydration, Dry Skin, Forecast, Dig, Fly, Dive and Bounce (they hide while charging), the other terrain moves (Terrain Pulse,
-Rising Voltage, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, hazards, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
+Rising Voltage, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, Sticky Web, Rapid Spin, Defog, Court Change, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
 accuracy, real residual effects, `verify` stubs that need a
 source check. Each `TODO(...)` comment in `src/` names the mechanic it belongs to.

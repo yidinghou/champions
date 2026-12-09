@@ -296,6 +296,11 @@ MOVES = {
     "phantomforce": {"charge": {"hide": True}, "breaks_protect": True},
     "dragondarts": {"smart_target": True},
     "skillswap": {"skill_swap": True},
+    # 038: entry hazards (engine/hazards.py)
+    "stealthrock": {"hazard": "stealthrock"},
+    "spikes": {"hazard": "spikes"},
+    "toxicspikes": {"hazard": "toxicspikes"},
+    "mortalspin": {"secondary": [{"chance": 100, "status": "psn"}], "mortal_spin": True},
     # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
     "electroshot": {"charge": {"boost": {"spa": 1}, "skip": "rain"}},
     "meteorbeam": {"charge": {"boost": {"spa": 1}}},
@@ -334,6 +339,8 @@ MODELED_ABILITIES = {
     # 037
     "marvelscale", "magmaarmor", "leafguard", "illuminate", "telepathy", "synchronize", "analytic", "magician",
     "emergencyexit", "moody",
+    # 038
+    "toxicdebris",
 }
 
 

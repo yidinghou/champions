@@ -7,6 +7,7 @@ from functools import lru_cache
 from .arena import TERRAIN_WORDS, WEATHER_NAMES
 from .items import CHOICE_ITEMS, _item_data, item_name
 from .pretty import move_name
+from .hazards import HAZARDS
 from .screens import SIDE_WORDS
 from .teams import DATA, key
 
@@ -26,7 +27,8 @@ STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Sp
 # What damaged or healed a Pokemon, when the engine's cause is not an item or an ability.
 CAUSE_WORDS = {"brn": "burn", "psn": "poison", "tox": "poison", "recoil": "recoil", "drain": "drain",
                "confusion": "confusion", "substitute": "substitute", "leechseed": "Leech Seed", "trapped": "trap",
-               "grassy": "Grassy Terrain", "sand": "sandstorm", "told": "as seen"}
+               "grassy": "Grassy Terrain", "sand": "sandstorm", "told": "as seen",
+               "stealthrock": "Stealth Rock", "spikes": "Spikes"}                      # hazards (038)
 
 
 def cause_label(cause):
@@ -76,12 +78,13 @@ def field_chips(battle):
         both.append({"name": TRICK_ROOM_NAME, "left": a["trick_room"]})
     sides = []
     for side in battle.sides:
-        chips = [{"name": SIDE_WORDS[k], "left": v} for k, v in side.conditions.items() if v]
+        chips = [{"name": SIDE_WORDS[k] + (f" ×{v}" if v > 1 else ""), "left": None} if k in HAZARDS
+                 else {"name": SIDE_WORDS[k], "left": v} for k, v in side.conditions.items() if v]      # hazards: layers
         if side.mega_used:
             chips.append({"name": MEGA_USED_NAME, "left": None})
         sides.append(chips)
     return both, sides
 
 
-__all__ = ["EFFECT_NAMES", "SIDE_WORDS", "WEATHER_NAMES", "TERRAIN_WORDS", "ability_name", "effect_labels",
+__all__ = ["EFFECT_NAMES", "HAZARDS", "SIDE_WORDS", "WEATHER_NAMES", "TERRAIN_WORDS", "ability_name", "effect_labels",
            "field_chips", "item_name", "move_name"]

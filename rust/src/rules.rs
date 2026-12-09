@@ -951,6 +951,74 @@ pub fn tick_conditions(b: &mut Battle) {
     }
 }
 
+// ---- entry hazards (038) ----
+
+/// The hazards, in the order they act on entry (Showdown: the order they were set).
+pub const HAZARDS: [&str; 3] = ["stealthrock", "spikes", "toxicspikes"];
+
+fn max_layers(name: Id) -> i64 {
+    match name {
+        "spikes" => 3,
+        "toxicspikes" => 2,
+        _ => 1,
+    }
+}
+
+/// One more layer of `name` on `side`; Some("max_layers") when it can't take another.
+pub fn lay_hazard(b: &mut Battle, side: usize, name: Id, mon: Who, cause: Id) -> Option<Id> {
+    let layers = b.sides[side].condition(name);
+    if layers >= max_layers(name) {
+        return Some("max_layers");
+    }
+    b.sides[side].set_condition(name, layers + 1);
+    let mon = V::S(b.mon(mon).id);
+    side_event(b, name, side, vec![("start", V::B(true)), ("layers", V::I(layers + 1)), ("mon", mon), ("cause", V::S(cause))]);
+    None
+}
+
+/// Every hazard off `side` (Mortal Spin).
+pub fn clear_hazards(b: &mut Battle, side: usize, cause: Id, mon: Who) {
+    for name in HAZARDS {
+        if b.sides[side].pop_condition(name).is_some_and(|v| v != 0) {
+            let id = V::S(b.mon(mon).id);
+            side_event(b, name, side, vec![("end", V::B(true)), ("cause", V::S(cause)), ("mon", id)]);
+        }
+    }
+}
+
+/// The hazards on `who`'s side act on it as it comes in, before its ability.
+pub fn hazards_on_entry(b: &mut Battle, who: Who) {
+    for name in HAZARDS {
+        let layers = b.sides[who.0].condition(name);
+        if layers == 0 || b.mon(who).fainted() {
+            continue;
+        }
+        let max_hp = b.mon(who).max_hp;
+        if name == "stealthrock" {
+            if b.mon(who).ability != "magicguard" {
+                let rock = data().type_index("rock").expect("the Rock type");
+                let mult = effectiveness(rock, &b.mon(who).types, &[]);
+                b.take(who, (((max_hp as f64 * mult) as i64) / 8).max(1), Some("stealthrock"));
+            }
+        } else if !is_grounded(b.mon(who), None) {
+            continue;
+        } else if name == "spikes" {
+            if b.mon(who).ability != "magicguard" {
+                let parts = [0, 3, 4, 6][layers.min(3) as usize];
+                b.take(who, (parts * max_hp / 24).max(1), Some("spikes"));
+            }
+        } else if b.mon(who).has_type("poison") {
+            b.sides[who.0].pop_condition(name);
+            let id = V::S(b.mon(who).id);
+            side_event(b, name, who.0, vec![("end", V::B(true)), ("cause", V::S("absorbed")), ("mon", id)]);
+        } else if !b.mon(who).has_type("steel") {
+            let foe = b.at(1 - who.0, 0);              // Showdown names the foe's first slot as the source
+            let status = if layers >= 2 { "tox" } else { "psn" };
+            try_set_status(b, who, status, foe, Some("toxicspikes"), false);
+        }
+    }
+}
+
 // ---- stat changes ----
 
 #[derive(Clone, Copy, PartialEq)]

@@ -11,7 +11,7 @@ from .pretty import move_name
 from .items import check_item, update_all
 from .hooks import fire
 from .pipeline import run_move
-from . import commander, decisions, mega, pivot, volatiles
+from . import commander, decisions, hazards, mega, pivot, volatiles
 from .teams import build_battle, moves_data
 from .turn import order_actions, resort, run_residuals, speed
 
@@ -54,7 +54,9 @@ def send_in_ability(battle, mon):
 
 def send_in(battle, mon):
     mon.turns_out = 0
-    send_in_ability(battle, mon)
+    hazards.on_entry(battle, mon)                            # before its ability (038)
+    if not mon.fainted:
+        send_in_ability(battle, mon)
 
 
 def legal_choices(battle, side):
@@ -213,14 +215,17 @@ def request_replacements_for(battle, si):
     for slot, idx in enumerate(s.active):
         if idx is not None and s.team[idx].fainted:
             bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
-            if bench:
+            while bench:
                 pick = bench[0]
                 if told is not None:
                     battle.sends = [*getattr(battle, "sends", []), {"side": si, "slot": slot, "options": list(bench)}]
                     if (si, slot) in told and told[(si, slot)] is None:
-                        continue                                      # not said yet: the slot waits
+                        break                                         # not said yet: the slot waits
                     pick = told.get((si, slot)) if told.get((si, slot)) in bench else pick
                 run_switch(battle, Switch(si, slot, pick))
+                if not s.team[pick].fainted:
+                    break
+                bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]   # fainted to a hazard
             else:
                 s.active[slot] = None
 
@@ -234,9 +239,8 @@ def finish_replacement(battle, side, pick):
         if si == side:
             for choice in pick:
                 run_switch(battle, choice)
-            for slot, idx in enumerate(s.active):                 # a slot with nobody left to fill it
-                if idx is not None and s.team[idx].fainted:
-                    s.active[slot] = None
+            request_replacements_for(battle, si)                  # nobody left to fill a slot, or one fainted to a hazard
+
         else:
             request_replacements_for(battle, si)
     check_winner(battle)

@@ -436,6 +436,19 @@ fn stage_bounce(b: &mut Battle, ctx: &mut Ctx) {
     if ctx.bounced || !ctx.mv.is_status() || !ctx.mv.flag("reflectable") {
         return;
     }
+    if ctx.mv.target == "foeSide" {
+        // a hazard: the first foe with Magic Bounce lays it on our side (038)
+        let user = ctx.user;
+        let holder = b.alive_active(1 - user.0).into_iter().map(|(_, w)| w)
+            .find(|f| b.mon(*f).ability == "magicbounce" && !breaks(b.mon(user), b.mon(*f)));
+        if let Some(holder) = holder {
+            ctx.targets = Few::new();
+            let to = V::S(b.mon(user).id);
+            log_move_event(b, "bounce", holder, ctx.mv.id, vec![("to", to)]);
+            run_bounced(b, holder, ctx.mv.id, user);
+        }
+        return;
+    }
     let (mut kept, mut bounced) = (Few::new(), Few::new());
     for t in ctx.targets {
         if t != ctx.user && b.mon(t).ability == "magicbounce" && !breaks(b.mon(ctx.user), b.mon(t)) {

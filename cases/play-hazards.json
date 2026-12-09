@@ -1,0 +1,39 @@
+{
+  "mode": "play",
+  "title": "Entry hazards: Stealth Rock, Toxic Debris's Toxic Spikes, and a switch-in that takes both (038)",
+  "seed": 1,
+  "team_name": "Hazards",
+  "team": [
+    {"species": "glimmora", "ability": "toxicdebris", "item": "focussash", "nature": "timid", "sp": "2/0/0/32/0/32",
+     "moves": ["mortalspin", "stealthrock", "powergem", "protect"]},
+    {"species": "garchomp", "ability": "roughskin", "item": "leftovers", "nature": "jolly", "sp": "2/32/0/0/0/32",
+     "moves": ["stealthrock", "earthquake", "dragonclaw", "protect"]},
+    {"species": "kingambit", "ability": "defiant", "item": "blackglasses", "nature": "adamant", "sp": "32/32/2/0/0/0",
+     "moves": ["ironhead", "suckerpunch", "kowtowcleave", "protect"]},
+    {"species": "corviknight", "ability": "pressure", "item": "sitrusberry", "nature": "impish", "sp": "32/2/32/0/0/0",
+     "moves": ["bravebird", "uturn", "roost", "tailwind"]},
+    {"species": "incineroar", "ability": "intimidate", "item": "assaultvest", "nature": "careful", "sp": "32/2/0/0/32/0",
+     "moves": ["fakeout", "flareblitz", "knockoff", "uturn"]},
+    {"species": "toxapex", "ability": "regenerator", "item": "rockyhelmet", "nature": "bold", "sp": "32/0/32/0/2/0",
+     "moves": ["infestation", "toxicspikes", "recover", "protect"]}
+  ],
+  "vs": "05-shaikhvgc786",
+  "think_iterations": 20000,
+  "look_for": [
+    "The team screen shows the six with no set problems; Glimmora, Garchomp, Kingambit and Corviknight are brought, and MCTS leads Raichu and Farigiraf with Garchomp and Torkoal behind. Start.",
+    "Turns 1 and 2 are pre-played. In turn 1 Raichu's Fake Out hits Glimmora (160 to 153), and its Toxic Debris lays Toxic Spikes on MCTS's side; Garchomp sets Stealth Rock there.",
+    "In turn 2 Raichu withdraws for Garchomp. Its step says −11 Stealth Rock (Garchomp resists Rock: 1/16 of 185), the next says Garchomp (P2) is poisoned, and at the end of the turn it takes −23 poison. Its plate shows PSN at 151/185.",
+    "Turn 3 is yours: Glimmora's moves are Mortal Spin, Stealth Rock, Power Gem and Protect. Use Stealth Rock again (and Protect with Garchomp) and lock in: its step says 'Glimmora (P1) can't use Stealth Rock: max layers', and the end of the turn takes Garchomp (P2)'s poison again (−23)."
+  ],
+  "bring": [0, 1, 2, 3],
+  "preplay": [
+    {"row": [{"side": 0, "slot": 0, "move": "powergem", "target": [1, 1]},
+             {"side": 0, "slot": 1, "move": "stealthrock", "target": null}],
+     "col": [{"side": 1, "slot": 0, "move": "fakeout", "target": [0, 0]},
+             {"side": 1, "slot": 1, "move": "trickroom", "target": null}]},
+    {"row": [{"side": 0, "slot": 0, "move": "protect", "target": null},
+             {"side": 0, "slot": 1, "move": "dragonclaw", "target": [1, 1]}],
+     "col": [{"side": 1, "slot": 0, "switch": 2},
+             {"side": 1, "slot": 1, "move": "protect", "target": null}]}
+  ]
+}

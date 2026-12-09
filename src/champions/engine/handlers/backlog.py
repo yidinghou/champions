@@ -1,7 +1,7 @@
 """The moves and abilities of 037 that need a handler of their own: Strength Sap, Heal Pulse, Ice Spinner, Magician."""
 from ...calc.damage import _stat
 from ...calc.field import modify
-from .. import arena, items
+from .. import arena, hazards, items
 from ..hooks import on
 from ..stages import change_stat
 
@@ -116,3 +116,24 @@ def skill_swap(battle, ctx):
     battle.log_event("skillswap", mon=user.ref, target=t.ref, gave=t.ability, got=user.ability)
     send_in_ability(battle, t)
     send_in_ability(battle, user)
+
+
+@on("on_damaging_hit", "ability:toxicdebris")
+def toxic_debris(battle, ctx):
+    """Toxic Debris (038): hit by a physical attack, its holder lays Toxic Spikes on its foes' side, up to 2 layers.
+    It works even if the hit knocked the holder out."""
+    if ctx.move["category"] == "Physical":
+        hazards.lay(battle, 1 - ctx.current.side, "toxicspikes", ctx.current, "toxicdebris")
+
+
+@on("on_after_all_hits", "effect:mortal_spin")
+def mortal_spin(battle, ctx):
+    """Mortal Spin (038): once it hit, the user's side loses its hazards, and the user its Leech Seed and binding.
+    Not with Sheer Force. A hit on a Substitute counts only if the user still stands."""
+    user = ctx.user
+    if ctx.move.get("sheer") or not (any(ctx.damage.values()) or (any(ctx.sub_damage.values()) and not user.fainted)):
+        return
+    user.remove_volatile("leechseed")
+    hazards.clear(battle, user.side, ctx.move_id, user)
+    if (user.volatiles.get("trapped") or {}).get("dmg"):
+        user.remove_volatile("trapped")

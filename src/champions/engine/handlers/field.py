@@ -1,6 +1,6 @@
 """Field effects. Trick Room: lasts 5 turns counting the one it was used on; using it again ends it.
 Weather and terrain (moves and abilities that set them, healing moves that read the weather) live in arena.py."""
-from .. import arena, screens
+from .. import arena, hazards, screens
 from ..hooks import on
 
 TRICK_ROOM_TURNS = 5
@@ -127,3 +127,11 @@ def haze(battle, ctx):
 def helping_hand(battle, ctx):
     t = ctx.current
     t.add_volatile("helpinghand", t.volatiles.get("helpinghand", 0) + 1)
+
+
+@on("on_hit", "effect:hazard")
+def hazard(battle, ctx):
+    """Stealth Rock, Spikes, Toxic Spikes: a layer on the foes' side (038)."""
+    name = ctx.effects["hazard"]
+    if hazards.lay(battle, 1 - ctx.user.side, name, ctx.user, ctx.move_id):
+        battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason="max_layers")

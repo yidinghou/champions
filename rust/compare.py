@@ -188,6 +188,16 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
       _spec("hatterene", "magicbounce", "skillswap", "dazzlinggleam", "protect"), _spec("scovillain", "moody", "flamethrower", "protect")],
      [_spec("incineroar", "intimidate", "fakeout", "flareblitz", "uturn"), _spec("tyranitar", "sandstream", "rockslide", "skillswap", "protect"),
       _spec("golisopod", "emergencyexit", "leechlife", "aquajet", "protect", item="lifeorb"), _spec("whimsicott", "prankster", "tailwind", "skillswap", "protect")]),
+    ("038: hazards, toxic debris, mortal spin",
+     [_spec("glimmora", "toxicdebris", "mortalspin", "stealthrock", "toxicspikes", "powergem"), _spec("garchomp", "roughskin", "spikes", "earthquake", "stealthrock", "protect"),
+      _spec("venusaur", "overgrow", "leechseed", "gigadrain", "sludgebomb", "protect"), _spec("corviknight", "pressure", "bravebird", "uturn", "roost", "protect")],
+     [_spec("incineroar", "intimidate", "fakeout", "flareblitz", "uturn", "knockoff"), _spec("sneasler", "unburden", "closecombat", "direclaw", "fakeout", "protect", item="whiteherb"),
+      _spec("toxapex", "regenerator", "infestation", "toxicspikes", "leechseed", "protect"), _spec("skarmory", "sturdy", "spikes", "bravebird", "roost", "uturn")]),
+    ("038: magic bounce, magic guard, poison and steel",
+     [_spec("hatterene", "magicbounce", "dazzlinggleam", "protect", "uturn"), _spec("clefable", "magicguard", "moonblast", "spikes", "protect", item="lifeorb"),
+      _spec("toxapex", "regenerator", "infestation", "toxicspikes", "protect"), _spec("kingambit", "defiant", "ironhead", "suckerpunch", "protect")],
+     [_spec("glimmora", "toxicdebris", "mortalspin", "stealthrock", "spikes", "toxicspikes"), _spec("garchomp", "roughskin", "stealthrock", "earthquake", "spikes", "protect"),
+      _spec("talonflame", "galewings", "bravebird", "uturn", "protect"), _spec("excadrill", "sandrush", "earthquake", "ironhead", "rockslide", "protect")]),
 ]
 
 

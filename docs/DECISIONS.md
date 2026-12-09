@@ -537,3 +537,18 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   foes. Aimed at an ally that has fainted, it fails with no retarget, as Showdown has it.
 - **Damp is inert:** it stops only explosion moves, and none is modeled.
 
+## 061 · Hazards are side conditions that hold layers, and act before abilities (038)
+
+- **A hazard's value in `side.conditions` is its layer count,** not turns left, and the end-of-turn countdown skips
+  it. It goes in a state dump, the digest and the search key as the screens do, and the Rust restore accepts it.
+- **On entry, hazards act before the ability,** as Showdown's switch-in order has it (side conditions before
+  abilities). A Pokémon knocked out by one does nothing else: its Intimidate doesn't start.
+- **They act in a fixed order:** Stealth Rock, Spikes, Toxic Spikes. Showdown uses the order they were set, which a
+  state dump sorted by name can't keep.
+- **`foeSide` makes the user the only target,** as `allySide` does, so Protect doesn't stop a hazard and the handler
+  lays it on the other side. Magic Bounce is checked for the side as a whole: the first foe with it, in slot order,
+  sends the hazard back.
+- **A replacement that faints to a hazard is replaced at once** by the next on the bench, in both engines. With a held
+  side (the play page's choice of replacement) the second one is the engine's pick.
+- **Toxic Spikes name the foe's first slot as their source,** as Showdown does, so Safeguard stops them and
+  Synchronize doesn't pass the poison back.

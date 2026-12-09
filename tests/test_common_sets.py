@@ -121,7 +121,7 @@ class DarkestLariat(unittest.TestCase):
 
 class TheList(unittest.TestCase):
     def test_the_moves_and_abilities_the_spec_adds(self):
-        self.assertEqual(len(MOVES), 277)                       # 262, then 15 more in 037
+        self.assertEqual(len(MOVES), 281)                       # 262, then 15 more in 037 and 4 in 038
         self.assertTrue({"roughskin", "rockhead"} <= MODELED_ABILITIES)
         for move in ("flareblitz", "hypervoice", "heatwave", "firelash", "darkestlariat", "powergem", "quickattack", "stompingtantrum"):
             self.assertIn(move, MOVES)

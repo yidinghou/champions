@@ -107,6 +107,8 @@ def _describe(e):
         return f"{mon_name(d['mon'])}'s HP is {d['hp']} (as seen)"
     if k == "item" and d.get("cause") == "told":
         return f"{mon_name(d['mon'])}'s {item_name(d['item'])} is gone (as seen)"
+    if k == "damage" and d.get("cause") in ("stealthrock", "spikes"):                # hazards (038)
+        return f"{mon_name(d['mon'])} is hurt by {SIDE_WORDS[d['cause']]} ({d['amount']}, {d['hp']})"
     if k == "damage":
         return f"{mon_name(d['mon'])} takes {d['amount']} damage ({d['hp']})"
     if k == "recoil":
@@ -150,6 +152,13 @@ def _describe(e):
                 }.get(d.get("cause"), f"{who} used its {name}")
     if k == "field" and d["effect"] == "side":
         who, name = f"P{d['side'] + 1}'s side", SIDE_WORDS[d["which"]]
+        if d.get("layers") and d.get("start"):                                   # a hazard (038)
+            return f"{name} lies on {who}" + (f" ({d['layers']} layers)" if d["layers"] > 1 else "") \
+                + (" (Toxic Debris)" if d.get("cause") == "toxicdebris" else "")
+        if d.get("end") and d.get("cause") == "absorbed":
+            return f"{mon_name(d['mon'])} absorbed the {name} on {who}"
+        if d.get("end") and d.get("cause") == "mortalspin":
+            return f"{name} was cleared from {who} (Mortal Spin)"
         if d.get("start"):
             return f"{name} is up on {who} ({d['turns']} turns)"
         return f"{name} wore off on {who}" if d.get("cause") == "expired" else f"{name} was shattered on {who}"

@@ -66,7 +66,7 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 63] = [
+const EFFECT_KEYS: [&str; 65] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
@@ -75,10 +75,12 @@ const EFFECT_KEYS: [&str; 63] = [
     "haze", "breaks_protect", "failed_power", "multi_accuracy", "rising_power", "order_up",
     "half_hp", "clear_terrain", "foul_play", "strength_sap", "heal_pulse", "aims_at_ally",
     "recharge", "beat_up", "imprison", "perish_song", "smart_target", "skill_swap",
+    "hazard", "mortal_spin",
 ];
 
-const TARGET_KINDS: [&str; 10] =
-    ["normal", "any", "self", "all", "allyTeam", "allySide", "allAdjacentFoes", "allAdjacent", "adjacentAlly", "allies"];
+const TARGET_KINDS: [&str; 11] = [
+    "normal", "any", "self", "all", "allyTeam", "allySide", "allAdjacentFoes", "allAdjacent", "adjacentAlly", "allies", "foeSide",
+];
 
 #[derive(Clone)]
 pub struct Secondary {
@@ -125,6 +127,9 @@ pub struct Effects {
     /// weather -> percent, or none for "never misses"
     pub weather_accuracy: Vec<(Id, Option<i64>)>,
     pub side_condition: Option<Id>,
+    /// Stealth Rock, Spikes or Toxic Spikes, laid on the foes' side (038)
+    pub hazard: Option<Id>,
+    pub mortal_spin: bool,
     pub break_screens: bool,
     pub redirect: Option<Id>,
     /// "plain", "baton" or "shed"
@@ -376,6 +381,8 @@ fn effects(v: &Json) -> Result<Effects, String> {
                 }
             }
             "side_condition" => e.side_condition = Some(known("side condition", text(value)?, &SIDES)?),
+            "hazard" => e.hazard = Some(known("hazard", text(value)?, &crate::rules::HAZARDS)?),
+            "mortal_spin" => e.mortal_spin = true,
             "break_screens" => e.break_screens = true,
             "redirect" => e.redirect = Some(known("redirect", text(value)?, &REDIRECTS)?),
             "pivot" => {

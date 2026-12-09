@@ -21,7 +21,7 @@ pub const ABILITIES: [&str; 78] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 55] = [
+pub const MORE_ABILITIES: [&str; 56] = [
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
     "rockhead", "mirrorarmor", "unburden", "flashfire",
     "watercompaction", "specialorder",
@@ -29,6 +29,7 @@ pub const MORE_ABILITIES: [&str; 55] = [
     "battlebond", "costar", "download", "poisontouch", "flamebody", "immunity", "waterveil", "sturdy", "commander",
     "liquidvoice", "armortail", "queenlymajesty", "stamina", "hospitality", "solidrock", "weakarmor", "galewings",
     "naturalcure", "friendguard", "flowerveil", "poisonheal",
+    "toxicdebris",
     "marvelscale", "magmaarmor", "leafguard", "illuminate", "telepathy", "synchronize", "analytic", "magician",
     "emergencyexit", "moody",
 ];
@@ -226,6 +227,14 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 }
             }
             "secondary" => secondary(b, ctx),
+            "hazard" => {
+                // Stealth Rock, Spikes, Toxic Spikes: a layer on the foes' side (038)
+                if let Some(name) = ctx.fx.hazard {
+                    if lay_hazard(b, 1 - user.0, name, user, id).is_some() {
+                        fail(b, user, Some(id), "max_layers");
+                    }
+                }
+            }
             "heal" => {
                 if let Some((n, d)) = ctx.fx.heal {
                     if b.mon(current).hp >= b.mon(current).max_hp {
@@ -550,6 +559,19 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
                     end_terrain(b, ctx.mv.id);
                 }
             }
+            "mortal_spin" => {
+                // once it hit, the user's side loses its hazards, and the user its Leech Seed and binding;
+                // not with Sheer Force, and a hit on a Substitute counts only if the user stands (038)
+                let hit = ctx.damage.iter().any(|(_, d)| *d != 0);
+                let sub = ctx.sub_damage.iter().any(|(_, d)| *d != 0);
+                if !ctx.mv.sheer && (hit || (sub && !b.mon(user).fainted())) {
+                    b.remove_volatile(user, "leechseed");
+                    clear_hazards(b, user.0, ctx.mv.id, user);
+                    if matches!(b.mon(user).vol("trapped"), Some(Volatile::Trap { dmg: true, .. })) {
+                        b.remove_volatile(user, "trapped");
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -599,6 +621,12 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
         _ => {}
     }
     match ability {
+        "toxicdebris" => {
+            // hit by a physical attack, it lays Toxic Spikes on its foes' side, even if it fainted (038)
+            if ctx.mv.category == "Physical" {
+                lay_hazard(b, 1 - target.0, "toxicspikes", target, "toxicdebris");
+            }
+        }
         "roughskin" => {
             if ctx.mv.flag("contact") && !b.mon(user).fainted() && b.mon(user).ability != "magicguard" {
                 let amount = (b.mon(user).max_hp / 8).max(1);

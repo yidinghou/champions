@@ -199,8 +199,8 @@ def targets(battle, user, chosen, move):
             return Targets([], None, None)
         mon, cause = redirected_to(battle, user, move, target)
         return Targets([mon], target if cause else None, cause)
-    if kind == "self" or kind in ("allyTeam", "all", "allySide"):
-        mons = [user]                      # the last three act on the party or the whole field, via their handlers
+    if kind == "self" or kind in ("allyTeam", "all", "allySide", "foeSide"):
+        mons = [user]                      # the others act on the party, a side or the whole field, via their handlers
     elif kind == "allAdjacentFoes":
         mons = foes
     elif kind == "allAdjacent":

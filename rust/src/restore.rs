@@ -168,7 +168,7 @@ fn side(v: &Json) -> Result<Side, String> {
         .collect::<Result<_, String>>()?;
     let mut conditions = Vec::new();
     for (name, value) in pairs(field(v, "conditions")?, "conditions")? {
-        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) {
+        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) && !rules::HAZARDS.contains(&name.as_str()) {
             return Err(format!("side condition not modeled: {name}"));
         }
         conditions.push((intern(name), number(value, name)?));
