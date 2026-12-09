@@ -171,20 +171,26 @@ fn check_item(item: Option<Id>) -> Result<(), String> {
     Ok(())
 }
 
+/// One Pokémon the engine can play: its ability, item, Mega form's ability and moves are all modeled.
+pub fn validate_mon(m: &Mon) -> Result<(), String> {
+    check_ability(m.ability)?;
+    check_item(m.item)?;
+    if let Some(form) = rules::mega_form(m) {
+        check_ability(data().species[form].abilities[0])?;
+    }
+    for mv in &m.moves {
+        rules::move_data(mv)?;
+    }
+    Ok(())
+}
+
 pub fn validate_teams(b: &Battle) -> Result<(), String> {
     for side in &b.sides {
         if side.team.iter().any(|m| m.ability == "commander") && side.team.iter().any(|m| m.species.starts_with("dondozo")) {
             return Err("Commander beside Dondozo is not modeled yet".into());
         }
         for m in &side.team {
-            check_ability(m.ability)?;
-            check_item(m.item)?;
-            if let Some(form) = rules::mega_form(m) {
-                check_ability(data().species[form].abilities[0])?;
-            }
-            for mv in &m.moves {
-                rules::move_data(mv)?;
-            }
+            validate_mon(m)?;
         }
     }
     Ok(())
