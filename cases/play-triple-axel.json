@@ -1,0 +1,174 @@
+{
+  "mode": "play",
+  "title": "Triple Axel: hits of 20, 40 and 60 power, each rolling accuracy, stopping at a miss (034)",
+  "seed": 20,
+  "team_name": "SplashPlate",
+  "team": [
+    {
+      "species": "gengar",
+      "ability": "cursedbody",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "shadowball",
+        "sludgebomb",
+        "icywind",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "softsand",
+      "nature": "jolly",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "earthquake",
+        "dragonclaw",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "clefable",
+      "ability": "unaware",
+      "item": "leftovers",
+      "nature": "bold",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "moonblast",
+        "followme",
+        "helpinghand",
+        "protect"
+      ]
+    },
+    {
+      "species": "meowscarada",
+      "ability": "protean",
+      "item": "choicescarf",
+      "nature": "jolly",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "flowertrick",
+        "knockoff",
+        "uturn",
+        "tripleaxel"
+      ]
+    },
+    {
+      "species": "delphox",
+      "ability": "blaze",
+      "item": "delphoxite",
+      "nature": "timid",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "heatwave",
+        "psychic",
+        "nastyplot",
+        "protect"
+      ]
+    },
+    {
+      "species": "corviknight",
+      "ability": "mirrorarmor",
+      "item": "sitrusberry",
+      "nature": "impish",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "bravebird",
+        "bodypress",
+        "roost",
+        "tailwind"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000,
+  "look_for": [
+    "The team screen shows SplashPlate's six with no set problems, Flower Trick and Triple Axel among Meowscarada's moves. Bring Meowscarada, Garchomp, Gengar and Clefable (already brought) and Start.",
+    "Turn 1 is pre-played. Meowscarada's Triple Axel at Farigiraf (Protean makes it Ice) hits three times, each harder: 13, 25 and 40 damage (222/222 to 144/222). The line after the third hit's damage says 'Farigiraf was hit 3 times'.",
+    "Turn 2 is pre-played. Triple Axel hits twice, for 13 and 27, and its third hit misses: the line says 'Farigiraf was hit 2 times', and Farigiraf eats its Sitrus Berry after it.",
+    "Turn 3 is yours. Meowscarada holds a Choice Scarf, so its menu offers Triple Axel and nothing else."
+  ],
+  "bring": [
+    3,
+    1,
+    0,
+    2
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "tripleaxel",
+          "target": [
+            1,
+            1
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "trickroom",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "tripleaxel",
+          "target": [
+            1,
+            1
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "dragonclaw",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "thunderbolt",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

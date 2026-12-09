@@ -1,9 +1,9 @@
 """Spec 034: Stomping Tantrum after a failed move, Triple Axel and Population Bomb rolling accuracy per hit, the sure
-crits, and the fail count kept with the log off."""
+crits, the multi-hit log line, and the fail count kept with the log off."""
 import unittest
 
 from champions.calc.damage import damage
-from champions.engine import arena, game
+from champions.engine import arena, game, pretty
 from champions.engine.actions import Move, Switch
 from champions.engine.rng import LabeledRng
 from champions.engine.teams import moves_data
@@ -183,6 +183,23 @@ class ShellSmash(unittest.TestCase):
         st = b.sides[0].team[0].stages
         self.assertEqual((st["atk"], st["spa"], st["spe"], st["def"], st["spd"]), (2, 2, 2, 0, 0))
         self.assertIsNone(b.sides[0].team[0].item)
+
+
+class HitCountLine(unittest.TestCase):
+    def lines(self, log):
+        pretty.set_color(False)
+        return [line.strip() for line in pretty.render_turn(log)]
+
+    def test_after_the_last_hit_damage(self):
+        b = battle(WEAVILE, TARGET, rolls={"accuracy": [True, True, False]})
+        lines = self.lines(turn(b, "tripleaxel", "bodyslam"))
+        at = lines.index("Snorlax (P2) was hit 2 times")
+        self.assertTrue(lines[at - 1].startswith("Snorlax (P2) takes"))
+        self.assertEqual(sum("was hit" in line for line in lines), 1)
+
+    def test_none_for_a_single_hit(self):
+        b = battle(mon("garchomp", "roughskin", "dragonclaw"), TARGET)
+        self.assertFalse(any("was hit" in line for line in self.lines(turn(b, "dragonclaw", "bodyslam"))))
 
 
 if __name__ == "__main__":
