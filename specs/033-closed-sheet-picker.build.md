@@ -74,9 +74,31 @@
 - The full suite had 6 errors, all in `test_preview`, unrelated to this spec: the preview search called
   `communicate()` after closing stdin, which Python 3.12 refuses. Fixed in 27c8731 (017's build file, Gaps 3).
 
+## Rebuilt on 2026-12-09 (this line)
+
+Built again from this file on `spec/033-closed-picker`, after 029:
+- `closed.species_list()` (from the catalog's usage, 283, no Megas) replaces `species_names()`; `preview()` gives
+  types, six moves, three items with ids, and the pre-Mega ability, a tie going to the species' first listed ability
+  (Charizard: Blaze over Solar Power, 50% each, as nearly all its sets Mega Evolve).
+- `page_data`'s `case` carries `blank`. A blank case, or no case, names the opponent "Opp".
+- The picker in `closed.js` (`pick`, `startColumn`, `paintPicker`, `pickerInput`, `pickerKey`, `pickerClick`), its
+  hooks in `new.js` (`closedPicked`, the 30 / 70 `closedScreen`), its styles at the end of `new.css`.
+- `cases/play-closed-pick.json`; `PickerTest` in `tests/test_closed.py` (5 tests; the file has 25).
+- **Walked in a real browser** (Playwright, 1920 × 1080), driving `new.js` itself, not a stand-in DOM:
+  - the empty screen fits the window (the page is 1080 tall), and matches `033-start-empty.png`: Rillaboom 48%,
+    Heatran 33%, Sneasler 29%, Regidrago 26%, nothing highlighted, and Enter adds nothing;
+  - "gar": Garchomp highlighted (16%), then Gardevoir, Garbodor, Garganacl; Enter puts it in slot 1 with Rough Skin,
+    six moves and Life Orb, Garchompite Z, Choice Scarf; the search stays focused, slot 2 next;
+  - Fire and Flying: Charizard 12% and Talonflame 3%, seven types dimmed; Enter adds Charizard, Blaze;
+  - a species in a slot leaves the matches; ✕ on slot 2 leaves the others where they are, slot 2 next;
+  - with the sixth in, the search lets go, and Enter starts the game.
+
 ## Gaps
 
 - The walk drives `closed.js` with the page's redraw rules copied into the harness, not `new.js` itself. `new.js` only
   passed a syntax check.
 - Whether the screen fits is measured only in the mock-ups' readout. The owner's walk in a browser covers fitting, focus,
   and Enter starting the game.
+- (2026-12-09) Picking a type highlights the first match (the spec counts a type pick), so Enter after Fire and
+  Flying adds Charizard at once; the case's line says so.
+- (2026-12-09) With all six in, the matches row still shows the four most used (the box is disabled).

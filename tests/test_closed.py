@@ -2,6 +2,7 @@
 import unittest
 
 from champions.explore import api
+from champions.explore import closed as C
 from champions.explore import play as P
 
 SIX = ["Charizard", "Farigiraf", "Venusaur", "Garchomp", "Incineroar", "Sylveon"]
@@ -235,6 +236,42 @@ class DrawnSetsTest(unittest.TestCase):
         self.assertIsNone(pl._search_sets(restore(pl.game.snaps[-1])))
         self.assertTrue(all("in_set" not in c for c in pl.post("/api/play/value", {})["table"]["cols"]))
         pl.drop()
+
+
+class PickerTest(unittest.TestCase):
+    """033: the start screen's one search, and what a tile shows."""
+
+    def test_the_list_is_every_species_with_usage_most_used_first_no_megas(self):
+        got = C.species_list()
+        self.assertEqual(len(got), 283)
+        self.assertEqual([x["name"] for x in got[:4]], ["Rillaboom", "Heatran", "Sneasler", "Regidrago"])
+        self.assertEqual(got[1]["types"], ["fire", "steel"])
+        self.assertEqual([x["use"] for x in got], sorted((x["use"] for x in got), reverse=True))
+        self.assertFalse(any("mega" in x["id"].split("-") for x in got))
+
+    def test_a_name_with_a_space_from_the_list_starts_a_game(self):
+        rotom = next(x["name"] for x in C.species_list() if x["id"] == "rotom-wash")
+        self.assertEqual(rotom, "Rotom Wash")
+        pl = P.make_play(case="play-real")
+        pl.floor, pl.iterations = 0, 200
+        out = pl.post("/api/play/start", {"real": True, "closed": {"species": [rotom, "Garchomp", "Incineroar", "Sylveon"]}})
+        self.assertIn("rotom-wash", out["game"]["closed"]["species"])
+        pl.drop()
+
+    def test_a_blank_case_says_so(self):
+        self.assertTrue(P.make_play(case="play-closed-pick").page_data()["case"]["blank"])
+        self.assertFalse(P.make_play(case="play-closed-clues").page_data()["case"]["blank"])
+
+    def test_a_tile_has_six_moves_three_items_and_its_types(self):
+        p = C.preview("Garchomp")
+        self.assertEqual(p["types"], ["dragon", "ground"])
+        self.assertEqual(len(p["moves"]), 6)
+        self.assertEqual([i["name"] for i in p["items"]], ["Life Orb", "Garchompite Z", "Choice Scarf"])
+        self.assertEqual(p["items"][0]["id"], "lifeorb")
+        self.assertEqual(p["abilities"][0]["name"], "Rough Skin")
+
+    def test_charizards_usual_ability_is_not_drought(self):
+        self.assertEqual(C.preview("Charizard")["abilities"][0]["name"], "Blaze")      # Drought is Mega Y's
 
 
 if __name__ == "__main__":
