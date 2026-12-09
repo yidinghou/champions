@@ -310,7 +310,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
                        "cards": cards_for(self.vs["team"], 1)},
                 "players": list(PLAYERS),
                 "closed": self.closed.who if self.closed else None,
-                "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"]} if self.case else None,
+                "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"], "blank": bool(self.case.get("blank"))} if self.case else None,
                 "think": {"floor": self.floor, "cap_mb": self.cap_mb, "iterations": self.iterations}}
 
     # -- the engine's bring

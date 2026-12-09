@@ -55,22 +55,37 @@ def resolve(name):
     return slug, prior
 
 
-def species_names():
-    """Every species with usage data, as the start screen offers them."""
-    from ..engine.steps import species_name
-    return sorted(species_name(s) for s in book().species())
+def species_list():
+    """Every species with usage data, as the start screen's search offers them (033): {id, name, types, use}, `use` its
+    share of tournament teams, most used first. No Megas: team preview shows the base form."""
+    from .catalog import catalog
+    c = catalog()
+    usage = c["usage"]
+    out = [{"id": sp["id"], "name": sp["name"], "types": sp["types"], "use": usage[sp["id"]]["use"]}
+           for sp in c["species"] if sp["id"] in usage and book().get(sp["id"]) is not None]
+    return sorted(out, key=lambda x: (-x["use"], x["name"]))
 
 
 def preview(name):
-    """What the start screen shows under a typed species, from usage data alone: its usual moves, items, ability and
-    nature, each with its chance (027)."""
+    """What the start screen shows on one of their tiles, from usage data alone (027, 033): its types, six likeliest
+    moves, three likeliest items, its usual ability before any Mega Evolution, and its nature, each with its chance."""
     slug, prior = resolve(name)
-    m = Belief.from_prior(prior).marginals()
+    b = Belief.from_prior(prior)
+    m = b.marginals()
     top = lambda d, n: sorted(d.items(), key=lambda t: -t[1])[:n]
-    return {"species": slug, "moves": [_move_view(x, p, False) for x, p in top(F.inclusion_of(prior.moves), 4)],
-            "items": [{"name": _item_name(i), "p": round(p, 4)} for i, p in top(m["items"], 2)],
-            "abilities": [{"name": _ability_name(a), "p": round(p, 4)} for a, p in top(m["abilities"], 1)],
+    return {"species": slug, "types": list(R.species_table()[slug]["types"]),
+            "moves": [_move_view(x, p, False) for x, p in top(F.inclusion_of(prior.moves), 6)],
+            "items": [{"id": i, "name": _item_name(i), "p": round(p, 4)} for i, p in top(m["items"], 3) if i],
+            "abilities": [{"name": _ability_name(a), "p": round(p, 4)} for a, p in _ranked_abilities(b, slug)[:1]],
             "natures": [{"name": n.title(), "p": round(p, 4)} for n, p in top(m["natures"], 1)]}
+
+
+def _ranked_abilities(b, slug):
+    """[(ability, chance)] before any Mega Evolution, likeliest first; a tie goes to the species' own first listed."""
+    entry = R.species_table()[slug]
+    listed = [key(a) for a in list(entry["abilities"]) + ([entry["hidden_ability"]] if entry.get("hidden_ability") else [])]
+    rank = lambda a: listed.index(a) if a in listed else len(listed)
+    return sorted(_base_abilities(b, slug).items(), key=lambda t: (-round(t[1], 9), rank(t[0])))
 
 
 def _base_abilities(b, slug):
