@@ -184,13 +184,14 @@ class Fixed:
     """A search that runs to a fixed number of iterations on its own thread (a case fixes the engine's thinking)."""
     stopped_by, tree_mb = "fixed", None
 
-    def __init__(self, battle, iterations, search=native.solve_slot):
+    def __init__(self, battle, iterations, search=native.solve_slot, sets=None):
         self.result = self.error = self.seconds = None
         self._started = time.monotonic()
+        more = {} if sets is None else {"sets": sets}
 
         def run():
             try:
-                self.result = search(battle, iterations=iterations, seed=api.SEARCH_SEED)
+                self.result = search(battle, iterations=iterations, seed=api.SEARCH_SEED, **more)
             except Exception as e:                                  # reported when the turn is locked
                 self.error = e
             self.seconds = time.monotonic() - self._started
@@ -501,10 +502,11 @@ class Play(real.RealMixin, closed.ClosedMixin):
             if refusal(battle, [per_slot[s][k] for s, k in enumerate(ks)]) is None:
                 pairs.append(list(ks))
         try:
+            sets = self._search_sets(battle)          # a closed-sheet game draws their sets each iteration (029)
             if self.iterations:
-                running = Fixed(battle, self.iterations, self.fixed_search)
+                running = Fixed(battle, self.iterations, self.fixed_search, sets)
             else:
-                running = native.start_slot(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=api.SEARCH_SEED)
+                running = native.start_slot(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=api.SEARCH_SEED, sets=sets)
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
         legal = {tuple(ks) for ks in pairs}
@@ -709,8 +711,11 @@ class Play(real.RealMixin, closed.ClosedMixin):
             return total / n if n else None
 
         def shown(pair):
-            return {"choices": [c.to_dict() for c in pair.choices], "view": [_view(battle, c) for c in pair.choices],
-                    "p": pair.p}
+            out = {"choices": [c.to_dict() for c in pair.choices], "view": [_view(battle, c) for c in pair.choices],
+                   "p": pair.p}
+            if pair.in_set is not None:
+                out["in_set"] = pair.in_set
+            return out
         return {"value": result.value,
                 "rows": [{**shown(result.rows[i]), "score": result.rows[i].score} for i in rows],
                 "cols": [shown(result.cols[j]) for j in cols],

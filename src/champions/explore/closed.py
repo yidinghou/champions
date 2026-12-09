@@ -9,6 +9,7 @@ or healing nobody saw), except a Mega Stone, which does nothing until a Mega Evo
 from __future__ import annotations
 
 import json
+import random
 from functools import lru_cache
 
 from .. import stats
@@ -26,6 +27,7 @@ from . import api
 MISS = 0.005            # a set that a clue rules out keeps 0.5% of its weight: a mistyped entry can't wipe out the guess
 SHOWN = 6               # the move list shows the top 6, and any other move at LIKELY or more
 LIKELY = 0.05
+SAMPLES = 256          # sets drawn from the guess for each of theirs, for the search to draw from (029)
 STONE = 0.1             # a Mega Stone at this chance or more is held by the stand-in, so a Mega Evolution can be logged
 SPK = ["hp", "attack", "defense", "special-attack", "special-defense", "speed"]
 STAT_NAME = {"hp": "HP", "attack": "Attack", "defense": "Defense", "special-attack": "Sp. Atk", "special-defense": "Sp. Def",
@@ -310,6 +312,39 @@ class ClosedSheet:
 
     def specs(self):
         return [dict(sh.spec) for sh in self.sheets]
+
+    # -- the sets the search draws from (029)
+
+    def drawn_sets(self, battle, seed, side=1, n=SAMPLES):
+        """Per Pokémon of `side` in the battle: None, or [{w, set}] sampled from the guess with its clues, duplicates
+        merged. What was seen is in every set; an item the field has changed (eaten, knocked off) stays as the field has
+        it; a move, item or ability the engine can't play is left out (the inert ability stands in)."""
+        out = []
+        for mon in battle.sides[side].team:
+            sh = next((x for x in self.sheets if x.slug == mon.species), None)
+            if sh is None or sh.spec is None:
+                out.append(None)
+                continue
+            b = self.belief(sh, clues=self.clues_for(sh.slug))
+            rng = random.Random(f"{seed}/{sh.slug}")
+            seen = [m for m in self.seen_moves(sh.slug) if S.move_ok(m)]
+            seen_item, seen_ability = self.seen_one(sh.slug, "item"), self.seen_one(sh.slug, "ability")
+            changed = mon.item != sh.spec.get("item")
+            counts = {}
+            for _ in range(n):
+                h = b.sample(rng)
+                moves = list(dict.fromkeys(seen + [m for m in h.moves if S.move_ok(m)]))[:4]
+                item = mon.item if changed else seen_item if seen_item is not None else h.item
+                item = item if item and S.item_ok(item) else None
+                ability = seen_ability or (h.ability if h.mega_form is None else sh.spec["ability"])
+                if not (S.ability_ok(ability) and ability in R.legal_abilities(sh.slug)):
+                    ability = S.INERT_ABILITY if not S.ability_ok(sh.spec["ability"]) else sh.spec["ability"]
+                k = (tuple(moves), item, ability, h.nature, h.spread)
+                counts[k] = counts.get(k, 0) + 1
+            out.append([{"w": c / n, "set": {"species": sh.slug, "moves": list(mv), "item": item, "ability": ability,
+                                             "nature": nature, "sp": spread}}
+                        for (mv, item, ability, nature, spread), c in counts.items()])
+        return out
 
     # -- speed clues, from the order I entered
 
@@ -680,6 +715,13 @@ class ClosedMixin:
     @property
     def is_closed(self):
         return bool(self.game is not None and getattr(self.game, "closed", False) and self.closed)
+
+    def _search_sets(self, battle):
+        """The sets the turn's search draws their side from (029); None outside a closed-sheet game."""
+        if not self.is_closed:
+            return None
+        from .play import turn_seed
+        return self.closed.drawn_sets(battle, turn_seed(self.game.seed, battle.turn + 1))
 
     def _closed_turn(self):
         return len(self.game.record["turns"]) + 1
