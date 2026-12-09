@@ -123,5 +123,65 @@ class ClosedSheetTest(unittest.TestCase):
         self.assertIsNone(self.pl.view(0)["closed"])
 
 
+class DamageClueTest(unittest.TestCase):
+    """028: a hit whose HP I set moves the guess at attack and bulk, and the log says why."""
+
+    def setUp(self):
+        self.pl, self.game = started()
+        board = self.game["nodes"][-1]["board"]
+        self.charizard, self.garchomp = board[0][0], board[1][0]          # Garchomp is their team's index 0, in bring order
+
+    def tearDown(self):
+        self.pl.drop()
+
+    def record(self, order, fixes):
+        body = {"said": {"1,0": choice(self.game, 1, 0, "rockslide"), "0,0": choice(self.game, 0, 0, "flamethrower")},
+                "mega": {}, "order": order, "told": {}, "fixes": fixes, "sends": {}}
+        return self.pl.post("/api/play/record", body)["game"]
+
+    def notes(self, game):
+        return [n for n in game["closed"]["species"]["garchomp"]["notes"] if n.get("damage")]
+
+    def test_a_hit_theirs_dealt_moves_its_attack(self):
+        game = self.record([[1, 0], [0, 0]], {"1,0": {"0:0": {"hp": round(0.19 * self.charizard["max"])}}})
+        note, = self.notes(game)
+        self.assertEqual(note["text"], "Rock Slide took Charizard from 100% to 19% · Modest 9.4% → 75%")
+        self.assertEqual(note["move_name"], "Rock Slide")
+        attack = game["closed"]["species"]["garchomp"]["stats"]["attack"]
+        self.assertEqual((attack["likely"], attack["lo"], attack["hi"]), (135, 135, 200))   # ruled out, but kept at 0.5%
+
+    def test_a_hit_theirs_took_moves_its_bulk_and_keeps_the_share_i_saw(self):
+        hp = round(0.70 * self.garchomp["max"])
+        game = self.record([[0, 0], [1, 0]], {"0,0": {"1:0": {"hp": hp}}})
+        note, = self.notes(game)
+        self.assertEqual(note["text"], "Flamethrower took Garchomp from 100% to 70% · Naive 0.1% → 7.0% · Sp. Def 105–107 → 94–107")
+        self.assertEqual(note["hit_by"], "Flamethrower")
+        stand_in = game["nodes"][-1]["board"][1][0]
+        kept = self.pl.game.record["turns"][0]["real"]["fixes"]["0,0"]["1:0"]["hp"]
+        self.assertNotEqual(stand_in["max"], self.garchomp["max"])          # the clue changed its HP stat ...
+        self.assertAlmostEqual(kept / stand_in["max"], 0.70, delta=0.005)   # ... and what I entered stays 70%
+
+    def test_a_reading_no_set_makes_changes_nothing(self):
+        game = self.record([[1, 0], [0, 0]], {"1,0": {"0:0": {"hp": round(0.77 * self.charizard["max"])}}})
+        note, = self.notes(game)
+        self.assertEqual(note["text"], "Rock Slide took Charizard from 100% to 77% · no change")
+
+    def test_an_hp_left_as_the_engine_had_it_is_no_clue(self):
+        self.assertEqual(self.notes(self.record([[1, 0], [0, 0]], {})), [])
+
+    def test_watching_a_hit_changes_nothing(self):
+        from champions.engine.replay import restore
+        from champions.explore.real import play_recorded
+        self.record([[1, 0], [0, 0]], {"1,0": {"0:0": {"hp": round(0.19 * self.charizard["max"])}}})
+        g = self.pl.game
+        turn = g.record["turns"][0]
+        plain = play_recorded(restore(g.snaps[0]), turn, turn["seed"])["state"]
+        watched = restore(g.snaps[0])
+        seen = []
+        watched.hit_seen = lambda ctx, target, **k: seen.append(target.species)
+        self.assertEqual(play_recorded(watched, turn, turn["seed"])["state"], plain)
+        self.assertIn("charizard", seen)
+
+
 if __name__ == "__main__":
     unittest.main()

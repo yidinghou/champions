@@ -435,6 +435,18 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   so parity is unchanged; the record's asks. Before this, a pivot's replacement was asked with the move, before knowing
   whether it landed, and a forced switch was never asked: the record took the first on the bench.
 
+## 053 · A closed sheet's damage clue reads the engine's own replay, and only an HP I set (028)
+
+- Each recorded turn is played again from its snapshot with an observer on the hit step (`battle.hit_seen`, told after the
+  crit roll and before the damage roll; it draws nothing). `pipeline/hit.roll_damage` is the one copy of a hit's damage,
+  so the clue copies no rule: whatever came before the hit that turn (Intimidate, a boost, a screen) counts.
+- A hit is a clue only when I set its target's HP on the card. An HP left as the card had it is the stand-in's own roll.
+  A multi-hit move, Parental Bond, a Substitute, or an HP that moved again in the same action (a berry) isn't read.
+- Each nature and spread keeps the share of their item and ability chances whose 85-100 rolls land within 1% of what I
+  entered; a Mega's ability counts once it has evolved. A candidate that fits nowhere keeps 0.5% (028's Default).
+- An HP I entered for one of theirs is raw HP of the stand-in it was set on, so when a clue changes that stand-in's HP
+  stat, the record's entries are rescaled (`_keep_shares`): the share I saw stays.
+
 ## 055 · Regulation M-D (030): usage from Pikalytics, and Champions overrides read whole
 
 - **Pikalytics is the primary usage source** while MunchStats shows Reg M-C. Its M-D pages carry natures and Stat Point

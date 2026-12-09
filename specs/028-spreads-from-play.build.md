@@ -48,6 +48,26 @@ Turn order was built with 027. This builds damage:
   - Charizard at 77%: no change.
   - The case's lines were rewritten to match.
 
+## Rebuilt on 2026-12-09 (this line)
+
+Built again from this file on `spec/028-spreads-from-play`, after Reg M-D was merged (b91cf8e):
+- `hit.py`: `roll_damage` and `last_stand`, and `battle.hit_seen`, called after the crit roll and before the damage
+  roll. The recorder copies it onto the battle it plays. `MoveContext.spread`, unused before, now holds the hit loop's
+  spread for `roll_damage`.
+- `closed.py`: `_damage_clues`, `_read_hits` and `_hit_fits`, cached per turn on its snapshot, record, what was seen and
+  the stand-ins; `_keep_shares` in `_closed_apply`. The notes add the stats a hit bears on whose range moved.
+- The page: `hitNoteFor` in `closed.js` draws a note on a hit theirs took under my move's line; `noteFor` leaves those
+  notes out of the turn's other notes.
+- Measured again, through the server and in a browser (Playwright, 1920 wide):
+  - Charizard at 19% after Rock Slide: "Rock Slide took Charizard from 100% to 19% · Modest 9.4% → 75%"; likeliest
+    Attack 182 → 135, range 135–200.
+  - Garchomp at 70% after Flamethrower, Charizard first: "Flamethrower took Garchomp from 100% to 70% · Naive 0.1% →
+    7.0% · Sp. Def 105–107 → 94–107", and "moved after Charizard (152): Speed 151 or less · Adamant 38% → 51%".
+  - Charizard at 77%: "· no change".
+  - A record with both hits read: 0.08 s in all.
+- `tests/test_closed.py`: `DamageClueTest`, 5 tests, including one that a watched hit plays to the same state.
+- `specs/img/028-notes.png` taken (the turn 1 log replayed from the arc), from the browser walk.
+
 ## Gaps
 
 - An HP entered while the open turn's stand-in changes (a move logged mid-turn) is the page's raw number for the old
@@ -60,7 +80,15 @@ Turn order was built with 027. This builds damage:
   case's Rock Slide clue moves weight to Modest).
 - **The case's numbers depend on the usage snapshot and on the engine.** The Reg M-D merge and then 034 each moved them.
   Walk the case again after either changes (`docs/FOLLOW_ME_016.md`, Lessons).
-- **The notes under a log line didn't show in the owner's browser walk (2026-12-09).** The owner: "028 notes isn't
+- **Why the notes didn't show in the owner's walk (found 2026-12-09, in a browser):** in a watched game, Finalize turn
+  opens the next turn at once, and the log panel shows only the turn being entered, so a finished turn's log, notes
+  and all, is gone from view. Its notes show when the turn is replayed from its mark on the arc in the top bar. Whether
+  the finished turn's log should stay on screen is 025's flow, left for the owner.
+- **Shift Enter didn't go on from the Damage step** after typing an HP in the browser walk; the Next button did. Not
+  looked into: it may be the HP box keeping the key.
+- **A note on a hit theirs took is matched by my move's name.** If both of mine use the same move that turn, both lines
+  show the note.
+- (Earlier.) **The notes under a log line didn't show in the owner's browser walk (2026-12-09).** The owner: "028 notes isn't
   built, but that's okay, let's just note that". So `specs/img/028-notes.png` wasn't taken. That walk also skipped
   setting Charizard to 19% on Damage, and the damage note needs that entry; the speed note needs no entry. Check it
   again when 028 is next walked.
