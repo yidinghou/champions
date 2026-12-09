@@ -183,5 +183,59 @@ class DamageClueTest(unittest.TestCase):
         self.assertIn("charizard", seen)
 
 
+class DrawnSetsTest(unittest.TestCase):
+    """029: the search draws their sets from the guess; the Matrix says how often each of their choices was in the set."""
+
+    def setUp(self):
+        self.pl = P.make_play(case="play-closed-mcts")
+        self.pl.floor, self.pl.iterations = 0, 2000
+        self.pl.post("/api/play/start", {"real": True, "closed": {"name": "Opp", "species": SIX}})
+        self.game = self.pl.post("/api/play/leads", {"leads": [[0, 1], [0, 1]]})["game"]
+
+    def tearDown(self):
+        self.pl.drop()
+
+    def sets(self):
+        from champions.engine.replay import restore
+        return self.pl._search_sets(restore(self.pl.game.snaps[-1]))
+
+    def test_each_of_theirs_has_its_sets_weighted_to_one(self):
+        sets = self.sets()
+        self.assertEqual(len(sets), len(self.pl.game.teams[1]))
+        for entry in sets:
+            self.assertAlmostEqual(sum(x["w"] for x in entry), 1.0)
+        self.assertGreater(len(sets[1]), 50)                                  # Farigiraf: many distinct sets
+        self.assertEqual(sets, self.sets())                                   # seeded by the turn: the same again
+
+    def test_what_was_seen_is_in_every_set(self):
+        self.pl.post("/api/play/seen", {"species": "farigiraf", "move": "thunderbolt"})
+        self.pl.post("/api/play/seen", {"species": "farigiraf", "item": "sitrusberry"})
+        for x in self.sets()[1]:
+            self.assertIn("thunderbolt", x["set"]["moves"])
+            self.assertEqual(x["set"]["item"], "sitrusberry")
+
+    def test_their_columns_say_how_often_each_choice_was_in_the_set(self):
+        def thunderbolt():
+            table = self.pl.post("/api/play/value", {})["table"]
+            for c in table["cols"]:
+                for v, share in zip(c["view"], c["in_set"]):
+                    if v.get("move") == "Thunderbolt":
+                        return share
+            self.assertTrue(all("in_set" not in r for r in table["rows"]))
+        self.assertLess(thunderbolt(), 0.5)
+        self.pl.post("/api/play/seen", {"species": "farigiraf", "move": "thunderbolt"})
+        self.assertEqual(thunderbolt(), 1.0)
+
+    def test_a_game_not_closed_draws_nothing(self):
+        pl = P.make_play(case="play-real")
+        pl.floor, pl.iterations = 0, 200
+        pl.post("/api/play/start", {"real": True})
+        pl.post("/api/play/leads", {"leads": [[0, 1], [0, 1]]})
+        from champions.engine.replay import restore
+        self.assertIsNone(pl._search_sets(restore(pl.game.snaps[-1])))
+        self.assertTrue(all("in_set" not in c for c in pl.post("/api/play/value", {})["table"]["cols"]))
+        pl.drop()
+
+
 if __name__ == "__main__":
     unittest.main()

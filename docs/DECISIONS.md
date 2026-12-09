@@ -447,6 +447,20 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - An HP I entered for one of theirs is raw HP of the stand-in it was set on, so when a clue changes that stand-in's HP
   stat, the record's entries are rescaled (`_keep_shares`): the share I saw stays.
 
+## 054 · In a closed-sheet game the search draws their sets each iteration, from samples of the guess (029)
+
+- Python samples 256 sets a Pokémon from the guess with its clues (`ClosedSheet.drawn_sets`), seeded by the turn's
+  seed, duplicates merged into weights; a sample keeps the guess's tail, where its top sets alone would not. What was
+  seen is in every set; an item the field has changed stays as the field has it.
+- The per-slot search (`rust/src/slot.rs`) draws one set per Pokémon at the start of each iteration from a stream of
+  its own (the search's seed and the iteration) and `wear`s it: moves (PP kept for those it had), item, ability, nature,
+  stat points, HP as the same share; one that has Mega Evolved keeps its item and ability. The search's own draws are
+  untouched, so one set at weight 1 equal to the stand-in is the search without sets, exactly (a test).
+- The root's drawn slots take every set's options. An option this iteration's draw can't play is not picked, not
+  counted in the mix, and its regret stays; the root counts the iterations whose draw held each option (`in_set`).
+  One tree: nodes below the root are keyed by the battle as drawn.
+- The field, the replay and the log still play the likeliest set; only the search draws.
+
 ## 055 · Regulation M-D (030): usage from Pikalytics, and Champions overrides read whole
 
 - **Pikalytics is the primary usage source** while MunchStats shows Reg M-C. Its M-D pages carry natures and Stat Point

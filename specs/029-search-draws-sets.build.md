@@ -46,6 +46,29 @@ the Matrix. 3. Page: "N% in set" under their choices. 4. Case `play-closed-mcts`
   the spec stops here for the owner: 18–22 is within a 40-game screen's noise (one standard deviation is about 3 games),
   and a confirm run, or keeping the likeliest set, is the owner's call. The draw is left on until then.
 
+## Rebuilt on 2026-12-09 (this line)
+
+Built again from this file on `spec/029-mcts-draws-sets`, on Reg M-D, after 028:
+- Rust: `slot::Draws`, `wear`, `Node::rooted` (the root's union of options), the per-iteration `Mask` and `held`
+  (`in_set` on the drawn side's slots only); `search.rs` reads `sets` and `sets_side`; `game::validate_mon` pulled out
+  of `validate_teams` to check each set.
+- Python: `ClosedSheet.drawn_sets`, `ClosedMixin._search_sets` (seeded by the turn's seed), `native.solve_slot` and
+  `start_slot` take `sets` (and `sets_side`), `SlotPair.in_set`, the Matrix's columns carry `in_set`.
+- Page: "N% in set" under each of their choices (`table.mx .inset`).
+- Tests: `tests/test_drawn_sets.py` (5, the binary with the real data: one set at weight 1 is the search without sets,
+  shares, the same seed the same draws, a bad set named, the result reads `in_set`) and `DrawnSetsTest` in
+  `tests/test_closed.py` (4). The checks are in Python and not `cargo test`: the Rust tests share one loaded data
+  table, and state.rs's small one wins.
+- Measured again, through the server and in a browser (Playwright):
+  - Turn 1, 20,000 iterations: 1.46 s on the stand-ins, 1.62 s drawing (99, 217, 206 and 237 distinct sets for the four); sampling 5 ms.
+  - The table: first column M Weather Ball 96% in set with Psychic 84% (60%); Thunderbolt 25% in set (13%).
+    Thunderbolt seen: 100% in set and it leads (50%). Choice Scarf on Garchomp too: Thunderbolt still leads (37%);
+    the spec's case had the lead pass to Psychic, and here it doesn't.
+  - **The screen** (`scripts/screen_drawn_sets.py --games 40 --iterations 10000`, 4.1 min): **the draw 17, the
+    likeliest set 23**, none without a winner; the draw won 10 of 20 as player 1 and 7 of 20 as player 2; 8.0 turns a
+    game. It lost again, by the same margin as the Reg M-C run (18–22), within a 40-game screen's noise (one standard
+    deviation is about 3 games). By the Default the spec stops for the owner; the draw is left on until then.
+
 ## Gaps
 
 - The measures above ran on Reg M-C usage, before Reg M-D (030–032) was merged in. The case's numbers were read
@@ -65,3 +88,8 @@ the Matrix. 3. Page: "N% in set" under their choices. 4. Case `play-closed-mcts`
 - The page lines of `play-closed-mcts` were walked through the server's endpoints, not clicked in a browser.
 - (Fixed in 27c8731.) The preview search's six tests (`tests/test_preview.py`) failed on this machine before and after
   this work: the subprocess's stdin was closed before `communicate()`. See 017's build file, Gaps 3.
+- (2026-12-09) The screen plays both engines on the true battle with the foe's sets worn over it by the search, so a
+  Pokémon that has Mega Evolved keeps its true item and ability, and a true set's options sit at the root with no
+  share (the mask never lets the draw pick them). Each engine learns only the moves the other uses, not items.
+- (2026-12-09) Logging an item on one of theirs still on the bench (the case's Choice Scarf on Garchomp) was walked
+  through `POST /api/play/seen`; the page has no place for it before it comes in.
