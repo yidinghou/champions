@@ -8,31 +8,39 @@ real game (021).
 
 ## What
 
-- **`champions play TEAM.json`, or `--case NAME`, opens `/new`.** `/` and `/play` lead there.
+- **`champions play TEAM.json`, or `--case NAME`, opens the page at `/`.** `/play` leads there. (It was first built at
+  `/new`; de7bdcc moved it to `/` and `/new` is gone.)
 - **The team screen:** my six as team-sheet cards (types, ability, nature, four typed moves, the item), brought in
   order by click or number key, beside the engine's six with their full sets. Enter starts.
-- **The battle screen:**
-  - **The top bar:** "You vs MCTS", the game's arc (one mark per state, with MCTS's value from my side), and a
+- **The battle screen** (as the owner's rounds of feedback left it, c9f1e03 to 60604ff):
+  - **The top bar:** "Me vs Opp" (the page names the players so, whatever the files call them, 95aca37); the game's
+    arc (one mark per state, with MCTS's value from my side; a click resets the field to that turn and replays it); a
     thinking line ("MCTS thinking · 5 s · 45,000 iterations · reads +0.61"), which says so in a case with fixed
-    iterations and doesn't tick.
+    iterations and doesn't tick; a Light/Dark switch (dark by default, remembered); Restart, back to the team screen;
+    and the 👍👎 Feedback toggle.
   - **The field:** their two on top, mine below, each a sprite that acts out each step (a lunge, a hit, a shield, a
-    faint), with its plate beside it. Each side's four stand in a column at the field's left, the two out bright with
-    their HP. Under it, the step's narration and a turn player (Space, ← →, R replays, ½× to 2×).
+    faint, a send-in dropping in with a flash), with its plate beside it. All six of each side stand in a strip down
+    the field's edge, mine low on the left and theirs high on the right; those not brought or not seen are dim, a
+    fainted one has its own mark. Under the field, the turn player (Space, ← →, R replays, ½× to 2×) and the turn's
+    step list: a line a move with its target, damage and HP under the one hit, a held item or ability going off as
+    its own smaller line.
   - **An evaluation bar beside the field,** like a chess engine's: green fills by my share of the value. After the
     floor (1 s) it reads the running search once a second, settles at lock-in, and reads +1 or −1 at the end.
-  - **Choosing, one Pokémon at a time,** in a window at the field's bottom right that covers none of the Pokémon:
-    Battle or Switch, its four moves stacked, then a target or who a pivot sends in; Mega is a toggle, and the other
-    Pokémon opens after a pick. Each move shows its category, power, PP and how effective it is as a multiplier, one
-    label when both foes take the same, else one per foe. A move it can't choose stays greyed, with the engine's
-    reason (Encore, Disable, Taunt, a Choice lock, a charge). Keys: a number presses what shows it; Esc or Backspace
-    goes back; Tab, the other Pokémon; Enter locks in; F, S, M and H press Fight, Switch, Mega and Hint.
-  - **The side column:** the hint (016's rows), the last turn's card (both sides' picks, and the engine's "its top
-    pick (42%)" or "drawn from its top 4 (14%)"), and the battle log.
-  - **The Matrix panel** (016): while I choose, the turn's table as MCTS has it ("What MCTS thinks · turn 3
+  - **Choosing, one Pokémon at a time,** in a window right under the field that covers none of the Pokémon and waits
+    for the turn's animation to end: Battle or Switch, its four moves in a two-wide grid, then a target or who a pivot
+    sends in; Mega is a toggle, and the other Pokémon opens after a pick. Each move shows its category, power, PP and
+    how effective it is as a multiplier, one chip naming each foe. A move it can't choose stays greyed, with the
+    engine's reason (Encore, Disable, Taunt, a Choice lock, a charge). Keys: a number presses what shows it; Esc or
+    Backspace goes back; Tab, the other Pokémon; Enter locks in; F, S and M press Fight, Switch and Mega.
+  - **The Matrix panel** (016), below the field, with each choice's Pokémon pictured and its cells green for good
+    and red for bad from my side: while I choose, the turn's table as MCTS has it ("What MCTS thinks · turn 3
     (searching)"), refreshed with the bar; after lock-in, that turn's own. A state's mark on the arc shows its turn's.
+    It replaced the hint card and the Hint button (c9f1e03); the last-turn and battle-log cards went for the step
+    list (abae3a9).
   - Who comes in after a faint (013), and the end with Play again: the same teams, the next seed.
-- **Any part can be rated:** hover it, press 👍 or 👎, and say why. "Copy as Markdown" gathers every rating, and the
-  server keeps them where Claude reads them.
+- **Any part can be rated:** hover it, press 👍 or 👎, and say why. Each point is added to the server's file, never
+  written over: two points on one part, or two tabs, both stay. The turn log is a part of its own. "Copy as Markdown"
+  gathers every point, and the server keeps them where Claude reads them.
 - **One page, and only what the MVP uses.** The old play page, the explorer (`champions explore`, its Analyze, Step
   and set editor), team Save, the live-game tracker (`champions live`) and the static play mock-ups in `tools/` go.
 
@@ -60,14 +68,15 @@ time and iterations.
   Water in the rain, read 1× on Garchomp and 2× on Incineroar; Electro Shot 0× on Garchomp; Snarl ½× on Incineroar;
   and Esc, Tab, the number keys and Enter through to turn 4.
 - **`play-hint`:** the bar after the floor, the Matrix panel searching while I choose, a mark on the arc per state,
-  Hint's six rows, and turn 1's table after lock-in, which its mark brings back.
+  and turn 1's table after lock-in, which its mark brings back. (Its lines still press Hint, which the page no longer
+  has: 019's build file, Gaps 3.)
 
-Their look-for lines are in `cases/`, walked on `/new`.
+Their look-for lines are in `cases/`, walked on `/`.
 
 ## Contracts
 
 - **`champions play [TEAM.json] [--case NAME] [--vs NAME|FILE] [--seed N] [--floor S] [--cap-mb MB] [--preview S]
-  [--port P] [--no-open]`** serves `/new` and opens it. A team file that doesn't exist is refused, naming it.
+  [--port P] [--no-open] [--closed-sheet]`** serves `/` and opens it (`/closed-sheet` with `--closed-sheet`, 027). A team file that doesn't exist is refused, naming it.
 - **The page computes no battle rule:** it draws `GET /api/play` and sends 018's posts.
 - **The menu** gains, per slot:
   - `eff`, per move id: one entry per foe on the field, left to right, {`i`: the foe's team index, `x`: the
@@ -76,8 +85,10 @@ Their look-for lines are in `cases/`, walked on `/new`.
     (Levitate, Water Absorb, Bulletproof count);
   - `unusable`, per move id: the engine's reason it can't be chosen.
 - **A move step has `guard`** when the move is a Protect-like one, so the page draws a shield.
-- **`POST /api/feedback`** {`markdown`, `state`} writes `.tmp/ui-feedback.md` and its state; `GET /api/feedback`
-  returns {`state`}, null when nothing is saved.
+- **`POST /api/feedback`** takes one of {`point`: {`part`, `up`, `why`}} (added; `why` kept to 300 characters),
+  {`clear`: true} or {`drop`: index}, and replies {`saved`, `state`: every point}. The server writes the points to
+  `.tmp/ui-feedback.json` and as Markdown to `.tmp/ui-feedback.md`. `GET /api/feedback` returns {`state`}: the list,
+  empty when nothing is saved; an older file of one point per part still loads.
 - **Gone:** `champions explore` and `champions live`; `/api/analyze`, `/api/step` and `/api/edit`;
   `/api/play/check` and `/api/play/save`; the `/play` page and its files; `tools/`.
 - **The explorer's cases stay in `cases/`** as data; nothing opens them.
@@ -87,6 +98,7 @@ Their look-for lines are in `cases/`, walked on `/new`.
 
 - Editing sets on the page: a team is a file.
 - Reviewing a saved game, or playing on from a past state.
-- Item art: items are initials badges.
+- Item art on the team screen and the vs-MCTS plates: items are initials badges. (A closed sheet's plates and start
+  screen show item icons, 027 and 033.)
 - Removing the joint search, its Python reference or the mechanic catalogue.
 - Turning the explorer's cases into play cases.

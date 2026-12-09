@@ -33,19 +33,23 @@ somehow". Asked how, the owner chose a fresh draw each iteration.
 
 ## Case
 
-`play-closed-mcts`: `python3 -m champions play --case play-closed-mcts`. Look-for lines in
+`play-closed-mcts`: `python3 -m champions play --case play-closed-mcts --closed-sheet`. Look-for lines in
 `cases/play-closed-mcts.json`. Watch:
-- Turn 1, an opposing Pokémon whose Protect is in about half its sets: the MCTS table lists Protect with about 50% "in
-  set" beside its share.
-- Log Protect as seen: the next turn's table has it at 100% "in set".
-- Log Choice Scarf: the opponent's predicted speed order in the table changes.
+- Turn 1, Farigiraf's Thunderbolt, in about a fifth of its sets on Reg M-D usage: the MCTS table lists it with about
+  20% "in set" under it.
+- Log Thunderbolt as seen: searched again, the table has it at 100% "in set", and it leads the table.
+- Log Choice Scarf on Garchomp: its columns change, and the lead passes from Thunderbolt to Farigiraf's Psychic.
 
 ## Contracts
 
-- **The MCTS table** gains, for each of the opponent's moves in a closed-sheet game, `in_set`: the share of iterations
-  whose drawn set held it.
-- **The search's input** takes, per opposing Pokémon, a list of weighted sets in place of one set. One set at weight 1
-  is today's search, exactly (the Rust parity check covers it).
+- **The MCTS table** gains, for each of the opponent's columns in a closed-sheet game, `in_set`: per choice, the share
+  of iterations whose drawn set held it. A Mega Evolution's choice is held only by the sets with its stone.
+- **The search's input** takes `sets`: per Pokémon of player 2 (or of `sets_side`), null or a list of {`w`, `set`}, in
+  place of one set. One set at weight 1 is today's search, exactly (a test checks it). A set the engine can't play is
+  an error that names it. The result's slots carry `in_set` when sets were drawn.
+- **The closed sheet** samples 256 sets a Pokémon from the guess with its clues, seeded by the turn's seed.
+- **`scripts/screen_drawn_sets.py [--games N] [--iterations N] [--seed N] [--json FILE]`** plays the screen behind the
+  Default. Each team's true sets are drawn from usage for its `teams/meta/` file's `bring`.
 
 ## Non-goals
 

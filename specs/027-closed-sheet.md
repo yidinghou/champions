@@ -10,8 +10,9 @@ should be a separate path called the closed-sheet path".
 ## What
 
 - **The closed-sheet path, `/closed-sheet`:** the same play page and logger as the watched game, started differently. My
-  team comes from its file. Of the opponent I type the six species (and a name), as team preview shows them. Start then
-  asks for both sides' leads, as in 024.
+  team comes from its file. Of the opponent I pick the six species (033), as team preview shows them, and may type a
+  name, kept in the saved game's title; on screen the players are Me and Opp (019). Start then asks for both sides'
+  leads, as in 024.
 - **"What did X use?", for theirs, lists the guess:** its likeliest moves, the top 6 and any other at 5% or more, each
   with its chance of being in the set. The type search reaches **every move the species can learn**: the others stay
   hidden until a typed name matches. Picking a move its stand-in lacks puts it in, and the turn goes on. A move the
@@ -28,10 +29,10 @@ should be a separate path called the closed-sheet path".
 - **The abilities offered are the ones the species can have before it Mega Evolves,** weighted by its sets that
   don't: usage data gives a Mega's sets the Mega's ability (Drought for Charizard Y), which shows only when it
   evolves, and that is logged as the Mega.
-- **The start screen shows each of their six** with its icon, its four likeliest moves, its two likeliest items, and
-  its usual ability and nature.
-- **A note under the log line that taught something**, in the turn it happened: "↳ Earthquake: was 40% likely",
-  "↳ Life Orb: was 23% likely", "↳ Dragon Tail: not in the usage data".
+- **The start screen shows each of their six** with its icon, its likeliest moves and items (six and three, with item
+  icons, 033), and its usual ability and nature.
+- **A note under the log line that taught something**, in the turn it happened: "↳ Earthquake: was 27% likely",
+  "↳ Life Orb: was 33% likely", "↳ Dragon Tail: not in the usage data".
 - **Each of their bench icons carries the sheet so far** on hover: moves seen, the likeliest others, item and ability
   (seen, or the likeliest with a "?"), nature, Speed range, and what the engine plays.
 - **The engine plays a stand-in for each:** what has been seen, then what the stand-in already had, then the guess's
@@ -43,9 +44,10 @@ should be a separate path called the closed-sheet path".
 ## Why
 
 - Online, the opponent's sets are hidden. The real-game modes so far assume both teams are known, as on an open sheet.
-- Usage data alone leaves a set uncertain. Over 260 species, the likeliest item and ability is right 41% of the time at
-  the median, the likeliest spread 32%, and the likeliest nature and spread together 17%. The likeliest whole set is
-  about 1%, so the guess is shown a field at a time, never as whole sets.
+- Usage data alone leaves a set uncertain. Over 283 species on Reg M-D usage, the likeliest item and ability is right
+  67% of the time at the median, the likeliest spread 32%, and the likeliest nature and spread together 18%. The
+  likeliest whole set is about 2%, so the guess is shown a field at a time, never as whole sets. (Measured first on
+  Reg M-C's MunchStats data, 260 species: 41%, 32%, 17% and 1%.)
 - A seen move the usage data never lists used to collapse the guess onto the few sets that could hold it (Garchomp's
   Dragon Tail left Protect at 100% and Earthquake near 0). Now it is known, and the other moves share the slots left.
 
@@ -59,7 +61,7 @@ should be a separate path called the closed-sheet path".
 
 `play-real` at the closed-sheet path: `python3 -m champions play --case play-real --closed-sheet`. Start with the six
 filled in, Garchomp and Incineroar against Charizard and Grimmsnarl. Watch:
-- Garchomp's list: Protect 88% first, ten moves shown; "eart" finds Earthquake and Earth Power, both shown.
+- Garchomp's list: Dragon Claw 68% first, ten moves shown; "eart" finds Earth Power and Earthquake, both shown.
 - Enter on Earthquake: it plays; the checklist ends with "Item or ability"; Life Orb there raises the damage and adds
   recoil, and the bench icon reads "Item: Life Orb (seen)".
 - Finalize the turn: the log's notes are under Garchomp's and Incineroar's lines.
@@ -70,10 +72,19 @@ filled in, Garchomp and Incineroar against Charizard and Grimmsnarl. Watch:
 - `POST /api/play/start` takes `closed`: {`name`, `species`: four to six names}. Its reply adds `vs`, the six as cards.
 - `POST /api/play/seen`: {`species`, one of `move`, `item` or `ability`, and `remove`}. Replies with the game and
   `playable` (false for a move the engine can't play yet).
+- `POST /api/play/species` {`name`}: one species' start-screen tile from usage alone, {`species`, `types`, `moves`
+  (six, as in the game's list), `items` (three: `id`, `name`, `p`), `abilities` and `natures` (the likeliest one each,
+  with `p`)}. An unknown name is an error that suggests close ones.
+- `GET /itemicon/ID.png`: an item's icon (`sources/itemicons/`), 404 when there is none; the page falls back to its name.
+- **The page data** carries `closed` (the name typed, or null) and, at `/closed-sheet`, `closed_page`: {`species`: the
+  picker's list, 033}.
 - **The game** carries `closed`: {`who`, `species`: per species {`moves` (every move it can learn: `id`, `name`,
-  `type`, `cat`, `bp`, `p`, `seen`, `engine`), `items`, `abilities`, `natures`, `speed` [low, high], `seen`, `seen_names`,
-  `playing`, `notes`: [{`turn`, `move`, `move_name`, `text`, `speed`}]}}.
-- **A saved game** may carry `closed`: {`who`, `six`, `seen`: [{`turn`, `species`, `kind`, `value`}]}.
+  `type`, `cat`, `bp`, `p`, `seen`, `engine`), `items`, `abilities`, `natures`, `nature_ids` (the likeliest two),
+  `speed` [low, high], `stats` (per stat {`lo`, `hi`, `likely`, `sp`: {`lo`, `hi`, `likely`}}), `seen`, `seen_names`,
+  `playing`, `notes`: [{`turn`, `move`, `move_name`, `text`, `speed`}]}, `mine`: per species of mine, its fixed `stats`,
+  `natures`, `nature_ids`, `item`, `item_name` and `ability`}.
+- **A saved game** may carry `closed`: {`who`, `six`, `seen`: [{`turn`, `species`, `kind`, `value`}]}. Nothing reads it
+  back yet: a saved closed-sheet game isn't reopened as one.
 
 ## Non-goals
 

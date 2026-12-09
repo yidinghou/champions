@@ -15,6 +15,14 @@ and builds the masked cards. Page: `static/card.js` draws and edits a card; `new
   card) and my HP is set again, so the number typed is the number kept.
 - A fix is absolute, so it stands when an earlier card or a die changes.
 - A fix to HP folds into the move's damage in the turn's step list; the log says "(as seen)".
+- (Later, 5f76262.) "Did it happen?" is grouped by the Pokémon each roll is about, a row each with its picture, the
+  move's name left out of the label and each roll's chance beside it. A spread move's rolls to hit used to read as
+  identical "Hit (heatwave)" lines, and the checklist dropped the names; it now reads "Charizard hit · Grimmsnarl
+  missed". The server already sent one roll per target; only the page changed (`card.js`). Styles: `.bgroup` and
+  `.dpct` in `static/new.css` (lines 390–395). Screenshot to take: `specs/img/023-per-target-rows.png`
+  ([docs/FOLLOW_ME_016.md](../docs/FOLLOW_ME_016.md), Screenshots).
+
+  ![Opp's Garchomp's Rock Slide: "Did it hit" asks Charizard and Grimmsnarl each on its own row, "Hit 95%: yes", with the card's checklist above and the log line beside it](img/023-per-target-rows.png)
 
 ## Tasks
 
