@@ -3,9 +3,9 @@
   "title": "In a closed-sheet game, MCTS draws the opponent's sets from the guess (029)",
   "look_for": [
     "Open /closed-sheet and press Start: their six come from the case's opponent file. Leads, Opp first: Charizard and Farigiraf (char, Enter, fa, Enter); then Me: Charizard and Grimmsnarl (c, Enter, g, Enter), Shift Enter.",
-    "Turn 1, the MCTS table: under each of Opp's choices, how often it was in the set the search drew. The first column: M Weather Ball, 96% in set, and Psychic, 84% in set (60%). The second: Weather Ball with Thunderbolt, 25% in set (13%). My rows say nothing of sets: mine are known.",
-    "Enter Farigiraf's Thunderbolt in turn 1 (Moves: fa, Enter, then Thunderbolt): it is logged as seen and the search runs again. Thunderbolt reads 100% in set and leads the table: Weather Ball at my Charizard with Thunderbolt, 50%.",
-    "Log Choice Scarf on Garchomp (still on the bench; walked through POST /api/play/seen). The columns change; Thunderbolt still leads, at 37%, with Weather Ball at my Charizard."
+    "Turn 1, the MCTS table: under each of Opp's choices, how often it was in the set the search drew. The first column: M Heat Wave, 97% in set, and Thunderbolt at my Charizard, 25% in set (22%). The second: M Heat Wave with Psychic, 84% in set (15%). My rows say nothing of sets: mine are known.",
+    "Enter Farigiraf's Thunderbolt in turn 1 (Moves: fa, Enter, then Thunderbolt): it is logged as seen and the search runs again. Thunderbolt reads 100% in set and leads the table: M Heat Wave with Thunderbolt at my Charizard, 61%.",
+    "Log Choice Scarf on Garchomp (still on the bench; walked through POST /api/play/seen). The columns change: Protect with Psychic at my Charizard leads, at 23%, then Weather Ball at my Charizard with Psychic (21%), then Protect with Thunderbolt at Grimmsnarl (20%)."
   ],
   "seed": 1,
   "team_name": "LexiconVGC",

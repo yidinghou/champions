@@ -1,0 +1,83 @@
+{
+ "name": "mattyivgc, GLYXPJELWF (replica; Mega Charizard Y offense)",
+ "team": [
+  {
+   "species": "charizard",
+   "ability": "blaze",
+   "item": "charizarditey",
+   "nature": "timid",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "heatwave",
+    "solarbeam",
+    "airslash",
+    "protect"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "sitrusberry",
+   "nature": "careful",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  },
+  {
+   "species": "venusaur",
+   "ability": "chlorophyll",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "sludgebomb",
+    "gigadrain",
+    "sleeppowder",
+    "protect"
+   ]
+  },
+  {
+   "species": "whimsicott",
+   "ability": "prankster",
+   "item": "occaberry",
+   "nature": "timid",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "moonblast",
+    "tailwind",
+    "encore",
+    "protect"
+   ]
+  },
+  {
+   "species": "sneasler",
+   "ability": "unburden",
+   "item": "whiteherb",
+   "nature": "adamant",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "closecombat",
+    "direclaw",
+    "fakeout",
+    "protect"
+   ]
+  },
+  {
+   "species": "hydreigon",
+   "ability": "levitate",
+   "item": "choicescarf",
+   "nature": "timid",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "dracometeor",
+    "darkpulse",
+    "heatwave",
+    "snarl"
+   ]
+  }
+ ]
+}

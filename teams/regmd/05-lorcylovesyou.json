@@ -1,0 +1,83 @@
+{
+ "name": "lorcylovesyou, 1st Covert Cloak Champions #1 (M-D, 2026-12-04, 12-0)",
+ "team": [
+  {
+   "species": "sneasler",
+   "ability": "unburden",
+   "item": "whiteherb",
+   "nature": "adamant",
+   "sp": "1/32/1/0/0/32",
+   "moves": [
+    "fakeout",
+    "closecombat",
+    "direclaw",
+    "protect"
+   ]
+  },
+  {
+   "species": "rillaboom",
+   "ability": "grassysurge",
+   "item": "assaultvest",
+   "nature": "adamant",
+   "sp": "31/32/1/0/1/1",
+   "moves": [
+    "woodhammer",
+    "grassyglide",
+    "fakeout",
+    "highhorsepower"
+   ]
+  },
+  {
+   "species": "salamence",
+   "ability": "intimidate",
+   "item": "salamencite",
+   "nature": "timid",
+   "sp": "1/0/1/32/0/32",
+   "moves": [
+    "hypervoice",
+    "dracometeor",
+    "tailwind",
+    "protect"
+   ]
+  },
+  {
+   "species": "heatran",
+   "ability": "flashfire",
+   "item": "shucaberry",
+   "nature": "modest",
+   "sp": "31/0/1/32/1/1",
+   "moves": [
+    "magmastorm",
+    "substitute",
+    "earthpower",
+    "protect"
+   ]
+  },
+  {
+   "species": "raichu",
+   "ability": "lightningrod",
+   "item": "raichunitey",
+   "nature": "timid",
+   "sp": "1/0/1/32/0/32",
+   "moves": [
+    "zapcannon",
+    "focusblast",
+    "fakeout",
+    "protect"
+   ]
+  },
+  {
+   "species": "primarina",
+   "ability": "liquidvoice",
+   "item": "leftovers",
+   "nature": "modest",
+   "sp": "31/0/1/32/1/1",
+   "moves": [
+    "hypervoice",
+    "moonblast",
+    "calmmind",
+    "protect"
+   ]
+  }
+ ]
+}
