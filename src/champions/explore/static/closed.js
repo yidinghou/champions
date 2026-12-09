@@ -1,7 +1,7 @@
 // A closed-sheet game (spec 027): of the opponent I know only the six species. The server keeps the guess about each and
 // the stand-in sets the engine plays; this module draws the guess where it is used: the move list, the card's "Item or
 // ability" step, a note under a log line that taught something, and the sheet so far on each bench icon.
-import {D, esc, moveChip, sprite, typeColor} from './chips.js';
+import {D, esc, moveChip, sprite, typeColor, tyIcon, TYPE} from './chips.js';
 
 export const closed = {game: null, turn: null, noted: new Set()};
 export const on = () => !!(closed.game && closed.game.closed);
@@ -144,8 +144,8 @@ export function benchText(species) {
     `Engine plays: ${sh.playing.moves.join(', ')}${sh.playing.item ? ` @ ${sh.playing.item}` : ''}`].filter(Boolean).join('\n');
 }
 
-// ---- the start screen: my team from its file, theirs as six names, each with its icon and its usual set ----
-const previews = {};                           // typed name -> its usual set, or {error}, or 'loading'
+// ---- the start screen (033): one search, by name or by the types I can see, fills their six in slot order ----
+const previews = {};                           // a slot's name -> its usual set, or {error}, or 'loading'
 export function loadPreviews(names, api, done) {
   for (const n of names.filter(Boolean)) {
     if (previews[n]) continue;
@@ -153,18 +153,117 @@ export function loadPreviews(names, api, done) {
     api('/api/play/species', {name: n}).then(p => { previews[n] = p; }, e => { previews[n] = {error: e.message}; }).then(done);
   }
 }
-function foeTile(name, i) {
-  const p = previews[name], ok = p && p !== 'loading' && !p.error;
-  const body = !name ? '<p class="tag">Type a Pokémon</p>' : p && p.error ? `<p class="err">${esc(p.error)}</p>` : !ok ? '<p class="tag">…</p>'
-    : `<div class="cmoves">${p.moves.map(m => `<span class="cmv4" style="--ty:${typeColor(m.type)}" title="${esc(m.type)} · ${esc(m.cat)}${m.bp ? ' ' + m.bp : ''}"><b>${esc(m.name)}</b><i>${pc(m.p)}</i></span>`).join('')}</div>
-       <p class="cline">${p.items.map(x => `${esc(x.name)} <i>${pc(x.p)}</i>`).join(' · ')}</p>
-       <p class="cline">${p.abilities.map(x => `${esc(x.name)} <i>${pc(x.p)}</i>`).join('')} · ${p.natures.map(x => `${esc(x.name)} <i>${pc(x.p)}</i>`).join('')}</p>`;
-  return `<div class="ctile"><div class="chead">${ok ? sprite(p.species) : '<span class="cblank"></span>'}<input class="cspecies" data-closed-species="${i}" list="closed-species" value="${esc(name || '')}" placeholder="Pokémon ${i + 1}"></div>${body}</div>`;
+export const pick = {q: '', types: [], at: -1, next: 0};       // what is typed, the types picked, the highlighted match, the slot next
+const TYPES = Object.keys(TYPE);
+const fold = t => String(t).toLowerCase();
+const nextEmpty = six => { const k = [0, 1, 2, 3, 4, 5].find(i => !six[i]); return k == null ? -1 : k; };
+function inSlots(six) {                        // the names in the slots, and the species their usual sets resolved to
+  const out = new Set();
+  for (const n of six.filter(Boolean)) { out.add(fold(n)); const p = previews[n]; if (p && p.species) out.add(p.species); }
+  return out;
 }
-export function startColumn(species, names, name) {
-  return `<div><div class="side-head"><div class="side-title foe">Opponent · closed sheet</div></div>
-    <p class="brings">Their six, as team preview shows them. Under each, its usual set from usage data: the guess starts there and learns from what you log.</p>
-    <label class="tag cnamerow">Name <input class="cname" data-closed-name value="${esc(name || '')}" placeholder="Opponent"></label>
-    <div class="csix">${[0, 1, 2, 3, 4, 5].map(i => foeTile(species[i], i)).join('')}</div>
-    <datalist id="closed-species">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`;
+function fits(s, q, types) {
+  if (q) {
+    const name = fold(s.name);
+    if (!name.startsWith(q) && !name.split(/[\s-]+/).some(part => part.startsWith(q))) return false;
+  }
+  return types.every(t => s.types.includes(t));
+}
+function matches(six, list, types = pick.types) {
+  const taken = inSlots(six), q = fold(pick.q.trim());
+  return list.filter(s => !taken.has(s.id) && !taken.has(fold(s.name)) && fits(s, q, types));
+}
+const share = u => (u >= 10 ? `${Math.round(u)}%` : u >= 1 ? `${Math.round(u)}%` : u > 0 ? '<1%' : '');
+function typeRow(six, list) {
+  return TYPES.map(t => {
+    const on = pick.types.includes(t);
+    const dim = !on && !matches(six, list, [...pick.types.slice(-1), t]).length;      // what picking it would leave
+    return `<button class="cty ${on ? 'on' : ''} ${dim ? 'dim' : ''}" style="--ty:${typeColor(t)}" data-closed-type="${t}" title="${t}" tabindex="-1">${tyIcon(t)}</button>`;
+  }).join('');
+}
+function matchRow(six, list) {
+  const all = matches(six, list);
+  if (!all.length) return '<p class="tag cnone">No species fits.</p>';
+  return all.map((s, k) => `<button class="cmatch ${k === pick.at ? 'on' : ''}" data-closed-match="${esc(s.id)}" tabindex="-1">${sprite(s.id)}<b>${esc(s.name)}</b>
+    <span class="tys">${s.types.map(t => `<span class="tyd" style="background:${typeColor(t)}">${tyIcon(t)}</span>`).join('')}</span><i>${share(s.use)}</i></button>`).join('');
+}
+function foeTile(name, i) {
+  if (!name) {
+    const next = i === pick.next;
+    return `<div class="cslot ${next ? 'next' : ''}" data-closed-slot="${i}">Pokémon ${i + 1}${next ? ' · next' : ''}</div>`;
+  }
+  const p = previews[name], ok = p && p !== 'loading' && !p.error;
+  const x = `<button class="cx" data-closed-remove="${i}" title="take it out" tabindex="-1">✕</button>`;
+  if (!ok) return `<div class="pvt foe copp-t">${x}<div class="tl-head"><b>${esc(name)}</b></div>${p && p.error ? `<p class="err">${esc(p.error)}</p>` : '<p class="tag">…</p>'}</div>`;
+  const moves = p.moves.map(m => `<span class="tm" style="--ty:${typeColor(m.type)}" title="${esc(m.type)} · ${esc(m.cat)}${m.bp ? ' ' + m.bp : ''}"><span class="ti">${tyIcon(m.type) || ''}</span><span class="tmn">${esc(m.name)}</span><i>${pc(m.p)}</i></span>`).join('');
+  const items = p.items.map(it => `<span class="citem" title="${esc(it.name)}"><img src="/itemicon/${encodeURIComponent(it.id)}.png" alt="" onerror="this.remove()"><span>${esc(it.name)}</span><i>${pc(it.p)}</i></span>`).join('');
+  const ab = p.abilities[0], nat = p.natures[0];
+  return `<div class="pvt foe copp-t">${x}
+    <div class="tl-head"><b>${esc(name)}</b><span class="tys">${(p.types || []).map(t => `<span class="tyd" style="background:${typeColor(t)}" title="${esc(t)}">${tyIcon(t)}</span>`).join('')}</span></div>
+    <div class="tl-sub">${ab ? `<span class="abil">${esc(ab.name)} ${pc(ab.p)}</span>` : ''}${nat ? `<span class="nat">${esc(nat.name)} ${pc(nat.p)}</span>` : ''}</div>
+    <div class="tl-body"><div class="tl-moves c6">${moves}</div><div class="tl-pic">${sprite(p.species)}<div class="citems">${items || '<span class="tag">no item</span>'}</div></div></div></div>`;
+}
+export function startColumn(form, list) {
+  if (form.species[pick.next]) pick.next = nextEmpty(form.species);
+  const n = pick.next >= 0 ? pick.next + 1 : null;
+  return `<div class="copp"><div class="side-head"><div class="side-title foe">Opponent · closed sheet</div>
+      <label class="tag cnamerow">Name <input class="cname" data-closed-name value="${esc(form.name || '')}" placeholder="Opponent"></label></div>
+    <div class="cbar">
+      <input class="csearch" data-closed-search value="${esc(pick.q)}" autocomplete="off" spellcheck="false"
+        placeholder="${n ? `Search for Pokémon ${n}… · ↑↓ · Enter adds · Esc clears` : 'All six are in · ✕ takes one out'}" ${n ? '' : 'disabled'}>
+      <div class="ctys">${typeRow(form.species, list)}</div>
+      <div class="cmatches">${matchRow(form.species, list)}</div>
+    </div>
+    <div class="csix">${[0, 1, 2, 3, 4, 5].map(i => foeTile(form.species[i], i)).join('')}</div></div>`;
+}
+// redraw only the types and the matches, so the box keeps its focus while typing
+export function paintPicker(form, list) {
+  const t = document.querySelector('.cbar .ctys'), m = document.querySelector('.cbar .cmatches');
+  if (t) t.innerHTML = typeRow(form.species, list);
+  if (m) {
+    m.innerHTML = matchRow(form.species, list);
+    const on = m.querySelector('.cmatch.on');
+    if (on) on.scrollIntoView({block: 'nearest'});
+  }
+}
+function add(form, list, id) {
+  const s = list.find(x => x.id === id);
+  if (!s || pick.next < 0) return null;
+  form.species[pick.next] = s.name;
+  Object.assign(pick, {q: '', types: [], at: -1, next: nextEmpty(form.species)});
+  return pick.next < 0 ? 'full' : 'render';
+}
+// each returns what changed: 'render' (the whole screen), 'full' (the sixth went in), 'paint' (the search alone), or null
+export function pickerInput(value) {
+  pick.q = value;
+  pick.at = value.trim() ? 0 : -1;
+  return 'paint';
+}
+export function pickerKey(e, form, list) {
+  const all = matches(form.species, list);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!all.length) return null;
+    pick.at = pick.at < 0 ? 0 : Math.max(0, Math.min(all.length - 1, pick.at + (e.key === 'ArrowDown' ? 1 : -1)));
+    return 'paint';
+  }
+  if (e.key === 'Enter') return pick.at >= 0 && all[pick.at] ? add(form, list, all[pick.at].id) : null;
+  if (e.key === 'Escape') { Object.assign(pick, {q: '', types: [], at: -1}); return 'render'; }
+  return null;
+}
+export function pickerClick(target, form, list) {
+  const ty = target.closest('[data-closed-type]');
+  if (ty) {
+    const t = ty.dataset.closedType, at = pick.types.indexOf(t);
+    if (at >= 0) pick.types.splice(at, 1);
+    else { pick.types.push(t); if (pick.types.length > 2) pick.types.shift(); }    // two at most: a third replaces the oldest
+    pick.at = pick.types.length || pick.q.trim() ? 0 : -1;
+    return 'paint';
+  }
+  const m = target.closest('[data-closed-match]');
+  if (m) return add(form, list, m.dataset.closedMatch);
+  const x = target.closest('[data-closed-remove]');
+  if (x) { form.species[+x.dataset.closedRemove] = ''; pick.next = +x.dataset.closedRemove; return 'render'; }
+  const slot = target.closest('[data-closed-slot]');
+  if (slot) { pick.next = +slot.dataset.closedSlot; return 'render'; }
+  return null;
 }

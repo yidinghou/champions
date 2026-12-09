@@ -16,7 +16,9 @@ const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.
   picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], real: false, redo: null, onField: null, ending: false, sends: {}, holding: null};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
 if (D.closed_page) G.real = true;              // /closed-sheet: a closed-sheet game (027), always a real one
-G.closedForm = {name: D.closed || D.vs.name || '', species: D.vs.cards.map(c => c.name)};
+// their six start empty at /closed-sheet; a case fills them from its opponent file unless it says blank (033)
+const caseFills = D.case && !D.case.blank;
+G.closedForm = {name: D.closed || (caseFills ? D.vs.name : D.players[1]) || '', species: [0, 1, 2, 3, 4, 5].map(i => (caseFills && D.vs.cards[i] ? D.vs.cards[i].name : ''))};
 
 async function api(path, body) {
   const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
@@ -105,21 +107,29 @@ function watchScreen() {                       // a real game: two other players
     <div class="startbar">${modeSwitch()}<button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Enter starts.</span><span class="err">${esc(G.error)}</span></div></div>`;
 }
 function keepFocus() {                         // redraw the start screen, and keep the box being typed in, and what it holds
-  const a = document.activeElement, at = a && a.matches && a.matches('[data-closed-species], [data-closed-name]') ? a : null;
-  const sel = at && (at.dataset.closedSpecies != null ? `[data-closed-species="${at.dataset.closedSpecies}"]` : '[data-closed-name]');
+  const a = document.activeElement, at = a && a.matches && a.matches('[data-closed-search], [data-closed-name]') ? a : null;
+  const sel = at && (at.matches('[data-closed-search]') ? '[data-closed-search]' : '[data-closed-name]');
   const value = at && at.value, pos = at && at.selectionStart;
   render();
   const b = sel && document.querySelector(sel);
   if (b) { b.value = value; b.focus(); try { b.setSelectionRange(pos, pos); } catch (e) { /* not text */ } }
 }
-function closedScreen() {                      // /closed-sheet: my team from its file; theirs typed in as six names
+function closedScreen() {                      // /closed-sheet (033): mine in one column, theirs picked by one search, on one screen
   Closed.loadPreviews(G.closedForm.species, api, keepFocus);
   const mine = D.team.cards.map(m => teamTile(m, '', 'me')).join('');
-  return `<div class="card" data-rate="team screen"><h2>A closed-sheet game</h2>
-    <p class="brings">You know your own sets. Of theirs, only the species: their sets are guessed and learn from what you log. Say who each side led with once it starts.</p>
-    <div class="boards tiles"><div><div class="side-head"><div class="side-title me">${esc(D.team.name)} <span class="tag">${esc(D.team.path)}</span></div></div>${mine}</div>
-      ${Closed.startColumn(G.closedForm.species, D.closed_page.species, G.closedForm.name)}</div>
-    <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="err">${esc(G.error)}</span></div></div>`;
+  return `<div class="card cstart" data-rate="team screen">
+    <div class="cmine"><div class="side-head"><div class="side-title me">${esc(sideName(0))} <span class="tag">${esc(D.team.path)}</span></div></div>${mine}
+      <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Say who each side led with once it starts.</span><span class="err">${esc(G.error)}</span></div></div>
+    ${Closed.startColumn(G.closedForm, D.closed_page.species)}</div>`;
+}
+function closedPicked(what) {                  // after the picker changed something: redraw, and keep the search focused until the sixth is in
+  if (!what) return false;
+  if (what === 'paint') { Closed.paintPicker(G.closedForm, D.closed_page.species); return true; }
+  render();
+  const box = $('[data-closed-search]');
+  if (what === 'full') { if (document.activeElement) document.activeElement.blur(); }
+  else if (box) box.focus();
+  return true;
 }
 function teamScreen() {
   if (D.closed_page) return closedScreen();
@@ -1031,10 +1041,19 @@ document.addEventListener('click', e => {
   if (pop && !e.target.closest('#cpop')) { pop = null; paintPop(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { pop = null; paintPop(); e.stopPropagation(); } }, true);
+// the closed sheet's start screen: one search fills their six (033)
+document.addEventListener('input', e => { if (e.target.matches('[data-closed-search]')) closedPicked(Closed.pickerInput(e.target.value)); });
+document.addEventListener('keydown', e => {
+  if (!e.target.matches || !e.target.matches('[data-closed-search]')) return;
+  if (closedPicked(Closed.pickerKey(e, G.closedForm, D.closed_page.species))) { e.preventDefault(); e.stopPropagation(); }
+});
+document.addEventListener('click', e => {
+  if (G.game || !D.closed_page || !e.target.closest('.copp')) return;
+  closedPicked(Closed.pickerClick(e.target, G.closedForm, D.closed_page.species));
+});
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.matches('[data-closed-species]')) { G.closedForm.species[+t.dataset.closedSpecies] = t.value.trim(); setTimeout(keepFocus); }
-  else if (t.matches('[data-closed-name]')) G.closedForm.name = t.value.trim();
+  if (t.matches('[data-closed-name]')) G.closedForm.name = t.value.trim();
   else if (t.matches('[data-closed-other]') && t.value.trim()) closedShown(t.dataset.species, t.dataset.closedOther, t.value.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
 });
 async function say(o, option) {
