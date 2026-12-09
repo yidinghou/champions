@@ -118,9 +118,17 @@ export function noteFor(species, moveName) {
   if (!sh || closed.turn == null) return '';
   const notes = sh.notes.filter(n => n.turn === closed.turn);
   const mine = notes.filter(n => n.move_name === moveName);
-  const rest = closed.noted.has(species) ? [] : notes.filter(n => !n.move_name);
+  const rest = closed.noted.has(species) ? [] : notes.filter(n => !n.move_name && !n.hit_by);
   closed.noted.add(species);
-  return [...mine, ...rest].map(n => `<div class="cnoteline">↳ ${esc(n.text)}</div>`).join('');
+  return [...mine, ...rest].map(line).join('');
+}
+const line = n => `<div class="cnoteline">↳ ${esc(n.text)}</div>`;
+
+// ---- under my move's line: what the hit taught about the one of theirs it struck (028) ----
+export function hitNoteFor(moveName) {
+  if (!on() || closed.turn == null) return '';
+  return Object.values(closed.game.closed.species)
+    .flatMap(sh => sh.notes.filter(n => n.turn === closed.turn && n.hit_by === moveName)).map(line).join('');
 }
 
 // ---- the sheet so far, on a bench icon ----
