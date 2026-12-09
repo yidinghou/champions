@@ -8,6 +8,7 @@ or healing nobody saw), except a Mega Stone, which does nothing until a Mega Evo
 """
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 
 from .. import stats
@@ -16,6 +17,7 @@ from ..belief import factors as F
 from ..belief import reference as R
 from ..belief import support as S
 from ..engine import turn as turn_rules
+from ..engine.pipeline.substitute import behind
 from ..engine.replay import restore
 from ..engine.teams import moves_data
 from ..sources.common import key
@@ -26,6 +28,10 @@ SHOWN = 6               # the move list shows the top 6, and any other move at L
 LIKELY = 0.05
 STONE = 0.1             # a Mega Stone at this chance or more is held by the stand-in, so a Mega Evolution can be logged
 SPK = ["hp", "attack", "defense", "special-attack", "special-defense", "speed"]
+STAT_NAME = {"hp": "HP", "attack": "Attack", "defense": "Defense", "special-attack": "Sp. Atk", "special-defense": "Sp. Def",
+             "speed": "Speed"}
+SHORT = {"attack": "atk", "defense": "def", "special-attack": "spa", "special-defense": "spd", "speed": "spe"}
+ROUNDING = 0.01         # the page shows HP to 1%, so an entered share may be off by this much
 CAT = {"Physical": "physical", "Special": "special", "Status": "status"}
 
 
@@ -160,7 +166,8 @@ class ClosedSheet:
             raise api.ApiError("a species is named twice")
         self.sheets = [Sheet(s, p) for s, p in slugs]
         self.events = []                    # {turn, species, kind: move|item|ability, value}, in the order logged
-        self._clues = (None, [])            # (what they were worked out from, the speed clues)
+        self._clues = (None, [])            # (what they were worked out from, the speed and damage clues)
+        self._hits = {}                     # per recorded turn: (what its damage clues were read from, the clues)
         for sh in self.sheets:
             sh.spec = self._fresh(sh)
 
@@ -313,7 +320,8 @@ class ClosedSheet:
         """Each pair of moves I entered back to back, one theirs and one mine, at the same priority: the order says
         which was faster. The engine says what each one's Speed would be (stages, Tailwind, Trick Room, paralysis, a
         Choice Scarf), so no rule is copied here. A Mega Evolution that turn, or a switch, leaves the pair out."""
-        stamp = (len(game.record["turns"]), len(game.snaps), tuple((e["species"], e["kind"], e["value"]) for e in self.events))
+        stamp = (len(game.record["turns"]), len(game.snaps), tuple((e["species"], e["kind"], e["value"]) for e in self.events),
+                 _hp_entered(game))
         if self._clues[0] == stamp:
             return False, False
         clues = []
@@ -330,6 +338,7 @@ class ClosedSheet:
                 clue = self._pair(game.snaps[k], t["turn"], a, b, said)
                 if clue:
                     clues.append(clue)
+        clues += self._damage_clues(game)
         new = [(c["turn"], c["species"], c["text"]) for c in clues] != [(c["turn"], c["species"], c["text"]) for c in self._clues[1]]
         self._clues = (stamp, clues)
         changed = False
@@ -386,6 +395,127 @@ class ClosedSheet:
         need = (f"Speed {mine_speed + 1} or more" if first != rev else f"Speed {mine_speed - 1} or less")
         return {"turn": turn, "species": sh.slug, "fits": fits,
                 "text": f"moved {word} {species_name(me.species)} ({mine_speed}): {need}{' (Trick Room)' if rev else ''}"}
+
+    # -- damage clues, from the HP I entered
+
+    def _damage_clues(self, game):
+        """Each hit between one of theirs and one of mine whose HP I set on its card, read from the engine's own replay of
+        the turn (what I told, the order, my corrections), so whatever came before it that turn counts. A turn's clues
+        are kept until its state, its record or what was seen changes."""
+        out = []
+        for k, t in enumerate(game.record["turns"]):
+            fixes = (t.get("real") or {}).get("fixes") or {}
+            if k >= len(game.snaps) - 1 or not any(isinstance(f, dict) and "hp" in f for fix in fixes.values()
+                                                   if isinstance(fix, dict) for f in fix.values()):
+                continue
+            stamp = json.dumps([game.snaps[k], t, self.events, [sh.spec for sh in self.sheets]], sort_keys=True, default=str)
+            if self._hits.get(k, (None,))[0] != stamp:
+                self._hits[k] = (stamp, self._read_hits(game.snaps[k], t, fixes))
+            out += self._hits[k][1]
+        for k in [k for k in self._hits if k >= len(game.record["turns"])]:
+            del self._hits[k]
+        return out
+
+    def _read_hits(self, snap, turn, fixes):
+        from .real import play_recorded
+        battle = restore(snap)
+        seen = []
+
+        def observe(ctx, target, crit, hits, count, parental):
+            user = ctx.user
+            if count != 1 or parental or user.side == target.side or behind(ctx, target):
+                return                                   # a hit that something else moves in the same action isn't read
+            slot = battle_slot(ctx.battle, user)
+            key_ = f"{user.side},{slot}"
+            fix = (fixes.get(key_) or {}).get(f"{target.side}:{target.idx}") or {}
+            if "hp" not in fix:
+                return                                   # an HP left as the engine had it is the stand-in's own roll
+            foe = user if user.side == 1 else target
+            sh = self._sheet_of(foe.species)
+            if sh is None:
+                return
+            entered = fix["hp"] / target.max_hp
+            fits, own = self._hit_fits(ctx, target, crit, foe, sh, entered, target.hp)
+            seen.append({"key": key_, "ref": (target.side, target.idx), "before": target.hp, "max": target.max_hp,
+                         "own": own, "fits": fits, "sh": sh, "entered": entered, "dealt": foe is user,
+                         "move": ctx.move_id, "user": user.species, "target": target.species,
+                         "category": ctx.move["category"]})
+
+        battle.hit_seen = observe
+        try:
+            reply = play_recorded(battle, turn, turn["seed"])
+        except api.ApiError:
+            return []
+        cards = {c["key"]: c for c in reply.get("cards", [])}
+        out = []
+        for h in seen:
+            card = cards.get(h["key"])
+            if card is None:
+                continue
+            side, idx = h["ref"]
+            hp = card["engine"][f"{side}:{idx}"]["hp"]
+            lo, hi = h["own"]
+            if not h["before"] - hi <= hp <= h["before"] - lo:
+                continue                                 # something else moved its HP in that action (a berry, a drain)
+            name = moves_data()[h["move"]]["name"]
+            from ..engine.steps import species_name
+            text = (f"{name} took {species_name(h['target'])} from {round(100 * h['before'] / h['max'])}% "
+                    f"to {round(100 * h['entered'])}%")
+            if h["dealt"]:
+                bears = ["attack" if h["category"] == "Physical" else "special-attack"]
+            else:
+                bears = ["hp", "defense" if h["category"] == "Physical" else "special-defense"]
+            table = h["fits"]
+            out.append({"turn": turn["turn"], "species": h["sh"].slug, "fits": lambda n, sp, t=table: t.get((n, sp), 1.0),
+                        "text": text, "damage": True, "bears": bears,
+                        **({"move_name": name} if h["dealt"] else {"hit_by": name})})
+        return out
+
+    def _sheet_of(self, species):
+        return next((s for s in self.sheets if s.slug == species or species.startswith(s.slug + "-")), None)
+
+    def _hit_fits(self, ctx, target, crit, foe, sh, entered, before):
+        """{(nature, spread): the share of their item and ability chances under which this hit leaves `target` at the
+        share I entered}, and the stand-in's own damage range [lo, hi]. Each candidate is worn by `foe` for the
+        two end rolls, 85 and 100, and taken off again."""
+        from ..engine.pipeline.hit import roll_damage
+        b = self.belief(sh)
+        base = _base_stats(foe)
+        kept = {f: getattr(foe, f) for f in ("stats", "max_hp", "hp", "item", "ability")}
+        was_share = foe.hp / foe.max_hp
+        took = foe is target
+
+        def span():
+            lo, hi = (roll_damage(ctx, target, crit, r) for r in (85, 100))
+            return _capped(target, lo), _capped(target, hi)
+
+        own = span()
+        sets = {}
+        total = sum(b.ia.values()) or 1.0
+        for (item, ability, mega), p in b.ia.items():
+            a = ability if (mega is None or foe.mega) else kept["ability"]     # a Mega's ability only once it has evolved
+            sets[(item, a)] = sets.get((item, a), 0.0) + p / total
+        out = {}
+        try:
+            for (n, spread) in b.ns:
+                sp = dict(zip(SPK, map(int, spread.split("/"))))
+                full = stats.level50(base, n, sp)
+                foe.stats = {**kept["stats"], **{SHORT[k]: v for k, v in full.items() if k in SHORT}}
+                foe.max_hp = full["hp"] if not foe.mega else kept["max_hp"]
+                foe.hp = max(1, round(was_share * foe.max_hp)) if kept["hp"] else 0
+                w = 0.0
+                for (item, ability), p in sets.items():
+                    foe.item, foe.ability = item, ability
+                    lo, hi = span()
+                    hp = target.hp
+                    left_hi, left_lo = (hp - lo) / target.max_hp, (hp - hi) / target.max_hp
+                    if left_lo - ROUNDING <= entered <= left_hi + ROUNDING:
+                        w += p
+                out[(n, spread)] = w
+        finally:
+            for f, v in kept.items():
+                setattr(foe, f, v)
+        return out, own
 
     # -- what the page shows
 
@@ -476,8 +606,54 @@ class ClosedSheet:
                 moved = f" · {lead.title()} {_pct(bn.get(lead, 0))} → {_pct(an.get(lead, 0))}" if lead else ""
                 if lead and abs(an.get(lead, 0) - bn.get(lead, 0)) < 0.01:
                     moved = " · no change"
-                notes.append({"turn": x["turn"], "move": None, "text": x["text"] + moved, "speed": True})
+                if x.get("damage"):
+                    base = R.species_table()[sh.slug]["stats"]
+                    rb, ra = self._stat_ranges(base, before), self._stat_ranges(base, after)
+                    for stat in x["bears"]:
+                        o, q = rb[stat], ra[stat]
+                        if (o["lo"], o["hi"]) != (q["lo"], q["hi"]):
+                            moved += f" · {STAT_NAME[stat]} {_span(o)} → {_span(q)}"
+                    note = {"turn": x["turn"], "move": None, "text": x["text"] + moved, "damage": True}
+                    note.update({k: x[k] for k in ("move_name", "hit_by") if k in x})
+                    notes.append(note)
+                else:
+                    notes.append({"turn": x["turn"], "move": None, "text": x["text"] + moved, "speed": True})
         return notes
+
+
+def _span(r):
+    return f"{r['lo']}" if r["lo"] == r["hi"] else f"{r['lo']}–{r['hi']}"
+
+
+def _capped(target, dmg):
+    """The damage a hit leaves after a Focus Sash at full HP or Endure, read without using either up."""
+    if dmg >= target.hp and (("endure" in target.volatiles)
+                             or (target.item == "focussash" and target.hp == target.max_hp)):
+        return target.hp - 1
+    return min(dmg, target.hp)
+
+
+def _base_stats(mon):
+    """The base stats `mon` has now: its Mega form's once it has evolved."""
+    if mon.mega:
+        from ..engine import mega
+        return mega._forms()[mega.form_for(mon)]["stats"]
+    return R.species_table()[mon.species]["stats"]
+
+
+def _max_hp(spec):
+    sp = spec.get("sp")
+    sp = dict(zip(SPK, map(int, sp.split("/")))) if isinstance(sp, str) else dict(sp or {})
+    return stats.level50(R.species_table()[spec["species"]]["stats"], spec.get("nature", "hardy"), sp)["hp"]
+
+
+def battle_slot(battle, mon):
+    return battle.sides[mon.side].active.index(mon.idx)
+
+
+def _hp_entered(game):
+    """Every HP I entered, so a change to one reads the clues again."""
+    return json.dumps([(t.get("real") or {}).get("fixes") for t in game.record["turns"]], sort_keys=True, default=str)
 
 
 def _pct(p):
@@ -516,10 +692,29 @@ class ClosedMixin:
         for i, spec in enumerate(g.teams[1]):
             new = specs.get(spec["species"])
             if new is not None:
+                self._keep_shares(i, spec, new)
                 g.teams[1][i] = {**new, **({"hp": spec["hp"]} if "hp" in spec else {})}
         g.record["closed"] = {"who": self.closed.who, "six": [sh.slug for sh in self.closed.sheets], "seen": self.closed.events}
         if g.stage == "play":
             self._rebuild()
+
+    def _keep_shares(self, i, old, new):
+        """An HP I entered for one of theirs is raw HP of the stand-in it was set on. When its HP stat changes, each such
+        entry in the record is rescaled, so the share I saw stays the share (028)."""
+        was, now = _max_hp(old), _max_hp(new)
+        if was == now:
+            return
+        ref, done = f"1:{i}", set()
+        for t in self.game.record["turns"]:
+            real = t.get("real") or {}
+            for fixes in (real.get("fixes"), (real.get("entered") or {}).get("fixes")):
+                if not isinstance(fixes, dict) or id(fixes) in done:
+                    continue
+                done.add(id(fixes))
+                for fix in fixes.values():
+                    f = fix.get(ref) if isinstance(fix, dict) else None
+                    if isinstance(f, dict) and isinstance(f.get("hp"), int) and not isinstance(f["hp"], bool):
+                        f["hp"] = min(now, round(f["hp"] * now / was))
 
     def seen(self, request):
         """Log what one of theirs showed: {species, move | item | ability, remove}. When its stand-in changes, the game is
