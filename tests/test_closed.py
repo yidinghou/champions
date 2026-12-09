@@ -32,7 +32,7 @@ class ClosedSheetTest(unittest.TestCase):
     def test_starts_with_the_guess(self):
         g = self.sheet(self.game)
         self.assertEqual(self.game["closed"]["who"], "Them")
-        self.assertEqual(g["moves"][0]["name"], "Protect")                   # likeliest first
+        self.assertEqual(g["moves"][0]["name"], "Dragon Claw")               # likeliest first (68% on Reg M-D usage)
         self.assertGreater(len(g["moves"]), 40)                              # and every move it can learn, for the search
         self.assertEqual(len(g["playing"]["moves"]), 4)
         self.assertIsNone(g["seen"]["item"])
@@ -45,7 +45,7 @@ class ClosedSheetTest(unittest.TestCase):
         p = {m["id"]: m["p"] for m in g["moves"]}
         self.assertEqual(p["dragontail"], 1.0)
         self.assertLess(p["protect"], 0.9)                                   # the other moves share the 3 slots left
-        self.assertGreater(p["earthquake"], 0.2)                             # nothing collapses onto a few sets
+        self.assertGreater(p["earthquake"], 0.15)                            # nothing collapses onto a few sets (27% before)
         self.assertTrue(any(o["choice"].get("move") == "dragontail" for o in out["game"]["now"]["menu"][1]["0"]))
         self.assertIn("not in the usage data", g["notes"][0]["text"])
 
@@ -54,7 +54,7 @@ class ClosedSheetTest(unittest.TestCase):
         g = self.sheet(out["game"])
         self.assertEqual(g["playing"]["item"], "Life Orb")
         self.assertEqual(g["seen"]["item"], "lifeorb")
-        self.assertEqual(g["notes"][-1]["text"], "Life Orb: was 23% likely")
+        self.assertEqual(g["notes"][-1]["text"], "Life Orb: was 33% likely")
         out = self.pl.post("/api/play/seen", {"species": "garchomp", "item": "lifeorb", "remove": True})
         self.assertIsNone(self.sheet(out["game"])["seen"]["item"])
 

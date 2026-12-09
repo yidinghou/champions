@@ -99,7 +99,7 @@ class Rules(unittest.TestCase):
 
     def test_flame_body_can_burn_a_contact_attacker(self):
         b = game.start([self.pair(mon("volcarona", "flamebody", "ragepowder")), self.pair(mon("rillaboom", "grassysurge", "woodhammer"))],
-                       seed=1, rng=TellingRng({"flamebody|p2:rillaboom|p1:volcarona|0": True}))
+                       seed=1, rng=TellingRng({"flamebody|p1:volcarona|p2:rillaboom|0": True}))
         play(b, (0, 0, "ragepowder", 0), (0, 1, "protect", 0), (1, 0, "woodhammer", 0), (1, 1, "protect", 0))
         self.assertEqual(b.mon(1, 0).status, "brn")
 

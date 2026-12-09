@@ -1,0 +1,143 @@
+{
+  "mode": "play",
+  "title": "Regulation M-D: Heatran's Flash Fire",
+  "seed": 1,
+  "team_name": "Heatran",
+  "team": [
+    {
+      "species": "heatran",
+      "ability": "flashfire",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/32/0/2",
+      "moves": [
+        "heatwave",
+        "earthpower",
+        "flashcannon",
+        "protect"
+      ]
+    },
+    {
+      "species": "rillaboom",
+      "ability": "grassysurge",
+      "item": "sitrusberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "woodhammer",
+        "fakeout",
+        "uturn",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "lifeorb",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "dragonclaw",
+        "earthquake",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "sneasler",
+      "ability": "unburden",
+      "item": "whiteherb",
+      "nature": "adamant",
+      "sp": "0/32/0/0/2/32",
+      "moves": [
+        "closecombat",
+        "direclaw",
+        "coaching",
+        "protect"
+      ]
+    },
+    {
+      "species": "whimsicott",
+      "ability": "prankster",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "moonblast",
+        "tailwind",
+        "encore",
+        "protect"
+      ]
+    },
+    {
+      "species": "latios",
+      "ability": "levitate",
+      "item": "lifeorb",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "dracometeor",
+        "psychic",
+        "icebeam",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000,
+  "look_for": [
+    "The team screen shows the six with no set problems, Heatran and Latios among them. Bring Heatran, Rillaboom, Garchomp and Sneasler (already brought) and Start.",
+    "Turn 1 is pre-played: in its log, Charizard's Flamethrower at Heatran does nothing, immune by Flash Fire, and Heatran is at 198/198.",
+    "Turn 2's menu offers Heatran Heat Wave, Earth Power, Flash Cannon and Protect, and nothing is greyed out for being unsupported."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "earthpower",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "flamethrower",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -101,3 +101,29 @@ def side_condition(battle, ctx):
     reason = screens.set_condition(battle, ctx.user.side, name, ctx.user, cause=ctx.move_id)
     if reason:
         battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason=reason if reason == "no_snow" else f"already_{name}")
+
+
+@on("on_hit", "effect:heal")
+def heal(battle, ctx):
+    t = ctx.current
+    n, d = ctx.effects["heal"]
+    if t.hp >= t.max_hp:
+        battle.log_event("fail", mon=t.ref, move=ctx.move_id, reason="full_hp")
+        ctx.failed = True
+        return
+    t.heal(max(1, t.max_hp * n // d), cause=ctx.move_id)
+
+
+@on("on_hit", "effect:haze")
+def haze(battle, ctx):
+    for side in battle.sides:
+        for _, m in side.alive_active():
+            for stat, stage in m.stages.items():
+                if stage:
+                    m.boost(stat, -stage, cause="haze")
+
+
+@on("on_hit", "effect:helping_hand")
+def helping_hand(battle, ctx):
+    t = ctx.current
+    t.add_volatile("helpinghand", t.volatiles.get("helpinghand", 0) + 1)

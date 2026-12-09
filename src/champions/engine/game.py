@@ -21,6 +21,8 @@ MAX_TURNS = 100
 
 def validate_teams(battle):
     for side in battle.sides:
+        if any(m.ability == "commander" for m in side.team) and any(m.species.startswith("dondozo") for m in side.team):
+            raise Unsupported("Commander beside Dondozo is not modeled yet")
         for m in side.team:
             check_ability(m.ability)
             check_item(m.item)
@@ -131,6 +133,8 @@ def run_switch(battle, act, cause=None, passing=None):
     if old is not None:
         if old.ability == "regenerator" and not old.fainted:
             old.heal(old.max_hp // 3, cause="regenerator")
+        if old.ability == "naturalcure" and old.status and not old.fainted:
+            old.cure_status()
         old.clear_on_switch()
     s.active[act.slot] = act.to
     new = s.team[act.to]

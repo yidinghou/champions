@@ -10,8 +10,12 @@ from champions.engine import teams
 from tests.test_belief_prior import GARCHOMP
 
 
+# the fixture's Swords Dance is modeled since spec 032: these tests need a move the engine can't play
+ENTRY = dict(GARCHOMP, moves={("Stealth Rock" if m == "Swords Dance" else m): v for m, v in GARCHOMP["moves"].items()})
+
+
 def belief():
-    return Belief.from_prior(build_prior("garchomp", dict(GARCHOMP), "munchstats"))
+    return Belief.from_prior(build_prior("garchomp", dict(ENTRY), "munchstats"))
 
 
 class Conditioning(unittest.TestCase):

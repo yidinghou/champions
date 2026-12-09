@@ -1367,6 +1367,130 @@
   "hydrapple": {
    "source": "https://cdn.pikalytics.com/images/championssprites/hydrapple.png",
    "bytes": 3405
+  },
+  "grumpig": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/grumpig.png",
+   "bytes": 14282
+  },
+  "flygon": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/flygon.png",
+   "bytes": 17345
+  },
+  "zangoose": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/zangoose.png",
+   "bytes": 13923
+  },
+  "seviper": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/seviper.png",
+   "bytes": 13120
+  },
+  "kecleon": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/kecleon.png",
+   "bytes": 12470
+  },
+  "regirock": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/regirock.png",
+   "bytes": 18915
+  },
+  "regice": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/regice.png",
+   "bytes": 15026
+  },
+  "registeel": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/registeel.png",
+   "bytes": 14721
+  },
+  "latias": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/latias.png",
+   "bytes": 11502
+  },
+  "latias-mega": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/latias_mega.png",
+   "bytes": 9591
+  },
+  "latios": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/latios.png",
+   "bytes": 14507
+  },
+  "latios-mega": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/latios_mega.png",
+   "bytes": 9591
+  },
+  "porygon-z": {
+   "source": "https://championslab.xyz/sprites/474.png",
+   "bytes": 87170
+  },
+  "heatran": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/heatran.png",
+   "bytes": 15899
+  },
+  "heatran-mega": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/heatran_mega.png",
+   "bytes": 19039
+  },
+  "regigigas": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/regigigas.png",
+   "bytes": 18591
+  },
+  "cryogonal": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/cryogonal.png",
+   "bytes": 16718
+  },
+  "cobalion": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/cobalion.png",
+   "bytes": 12367
+  },
+  "terrakion": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/terrakion.png",
+   "bytes": 17262
+  },
+  "virizion": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/virizion.png",
+   "bytes": 13528
+  },
+  "regieleki": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/regieleki.png",
+   "bytes": 12803
+  },
+  "regidrago": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/regidrago.png",
+   "bytes": 12026
+  },
+  "grafaiai": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/grafaiai.png",
+   "bytes": 13325
+  },
+  "flamigo": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/flamigo.png",
+   "bytes": 7392
+  },
+  "dondozo": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/dondozo.png",
+   "bytes": 14848
+  },
+  "tatsugiri-curly": {
+   "source": "https://championslab.xyz/sprites/978.png",
+   "bytes": 149943
+  },
+  "tatsugiri-droopy": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/tatsugiri_droopy.png",
+   "bytes": 9311
+  },
+  "tatsugiri-stretchy": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/tatsugiri_stretchy.png",
+   "bytes": 9009
+  },
+  "tatsugiri-curly-mega": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/tatsugiri_curly_mega.png",
+   "bytes": 22010
+  },
+  "tatsugiri-droopy-mega": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/tatsugiri_droopy_mega.png",
+   "bytes": 22057
+  },
+  "tatsugiri-stretchy-mega": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/tatsugiri_stretchy_mega.png",
+   "bytes": 2895
   }
  },
  "misses": [
@@ -1391,7 +1515,6 @@
   "tauros-paldea-blaze-breed",
   "tauros-paldea-aqua-breed",
   "qwilfish-hisui",
-  "greninja-battle-bond",
   "greninja-ash",
   "meowstic-male-mega",
   "meowstic-female-mega",
@@ -1407,6 +1530,7 @@
   "maushold-family-of-three",
   "squawkabilly-blue-plumage",
   "squawkabilly-yellow-plumage",
-  "squawkabilly-white-plumage"
+  "squawkabilly-white-plumage",
+  "greninja-battle-bond"
  ]
 }

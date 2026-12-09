@@ -48,6 +48,9 @@ impl Event {
 }
 
 /// A volatile's value: what the Python dict holds under its name.
+/// The volatile noting how much each stage rose since the last update.
+pub const RAISED: [&str; 7] = ["raised:atk", "raised:def", "raised:spa", "raised:spd", "raised:spe", "raised:acc", "raised:eva"];
+
 #[derive(Clone, Debug)]
 pub enum Volatile {
     True,
@@ -173,7 +176,7 @@ impl Mon {
             self.types = types.clone();
         }
         self.stages = [0; 7];
-        self.volatiles.clear();
+        self.volatiles.retain(|(name, _)| *name == "bonded"); // Battle Bond works once a game
         self.last_move = None;
         self.turns_out = 0;
     }
@@ -358,6 +361,12 @@ impl Battle {
         let before = m.stages[stat];
         let after = (before + n).clamp(-6, 6);
         m.stages[stat] = after;
+        // for a foe's Mirror Herb, until the next update
+        if after > before && !extra.iter().any(|(k, v)| *k == "cause" && matches!(v, V::S("mirrorherb" | "haze" | "costar"))) {
+            let name = RAISED[stat];
+            let total = m.vol(name).map_or(0, Volatile::int) + after - before;
+            m.set_vol(name, Volatile::Int(total));
+        }
         if self.record {
             let mut data = vec![("stat", V::S(STAGE_NAMES[stat])), ("change", V::I(after - before)), ("stage", V::I(after))];
             data.extend(extra);

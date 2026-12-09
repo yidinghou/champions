@@ -22,6 +22,15 @@ def _contact_effect(ctx, shield, target):
 
 def check(ctx):
     move, b = ctx.move, ctx.battle
+    if ctx.effects.get("breaks_protect"):                      # Feint: the shield and both guards come down
+        for t in ctx.targets:
+            if t.side != ctx.user.side:
+                for g in ("wideguard", "quickguard"):
+                    if b.sides[t.side].conditions.pop(g, None):
+                        b.log_event("field", effect="side", which=g, side=t.side, end=True, cause="broken")
+            if "protect" in t.volatiles:
+                t.remove_volatile("protect")
+        return
     kept = []
     natural = move["priority"]                    # without Prankster's +1
     for t in ctx.targets:

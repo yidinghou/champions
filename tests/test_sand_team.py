@@ -38,7 +38,7 @@ def hit(b, side, name):
 
 class Weight(unittest.TestCase):
     def test_every_species_has_a_weight_and_a_mega_its_own(self):
-        self.assertEqual(sum(1 for p in _species().values() if p["weight"] > 0), 380)
+        self.assertEqual(sum(1 for p in _species().values() if p["weight"] > 0), 411)
         self.assertEqual((weight("tyranitar"), weight("tyranitar-mega")), (202.0, 255.0))
         self.assertEqual((weight("sneasler"), weight("salamence"), weight("salamence-mega")), (43.0, 102.6, 112.6))
 
@@ -293,7 +293,7 @@ class Unburden(unittest.TestCase):
         self.assertTrue({"unburden", "mirrorarmor"} <= MODELED_ABILITIES)
         for move in ("knockoff", "lowkick", "expandingforce", "trick", "powertrip", "bulkup", "roost", "direclaw", "coaching"):
             self.assertIn(move, MOVES)
-        self.assertEqual(len(MOVES), 210)
+        self.assertEqual(len(MOVES), 241)
 
 
 if __name__ == "__main__":

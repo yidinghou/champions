@@ -6,7 +6,7 @@ Effect keys: first_turn_only, volatile, target_boost, trap, status, rest, cure_t
 drain [n, d], protect (True | kingsshield | spikyshield | banefulbunker | endure | wideguard | quickguard), crit_stage, trick_room, weather (sun|rain|sand|snow), terrain (electric|grassy|misty|psychic),
 weather_heal, weather_ball, weather_accuracy {weather: True | percent}, side_condition (reflect|lightscreen|auroraveil|tailwind),
 break_screens, redirect (followme|ragepowder), pivot (True | "baton" | "shed"), force_switch, substitute, shed_tail,
-knock_off (1.5x against an item that can be lost, then takes it), super_vs (a type it is super effective on), terrain_priority (+1 on that terrain), needs_attack (Sucker Punch), helping_hand, fallen_power (Last Respects), a secondary with `self` boosts the user, weight_power (Low Kick), stage_power (Power Trip), terrain_spread (a terrain that makes the move hit both foes with 1.5x), trick, roost, secondary status_one_of [statuses] (one picked evenly), ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power}.
+knock_off (1.5x against an item that can be lost, then takes it), weight_power (Low Kick), stage_power (Power Trip), terrain_spread (a terrain that makes the move hit both foes with 1.5x), trick, roost, secondary status_one_of [statuses] (one picked evenly), ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power}.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .errors import Unsupported
 MOVES = {
     "fakeout": {"first_turn_only": True, "secondary": [{"chance": 100, "volatile": "flinch"}]},
     "closecombat": {"self_drop": {"def": -1, "spd": -1}},
-    "makeitrain": {"self_drop": {"spa": -1}},
+    "makeitrain": {"self_drop": {"spa": -2}},
     "dragonclaw": {},
     "earthquake": {},
     "surf": {},
@@ -37,8 +37,8 @@ MOVES = {
     "safeguard": {"side_condition": "safeguard"},
     "snarl": {"secondary": [{"chance": 100, "boost": {"spa": -1}}]},
     "shadowball": {"secondary": [{"chance": 20, "boost": {"spd": -1}}]},
-    "ironhead": {"secondary": [{"chance": 30, "volatile": "flinch"}]},
-    "rockslide": {"secondary": [{"chance": 30, "volatile": "flinch"}]},
+    "ironhead": {"secondary": [{"chance": 20, "volatile": "flinch"}]},
+    "rockslide": {"secondary": [{"chance": 20, "volatile": "flinch"}]},
     "dracometeor": {"self_drop": {"spa": -2}},
     "doublehit": {},
     "pinmissile": {},
@@ -139,7 +139,7 @@ MOVES = {
     "poisonfang": {"secondary": [{"chance": 50, "status": "tox"}]},
     "psychic": {"secondary": [{"chance": 10, "boost": {"spd": -1}}]},
     "flashcannon": {"secondary": [{"chance": 10, "boost": {"spd": -1}}]},
-    "moonblast": {"secondary": [{"chance": 30, "boost": {"spa": -1}}]},
+    "moonblast": {"secondary": [{"chance": 10, "boost": {"spa": -1}}]},
     "earthpower": {"secondary": [{"chance": 10, "boost": {"spd": -1}}]},
     "focusblast": {"secondary": [{"chance": 10, "boost": {"spd": -1}}]},
     "spiritbreak": {"secondary": [{"chance": 100, "boost": {"spa": -1}}]},
@@ -209,18 +209,50 @@ MOVES = {
     "powertrip": {"stage_power": True},
     "bulkup": {"target_boost": {"atk": 1, "def": 1}},
     "coaching": {"target_boost": {"atk": 1, "def": 1}},
+    # Regulation M-D (spec 032): the moves its common sets use
+    "calmmind": {"target_boost": {"spa": 1, "spd": 1}},
+    "nastyplot": {"target_boost": {"spa": 2}},
+    "swordsdance": {"target_boost": {"atk": 2}},
+    "irondefense": {"target_boost": {"def": 2}},
+    "dragondance": {"target_boost": {"atk": 1, "spe": 1}},
+    "charm": {"target_boost": {"atk": -2}},
+    "faketears": {"target_boost": {"spd": -2}},
+    "lusterpurge": {"secondary": [{"chance": 50, "boost": {"spd": -1}}]},
+    "mistball": {"secondary": [{"chance": 50, "boost": {"spa": -1}}]},
+    "muddywater": {"secondary": [{"chance": 30, "boost": {"acc": -1}}]},
+    "scald": {"secondary": [{"chance": 30, "status": "brn"}], "thaws": True},
+    "scorchingsands": {"secondary": [{"chance": 30, "status": "brn"}], "thaws": True},
+    "matchagotcha": {"drain": [1, 2], "secondary": [{"chance": 20, "status": "brn"}], "thaws": True},
+    "volttackle": {"recoil": [33, 100], "secondary": [{"chance": 10, "status": "par"}]},
+    "ancientpower": {"secondary": [{"chance": 10, "self_boost": {"atk": 1, "def": 1, "spa": 1, "spd": 1, "spe": 1}}]},
+    "sacredsword": {"ignore_stages": True},
+    "triattack": {"secondary": [{"chance": 20, "status_one_of": ["brn", "par", "frz"]}]},
+    "magmastorm": {"trap": {"turns": [4, 5], "dmg": True}},
+    "thundercage": {"trap": {"turns": [4, 5], "dmg": True}},
+    "watershuriken": {},
+    "orderup": {},
+    "recover": {"heal": [1, 2]},
+    "dragonenergy": {"power": "user_hp"},
+    "eruption": {"power": "user_hp"},
+    "facade": {"power": "facade"},
+    "acrobatics": {"power": "acrobatics"},
+    "lastrespects": {"power": "last_respects"},
+    "heavyslam": {"power": "weight_ratio"},
+    "crushgrip": {"power": "target_hp"},
+    "risingvoltage": {"power": "rising_voltage"},
+    "psyshock": {"defense_stat": "def"},
+    "bodypress": {"attack_stat": "def"},
+    "freezedry": {"freeze_dry": True, "secondary": [{"chance": 10, "status": "frz"}]},
+    "grassyglide": {"terrain_priority": "grassy"},
+    "helpinghand": {"helping_hand": True},
+    "suckerpunch": {"needs_attack": True},
+    "haze": {"haze": True},
+    "feint": {"breaks_protect": True},
+    "throatchop": {"secondary": [{"chance": 100, "volatile": "throatchop"}]},
     "roost": {"roost": True},
     "direclaw": {"secondary": [{"chance": 30, "status_one_of": ["psn", "par", "slp"]}]},
-    # the moves of the two tournament teams of 2026-12-07 (spec 023): the main games' rules, not yet checked in Champions
-    "swordsdance": {"target_boost": {"atk": 2}},
-    "ancientpower": {"secondary": [{"chance": 10, "self": True, "boost": {"atk": 1, "def": 1, "spa": 1, "spd": 1, "spe": 1}}]},
-    "freezedry": {"super_vs": "water", "secondary": [{"chance": 10, "status": "frz"}]},
-    "grassyglide": {"terrain_priority": "grassy"},
-    "suckerpunch": {"needs_attack": True},
-    "helpinghand": {"helping_hand": True},
-    "throatchop": {"secondary": [{"chance": 100, "volatile": "throatchop"}]},
+    # Psychic Noise, for the two tournament teams of 2026-12-07 (decision 050). Their other eight moves are above, from M-D.
     "psychicnoise": {"secondary": [{"chance": 100, "volatile": "healblock"}]},
-    "lastrespects": {"fallen_power": True},
     # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
     "electroshot": {"charge": {"boost": {"spa": 1}, "skip": "rain"}},
     "meteorbeam": {"charge": {"boost": {"spa": 1}}},
@@ -231,9 +263,9 @@ MOVES = {
 
 # Abilities with modeled behaviour live in handlers/. These have none that matters for the mechanics
 # modeled so far (checked by hand); anything else raises Unsupported when a team uses it.
-INERT_ABILITIES = {"noability", "blaze", "overgrow", "goodasgold", "justified", "levitate", "keeneye",
+INERT_ABILITIES = {"noability", "goodasgold", "levitate", "keeneye",
                    # no effect on the status cases that use them (status is applied by moves only):
-                   "cursedbody", "unaware", "quickfeet", "merciless", "pressure", "angerpoint"}
+                   "cursedbody", "quickfeet", "merciless", "pressure", "angerpoint"}
 MODELED_ABILITIES = {
     "intimidate", "innerfocus", "oblivious", "owntempo", "scrappy", "guarddog",
     "clearbody", "whitesmoke", "hypercutter", "guts", "magicguard",
@@ -249,7 +281,12 @@ MODELED_ABILITIES = {
     "eelevate", "regenerator", "contrary", "defiant", "competitive", "solarpower",
     "magicbounce", "trace", "moldbreaker", "healer", "prankster", "thermalexchange", "sheerforce", "berserk", "fairyaura",
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout",
-    "roughskin", "rockhead", "mirrorarmor", "unburden", "flamebody", "solidrock", "armortail",
+    "roughskin", "rockhead", "mirrorarmor", "unburden", "flashfire",
+    "watercompaction", "specialorder",
+    "blaze", "overgrow", "torrent", "dragonsmaw", "transistor", "unaware", "justified", "toxicboost", "slowstart",
+    "battlebond", "costar", "download", "poisontouch", "flamebody", "immunity", "waterveil", "sturdy", "commander",
+    "liquidvoice", "armortail", "queenlymajesty", "stamina", "hospitality", "solidrock", "weakarmor", "galewings",
+    "naturalcure", "friendguard", "flowerveil", "poisonheal",
 }
 
 

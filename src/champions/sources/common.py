@@ -23,22 +23,32 @@ def key(name):
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
+def _open(req, delay):
+    """(body, content type), or None for a 404 or a server error that a second try repeats."""
+    for last in (False, True):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read(), r.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as e:
+            if e.code != 404 and e.code < 500:
+                raise
+            time.sleep(delay)
+            if e.code == 404 or last:
+                return None
+
+
 def get(url, source, slug, delay, refresh=False, ua=UA):
     """HTML for url, cached at cache/<source>/<slug>.html. Sleeps `delay` s only after a network hit.
-    Returns None on 404."""
+    Returns None on 404, or on a server error that a second try repeats."""
     path = CACHE / source / (re.sub(r"[^\w.-]", "_", slug) + ".html")
     if path.exists() and not refresh:
         return path.read_text()
     url = urllib.parse.quote(url, safe=":/?=&%")          # names like "Farfetch’d" are not ASCII
     req = urllib.request.Request(url, headers={"User-Agent": ua})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            html = r.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            time.sleep(delay)
-            return None
-        raise
+    reply = _open(req, delay)
+    if reply is None:
+        return None
+    html = reply[0].decode("utf-8", errors="replace")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(html)
     time.sleep(delay)
@@ -51,14 +61,10 @@ def get_bytes(url, source, slug, delay, refresh=False, ext=".png", ua=UA):
     if path.exists() and not refresh:
         return path.read_bytes()
     req = urllib.request.Request(urllib.parse.quote(url, safe=":/?=&%"), headers={"User-Agent": ua})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            data, kind = r.read(), r.headers.get("Content-Type", "")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            time.sleep(delay)
-            return None
-        raise
+    reply = _open(req, delay)
+    if reply is None:
+        return None
+    data, kind = reply
     time.sleep(delay)
     if not kind.startswith("image/"):
         return None

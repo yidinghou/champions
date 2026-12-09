@@ -41,7 +41,7 @@ Safeguard vs Yawn, two Follow Me users, Brick Break on a miss.
 ## Other Champions differences found, not yet in the engine
 
 From the Smogon thread. Worth a look when those moves are modeled:
-Toxic Thread -2 Speed, Moonblast secondary 10%, Iron Head 20%, Dire Claw 30%, Salt Cure 1/16
+Toxic Thread -2 Speed, Dire Claw 30%, Salt Cure 1/16
 (1/8 vs Steel/Water), Piercing Drill and Unseen Fist deal 1/4 through protection, Synthesis heals
 66% in sun, 33% recoil moves deal 33%, Dragonize is x1.2. Leech Seed is reported at about 12% in game
 (unconfirmed).

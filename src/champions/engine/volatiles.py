@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from ..calc.damage import damage
 from . import arena
+from .items import CHOICE_ITEMS, item_name
 
 CONFUSION_TURNS = (2, 5)
 CONFUSION_SELF_HIT_PCT = 100 / 3
@@ -103,9 +104,9 @@ def forced_move(mon, move_id):
 
 
 def choice_allows(mon, move_id):
-    """Choice Scarf locks the holder into the first move it uses (until it switches out or loses the item)."""
+    """A Choice item locks the holder into the first move it uses (until it switches out or loses the item)."""
     lock = mon.volatiles.get("choicelock")
-    return not (lock and mon.item == "choicescarf" and move_id != lock)
+    return not (lock and mon.item in CHOICE_ITEMS and move_id != lock)
 
 
 def _cant_choose(mon, move_id, move):
@@ -117,6 +118,8 @@ def _cant_choose(mon, move_id, move):
         return "Disable: this move is disabled"
     if mon.volatiles.get("taunt") and move["category"] == "Status":
         return "Taunt: it can't use status moves"
+    if mon.item == "assaultvest" and move["category"] == "Status":
+        return "Assault Vest: it can't use status moves"
     if mon.volatiles.get("throatchop") and "sound" in move["flags"]:
         return "Throat Chop: it can't use sound moves"
     if mon.volatiles.get("healblock") and "heal" in move["flags"]:
@@ -133,7 +136,7 @@ def refusal(mon, move_id, move):
     """Why the engine won't let this mon choose this move now, in words, or None: the one rule `can_choose`,
     `choice_allows` and the play page's greyed-out moves share."""
     if not choice_allows(mon, move_id):
-        return f"Choice Scarf: locked into {mon.volatiles['choicelock'].replace('-', ' ').title()}"
+        return f"{item_name(mon.item)}: locked into {mon.volatiles['choicelock'].replace('-', ' ').title()}"
     return _cant_choose(mon, move_id, move)
 
 

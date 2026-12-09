@@ -434,3 +434,29 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   `rng.send`, after the switch is known to happen. A normal game's hook returns the engine's own pick and draws nothing,
   so parity is unchanged; the record's asks. Before this, a pivot's replacement was asked with the move, before knowing
   whether it landed, and a forced switch was never asked: the record took the first on the bench.
+
+## 055 · Regulation M-D (030): usage from Pikalytics, and Champions overrides read whole
+
+- **Pikalytics is the primary usage source** while MunchStats shows Reg M-C. Its M-D pages carry natures and Stat Point
+  spreads from the game's ranked data, so nothing is lost by switching. MunchStats fills species it lacks.
+- **`fetch moves` reads the `flags`, `secondary` and `self` overrides**, not only the scalar ones. It had dropped them,
+  so Iron Head, Moonblast and Make It Rain played main-series numbers. A test now holds the effects table to them.
+- **Flash Fire's boost is a volatile**, read by the damage calc whatever the holder's ability now is, so it survives
+  Mega Evolution, as Showdown's Champions mod has it.
+- **Fixed on the way:** the Rust engine let an Encored Pokémon choose its encored status move while Taunted; Python
+  didn't. New random parity teams found it.
+
+## 056 · M-D's items (031): what Mirror Herb saw is state, not a callback
+
+- A stage that rises is noted on that Pokémon (`raised:<stat>`) until the next item update, which runs after every
+  action. A Mirror Herb on the other side reads the notes there. The engines need no link from a Pokémon back to its
+  battle, and a clone or a restored state carries nothing extra.
+- A Pokémon whose item changes hands loses its Choice lock, whatever it receives, as Showdown has it.
+
+## 057 · M-D's moves and abilities go by usage; Commander waits (032)
+
+- What to model was picked by how much of early M-D usage it covers, not by which Pokémon are new.
+- Commander is allowed where it can do nothing (no Dondozo on the side), so Mega Tatsugiri and lone Tatsugiri play.
+  Beside Dondozo it is refused, because playing it as nothing would be silently wrong.
+- Four abilities listed as inert (Blaze, Overgrow, Unaware, Justified) changed results in real games; they are modeled.
+- **Since the merge with 023–029** (decision 050 had modeled eight of the same moves for the tournament teams), one version of each is kept. Sucker Punch is 050's `needs_attack`, decided with its target and reading `arena["choices"]` by place, so a real game can ask "It worked?"; it reads the forced move (Encore, a Choice lock) as M-D's did. Armor Tail and Queenly Majesty stop a priority move in `arena.priority_block`, counting Prankster's +1. Freeze-Dry, Grassy Glide, Last Respects, Helping Hand, Ancient Power and Flame Body are M-D's; Freeze-Dry keeps its 10% freeze. Psychic Noise and Heal Block are 050's alone.

@@ -16,13 +16,8 @@ def secondary(battle, ctx):
         return
     battle.rng.aim(ctx.user, target)
     for sec in ctx.effects["secondary"]:
-        if sec.get("self"):                   # Ancient Power: the user's boost, even if the target fainted
-            if not ctx.user.fainted and battle.rng.chance(sec["chance"], f"secondary:{ctx.move_id}"):
-                for stat, n in sec["boost"].items():
-                    change_stat(battle, ctx.user, stat, n, source=ctx.user, cause="self")
-            continue
-        if target.fainted:
-            continue
+        if target.fainted and "self_boost" not in sec:
+            continue                          # only the user's own boost outlives the target
         vol = sec.get("volatile")
         if vol == "flinch" and (target.ref in battle.arena.get("moved", ()) or target.ability == "innerfocus"):
             continue                          # too late to flinch it, or it cannot flinch
@@ -34,7 +29,7 @@ def secondary(battle, ctx):
             if vol not in target.volatiles:
                 target.add_volatile(vol, volatiles.TIMED[vol])
         elif vol:
-            target.add_volatile(vol)
+            target.add_volatile(vol, 2 if vol == "throatchop" else True)      # Throat Chop: end-of-turns left
         status = sec.get("status")
         if sec.get("status_one_of"):
             status = battle.rng.choice(sec["status_one_of"], f"status_pick:{ctx.move_id}")     # one, picked evenly
@@ -42,3 +37,6 @@ def secondary(battle, ctx):
             try_set_status(battle, target, status, ctx.user, ctx.move_id, announce=False)
         for stat, n in sec.get("boost", {}).items():
             change_stat(battle, target, stat, n, source=ctx.user, cause="foe")
+        for stat, n in sec.get("self_boost", {}).items():
+            if not ctx.user.fainted:
+                change_stat(battle, ctx.user, stat, n, source=ctx.user, cause="self")

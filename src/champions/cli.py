@@ -10,7 +10,7 @@ COMMANDS = {
     "recommend": ("champions.solver.cli", "recommend a play vs a partly-known opponent: recommend --mine team.json --opp ... --leads ..."),
     "games": ("champions.explore.saved", "read the games saved in runs/play: games [--replay]"),
     "play": ("champions.explore.play_cli", "play a game against the engine's search: play TEAM.json [--vs NAME] | play --case NAME"),
-    "check-roster": ("champions.fetch.roster_check", "verify new_in_mc tags against Showdown (network)"),
+    "check-roster": ("champions.fetch.roster_check", "verify new_in_md tags against Showdown (network)"),
 }
 FETCHERS = {
     "champions": "champions.fetch.champions",
