@@ -35,6 +35,7 @@ FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 30.0
 MAX_THINK = 120.0               # a live search that nobody stops ends itself after this many seconds
 LISTED = 4                      # the engine's options the reveal shows
 SHOWN = 6                       # my rows the hint and the Matrix show, and its columns
+PLAYERS = ("Me", "Opp")         # what the page calls player 1 and player 2, whatever the team files say (019)
 ROOT_DIR = Path(__file__).resolve().parents[3]
 META = ROOT_DIR / "teams" / "meta"
 PLAY_DIR = ROOT_DIR / ".tmp" / "play"
@@ -306,6 +307,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
                 "vs": {"name": self.vs.get("name") or "MCTS", "sets": self.vs["team"],
                        "bring": [] if self.searching else brought(self.vs), "hidden": self.searching,
                        "cards": cards_for(self.vs["team"], 1)},
+                "players": list(PLAYERS),
                 "closed": self.closed.who if self.closed else None,
                 "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"]} if self.case else None,
                 "think": {"floor": self.floor, "cap_mb": self.cap_mb, "iterations": self.iterations}}

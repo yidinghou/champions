@@ -36,7 +36,7 @@ const kilo = n => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const bytes = mb => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`);
 const joinNames = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
-const sideName = s => (s ? D.vs.name : D.team.name) || `Player ${s + 1}`;
+const sideName = s => D.players[s];                // "Me" and "Opp", whatever the team files call them (019)
 function short(s) {                              // a player's first name, unless both share it
   const first = sideName(s).split(' ')[0];
   return first === sideName(1 - s).split(' ')[0] ? sideName(s) : first;
@@ -227,7 +227,7 @@ function arcMarks() {
 }
 function topBar() {
   const fb = `<button class="btn ghost sm ratetoggle ${G.rateOn ? 'on' : ''}" data-act="ratetoggle" title="Show 👍 / 👎 on parts of the page, to say what to change">👍👎 Feedback: ${G.rateOn ? 'on' : 'off'}</button><span class="fbnote" id="fbnote">${G.rateOn ? pointsText() : ''}</span>`;
-  const title = watching() ? `${esc(sideName(0))} <span class="vs">vs</span> ${esc(sideName(1))}` : 'You <span class="vs">vs</span> MCTS';
+  const title = `${esc(sideName(0))} <span class="vs">vs</span> ${esc(sideName(1))}`;
   if (!G.game) return `<span class="title">${title}</span>${fb}`;
   const marks = arcMarks();
   const arc = marks.map((m, i) => `<button class="${m.v > .05 ? 'pos' : m.v < -.05 ? 'neg' : ''} ${G.view === i ? 'sel' : ''}" data-act="mark" data-i="${i}"
