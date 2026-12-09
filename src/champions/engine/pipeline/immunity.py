@@ -16,7 +16,7 @@ def check(ctx):
     for t in ctx.targets:
         why = decisions.immunity(ctx.user, ctx.move, t, ctx.effects)
         if why:
-            ability = {"ability": t.ability} if why == "bulletproof" else {}
+            ability = {"ability": t.ability} if why in ("bulletproof", "telepathy") else {}
             ctx.battle.log_event("immune", mon=t.ref, move=ctx.move_id, **ability)
         else:
             kept.append(t)

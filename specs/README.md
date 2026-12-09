@@ -89,6 +89,7 @@ place, and 019 removes the explorer.
 | [034](034-more-moves.md) | Stomping Tantrum, Triple Axel and the cheap moves left | 032 |
 | [035](035-lead-search.md) | A closed sheet's start screen searches my best bring against their six | 017, 027, 033 |
 | [036](036-commander.md) | Commander: Tatsugiri inside Dondozo, and Order Up | 032 |
+| [037](037-backlog-moves.md) | The M-D moves and abilities left: Emergency Exit to Super Fang | 034, 036 |
 
 ## Template
 

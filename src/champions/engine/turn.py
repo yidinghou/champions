@@ -14,6 +14,7 @@ from .hooks import fire
 from .handlers.field import tick_field
 from .items import STATUS_ORBS
 from .effects_table import move_effects
+from .stages import change_stat
 from .teams import moves_data
 
 Action = namedtuple("Action", "kind choice priority speed")
@@ -108,12 +109,18 @@ def run_residuals(battle):
         if not m.fainted:
             status.tick_yawn(battle, m)
         volatiles.residual(battle, m)
+        if "perishsong" in m.volatiles and not m.fainted:
+            perish_count(battle, m)
         if m.ability == "healer" and not m.fainted:
             for _, ally in battle.sides[m.side].alive_active():
                 if ally is not m and ally.status and battle.rng.chance(50, "healer"):
                     ally.cure_status()                                        # 30% per ailing adjacent ally
         if m.ability == "speedboost" and m.turns_out > 0 and not m.fainted:
             m.boost("spe", 1, cause="speedboost")
+        if m.ability == "moody" and not m.fainted:
+            moody(battle, m)
+        if "mustrecharge" in m.volatiles and m.volatiles["mustrecharge"] < battle.turn:
+            m.remove_volatile("mustrecharge")                          # its recharge turn is over (037)
         if m.item in STATUS_ORBS and not m.fainted:                     # after its own status damage
             status.try_set_status(battle, m, STATUS_ORBS[m.item], m, announce=False)
         if "slowstart" in m.volatiles and m.turns_out > 0 and not m.fainted:
@@ -136,6 +143,30 @@ def run_residuals(battle):
     screens.tick(battle)
     tick_field(battle)
     arena.terrain_tick(battle)
+
+
+def perish_count(battle, m):
+    """Perish Song (037): the count goes down at the end of each turn; at 0 the Pokémon faints."""
+    m.volatiles["perishsong"] -= 1
+    left = m.volatiles["perishsong"]
+    battle.log_event("perish", mon=m.ref, count=left)
+    if left <= 0:
+        m.remove_volatile("perishsong")
+        m.take(m.hp, cause="perishsong")
+
+
+MOODY_STATS = ("atk", "def", "spa", "spd", "spe")
+
+
+def moody(battle, m):
+    """Moody (037): +2 to a random stat below +6, then -1 to another random one above -6 (not accuracy or evasion)."""
+    up = [s for s in MOODY_STATS if m.stages[s] < 6]
+    raised = up[battle.rng.randint(0, len(up) - 1, "moody")] if up else None
+    down = [s for s in MOODY_STATS if m.stages[s] > -6 and s != raised]
+    lowered = down[battle.rng.randint(0, len(down) - 1, "moody")] if down else None
+    for stat, n in ((raised, 2), (lowered, -1)):
+        if stat:
+            change_stat(battle, m, stat, n, source=m, cause="self")
 
 
 def resort(battle, remaining, chosen_by):

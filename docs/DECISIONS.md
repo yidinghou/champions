@@ -521,3 +521,19 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   Redirection comes first, as in Showdown: a Thunderbolt at Tatsugiri can be drawn to a Lightning Rod.
 - **Staying in:** both are trapped ahead of the Ghost and Shed Shell escapes; pivots, Roar and its kind, and Eject
   Button do nothing to them; Red Card is used up but its switch doesn't happen.
+
+## 060 · The M-D backlog: new state only where Showdown keeps it (037)
+
+- **Rage Fist's count is a field on each Pokémon** (`times_attacked`), not a volatile, because it outlives switching.
+  It is in the state dump, the digest and the search key. Every other new state is a volatile: `mustrecharge` (the
+  turn it was set), `imprison`, `perishsong` (the count).
+- **Hyper Beam's recharge turn is a slot with no choice,** the way decision 059 made Commander's, so the solver, the
+  play page and a real game's cards need no change.
+- **"Out of reach" is one check for two causes:** inside a Dondozo (036) and vanished by Phantom Force. The move stage,
+  Perish Song and the solver's `blocked` all ask it. No Guard on either side reaches a vanished Pokémon.
+- **Emergency Exit uses the first bench Pokémon,** as Eject Button does, and calls off the attacker's pivot. It acts
+  after hits and after end-of-turn damage, not after recoil, Life Orb or hazards.
+- **Heal Pulse aims at the user's ally,** not at the foes, so the choices don't double. With no ally it aims at the
+  foes. Aimed at an ally that has fainted, it fails with no retarget, as Showdown has it.
+- **Damp is inert:** it stops only explosion moves, and none is modeled.
+

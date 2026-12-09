@@ -12,6 +12,7 @@ def _block_foe_drop(stats=None):
 for _ab in ("clearbody", "whitesmoke"):
     on("on_try_boost", f"ability:{_ab}")(_block_foe_drop())
 on("on_try_boost", "ability:hypercutter")(_block_foe_drop({"atk"}))
+on("on_try_boost", "ability:illuminate")(_block_foe_drop({"acc"}))       # 037
 
 
 @on("on_try_boost", "ability:mirrorarmor")

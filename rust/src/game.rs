@@ -139,6 +139,7 @@ pub fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
         mega: false,
         move_failed: false,
         failed_last_turn: false,
+        times_attacked: 0,
         nature,
         sp,
     })
@@ -260,6 +261,33 @@ fn send_in(b: &mut Battle, who: Who) {
     effects::on_switch_in(b, who);
 }
 
+/// Perish Song (037): the count goes down at the end of each turn; at 0 the Pokémon faints.
+fn perish_count(b: &mut Battle, who: Who) {
+    let left = b.mon(who).vol("perishsong").map_or(0, Volatile::int) - 1;
+    b.mon_mut(who).set_vol("perishsong", Volatile::Int(left));
+    b.log_mon("perish", who, [("count", V::I(left))]);
+    if left <= 0 {
+        b.remove_volatile(who, "perishsong");
+        let hp = b.mon(who).hp;
+        b.take(who, hp, Some("perishsong"));
+    }
+}
+
+/// Moody (037): +2 to a random stat below +6, then -1 to another random one above -6 (not accuracy or evasion).
+fn moody(b: &mut Battle, who: Who) {
+    use crate::data::{ATK, DEF, SPA, SPD};
+    let stats = [ATK, DEF, SPA, SPD, SPE];
+    let up: Vec<usize> = stats.into_iter().filter(|s| b.mon(who).stages[*s] < 6).collect();
+    let raised = if up.is_empty() { None } else { Some(up[b.randint(0, up.len() as i64 - 1, "moody") as usize]) };
+    let down: Vec<usize> = stats.into_iter().filter(|s| b.mon(who).stages[*s] > -6 && Some(*s) != raised).collect();
+    let lowered = if down.is_empty() { None } else { Some(down[b.randint(0, down.len() as i64 - 1, "moody") as usize]) };
+    for (stat, n) in [(raised, 2), (lowered, -1)] {
+        if let Some(stat) = stat {
+            rules::change_stat(b, who, stat, n, Some(who), rules::Cause::Own);
+        }
+    }
+}
+
 pub fn speed(b: &Battle, who: Who) -> i64 {
     let m = b.mon(who);
     let st = m.stages[SPE];
@@ -317,27 +345,31 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
     let bench = rules::switch_candidates(b, side);
     for (slot, who) in b.alive_active(side) {
         let mon = b.mon(who);
-        if rules::inside(mon) {
-            continue; // inside its Dondozo: nothing to choose (036)
+        if rules::cannot_act(mon) {
+            continue; // inside its Dondozo (036), or recharging (037)
         }
         if let Some((mv, target)) = locked_move(mon) {
             out.push(Choice::Move { side, slot, mv, target, mega: false, pivot_to: None });
             continue;
         }
-        let mut foes: Few<usize> = b.alive_active(1 - side).into_iter().map(|(slot, _)| slot).collect();
+        let mut foes: Few<(usize, usize)> = b.alive_active(1 - side).into_iter().map(|(slot, _)| (1 - side, slot)).collect();
         if foes.is_empty() {
-            foes.push(0);
+            foes.push((1 - side, 0));
         }
+        let allies: Few<(usize, usize)> =
+            b.alive_active(side).into_iter().filter(|(_, w)| *w != who).map(|(slot, _)| (side, slot)).collect();
         for mv in &mon.moves {
             let entry = checked(mv);
-            if !rules::can_choose(mon, mv, entry.is_status()) || !rules::choice_allows(mon, mv) {
+            if !rules::can_choose(mon, mv, entry.is_status()) || !rules::choice_allows(mon, mv) || rules::imprisoned(b, who, mv) {
                 continue;
             }
-            for fslot in &foes {
+            // Heal Pulse: my ally (037)
+            let aims = if !allies.is_empty() && entry.effects.keys.contains(&"aims_at_ally") { &allies } else { &foes };
+            for aim in aims {
                 // a pivot move names its replacement when there is a choice of them
                 let named = entry.effects.pivot.is_some() && bench.len() > 1;
                 for pivot_to in bench.iter().map(|i| Some(*i)).filter(|_| named).chain((!named).then_some(None)) {
-                    let target = Some((1 - side, *fslot));
+                    let target = Some(*aim);
                     out.push(Choice::Move { side, slot, mv, target, mega: false, pivot_to });
                     if rules::can_evolve(b, who) {
                         out.push(Choice::Move { side, slot, mv, target, mega: true, pivot_to });
@@ -490,6 +522,9 @@ fn run_residuals(b: &mut Battle) {
             rules::tick_yawn(b, who);
         }
         rules::volatile_residual(b, who);
+        if b.mon(who).has_vol("perishsong") && !b.mon(who).fainted() {
+            perish_count(b, who);
+        }
         if b.mon(who).ability == "healer" && !b.mon(who).fainted() {
             for (_, ally) in b.alive_active(who.0) {
                 if ally != who && b.mon(ally).status.is_some() && b.chance(50.0, "healer") {
@@ -500,6 +535,12 @@ fn run_residuals(b: &mut Battle) {
         let m = b.mon(who);
         if m.ability == "speedboost" && m.turns_out > 0 && !m.fainted() {
             b.boost(who, SPE, 1, vec![("cause", V::S("speedboost"))]);
+        }
+        if b.mon(who).ability == "moody" && !b.mon(who).fainted() {
+            moody(b, who);
+        }
+        if b.mon(who).vol("mustrecharge").is_some_and(|v| v.int() < b.turn) {
+            b.remove_volatile(who, "mustrecharge"); // its recharge turn is over (037)
         }
         let orb = match b.mon(who).item {
             Some("toxicorb") => Some("tox"),
@@ -560,6 +601,9 @@ pub fn validate(b: &Battle, choices: &[Choice]) -> Result<(), String> {
         let mon = b.mon(who);
         if rules::inside(mon) {
             return Err(format!("{} is inside Dondozo and can't act", mon.species));
+        }
+        if mon.has_vol("mustrecharge") {
+            return Err(format!("{} must recharge and can't act", mon.species));
         }
         if let Some((held, at)) = locked_move(mon) {
             let releases = matches!(c, Choice::Move { mv, target, mega: false, pivot_to: None, .. }
@@ -653,7 +697,17 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     }
     b.arena.pending = None;
     b.arena.choices.clear();
+    let hp_before: Vec<(Who, i64)> = b.all_active().into_iter().map(|w| (w, b.mon(w).hp)).collect();
     run_residuals(b);
+    // Emergency Exit after end-of-turn damage (037)
+    for side in 0..2 {
+        for (_, who) in b.alive_active(side) {
+            let before = hp_before.iter().find(|(w, _)| *w == who).map_or(0, |(_, hp)| *hp);
+            if crate::moves::exits(b, who, before) {
+                crate::moves::emergency_exit(b, who);
+            }
+        }
+    }
     for side in &mut b.sides {
         for m in &mut side.team {
             m.failed_last_turn = std::mem::take(&mut m.move_failed); // this turn's failures are the turn before's now (034)

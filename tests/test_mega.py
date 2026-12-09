@@ -177,7 +177,7 @@ class AbilityDamage(unittest.TestCase):
 
 class AbilityRules(unittest.TestCase):
     def test_skill_link_and_shell_armor_and_no_guard(self):
-        ctx = lambda ab: NS(move={"multihit": [2, 5]}, battle=NS(rng=LabeledRng()), user=NS(ability=ab))
+        ctx = lambda ab: NS(move={"multihit": [2, 5]}, battle=NS(rng=LabeledRng()), user=NS(ability=ab), smart=False, effects={})
         self.assertEqual(hit.hit_count(ctx("skilllink")), 5)
         self.assertNotEqual(hit.hit_count(ctx("noability")), 5)
         u, t = mon("clefable", "noguard"), mon("snorlax", "thickfat")

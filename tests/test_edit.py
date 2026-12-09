@@ -22,7 +22,7 @@ class Catalog(unittest.TestCase):
         can = self.c["can"]
         self.assertIn("sandveil", can["abilities"])
         self.assertIn(NO_ABILITY, can["abilities"])
-        self.assertNotIn("emergencyexit", can["abilities"])
+        self.assertNotIn("opportunist", can["abilities"])
         self.assertFalse([i for i in can["items"] if i in self.species["garchomp"]["stones"]])
         self.assertTrue(set(can["moves"]) <= set(self.c["moves"]))
         self.assertTrue(set(can["abilities"]) <= set(self.c["abilities"]))

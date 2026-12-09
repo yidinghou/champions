@@ -135,6 +135,8 @@ pub struct Mon {
     /// Tantrum reads
     pub move_failed: bool,
     pub failed_last_turn: bool,
+    /// hits taken from attacks this game, switching kept (Rage Fist, 037)
+    pub times_attacked: i64,
     pub nature: Id,
     /// stat points in LONG_STATS order
     pub sp: [i64; 6],
@@ -443,6 +445,7 @@ impl Battle {
                                 Json::Arr(volatiles.iter().map(|(n, v)| Json::Arr(vec![text(n), v.canonical()])).collect()),
                             ),
                             ("failed_last_turn", Json::Bool(m.failed_last_turn)),
+                            ("times_attacked", Json::Int(m.times_attacked)),
                         ])
                     })
                     .collect();
@@ -492,7 +495,7 @@ mod tests {
     }"#;
 
     /// What engine/replay.digest gives for the same state.
-    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2},"sides":[{"active":[0],"conditions":[],"mega_used":false,"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]],"failed_last_turn":false}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[],"failed_last_turn":false}]}]}"#;
+    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2},"sides":[{"active":[0],"conditions":[],"mega_used":false,"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]],"failed_last_turn":false,"times_attacked":0}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[],"failed_last_turn":false,"times_attacked":0}]}]}"#;
 
     #[test]
     fn digests_a_fixed_state_as_python_does() {

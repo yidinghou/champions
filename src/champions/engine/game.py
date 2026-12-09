@@ -11,7 +11,7 @@ from .pretty import move_name
 from .items import check_item, update_all
 from .hooks import fire
 from .pipeline import run_move
-from . import commander, mega, volatiles
+from . import commander, decisions, mega, pivot, volatiles
 from .teams import build_battle, moves_data
 from .turn import order_actions, resort, run_residuals, speed
 
@@ -62,23 +62,26 @@ def legal_choices(battle, side):
     out = []
     s = battle.sides[side]
     for slot, mon in s.alive_active():
-        if commander.inside(mon):
-            continue                                          # inside its Dondozo: nothing to choose (036)
+        if decisions.cannot_act(mon):
+            continue                                          # inside its Dondozo (036), or recharging (037)
         locked = locked_move(mon)
         if locked:
             out.append(Move(side, slot, *locked))            # the release is the only choice
             continue
-        foes = battle.sides[1 - side].alive_active()
+        foes = [(1 - side, fslot) for fslot, _ in battle.sides[1 - side].alive_active()] or [(1 - side, 0)]
+        allies = [(side, aslot) for aslot, m in s.alive_active() if m is not mon]
         for mv in mon.moves:
-            if not volatiles.can_choose(mon, mv, moves_data()[mv]) or not volatiles.choice_allows(mon, mv):
+            if not volatiles.can_choose(mon, mv, moves_data()[mv]) or not volatiles.choice_allows(mon, mv) \
+                    or decisions.imprisoned(battle, mon, mv):
                 continue
-            for fslot, _ in foes or [(0, None)]:
+            aims = allies if allies and move_effects(mv).get("aims_at_ally") else foes      # Heal Pulse: my ally (037)
+            for aim in aims:
                 bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
                 pivots = bench if move_effects(mv).get("pivot") and len(bench) > 1 else [None]    # name the replacement
                 for pv in pivots:
-                    out.append(Move(side, slot, mv, (1 - side, fslot), pivot_to=pv))
+                    out.append(Move(side, slot, mv, aim, pivot_to=pv))
                     if mega.can_evolve(battle, mon):
-                        out.append(Move(side, slot, mv, (1 - side, fslot), mega=True, pivot_to=pv))
+                        out.append(Move(side, slot, mv, aim, mega=True, pivot_to=pv))
         for i, m in enumerate(s.team):
             if not m.fainted and i not in s.active and not volatiles.is_trapped(mon, battle):
                 out.append(Switch(side, slot, i))
@@ -102,6 +105,8 @@ def validate(battle, choices):
         seen.add((c.side, c.slot))
         if commander.inside(mon):
             raise ValueError(f"{mon.species.replace('-', ' ').title()} is inside Dondozo and can't act")
+        if "mustrecharge" in mon.volatiles:
+            raise ValueError(f"{mon.species.replace('-', ' ').title()} must recharge and can't act")
         locked = locked_move(mon)
         if locked and not _releases(c, *locked):
             move_id, target = locked
@@ -274,7 +279,12 @@ def play_turn(battle, choices, hold=None):
             return battle
     battle.arena.pop("pending", None)
     battle.arena.pop("choices", None)
+    hp_before = {m.ref: m.hp for s in battle.sides for _, m in s.alive_active()}
     run_residuals(battle)
+    for s in battle.sides:                            # Emergency Exit after end-of-turn damage (037)
+        for _, m in list(s.alive_active()):
+            if pivot.exits(battle, m, hp_before.get(m.ref, 0)):
+                pivot.emergency_exit(battle, m)
     for side in battle.sides:                         # this turn's failures are the turn before's now (034)
         for m in side.team:
             m.failed_last_turn, m.move_failed = m.move_failed, False

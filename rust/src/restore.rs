@@ -71,8 +71,8 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
         "protect" => Volatile::Name(known("protect", v, &SHIELDS)?),
         "choicelock" => Volatile::Name(move_id(v)?),
         "protect_chain" | "confusion" | "taunt" | "yawn" | "followme" | "ragepowder" | "helpinghand" | "throatchop" | "healblock"
-        | "slowstart" | "commanding" | "commanded" => Volatile::Int(number(v, name)?),
-        "endure" | "flinch" | "unburden" | "flashfire" | "bonded" => Volatile::True,
+        | "slowstart" | "commanding" | "commanded" | "mustrecharge" | "perishsong" => Volatile::Int(number(v, name)?),
+        "endure" | "flinch" | "unburden" | "flashfire" | "bonded" | "imprison" => Volatile::True,
         "encore" | "disable" => Volatile::Timed { mv: move_id(field(v, "move")?)?, turns: int(v, "turns")? },
         "leechseed" => {
             let (side, slot) = spot(field(v, "by")?, name)?.ok_or("bad state: leechseed has no seeder")?;
@@ -151,6 +151,7 @@ fn mon(v: &Json) -> Result<Mon, String> {
         mega: field(v, "mega")?.as_bool().unwrap_or(false),
         move_failed: false,
         failed_last_turn: v.some("failed_last_turn").and_then(Json::as_bool).unwrap_or(false),
+        times_attacked: v.some("times_attacked").and_then(Json::as_i64).unwrap_or(0),
         nature: word(field(v, "nature")?, "nature")?,
         sp,
     })

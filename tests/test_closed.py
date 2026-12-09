@@ -307,9 +307,10 @@ class LeadSearchTest(unittest.TestCase):
             self.assertTrue(all(0 <= i < 6 for i in pair["leads"]))
 
     def test_the_same_six_and_count_give_the_same_answer(self):
-        first = self.search()
+        untimed = lambda r: {k: v for k, v in r.items() if k != "seconds"}      # the run time varies
+        first = untimed(self.search())
         self.pl.post("/api/play/lead-search", {"stop": True})
-        self.assertEqual(self.search(), first)
+        self.assertEqual(untimed(self.search()), first)
 
     def test_four_to_six_of_theirs(self):
         with self.assertRaises(api.ApiError):

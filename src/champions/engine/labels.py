@@ -18,7 +18,8 @@ EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore",
                 "leechseed": "Seeded", "trapped": "Trapped", "yawn": "Drowsy", "substitute": "Substitute",
                 "choicelock": "Locked into", "protean": "Type changed", "throatchop": "Throat Chop", "healblock": "Heal Block",
                 "flashfire": "Flash Fire", "helpinghand": "Helping Hand", "slowstart": "Slow Start",
-                "commanding": "Inside Dondozo", "commanded": "Commanded"}
+                "commanding": "Inside Dondozo", "commanded": "Commanded",
+                "mustrecharge": "Recharging", "imprison": "Imprison", "perishsong": "Perish count"}
 
 
 STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}

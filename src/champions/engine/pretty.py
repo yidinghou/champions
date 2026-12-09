@@ -39,7 +39,9 @@ VOLATILE_WORDS = {"confusion": "confused", "taunt": "taunted", "encore": "encore
                   "leechseed": "seeded", "trapped": "trapped", "yawn": "drowsy", "substitute": "behind a substitute", "followme": "the center of attention", "ragepowder": "the center of attention", "choicelock": "locked into a move",
                   "helpinghand": "helped", "throatchop": "unable to use sound moves", "healblock": "unable to heal",
                   "slowstart": "slow to start", "flashfire": "fired up", "bonded": "bonded",
-                  "commanding": "inside its Dondozo (Commander)", "commanded": "commanded by its Tatsugiri"}
+                  "commanding": "inside its Dondozo (Commander)", "commanded": "commanded by its Tatsugiri",
+                  "mustrecharge": "recharging", "imprison": "imprisoning the moves it knows",
+                  "perishsong": "hearing Perish Song (it faints in 3 turns)"}
 HIDDEN_VOLATILES = {"protect_chain", "charging"}      # engine bookkeeping, not something a player sees
 from .arena import TERRAIN_WORDS, WEATHER_WORDS  # noqa: E402
 from .items import item_name  # noqa: E402
@@ -143,7 +145,8 @@ def _describe(e):
                 "survive": f"{who} hung on using its {name}", "popped": f"{who}'s {name} popped",
                 "eject": f"{who} was switched out by its {name}", "red_card": f"{who} held up its {name}",
                 "knockoff": f"{who}'s {name} was knocked off!", "trick": f"{who} obtained its {name}",
-                "trick_gave": f"{who} gave up its {name}"
+                "trick_gave": f"{who} gave up its {name}", "magician": f"{who}'s {name} was stolen!",
+                "magician_got": f"{who} stole {mon_name(d['by']) if d.get('by') else 'its'} {name} (Magician)"
                 }.get(d.get("cause"), f"{who} used its {name}")
     if k == "field" and d["effect"] == "side":
         who, name = f"P{d['side'] + 1}'s side", SIDE_WORDS[d["which"]]
@@ -155,6 +158,17 @@ def _describe(e):
         return f"The substitute took {d['amount']} damage for {who}" + (" and faded!" if d["broke"] else f" ({d['left']} left)")
     if k == "ability" and d.get("copied_from"):
         return f"{mon_name(d['mon'])} traced {mon_name(d['copied_from'])}'s {d['ability']}"
+    if k == "ability" and d.get("ability") == "emergencyexit":
+        return f"{mon_name(d['mon'])}'s Emergency Exit: it retreats!"
+    if k == "ability" and d.get("ability") == "synchronize":
+        return f"{mon_name(d['mon'])}'s Synchronize passes its status back"
+    if k == "perish":
+        return f"{mon_name(d['mon'])}'s perish count fell to {d['count']}"
+    if k == "skillswap":
+        return f"{mon_name(d['mon'])} swapped abilities with {mon_name(d['target'])}: it has {d['got']} now, " \
+               f"{mon_name(d['target'])} has {d['gave']}"
+    if k == "immune" and d.get("ability") in ("telepathy", "leafguard", "magmaarmor"):
+        return f"{mon_name(d['mon'])}'s {d['ability']} keeps {move_name(d['move'])} off it"
     if k == "ability" and "types" not in d:
         return f"{mon_name(d['mon'])} held on with {d['ability'].title()}!"
     if k == "ability":
@@ -181,6 +195,8 @@ def _describe(e):
         return f"{mon_name(d['mon'])} protected itself"
     if k == "missed" and d.get("reason") == "commanding":
         return f"{mon_name(d['mon'])} is inside Dondozo: {move_name(d['move'])} misses it"
+    if k == "missed" and d.get("reason") == "vanished":
+        return f"{mon_name(d['mon'])} vanished: {move_name(d['move'])} misses it"
     if k == "missed":
         return f"{mon_name(d['mon'])} avoided the attack"
     if k == "blocked" and d.get("reason") == "psychic_terrain":
@@ -196,6 +212,8 @@ def _describe(e):
         if "cure" in d:
             return f"{mon_name(d['mon'])} is no longer {STATUS_WORDS.get(d['cure'], d['cure'])}"
         return f"{mon_name(d['mon'])} is {STATUS_WORDS.get(d['add'], d['add'])}"
+    if k == "switch" and d.get("cause") == "emergencyexit":
+        return f"{mon_name(d['mon'])} was sent out (Emergency Exit)"
     if k == "switch" and d.get("cause"):
         return f"{mon_name(d['mon'])} was sent out ({move_name(d['cause'])})"
     if k == "switch":

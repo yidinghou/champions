@@ -42,7 +42,7 @@ class Crit(unittest.TestCase):
 
 class HitCount(unittest.TestCase):
     def count(self, mh, roll):
-        ctx = NS(move={"multihit": mh}, battle=NS(rng=ForcedRng([roll])), user=NS(ability=None))
+        ctx = NS(move={"multihit": mh}, battle=NS(rng=ForcedRng([roll])), user=NS(ability=None), smart=False, effects={})
         return hit.hit_count(ctx)
 
     def test_fixed(self):

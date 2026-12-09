@@ -73,13 +73,17 @@ pub fn absorbed_by(user: &Mon, mv: &Used, target: &Mon) -> Option<Absorb> {
     mv.type_is(kind).then_some(effect)
 }
 
-pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool) -> Option<&'static str> {
+/// `allies`: the two are on the same side (Telepathy).
+pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies: bool) -> Option<&'static str> {
     if std::ptr::eq(user, target) || (!mv.damaging() && !type_immunity) {
         return None;
     }
     let broken = breaks(user, target);
     if target.ability == "bulletproof" && mv.flag("bullet") && !broken {
         return Some("bulletproof");
+    }
+    if target.ability == "telepathy" && allies && !mv.is_status() && !broken {
+        return Some("telepathy"); // Telepathy: an ally's attacks don't touch it (037)
     }
     if mv.type_is("Ground") && !target.has_type("flying") && !is_grounded(target, broken.then_some("noability")) {
         return Some("ungrounded");
@@ -157,6 +161,9 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
     match mv.target {
         "normal" | "any" => {
             let mut target = chosen.and_then(|(side, slot)| b.at(side, slot));
+            if chosen.is_some_and(|(side, _)| side == user.0) && target.is_none_or(|t| b.mon(t).fainted()) {
+                return plain(Few::new()); // a fainted ally isn't retargeted (Heal Pulse, 037)
+            }
             if target.is_none_or(|t| b.mon(t).fainted()) {
                 target = foes.first().copied();
             }
@@ -167,6 +174,7 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
         "allAdjacentFoes" => plain(foes),
         "allAdjacent" => plain(foes.into_iter().chain(ally).collect()),
         "adjacentAlly" => plain(ally),
+        "allies" => plain(one(user).into_iter().chain(ally).collect()), // Life Dew (037)
         _ => plain(one(user)), // self, and the ones that act on the party or the whole field
     }
 }
@@ -228,7 +236,7 @@ pub fn set_terrain(b: &mut Battle, kind: Id, setter: Option<Who>, cause: Id) -> 
     true
 }
 
-fn end_terrain(b: &mut Battle, cause: Id) {
+pub fn end_terrain(b: &mut Battle, cause: Id) {
     if let Some((kind, _)) = b.arena.terrain.take() {
         b.log("field", [("effect", V::S("terrain")), ("which", V::S(kind)), ("end", V::B(true)), ("cause", V::S(cause))]);
     }
@@ -267,6 +275,8 @@ pub fn blocks_volatile(b: &Battle, mon: Who, name: &str) -> Option<Id> {
     match terrain(b) {
         Some("misty") if grounded && name == "confusion" => Some("misty_terrain"),
         Some("electric") if grounded && name == "yawn" => Some("electric_terrain"),
+        // Leaf Guard: no Yawn in sun (037)
+        _ if name == "yawn" && b.mon(mon).ability == "leafguard" && weather_for(b, mon) == Some("sun") => Some("leafguard"),
         _ => None,
     }
 }
@@ -312,6 +322,11 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     if mv.weight_power || mv.target_power.is_some() {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
     }
+    mv.half_hp = m.effects.keys.contains(&"half_hp");
+    mv.foul_play = m.effects.keys.contains(&"foul_play");
+    if mv.half_hp || m.effects.keys.contains(&"beat_up") {
+        mv.base_power = 1; // damaging, with the damage or power set later (037)
+    }
     let actor = b.mon(user);
     if actor.ability == "liquidvoice" && mv.flag("sound") {
         mv.kind = data().type_index("Water");
@@ -322,11 +337,15 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         Some("facade") if actor.status.is_some_and(|s| s != "slp") => mv.bp_mod = 8192,
         Some("acrobatics") if actor.item.is_none() => mv.base_power *= 2,
         Some("last_respects") => mv.base_power = 50 + 50 * b.sides[user.0].team.iter().filter(|x| x.fainted()).count() as i64,
+        Some("rage_fist") => mv.base_power = (50 + 50 * actor.times_attacked).min(350), // 037
         Some("rising_voltage") if terrain(b) == Some("electric") => mv.rising = true,
         _ => {}
     }
     if m.effects.failed_power && actor.failed_last_turn {
         mv.base_power *= 2; // Stomping Tantrum after a failed move (034)
+    }
+    if actor.ability == "analytic" && moves_last(b, user) {
+        mv.analytic = true; // x1.3 power when nobody moves after it (037)
     }
     if m.effects.terrain_spread.is_some() && m.effects.terrain_spread == terrain(b) && is_grounded(b.mon(user), None) {
         mv.target = "allAdjacentFoes"; // Expanding Force: both foes, x1.5
@@ -353,6 +372,16 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         }
     }
     mv
+}
+
+/// Analytic: no other Pokémon on the field still has a move to use this turn.
+pub fn moves_last(b: &Battle, user: Who) -> bool {
+    if b.arena.pending.is_none() {
+        return false; // outside a turn's actions
+    }
+    !b.all_active().into_iter().any(|w| {
+        w != user && b.arena.choices.iter().any(|(c, _)| *c == w) && !b.arena.moved.contains(&b.mon(w).id)
+    })
 }
 
 /// Priority a move has now beyond its own: Grassy Glide on Grassy Terrain, Gale Wings at full HP.
@@ -535,9 +564,11 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
     let immune_to: &[&str] = match b.mon(target).ability {
         "thermalexchange" | "waterveil" => &["brn"],
         "immunity" => &["psn", "tox"],
+        "magmaarmor" => &["frz"],
         _ => &[],
     };
-    if immune_to.contains(&status) {
+    let leaf_guard = b.mon(target).ability == "leafguard" && weather_for(b, target) == Some("sun"); // 037
+    if immune_to.contains(&status) || leaf_guard {
         if announce {
             let ability = b.mon(target).ability;
             immune(b, target, move_id, Some(ability));
@@ -580,6 +611,15 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
         turns = if b.chance(100.0 / 3.0, "sleep_turns") { 2 } else { 3 };
     }
     b.set_status(target, status, turns);
+    // Synchronize (037): a burn, paralysis or poison another Pokémon gave it, that Pokémon gets too
+    if let Some(source) = user {
+        if b.mon(target).ability == "synchronize" && source != target && ["brn", "par", "psn", "tox"].contains(&status)
+            && !matches!(move_id, Some("synchronize" | "toxicspikes"))
+        {
+            b.log_mon("ability", target, [("ability", V::S("synchronize"))]);
+            try_set_status(b, source, status, Some(target), Some("synchronize"), false);
+        }
+    }
     true
 }
 
@@ -1065,6 +1105,39 @@ pub fn held(m: &Mon) -> bool {
 /// Does a move miss `target` because it is a Tatsugiri inside its Dondozo? Helping Hand gets through.
 pub fn inside_commander(user: Who, id: Option<Id>, b: &Battle, target: Who) -> bool {
     target != user && inside(b.mon(target)) && id != Some("helpinghand")
+}
+
+/// Is `mon` out of sight on the first turn of a move that hides it (Phantom Force, 037)?
+pub fn hidden(mon: &Mon) -> bool {
+    match mon.vol("charging") {
+        Some(Volatile::Charge { mv, .. }) => checked(mv).effects.charge.as_ref().is_some_and(|c| c.hide),
+        _ => false,
+    }
+}
+
+/// Why a move misses `target` before anything else is checked: inside its Dondozo ("commanding", 036), or hidden by
+/// Phantom Force ("vanished", 037; No Guard on either side reaches it).
+pub fn out_of_reach(user: Who, id: Option<Id>, b: &Battle, target: Who) -> Option<Id> {
+    if inside_commander(user, id, b, target) {
+        return Some("commanding");
+    }
+    let (u, t) = (b.mon(user), b.mon(target));
+    (target != user && hidden(t) && u.ability != "noguard" && t.ability != "noguard").then_some("vanished")
+}
+
+/// Imprison (037): a foe on the field that used it knows this move, so `who` can't use it.
+pub fn imprisoned(b: &Battle, who: Who, id: &str) -> bool {
+    b.foes(who.0).iter().any(|f| b.mon(*f).has_vol("imprison") && b.mon(*f).moves.contains(&id))
+}
+
+/// No choice to make this turn: inside its Dondozo (036), or recharging after Hyper Beam (037).
+pub fn cannot_act(mon: &Mon) -> bool {
+    mon.has_vol("commanding") || mon.has_vol("mustrecharge")
+}
+
+/// Dragon Darts (037): the target's partner, whom the second dart hits.
+pub fn smart_partner(b: &Battle, user: Who, target: Who) -> Option<Who> {
+    b.alive_active(target.0).into_iter().map(|(_, w)| w).find(|w| *w != target && *w != user)
 }
 
 /// Each living Tatsugiri with Commander goes in beside a living Dondozo, and comes out once there is none.
