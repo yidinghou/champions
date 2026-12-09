@@ -1,6 +1,6 @@
 """One move, as fixed stages. Each stage removes targets from ctx.targets or stops the move, and logs why.
 
-can_move -> (a two-turn move's charge turn ends here) -> targets -> condition -> protect -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
+can_move -> (a two-turn move's charge turn ends here) -> targets -> commanding -> condition -> protect -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
 A target removed by a stage gets no later stage: no damage, no effects, no self-drop.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from ..hooks import fire
 from ..items import CHOICE_ITEMS
 from ..teams import moves_data
 from .. import arena
-from . import absorb, accuracy, bounce, condition, substitute, can_move, hit, immunity, protect, screens, targets, terrain
+from . import absorb, accuracy, bounce, commanding, condition, substitute, can_move, hit, immunity, protect, screens, targets, terrain
 
 
 @dataclass
@@ -54,7 +54,7 @@ class MoveContext:
         return out
 
 
-STAGES = [targets.resolve, condition.check, protect.check, terrain.check, screens.check, bounce.check, absorb.check, immunity.check, accuracy.check, substitute.check]
+STAGES = [targets.resolve, commanding.check, condition.check, protect.check, terrain.check, screens.check, bounce.check, absorb.check, immunity.check, accuracy.check, substitute.check]
 
 
 def run_bounced(battle, holder, move_id, victim):
@@ -112,7 +112,7 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
     for stage in STAGES:
         had = len(ctx.targets)
         stage(ctx)
-        if stage in (immunity.check, accuracy.check):
+        if stage in (commanding.check, immunity.check, accuracy.check):
             ctx.lost += had - len(ctx.targets)
         if ctx.stopped or not ctx.targets:
             return ctx

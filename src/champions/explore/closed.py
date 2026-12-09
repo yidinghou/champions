@@ -331,14 +331,7 @@ class ClosedSheet:
         return {"species": sh.slug, "ability": ability, "item": item, "nature": nature, "sp": spread, "moves": moves}
 
     def specs(self):
-        return [dict(sh.spec, ability=self.playable(sh.spec["ability"])) for sh in self.sheets]
-
-    def playable(self, ability):
-        """Commander beside Dondozo isn't modeled: with a Dondozo among their six, Tatsugiri plays with no ability,
-        as a sampled team does (belief/team.py)."""
-        if ability == "commander" and any(sh.slug.startswith("dondozo") for sh in self.sheets):
-            return S.INERT_ABILITY
-        return ability
+        return [dict(sh.spec) for sh in self.sheets]
 
     # -- the sets the search draws from (029)
 
@@ -366,7 +359,6 @@ class ClosedSheet:
                 ability = seen_ability or (h.ability if h.mega_form is None else sh.spec["ability"])
                 if not (S.ability_ok(ability) and ability in R.legal_abilities(sh.slug)):
                     ability = S.INERT_ABILITY if not S.ability_ok(sh.spec["ability"]) else sh.spec["ability"]
-                ability = self.playable(ability)
                 k = (tuple(moves), item, ability, h.nature, h.spread)
                 counts[k] = counts.get(k, 0) + 1
             out.append([{"w": c / n, "set": {"species": sh.slug, "moves": list(mv), "item": item, "ability": ability,

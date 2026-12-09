@@ -106,8 +106,17 @@ def immunity(user, move, target, effects=None):
     return "type" if is_immune(move["type"], target.types, ignore_for(user, move, target)) else None
 
 
+def inside_commander(user, move_id, target):
+    """Does a move miss `target` because it is a Tatsugiri inside its Dondozo (036)? Helping Hand gets through
+    (as Showdown has it, though a Tatsugiri inside has nothing to help)."""
+    return target is not user and "commanding" in target.volatiles and move_id != "helpinghand"
+
+
 def blocked(user, move, target, effects=None):
-    """Why this move does nothing to `target`, or None. Absorbing comes before immunity, as in the engine's steps."""
+    """Why this move does nothing to `target`, or None. A Tatsugiri inside its Dondozo first, then absorbing, then
+    immunity, as in the engine's steps."""
+    if inside_commander(user, None, target):
+        return "commanding"
     if absorbed_by(user, move, target):
         return "absorbed"
     return immunity(user, move, target, effects)

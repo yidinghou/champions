@@ -38,7 +38,8 @@ STATUS_WORDS = {"brn": "burned", "psn": "poisoned", "tox": "badly poisoned", "pa
 VOLATILE_WORDS = {"confusion": "confused", "taunt": "taunted", "encore": "encored", "disable": "disabled",
                   "leechseed": "seeded", "trapped": "trapped", "yawn": "drowsy", "substitute": "behind a substitute", "followme": "the center of attention", "ragepowder": "the center of attention", "choicelock": "locked into a move",
                   "helpinghand": "helped", "throatchop": "unable to use sound moves", "healblock": "unable to heal",
-                  "slowstart": "slow to start", "flashfire": "fired up", "bonded": "bonded"}
+                  "slowstart": "slow to start", "flashfire": "fired up", "bonded": "bonded",
+                  "commanding": "inside its Dondozo (Commander)", "commanded": "commanded by its Tatsugiri"}
 HIDDEN_VOLATILES = {"protect_chain", "charging"}      # engine bookkeeping, not something a player sees
 from .arena import TERRAIN_WORDS, WEATHER_WORDS  # noqa: E402
 from .items import item_name  # noqa: E402
@@ -178,6 +179,8 @@ def _describe(e):
         return f"{mon_name(d['mon'])} protected itself ({d['by']})"
     if k == "protected":
         return f"{mon_name(d['mon'])} protected itself"
+    if k == "missed" and d.get("reason") == "commanding":
+        return f"{mon_name(d['mon'])} is inside Dondozo: {move_name(d['move'])} misses it"
     if k == "missed":
         return f"{mon_name(d['mon'])} avoided the attack"
     if k == "blocked" and d.get("reason") == "psychic_terrain":

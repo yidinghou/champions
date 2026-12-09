@@ -2,6 +2,7 @@
 from ...calc.typechart import move_effectiveness
 from .. import decisions, items
 from ..actions import Switch
+from ..commander import held
 from ..hooks import on
 from ..stages import change_stat
 from ..state import STAT_KEYS
@@ -160,7 +161,7 @@ def eject_button(battle, ctx):
     from ..game import run_switch
     holder = ctx.current
     bench = items.switch_candidates(battle, holder)
-    if holder.item == "ejectbutton" and bench and not holder.fainted:
+    if holder.item == "ejectbutton" and bench and not holder.fainted and not held(holder):
         items.consume(battle, holder, cause="eject")
         to = battle.rng.send(holder, bench, bench[0])                                 # TODO(policy): the player picks
         run_switch(battle, Switch(holder.side, _slot(battle, holder), to))
@@ -177,6 +178,8 @@ def red_card(battle, ctx):
     bench = items.switch_candidates(battle, attacker)
     if bench:
         items.consume(battle, holder, cause="red_card")
+        if held(attacker):
+            return                                # used up, but Commander keeps it in (036)
         to = battle.rng.send(attacker, bench, battle.rng.choice(bench, "redcard"))
         run_switch(battle, Switch(attacker.side, _slot(battle, attacker), to))
 

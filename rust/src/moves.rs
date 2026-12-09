@@ -91,10 +91,11 @@ fn log_move_event(b: &mut Battle, kind: Id, who: Who, id: Id, rest: Vec<(Id, V)>
 
 type Stage = fn(&mut Battle, &mut Ctx);
 
-const IMMUNITY: usize = 7;
-const ACCURACY: usize = 8;
-const STAGES: [Stage; 10] =
-    [stage_targets, stage_condition, stage_protect, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
+const COMMANDING: usize = 1;
+const IMMUNITY: usize = 8;
+const ACCURACY: usize = 9;
+const STAGES: [Stage; 11] =
+    [stage_targets, stage_commanding, stage_condition, stage_protect, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
      stage_accuracy, stage_substitute];
 
 fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
@@ -168,7 +169,7 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
     for (k, stage) in STAGES.iter().enumerate() {
         let had = ctx.targets.len();
         stage(b, &mut ctx);
-        if k == IMMUNITY || k == ACCURACY {
+        if k == COMMANDING || k == IMMUNITY || k == ACCURACY {
             ctx.lost += had - ctx.targets.len();
         }
         if ctx.stopped || ctx.targets.is_empty() {
@@ -242,6 +243,19 @@ fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
         fail(b, ctx.user, Some(ctx.mv.id), "target_not_attacking");
         ctx.stop();
     }
+}
+
+/// A Tatsugiri inside its Dondozo (036): every move aimed at it misses, spread moves and an ally's included.
+fn stage_commanding(b: &mut Battle, ctx: &mut Ctx) {
+    let mut kept = Few::new();
+    for t in ctx.targets {
+        if inside_commander(ctx.user, Some(ctx.mv.id), b, t) {
+            log_move_event(b, "missed", t, ctx.mv.id, vec![("reason", V::S("commanding"))]);
+        } else {
+            kept.push(t);
+        }
+    }
+    ctx.targets = kept;
 }
 
 /// Sucker Punch: is `target` still to use a damaging move this turn (as Encore or a Choice lock has it)?
@@ -696,7 +710,7 @@ fn berserk(b: &mut Battle, ctx: &Ctx) {
 fn pivot(b: &mut Battle, ctx: &Ctx) {
     let user = ctx.user;
     let Some(slot) = b.slot_of(user) else { return };
-    if b.mon(user).fainted() || ctx.failed {
+    if b.mon(user).fainted() || ctx.failed || held(b.mon(user)) {
         return;
     }
     let bench = switch_candidates(b, user.0);
@@ -727,7 +741,7 @@ fn pivot(b: &mut Battle, ctx: &Ctx) {
 /// Dragon Tail, Circle Throw, Roar, Whirlwind: each surviving target is replaced by a random bench Pokemon.
 fn force_out(b: &mut Battle, ctx: &Ctx) {
     for t in ctx.targets {
-        if t == ctx.user || b.mon(t).fainted() {
+        if t == ctx.user || b.mon(t).fainted() || held(b.mon(t)) {
             continue;
         }
         let Some(slot) = b.slot_of(t) else { continue };

@@ -188,9 +188,6 @@ pub fn validate_mon(m: &Mon) -> Result<(), String> {
 
 pub fn validate_teams(b: &Battle) -> Result<(), String> {
     for side in &b.sides {
-        if side.team.iter().any(|m| m.ability == "commander") && side.team.iter().any(|m| m.species.starts_with("dondozo")) {
-            return Err("Commander beside Dondozo is not modeled yet".into());
-        }
         for m in &side.team {
             validate_mon(m)?;
         }
@@ -320,6 +317,9 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
     let bench = rules::switch_candidates(b, side);
     for (slot, who) in b.alive_active(side) {
         let mon = b.mon(who);
+        if rules::inside(mon) {
+            continue; // inside its Dondozo: nothing to choose (036)
+        }
         if let Some((mv, target)) = locked_move(mon) {
             out.push(Choice::Move { side, slot, mv, target, mega: false, pivot_to: None });
             continue;
@@ -558,6 +558,9 @@ pub fn validate(b: &Battle, choices: &[Choice]) -> Result<(), String> {
         }
         seen.push((side, slot));
         let mon = b.mon(who);
+        if rules::inside(mon) {
+            return Err(format!("{} is inside Dondozo and can't act", mon.species));
+        }
         if let Some((held, at)) = locked_move(mon) {
             let releases = matches!(c, Choice::Move { mv, target, mega: false, pivot_to: None, .. }
                                     if *mv == held && *target == at);
@@ -623,6 +626,11 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     let mut queue = order_actions(b, &chosen);
     while !queue.is_empty() {
         resort(b, &mut queue, &chosen);
+        // gone into its Dondozo: its actions are cancelled (036)
+        queue.retain(|a| chosen_mon(&chosen, a.choice.spot()).is_none_or(|w| !rules::inside(b.mon(w))));
+        if queue.is_empty() {
+            break;
+        }
         let action = queue.remove(0);
         b.arena.pending = Some(queue.iter().filter(|a| a.kind != 1).count() as i64);
         let (side, slot) = action.choice.spot();

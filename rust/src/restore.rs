@@ -71,7 +71,7 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
         "protect" => Volatile::Name(known("protect", v, &SHIELDS)?),
         "choicelock" => Volatile::Name(move_id(v)?),
         "protect_chain" | "confusion" | "taunt" | "yawn" | "followme" | "ragepowder" | "helpinghand" | "throatchop" | "healblock"
-        | "slowstart" => Volatile::Int(number(v, name)?),
+        | "slowstart" | "commanding" | "commanded" => Volatile::Int(number(v, name)?),
         "endure" | "flinch" | "unburden" | "flashfire" | "bonded" => Volatile::True,
         "encore" | "disable" => Volatile::Timed { mv: move_id(field(v, "move")?)?, turns: int(v, "turns")? },
         "leechseed" => {

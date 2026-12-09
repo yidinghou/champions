@@ -13,6 +13,7 @@ Numbers and rules are Showdown's gen 9; Champions may differ.
 from __future__ import annotations
 
 from .actions import Switch
+from .commander import held
 from .items import switch_candidates
 
 BATON_VOLATILES = ("confusion", "leechseed", "substitute")
@@ -30,7 +31,7 @@ def pivot(ctx):
     """The user switches out after its move (U-turn and friends)."""
     from .game import run_switch
     b, user = ctx.battle, ctx.user
-    if user.fainted or ctx.failed or not on_field(b, user):
+    if user.fainted or ctx.failed or not on_field(b, user) or held(user):
         return
     bench = switch_candidates(b, user)
     if not bench:
@@ -51,7 +52,7 @@ def force_out(ctx):
     from .game import run_switch
     b = ctx.battle
     for t in list(ctx.targets):
-        if t is ctx.user or t.fainted or not on_field(b, t):
+        if t is ctx.user or t.fainted or not on_field(b, t) or held(t):
             continue
         bench = switch_candidates(b, t)
         if bench:

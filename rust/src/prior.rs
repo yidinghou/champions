@@ -26,7 +26,7 @@ pub struct Root {
 /// The damage one hit does at an average roll: 0 if the move is blocked.
 fn hit_damage(b: &Battle, user: Who, target: Who, mv: &Used, spread: bool) -> i64 {
     let (u, t) = (b.mon(user), b.mon(target));
-    if absorbed_by(u, mv, t).is_some() || immunity(u, mv, t, false).is_some() {
+    if inside_commander(user, None, b, target) || absorbed_by(u, mv, t).is_some() || immunity(u, mv, t, false).is_some() {
         return 0;
     }
     let ignore = ignored_immunities(u, mv, t);
@@ -51,6 +51,7 @@ pub fn pressure(b: &Battle, user: Who, choice: &Choice) -> Option<f64> {
         .filter(|t| {
             let (u, tm) = (b.mon(user), b.mon(*t));
             !blocks_priority(b, user, *t, mv.priority)
+                && !inside_commander(user, None, b, *t)
                 && absorbed_by(u, &mv, tm).is_none()
                 && immunity(u, &mv, tm, false).is_none()
         })

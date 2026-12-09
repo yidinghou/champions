@@ -49,6 +49,8 @@ def arena_view(arena):
 def _why(frame):
     """The engine's reason a target was spared."""
     data = frame["data"]
+    if data.get("reason") == "commanding":
+        return "inside Dondozo"                     # a Tatsugiri inside its Dondozo (036)
     if data.get("reason"):
         return data["reason"].replace("_", " ")
     if frame["kind"] == "protected":

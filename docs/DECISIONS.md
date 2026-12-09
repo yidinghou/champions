@@ -503,3 +503,21 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   roll and the later ones together. Skill Link skips the later rolls. Triple Axel's power is set per hit (20, 40, 60)
   before the damage calc, so Technician and the like see each hit's own power.
 - **Battle Armor is modeled** in both engines now (it was already read by the crit check), and Mold Breaker ignores it.
+
+## 059 · Commander is two volatiles and a slot with no choice (036)
+
+- **Commander replaces decision 057's refusal.** A Tatsugiri with Commander beside a Dondozo goes in; alone, or beside
+  anyone else, it does nothing. The stand-ins that played it with no ability (sampled opponents, the closed sheet,
+  the parity script's random teams) are gone.
+- **The state is two volatiles**, `commanding` on Tatsugiri and `commanded` on Dondozo, each the other's team index,
+  so a state dump and the Rust engine restore them with no new field.
+- **It is checked on every update** (`commander.update`, first in `update_all` in both engines), Showdown's onUpdate,
+  so it comes after a switch-in's other abilities (Intimidate first) and ends as soon as Dondozo has fainted.
+- **Inside, Tatsugiri has no choice:** `legal_choices` leaves its slot out, as a fainted slot is, so the solver, the
+  play page and a real game's turn cards need no change. An action it chose before going in is dropped from the
+  turn's queue, so it doesn't count as still to move for Protect.
+- **"Can't be hit" is its own move stage** (`commanding`, just after targets), logging `missed` with reason
+  `commanding`, and counted as lost for Stomping Tantrum. `decisions.blocked` answers the same for the solver.
+  Redirection comes first, as in Showdown: a Thunderbolt at Tatsugiri can be drawn to a Lightning Rod.
+- **Staying in:** both are trapped ahead of the Ghost and Shed Shell escapes; pivots, Roar and its kind, and Eject
+  Button do nothing to them; Red Card is used up but its switch doesn't happen.

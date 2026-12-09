@@ -90,12 +90,7 @@ def random_games(count, rnd):
         both = []
         for _ in range(2):
             size = rnd.choice(sizes)
-            team = [random_spec(rnd, *pool) for _ in range(size)]
-            if any(m["species"].startswith("dondozo") for m in team):
-                for m in team:                          # the engine refuses Commander beside Dondozo
-                    if m["ability"] == "commander":
-                        m["ability"] = "noability"
-            both.append(team)
+            both.append([random_spec(rnd, *pool) for _ in range(size)])
         out.append({"label": f"random {n}", "teams": both, "seed": rnd.randrange(2 ** 31),
                     "policy_seed": rnd.randrange(2 ** 31), "max_turns": MAX_TURNS,
                     "format": "singles" if singles else "doubles"})
@@ -169,6 +164,10 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
      [_spec("arbok", "intimidate", "coil", "poisonjab", "protect"), _spec("hatterene", "healer", "storedpower", "luminacrash", "calmmind")]),
     ("034: side-effect attacks, grass knot, water spout", [_spec("metagross", "clearbody", "meteormash", "grassknot", "protect"), _spec("skarmory", "sturdy", "steelwing", "breakingswipe", "protect")],
      [_spec("ampharos", "noability", "paraboliccharge", "chargebeam", "waterspout"), _spec("froslass", "cursedbody", "icefang", "infestation", "protect")]),
+    ("036: commander, order up, red card, eject button", [_spec("tatsugiri-stretchy", "commander", "dracometeor", "muddywater", "protect", item="shedshell"), _spec("dondozo", "unaware", "orderup", "earthquake", "protect", item="ejectbutton"),
+                                                          _spec("pelipper", "drizzle", "uturn", "hurricane", "helpinghand")],
+     [_spec("incineroar", "intimidate", "fakeout", "flareblitz", "partingshot", item="redcard"), _spec("garchomp", "roughskin", "earthquake", "dragontail", "protect"),
+      _spec("tyranitar", "sandstream", "rockslide", "roar", "toxic")]),
 ]
 
 

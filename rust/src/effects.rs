@@ -463,6 +463,14 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
     let item = b.mon(user).item;
     for key in ctx.effect_keys() {
         match key {
+            "order_up" => {
+                // Order Up (036): once it hit, +1 to the stat the form of the Tatsugiri inside the user gives
+                if let Some(stat) = order_up_stat(b, user) {
+                    if (!ctx.damage.is_empty() || !ctx.sub_damage.is_empty()) && !b.mon(user).fainted() {
+                        change_stat(b, user, stat, 1, Some(user), Cause::Own);
+                    }
+                }
+            }
             "self_drop" => {
                 if !ctx.damage.is_empty() {
                     for (stat, n) in &ctx.fx.self_drop {
@@ -614,7 +622,7 @@ pub fn on_after_hit_target(b: &mut Battle, ctx: &mut Ctx) {
     match b.mon(holder).item {
         Some("ejectbutton") => {
             let bench = switch_candidates(b, holder.0);
-            if !bench.is_empty() && !b.mon(holder).fainted() {
+            if !bench.is_empty() && !b.mon(holder).fainted() && !held(b.mon(holder)) {
                 let slot = b.slot_of(holder);
                 consume(b, holder, "eject", None);
                 if let Some(slot) = slot {
@@ -630,6 +638,9 @@ pub fn on_after_hit_target(b: &mut Battle, ctx: &mut Ctx) {
             let bench = switch_candidates(b, attacker.0);
             if !bench.is_empty() {
                 consume(b, holder, "red_card", None);
+                if held(b.mon(attacker)) {
+                    return; // used up, but Commander keeps it in (036)
+                }
                 let to = bench[b.choose(bench.len(), "redcard")];
                 game::run_switch(b, attacker.0, slot, to, None, None);
             }

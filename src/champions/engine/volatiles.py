@@ -141,7 +141,11 @@ def refusal(mon, move_id, move):
 
 
 def is_trapped(mon, battle=None):
-    """Can't switch out: trapped by a move, or a foe's Shadow Tag. Ghost types and Shed Shell holders get out."""
+    """Can't switch out: trapped by a move, or a foe's Shadow Tag. Ghost types and Shed Shell holders get out, but
+    not out of Commander (036)."""
+    from .commander import held
+    if held(mon):
+        return True
     if "ghost" in mon.types or mon.item == "shedshell":
         return False
     if "trapped" in mon.volatiles:

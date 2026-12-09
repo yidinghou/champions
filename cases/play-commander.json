@@ -1,0 +1,133 @@
+{
+  "mode": "play",
+  "title": "Commander: Tatsugiri inside Dondozo, and Order Up (036)",
+  "seed": 1,
+  "team_name": "Commander",
+  "team": [
+    {
+      "species": "tatsugiri-curly",
+      "ability": "commander",
+      "item": "tatsugirinite",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "dracometeor",
+        "muddywater",
+        "icywind",
+        "protect"
+      ]
+    },
+    {
+      "species": "dondozo",
+      "ability": "unaware",
+      "item": "leftovers",
+      "nature": "impish",
+      "sp": "32/2/32/0/0/0",
+      "moves": [
+        "orderup",
+        "wavecrash",
+        "earthquake",
+        "protect"
+      ]
+    },
+    {
+      "species": "blaziken",
+      "ability": "speedboost",
+      "item": "blazikenite",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flareblitz",
+        "closecombat",
+        "rockslide",
+        "detect"
+      ]
+    },
+    {
+      "species": "latios",
+      "ability": "levitate",
+      "item": "choicescarf",
+      "nature": "modest",
+      "sp": "8/0/0/32/1/25",
+      "moves": [
+        "dracometeor",
+        "lusterpurge",
+        "icebeam",
+        "mysticalfire"
+      ]
+    },
+    {
+      "species": "rillaboom",
+      "ability": "grassysurge",
+      "item": "assaultvest",
+      "nature": "adamant",
+      "sp": "32/15/0/0/16/3",
+      "moves": [
+        "fakeout",
+        "woodhammer",
+        "grassyglide",
+        "highhorsepower"
+      ]
+    },
+    {
+      "species": "farigiraf",
+      "ability": "armortail",
+      "item": "sitrusberry",
+      "nature": "calm",
+      "sp": "29/0/14/0/23/0",
+      "moves": [
+        "psychic",
+        "thunderbolt",
+        "helpinghand",
+        "trickroom"
+      ]
+    }
+  ],
+  "vs": "05-shaikhvgc786",
+  "think_iterations": 20000,
+  "look_for": [
+    "The team screen shows the six with no set problems. Bring Tatsugiri, Dondozo, Rillaboom and Farigiraf (already brought) and Start.",
+    "At the Leads step (the step bar's first button), Dondozo's plate shows Atk +2, Def +2, SpA +2, SpD +2 and Spe +2: Tatsugiri has gone into it (Commander).",
+    "Turn 1 is pre-played. Raichu's Fake Out at Tatsugiri is marked 'Missed · inside Dondozo'. Dondozo's Order Up hits Raichu for 105 (137 to 32; 98-116 at +2 Attack), and the line under it says Dondozo's Attack rose by 1 (stage +3), from a Curly Tatsugiri. Farigiraf sets Trick Room.",
+    "Turn 2 is yours, and the page asks 'What will Dondozo do?': only Dondozo chooses (Order Up, Wave Crash, Earthquake, Protect), and its Switch tab says 'Nobody to switch to.' Tatsugiri has nothing to choose.",
+    "Use Earthquake and lock in. Its step marks Tatsugiri 'Missed · inside Dondozo', and Tatsugiri stays at 145/145."
+  ],
+  "bring": [
+    0,
+    1,
+    4,
+    5
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "orderup",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "fakeout",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "trickroom",
+          "target": null
+        }
+      ]
+    }
+  ]
+}

@@ -265,6 +265,11 @@ healing), Last Respects (+50 power per fainted ally), Flame Body (30% burn on co
 Tail (stops priority moves at its side). The numbers are the main games' gen 9, not checked in Champions. Tests:
 `tests/test_tournament_teams.py`.
 
+Spec 036 added Commander and Order Up (`commander.py`, decision 059): a Tatsugiri beside a Dondozo goes in on the
+first update after both are out (`commanding`, `commanded`; Dondozo +2 to five stats), has no choice while inside,
+and every move aimed at it misses (the `commanding` move stage). Neither can switch or be forced out. Order Up raises
+Attack, Defense or Speed by the inside Tatsugiri's form. Showdown's rules. Tests: `tests/test_commander.py`.
+
 ## Deferred
 
 volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,

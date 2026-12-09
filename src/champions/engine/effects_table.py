@@ -7,7 +7,8 @@ drain [n, d], protect (True | kingsshield | spikyshield | banefulbunker | endure
 weather_heal, weather_ball, weather_accuracy {weather: True | percent}, side_condition (reflect|lightscreen|auroraveil|tailwind),
 break_screens, redirect (followme|ragepowder), pivot (True | "baton" | "shed"), force_switch, substitute, shed_tail,
 knock_off (1.5x against an item that can be lost, then takes it), weight_power (Low Kick), stage_power (Power Trip), terrain_spread (a terrain that makes the move hit both foes with 1.5x), trick, roost, secondary status_one_of [statuses] (one picked evenly), ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power},
-failed_power (x2 if the user's move failed the turn before: Stomping Tantrum), multi_accuracy (each hit rolls accuracy, the first miss ends it), rising_power (hit n has n x the power: Triple Axel).
+failed_power (x2 if the user's move failed the turn before: Stomping Tantrum), multi_accuracy (each hit rolls accuracy, the first miss ends it), rising_power (hit n has n x the power: Triple Axel),
+order_up (+1 Attack, Defense or Speed after a hit, by the form of the Tatsugiri inside the user: Order Up, 036).
 """
 from __future__ import annotations
 
@@ -231,7 +232,7 @@ MOVES = {
     "magmastorm": {"trap": {"turns": [4, 5], "dmg": True}},
     "thundercage": {"trap": {"turns": [4, 5], "dmg": True}},
     "watershuriken": {},
-    "orderup": {},
+    "orderup": {"order_up": True},
     "recover": {"heal": [1, 2]},
     "dragonenergy": {"power": "user_hp"},
     "eruption": {"power": "user_hp"},

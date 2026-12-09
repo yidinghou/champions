@@ -2,7 +2,7 @@
 //! status, volatiles, side conditions, stat changes, held items and Mega Evolution.
 
 use crate::calc::{self, ate_type, breaks, effectiveness, is_grounded, modify, Hit, Used};
-use crate::data::{Effects, data, intern, Id, MoveData, ATK, SPA, SPE};
+use crate::data::{Effects, data, intern, Id, MoveData, ATK, DEF, SPA, SPD, SPE};
 use crate::effects;
 use crate::few::Few;
 use crate::game;
@@ -779,6 +779,9 @@ pub fn can_choose(mon: &Mon, move_id: &str, status_move: bool) -> bool {
 
 pub fn is_trapped(b: &Battle, who: Who) -> bool {
     let m = b.mon(who);
+    if held(m) {
+        return true; // not even a Ghost or Shed Shell gets out of Commander (036)
+    }
     if m.has_type("ghost") || m.item == Some("shedshell") {
         return false;
     }
@@ -916,6 +919,7 @@ pub enum Cause {
     Foe,
     Intimidate,
     MirrorArmor,
+    Commander,
 }
 
 impl Cause {
@@ -925,6 +929,7 @@ impl Cause {
             Cause::Foe => "foe",
             Cause::Intimidate => "intimidate",
             Cause::MirrorArmor => "mirrorarmor",
+            Cause::Commander => "commander",
         }
     }
 }
@@ -1045,8 +1050,62 @@ pub fn can_eat(b: &Battle, who: Who) -> bool {
     b.mon(who).item.is_some() && !b.foes(who.0).iter().any(|f| b.mon(*f).ability == "unnerve")
 }
 
-/// Every active Pokemon may use a berry, herb or seed, fastest first.
+// ---- Commander (036): engine/commander.py ----
+
+/// A Tatsugiri inside its Dondozo: no choice, and every move aimed at it misses.
+pub fn inside(m: &Mon) -> bool {
+    m.has_vol("commanding")
+}
+
+/// A Tatsugiri inside a Dondozo, or a Dondozo with one inside: it can't switch out or be forced out.
+pub fn held(m: &Mon) -> bool {
+    m.has_vol("commanding") || m.has_vol("commanded")
+}
+
+/// Does a move miss `target` because it is a Tatsugiri inside its Dondozo? Helping Hand gets through.
+pub fn inside_commander(user: Who, id: Option<Id>, b: &Battle, target: Who) -> bool {
+    target != user && inside(b.mon(target)) && id != Some("helpinghand")
+}
+
+/// Each living Tatsugiri with Commander goes in beside a living Dondozo, and comes out once there is none.
+pub fn commander_update(b: &mut Battle) {
+    if !b.doubles {
+        return;
+    }
+    for side in 0..2 {
+        for (_, who) in b.alive_active(side) {
+            if b.mon(who).ability != "commander" {
+                continue;
+            }
+            let ally = b.alive_active(side).into_iter().map(|(_, w)| w).find(|w| *w != who);
+            let pair = ally.filter(|a| b.mon(who).species.starts_with("tatsugiri") && b.mon(*a).species.starts_with("dondozo"));
+            let Some(ally) = pair else {
+                b.remove_volatile(who, "commanding");
+                continue;
+            };
+            if b.mon(who).has_vol("commanding") || b.mon(ally).has_vol("commanded") {
+                continue; // already in; or this Dondozo was commanded once
+            }
+            b.add_volatile(who, "commanding", Volatile::Int(ally.1 as i64));
+            b.add_volatile(ally, "commanded", Volatile::Int(who.1 as i64));
+            for stat in [ATK, SPA, SPE, DEF, SPD] {
+                change_stat(b, ally, stat, 2, None, Cause::Commander);
+            }
+        }
+    }
+}
+
+/// The stat Order Up raises, by the form of the Tatsugiri inside `user`; None when none is.
+pub fn order_up_stat(b: &Battle, user: Who) -> Option<usize> {
+    let idx = b.mon(user).vol("commanded")?.int() as usize;
+    let form = b.sides[user.0].team[idx].species;
+    Some(if form.contains("droopy") { DEF } else if form.contains("stretchy") { SPE } else { ATK })
+}
+
+/// A Tatsugiri goes into (or out of) its Dondozo (036), then every active Pokemon may use a berry, herb or seed,
+/// fastest first.
 pub fn update_all(b: &mut Battle) {
+    commander_update(b);
     let mons: Few<Who> = by_speed(b).into_iter().filter(|w| b.mon(*w).item.is_some()).collect();
     for who in mons {
         if !b.mon(who).fainted() {

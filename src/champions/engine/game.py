@@ -9,10 +9,9 @@ from .decisions import locked_move
 from .effects_table import check_ability, move_effects
 from .pretty import move_name
 from .items import check_item, update_all
-from .errors import Unsupported
 from .hooks import fire
 from .pipeline import run_move
-from . import mega, volatiles
+from . import commander, mega, volatiles
 from .teams import build_battle, moves_data
 from .turn import order_actions, resort, run_residuals, speed
 
@@ -21,8 +20,6 @@ MAX_TURNS = 100
 
 def validate_teams(battle):
     for side in battle.sides:
-        if any(m.ability == "commander" for m in side.team) and any(m.species.startswith("dondozo") for m in side.team):
-            raise Unsupported("Commander beside Dondozo is not modeled yet")
         for m in side.team:
             check_ability(m.ability)
             check_item(m.item)
@@ -65,6 +62,8 @@ def legal_choices(battle, side):
     out = []
     s = battle.sides[side]
     for slot, mon in s.alive_active():
+        if commander.inside(mon):
+            continue                                          # inside its Dondozo: nothing to choose (036)
         locked = locked_move(mon)
         if locked:
             out.append(Move(side, slot, *locked))            # the release is the only choice
@@ -101,6 +100,8 @@ def validate(battle, choices):
         if (c.side, c.slot) in seen:
             raise ValueError(f"two choices for side {c.side} slot {c.slot}")
         seen.add((c.side, c.slot))
+        if commander.inside(mon):
+            raise ValueError(f"{mon.species.replace('-', ' ').title()} is inside Dondozo and can't act")
         locked = locked_move(mon)
         if locked and not _releases(c, *locked):
             move_id, target = locked
@@ -248,6 +249,9 @@ def play_turn(battle, choices, hold=None):
     queue = order_actions(battle, choices)
     while queue:
         queue = resort(battle, queue, chosen_by)      # Speed is re-read after every action
+        queue = [a for a in queue if not commander.inside(chosen_by[(a.choice.side, a.choice.slot)])]   # gone in: cancelled
+        if not queue:
+            break
         act = queue.pop(0)
         battle.arena["pending"] = sum(1 for a in queue if a.kind != 1)     # actions still to come (a Mega is not one)
         c = act.choice

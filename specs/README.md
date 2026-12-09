@@ -88,6 +88,7 @@ place, and 019 removes the explorer.
 | [033](033-closed-sheet-picker.md) | A closed sheet's opponent is picked by one search, by name or by the types I can see | 027 |
 | [034](034-more-moves.md) | Stomping Tantrum, Triple Axel and the cheap moves left | 032 |
 | [035](035-lead-search.md) | A closed sheet's start screen searches my best bring against their six | 017, 027, 033 |
+| [036](036-commander.md) | Commander: Tatsugiri inside Dondozo, and Order Up | 032 |
 
 ## Template
 

@@ -322,14 +322,12 @@ class LeadSearchTest(unittest.TestCase):
         self.assertEqual([s["ability"] for s in specs[:3]], [C.S.INERT_ABILITY] * 3)
         self.assertEqual(len(self.search(six)["mine"]), C.LEAD_MINE)
 
-    def test_commander_beside_dondozo_plays_with_no_ability(self):
-        alone = C.ClosedSheet(["Tatsugiri", "Garchomp", "Sneasler", "Raichu"], "Them").specs()
-        self.assertEqual(alone[0]["ability"], "commander")               # no Dondozo: Commander does nothing, and stays
+    def test_commander_beside_dondozo_keeps_it(self):                    # played with no ability until 036
         six = ["Tatsugiri", "Dondozo", "Sneasler", "Raichu"]
-        self.assertEqual(C.ClosedSheet(six, "Them").specs()[0]["ability"], C.S.INERT_ABILITY)
+        self.assertEqual(C.ClosedSheet(six, "Them").specs()[0]["ability"], "commander")
         self.assertEqual(len(self.search(six)["mine"]), C.LEAD_MINE)
         self.pl.post("/api/play/start", {"seed": 1, "closed": {"species": six}})
-        self.assertEqual(self.pl.vs["team"][0]["ability"], C.S.INERT_ABILITY)              # Start would raise "not modeled"
+        self.assertEqual(self.pl.vs["team"][0]["ability"], "commander")
 
     def test_starting_the_game_stops_it(self):
         self.pl.post("/api/play/lead-search", {"species": self.six})
