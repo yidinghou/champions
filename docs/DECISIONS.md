@@ -486,3 +486,20 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   Beside Dondozo it is refused, because playing it as nothing would be silently wrong.
 - Four abilities listed as inert (Blaze, Overgrow, Unaware, Justified) changed results in real games; they are modeled.
 - **Since the merge with 023–029** (decision 050 had modeled eight of the same moves for the tournament teams), one version of each is kept. Sucker Punch is 050's `needs_attack`, decided with its target and reading `arena["choices"]` by place, so a real game can ask "It worked?"; it reads the forced move (Encore, a Choice lock) as M-D's did. Armor Tail and Queenly Majesty stop a priority move in `arena.priority_block`, counting Prankster's +1. Freeze-Dry, Grassy Glide, Last Respects, Helping Hand, Ancient Power and Flame Body are M-D's; Freeze-Dry keeps its 10% freeze. Psychic Noise and Heal Block are 050's alone.
+
+## 058 · A failed move is noted per Pokémon, from the engines' one `fail` path (034)
+
+- **What counts as failing** follows Showdown's `moveLastTurnResult === false`: a `fail` logged during the move (it
+  couldn't move, no target, Fake Out late, Protect chained, Recover at full HP...), or every target lost at the
+  immunity or accuracy stage, and in either case no damage dealt. Protected, absorbed and bounced moves leave no
+  failure, and a status move into a Substitute (logged as a `fail` with reason `substitute`) doesn't count.
+- **The count of failures lives on the battle** (`fails`), bumped where each engine logs a `fail`: Python's
+  `log_event`, Rust's `rules::fail`. It counts with the log off, so a search plays Stomping Tantrum as a game does.
+  It is a running total, not part of the position: the state key ignores it.
+- **Two fields per Pokémon:** `move_failed` (this turn) becomes `failed_last_turn` at the end of the residuals. Both
+  clear on switching out. Only `failed_last_turn` goes in a state dump, since `move_failed` is always false between
+  turns; both go in the search's position key, which changes every search table from here on.
+- **Per-hit accuracy reuses the accuracy stage's roll and label** (`accuracy:<move>`), so forced rolls queue the first
+  roll and the later ones together. Skill Link skips the later rolls. Triple Axel's power is set per hit (20, 40, 60)
+  before the damage calc, so Technician and the like see each hit's own power.
+- **Battle Armor is modeled** in both engines now (it was already read by the crit check), and Mold Breaker ignores it.

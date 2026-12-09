@@ -23,7 +23,8 @@ BREAKABLE = frozenset({            # defender abilities a Mold Breaker user's mo
     "voltabsorb", "waterabsorb", "lightningrod", "stormdrain", "sapsipper", "motordrive", "levitate", "eelevate",
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "mirrorarmor", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive", "flashfire",
-    "unaware", "immunity", "waterveil", "sturdy", "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil"})
+    "unaware", "immunity", "waterveil", "sturdy", "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
+    "battlearmor"})
 
 
 def breaks(user, target):

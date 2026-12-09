@@ -35,6 +35,7 @@ class MoveContext:
     sub_damage: Dict[str, int] = field(default_factory=dict)  # target ref -> damage a Substitute took
     shed_hp: int = 0                                          # Shed Tail: HP of the substitute the replacement gets
     hit_count: Dict[str, int] = field(default_factory=dict)
+    lost: int = 0                   # targets lost at the immunity and accuracy stages (034)
     stopped: bool = False
     current: Any = None
 
@@ -70,6 +71,16 @@ def run_bounced(battle, holder, move_id, victim):
 
 
 def run_move(battle, user, move_id, chosen=None, pivot_to=None):
+    """Use the move; then note whether it failed, as Stomping Tantrum reads it the next turn (034, decision 058): a
+    failure logged during it (it couldn't move, no target, Fake Out late, Protect chained...), or every target lost at
+    the immunity or accuracy stage, and no damage dealt. Protected, absorbed or bounced is no failure."""
+    before = battle.fails
+    ctx = _run_move(battle, user, move_id, chosen, pivot_to)
+    user.move_failed = not ctx.dealt_total() and (battle.fails > before or (ctx.lost > 0 and not ctx.targets))
+    return ctx
+
+
+def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
     effects = move_effects(move_id)
     if user.ability == "sheerforce" and effects.get("secondary"):
         effects = {k: v for k, v in effects.items() if k != "secondary"}      # extra effects traded for x1.3 power
@@ -99,7 +110,10 @@ def run_move(battle, user, move_id, chosen=None, pivot_to=None):
         if "charge" in effects and charge.charge_turn(ctx):
             return ctx                                       # nothing to stop it yet: targets come on the hit
     for stage in STAGES:
+        had = len(ctx.targets)
         stage(ctx)
+        if stage in (immunity.check, accuracy.check):
+            ctx.lost += had - len(ctx.targets)
         if ctx.stopped or not ctx.targets:
             return ctx
     hit.run(ctx)

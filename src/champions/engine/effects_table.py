@@ -6,7 +6,8 @@ Effect keys: first_turn_only, volatile, target_boost, trap, status, rest, cure_t
 drain [n, d], protect (True | kingsshield | spikyshield | banefulbunker | endure | wideguard | quickguard), crit_stage, trick_room, weather (sun|rain|sand|snow), terrain (electric|grassy|misty|psychic),
 weather_heal, weather_ball, weather_accuracy {weather: True | percent}, side_condition (reflect|lightscreen|auroraveil|tailwind),
 break_screens, redirect (followme|ragepowder), pivot (True | "baton" | "shed"), force_switch, substitute, shed_tail,
-knock_off (1.5x against an item that can be lost, then takes it), weight_power (Low Kick), stage_power (Power Trip), terrain_spread (a terrain that makes the move hit both foes with 1.5x), trick, roost, secondary status_one_of [statuses] (one picked evenly), ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power}.
+knock_off (1.5x against an item that can be lost, then takes it), weight_power (Low Kick), stage_power (Power Trip), terrain_spread (a terrain that makes the move hit both foes with 1.5x), trick, roost, secondary status_one_of [statuses] (one picked evenly), ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power},
+failed_power (x2 if the user's move failed the turn before: Stomping Tantrum), multi_accuracy (each hit rolls accuracy, the first miss ends it), rising_power (hit n has n x the power: Triple Axel).
 """
 from __future__ import annotations
 
@@ -234,6 +235,28 @@ MOVES = {
     "recover": {"heal": [1, 2]},
     "dragonenergy": {"power": "user_hp"},
     "eruption": {"power": "user_hp"},
+    # 034: the cheap moves left, each an existing effect with new numbers
+    "stompingtantrum": {"failed_power": True},
+    "tripleaxel": {"multi_accuracy": True, "rising_power": True},
+    "populationbomb": {"multi_accuracy": True},
+    "flowertrick": {"crit_stage": 3},
+    "frostbreath": {"crit_stage": 3},
+    "stormthrow": {"crit_stage": 3},
+    "grassknot": {"weight_power": True},
+    "storedpower": {"stage_power": True},
+    "waterspout": {"power": "user_hp"},
+    "coil": {"target_boost": {"atk": 1, "def": 1, "acc": 1}},
+    "quiverdance": {"target_boost": {"spa": 1, "spd": 1, "spe": 1}},
+    "shellsmash": {"target_boost": {"def": -1, "spd": -1, "atk": 2, "spa": 2, "spe": 2}},   # drops first, as Showdown lists them
+    "luminacrash": {"secondary": [{"chance": 100, "boost": {"spd": -2}}]},
+    "breakingswipe": {"secondary": [{"chance": 100, "boost": {"atk": -1}}]},
+    "meteormash": {"secondary": [{"chance": 20, "self_boost": {"atk": 1}}]},
+    "steelwing": {"secondary": [{"chance": 10, "self_boost": {"def": 1}}]},
+    "fierydance": {"secondary": [{"chance": 50, "self_boost": {"spa": 1}}]},
+    "chargebeam": {"secondary": [{"chance": 70, "self_boost": {"spa": 1}}]},
+    "icefang": {"secondary": [{"chance": 10, "status": "frz"}, {"chance": 10, "volatile": "flinch"}]},
+    "paraboliccharge": {"drain": [1, 2]},
+    "infestation": {"trap": {"turns": [4, 5], "dmg": True}},
     "facade": {"power": "facade"},
     "acrobatics": {"power": "acrobatics"},
     "lastrespects": {"power": "last_respects"},
@@ -276,7 +299,7 @@ MODELED_ABILITIES = {
     "lightningrod", "stormdrain", "sapsipper", "motordrive", "voltabsorb", "waterabsorb",
     # Mega Evolution abilities (see engine/mega.py)
     "hugepower", "purepower", "toughclaws", "adaptability", "megalauncher", "strongjaw", "ironfist", "sharpness",
-    "technician", "pixilate", "aerilate", "refrigerate", "dragonize", "thickfat", "multiscale", "filter", "shellarmor",
+    "technician", "pixilate", "aerilate", "refrigerate", "dragonize", "thickfat", "multiscale", "filter", "shellarmor", "battlearmor",
     "noguard", "skilllink", "speedboost", "unseenfist", "piercingdrill", "infiltrator", "stalwart", "bulletproof",
     "eelevate", "regenerator", "contrary", "defiant", "competitive", "solarpower",
     "magicbounce", "trace", "moldbreaker", "healer", "prankster", "thermalexchange", "sheerforce", "berserk", "fairyaura",

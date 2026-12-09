@@ -209,6 +209,8 @@ def adjust_move(battle, move, effects, user=None):
         if bonus:
             move = {**move, "priority": move["priority"] + bonus}
         move = _user_power(battle, move, effects.get("power"), user)
+        if effects.get("failed_power") and user.failed_last_turn:
+            move = {**move, "base_power": move["base_power"] * 2}      # Stomping Tantrum after a failed move (034)
     if effects.get("terrain_spread") and user is not None and terrain(battle) == effects["terrain_spread"] \
             and is_grounded(user):
         move = {**move, "target": "allAdjacentFoes", "bp_mod": 6144}     # Expanding Force: both foes, x1.5

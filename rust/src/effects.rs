@@ -9,14 +9,14 @@ use crate::calc::{move_effectiveness, stat_with_stage};
 use crate::state::{Battle, Volatile, Who, RAISED, V};
 
 /// The abilities with modeled behaviour. Anything else the data calls modeled is refused, per game.
-pub const ABILITIES: [&str; 77] = [
+pub const ABILITIES: [&str; 78] = [
     "intimidate", "innerfocus", "oblivious", "owntempo", "scrappy", "guarddog", "clearbody", "whitesmoke",
     "hypercutter", "guts", "magicguard", "drizzle", "drought", "sandstream", "snowwarning", "electricsurge",
     "grassysurge", "mistysurge", "psychicsurge", "chlorophyll", "swiftswim", "sandrush", "slushrush", "surgesurfer",
     "sandforce", "sandveil", "snowcloak", "overcoat", "raindish", "icebody", "unnerve", "lightningrod", "stormdrain",
     "sapsipper", "motordrive", "voltabsorb", "waterabsorb", "hugepower", "purepower", "toughclaws", "adaptability",
     "megalauncher", "strongjaw", "ironfist", "sharpness", "technician", "pixilate", "aerilate", "refrigerate",
-    "dragonize", "thickfat", "multiscale", "filter", "shellarmor", "noguard", "skilllink", "speedboost",
+    "dragonize", "thickfat", "multiscale", "filter", "shellarmor", "battlearmor", "noguard", "skilllink", "speedboost",
     "unseenfist", "piercingdrill", "infiltrator", "stalwart", "bulletproof", "eelevate", "regenerator", "contrary",
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",

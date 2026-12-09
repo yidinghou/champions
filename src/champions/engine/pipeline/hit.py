@@ -7,6 +7,7 @@ from ..hooks import fire
 from ..stages import change_stat
 from ..status import try_set_status
 from ...calc.abilities import breaks
+from .accuracy import lands, move_accuracy
 from .substitute import behind
 from .targets import SPREAD
 
@@ -70,8 +71,15 @@ def run(ctx):
         b.rng.aim(user, target)
         count = hit_count(ctx)
         parental = user.ability == "parentalbond" and ctx.move["multihit"] is None and count == 2
+        base = ctx.move["base_power"]
         for _ in range(count):
+            if hits and ctx.effects.get("multi_accuracy") and user.ability != "skilllink":
+                acc = move_accuracy(ctx)                     # Triple Axel, Population Bomb: each hit rolls, the first miss ends it
+                if acc is not True and acc is not None and not lands(ctx, target, acc):
+                    break
             hits += 1
+            if ctx.effects.get("rising_power"):
+                ctx.move = {**ctx.move, "base_power": base * hits}      # Triple Axel: 20, 40, 60
             b.log_event("hit", mon=target.ref, move=ctx.move_id, n=hits, spread=spread)
             if damaging:
                 no_crit = target.ability in ("shellarmor", "battlearmor") and not breaks(user, target)
@@ -125,5 +133,7 @@ def run(ctx):
                 fire(b, "on_user_hit", ctx, [f"item:{user.item}"])
             if target.fainted:
                 break
+        if ctx.effects.get("rising_power"):
+            ctx.move = {**ctx.move, "base_power": base}
         ctx.damage[target.ref] = total
         ctx.hit_count[target.ref] = hits

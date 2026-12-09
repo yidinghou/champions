@@ -42,6 +42,8 @@ class Mon:
     mega: bool = False
     nature: str = "hardy"           # kept so a Mega form's stats can be recomputed
     sp: Dict[str, int] = field(default_factory=dict)
+    move_failed: bool = False       # its move failed this turn (034); at the end of the residuals it becomes
+    failed_last_turn: bool = False  # this, which Stomping Tantrum reads
     _log: Any = field(default=None, repr=False, compare=False)
 
     @property
@@ -129,6 +131,7 @@ class Mon:
         self.volatiles = {k: v for k, v in self.volatiles.items() if k == "bonded"}      # Battle Bond works once a game
         self.last_move = None
         self.turns_out = 0
+        self.move_failed = self.failed_last_turn = False
 
 
 @dataclass
@@ -164,6 +167,7 @@ class Battle:
     log: List[Event] = field(default_factory=list)
     winner: Optional[int] = None
     record: bool = True        # False = skip the event log (for search)
+    fails: int = 0             # failures logged so far, counted with the log off too: a move that failed (034)
 
     def __post_init__(self):
         self.rng.sink = self.log_event
@@ -172,6 +176,8 @@ class Battle:
                 m._log = self.log_event
 
     def log_event(self, kind, **data):
+        if kind == "fail" and data.get("reason") != "substitute":       # a status move into a Substitute isn't a failure
+            self.fails += 1
         if self.record:
             self.log.append(Event(self.turn, kind, data))
 
@@ -181,6 +187,7 @@ class Battle:
         record = self.record if record is None else record
         b = Battle.__new__(Battle)
         b.format, b.turn, b.winner, b.record = self.format, self.turn, self.winner, record
+        b.fails = self.fails
         b.arena = _cp(self.arena)
         b.log = list(self.log) if record else []
         b.rng = rng if rng is not None else self.rng.clone()

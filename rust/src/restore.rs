@@ -149,6 +149,8 @@ fn mon(v: &Json) -> Result<Mon, String> {
         turns_out: int(v, "turns_out")?,
         pp,
         mega: field(v, "mega")?.as_bool().unwrap_or(false),
+        move_failed: false,
+        failed_last_turn: v.some("failed_last_turn").and_then(Json::as_bool).unwrap_or(false),
         nature: word(field(v, "nature")?, "nature")?,
         sp,
     })
@@ -220,6 +222,7 @@ pub fn battle(v: &Json) -> Result<Battle, String> {
         log: Vec::new(),
         winner,
         record: true,
+        fails: 0,
     };
     game::validate_teams(&battle)?;
     Ok(battle)

@@ -271,6 +271,9 @@ def play_turn(battle, choices, hold=None):
     battle.arena.pop("pending", None)
     battle.arena.pop("choices", None)
     run_residuals(battle)
+    for side in battle.sides:                         # this turn's failures are the turn before's now (034)
+        for m in side.team:
+            m.failed_last_turn, m.move_failed = m.move_failed, False
     update_all(battle)
     if after_action:
         after_action(battle, None)
