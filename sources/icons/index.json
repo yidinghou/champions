@@ -1491,6 +1491,18 @@
   "tatsugiri-stretchy-mega": {
    "source": "https://cdn.pikalytics.com/images/championssprites/tatsugiri_stretchy_mega.png",
    "bytes": 2895
+  },
+  "toxtricity-low-key": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/toxtricity_lowkey.png",
+   "bytes": 10553
+  },
+  "indeedee-female": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/indeedee_f.png",
+   "bytes": 10522
+  },
+  "maushold-family-of-three": {
+   "source": "https://cdn.pikalytics.com/images/championssprites/maushold_three.png",
+   "bytes": 2708
   }
  },
  "misses": [
@@ -1525,9 +1537,6 @@
   "mimikyu-totem-disguised",
   "mimikyu-totem-busted",
   "kommo-o-totem",
-  "toxtricity-low-key",
-  "indeedee-female",
-  "maushold-family-of-three",
   "squawkabilly-blue-plumage",
   "squawkabilly-yellow-plumage",
   "squawkabilly-white-plumage",

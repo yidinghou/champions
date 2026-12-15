@@ -212,14 +212,18 @@ def request_replacements_for(battle, si):
     """One side's KO'd actives, replaced by the first living bench mon (or left empty when nobody is left)."""
     s = battle.sides[si]
     told = getattr(battle, "told_sends", None)                  # a real game says who was sent in: {(side, slot): index}
+    waiting = 0                                                 # slots before this one still waiting to hear who came in
     for slot, idx in enumerate(s.active):
         if idx is not None and s.team[idx].fainted:
             bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
+            if len(bench) <= waiting:
+                bench = []                                      # the ones left are spoken for: the left slots fill first
             while bench:
                 pick = bench[0]
                 if told is not None:
                     battle.sends = [*getattr(battle, "sends", []), {"side": si, "slot": slot, "options": list(bench)}]
                     if (si, slot) in told and told[(si, slot)] is None:
+                        waiting += 1
                         break                                         # not said yet: the slot waits
                     pick = told.get((si, slot)) if told.get((si, slot)) in bench else pick
                 run_switch(battle, Switch(si, slot, pick))

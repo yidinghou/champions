@@ -22,6 +22,7 @@ from ..engine import turn as turn_rules
 from ..engine.errors import Unsupported
 from ..engine.pipeline.substitute import behind
 from ..engine.replay import restore
+from ..engine.rng import TellingRng
 from ..engine.teams import moves_data
 from ..solver import preview as previewing
 from ..sources.common import key
@@ -273,8 +274,22 @@ class ClosedSheet:
                 b = b.condition(AbilitySeen(e["value"]))
         for c in clues:
             if c["species"] == sh.slug:
-                b = self._speed_clue(b, c)
+                b = self._damage_clue(b, c) if "joint" in c else self._speed_clue(b, c)
         return b
+
+    @staticmethod
+    def _damage_clue(b, c):
+        """A hit bears on nature and spread and on item and ability together (Technician, a Life Orb): each side is
+        weighed by how well it fits, averaged over the other side as the guess has it now."""
+        joint, ia_map = c["joint"], c["ia_map"]
+        ia_total, ns_total = sum(b.ia.values()) or 1.0, sum(b.ns.values()) or 1.0
+        fit = lambda k, j: 1.0 if k not in joint or ia_map.get(j) not in joint[k] else float(joint[k][ia_map[j]])
+        ns = {k: p * max(MISS, sum(q / ia_total * fit(k, j) for j, q in b.ia.items())) for k, p in b.ns.items()}
+        ia = {j: q * max(MISS, sum(p / ns_total * fit(k, j) for k, p in b.ns.items())) for j, q in b.ia.items()}
+        n_kept, i_kept = sum(ns.values()), sum(ia.values())
+        if n_kept <= 0 or i_kept <= 0:
+            return b
+        return b._with(ns={k: v / n_kept for k, v in ns.items()}, ia={j: v / i_kept for j, v in ia.items()})
 
     @staticmethod
     def _speed_clue(b, c):
@@ -474,12 +489,20 @@ class ClosedSheet:
     def _read_hits(self, snap, turn, fixes):
         from .real import play_recorded
         battle = restore(snap)
-        seen = []
+        seen, later = [], {}
+        told = TellingRng.expand_hits((turn.get("real") or {}).get("told") or {})
 
         def observe(ctx, target, crit, hits, count, parental):
             user = ctx.user
-            if count != 1 or parental or user.side == target.side or behind(ctx, target):
+            if parental or user.side == target.side or behind(ctx, target):
                 return                                   # a hit that something else moves in the same action isn't read
+            if hits > 1:                                 # a later hit of a multi-hit move: read with its first
+                if (user.ref, target.ref) in later:
+                    later[(user.ref, target.ref)]["crit"] |= bool(crit)
+                return
+            ks = (1,) if count == 1 else _hit_counts(ctx, user, target, count, told)
+            if not ks:
+                return                                   # a hit whose power changes each time (Triple Axel, Beat Up)
             slot = battle_slot(ctx.battle, user)
             key_ = f"{user.side},{slot}"
             fix = (fixes.get(key_) or {}).get(f"{target.side}:{target.idx}") or {}
@@ -490,11 +513,13 @@ class ClosedSheet:
             if sh is None:
                 return
             entered = fix["hp"] / target.max_hp
-            fits, own = self._hit_fits(ctx, target, crit, foe, sh, entered, target.hp)
+            joint, ia_map, own = self._hit_fits(ctx, target, crit, foe, sh, entered, target.hp, ks)
             seen.append({"key": key_, "ref": (target.side, target.idx), "before": target.hp, "max": target.max_hp,
-                         "own": own, "fits": fits, "sh": sh, "entered": entered, "dealt": foe is user,
+                         "own": own, "joint": joint, "ia_map": ia_map, "sh": sh, "entered": entered, "dealt": foe is user,
                          "move": ctx.move_id, "user": user.species, "target": target.species,
-                         "category": ctx.move["category"]})
+                         "category": ctx.move["category"], "ks": ks, "crit": False})
+            if count > 1:
+                later[(user.ref, target.ref)] = seen[-1]
 
         battle.hit_seen = observe
         try:
@@ -509,19 +534,23 @@ class ClosedSheet:
                 continue
             side, idx = h["ref"]
             hp = card["engine"][f"{side}:{idx}"]["hp"]
+            if h["crit"]:
+                continue                                 # a later hit of it was a critical hit: its sum isn't read
             lo, hi = h["own"]
-            if not h["before"] - hi <= hp <= h["before"] - lo:
+            if len(h["ks"]) > 1:
+                pass                                     # how many times it hit isn't told: the engine's count is a guess
+            elif not h["before"] - min(h["ks"][0] * hi, h["before"]) <= hp <= h["before"] - min(h["ks"][0] * lo, h["before"]):
                 continue                                 # something else moved its HP in that action (a berry, a drain)
             name = moves_data()[h["move"]]["name"]
             from ..engine.steps import species_name
+            times = f" in {h['ks'][0]} hits" if h["ks"] != (1,) and len(h["ks"]) == 1 else ""
             text = (f"{name} took {species_name(h['target'])} from {round(100 * h['before'] / h['max'])}% "
-                    f"to {round(100 * h['entered'])}%")
+                    f"to {round(100 * h['entered'])}%{times}")
             if h["dealt"]:
                 bears = ["attack" if h["category"] == "Physical" else "special-attack"]
             else:
                 bears = ["hp", "defense" if h["category"] == "Physical" else "special-defense"]
-            table = h["fits"]
-            out.append({"turn": turn["turn"], "species": h["sh"].slug, "fits": lambda n, sp, t=table: t.get((n, sp), 1.0),
+            out.append({"turn": turn["turn"], "species": h["sh"].slug, "joint": h["joint"], "ia_map": h["ia_map"],
                         "text": text, "damage": True, "bears": bears,
                         **({"move_name": name} if h["dealt"] else {"hit_by": name})})
         return out
@@ -529,10 +558,11 @@ class ClosedSheet:
     def _sheet_of(self, species):
         return next((s for s in self.sheets if s.slug == species or species.startswith(s.slug + "-")), None)
 
-    def _hit_fits(self, ctx, target, crit, foe, sh, entered, before):
-        """{(nature, spread): the share of their item and ability chances under which this hit leaves `target` at the
-        share I entered}, and the stand-in's own damage range [lo, hi]. Each candidate is worn by `foe` for the
-        two end rolls, 85 and 100, and taken off again."""
+    def _hit_fits(self, ctx, target, crit, foe, sh, entered, before, ks=(1,)):
+        """({(nature, spread): {(item, ability): does this hit leave `target` at the share I entered}}, {the guess's
+        (item, ability, mega): the (item, ability) it plays now}, the stand-in's own damage range [lo, hi]). Each candidate is worn by `foe` for the
+        two end rolls, 85 and 100, and taken off again. ks: the hit counts it may have had; a multi-hit move fits if
+        any of them, each hit as this first one, leaves the HP I entered, and its [lo, hi] is one hit's."""
         from ..engine.pipeline.hit import roll_damage
         b = self.belief(sh)
         base = _base_stats(foe)
@@ -542,14 +572,12 @@ class ClosedSheet:
 
         def span():
             lo, hi = (roll_damage(ctx, target, crit, r) for r in (85, 100))
-            return _capped(target, lo), _capped(target, hi)
+            return (_capped(target, lo), _capped(target, hi)) if ks == (1,) else (lo, hi)
 
         own = span()
-        sets = {}
-        total = sum(b.ia.values()) or 1.0
-        for (item, ability, mega), p in b.ia.items():
-            a = ability if (mega is None or foe.mega) else kept["ability"]     # a Mega's ability only once it has evolved
-            sets[(item, a)] = sets.get((item, a), 0.0) + p / total
+        ia_map = {(item, ability, mega): (item, ability if (mega is None or foe.mega) else kept["ability"])
+                  for (item, ability, mega) in b.ia}         # a Mega's ability only once it has evolved
+        sets = set(ia_map.values())
         out = {}
         try:
             for (n, spread) in b.ns:
@@ -558,19 +586,17 @@ class ClosedSheet:
                 foe.stats = {**kept["stats"], **{SHORT[k]: v for k, v in full.items() if k in SHORT}}
                 foe.max_hp = full["hp"] if not foe.mega else kept["max_hp"]
                 foe.hp = max(1, round(was_share * foe.max_hp)) if kept["hp"] else 0
-                w = 0.0
-                for (item, ability), p in sets.items():
+                row = out[(n, spread)] = {}
+                for item, ability in sets:
                     foe.item, foe.ability = item, ability
                     lo, hi = span()
                     hp = target.hp
-                    left_hi, left_lo = (hp - lo) / target.max_hp, (hp - hi) / target.max_hp
-                    if left_lo - ROUNDING <= entered <= left_hi + ROUNDING:
-                        w += p
-                out[(n, spread)] = w
+                    row[(item, ability)] = any((hp - min(k * hi, hp)) / target.max_hp - ROUNDING <= entered
+                                               <= (hp - min(k * lo, hp)) / target.max_hp + ROUNDING for k in ks)
         finally:
             for f, v in kept.items():
                 setattr(foe, f, v)
-        return out, own
+        return out, ia_map, own
 
     # -- what the page shows
 
@@ -662,6 +688,11 @@ class ClosedSheet:
                 if lead and abs(an.get(lead, 0) - bn.get(lead, 0)) < 0.01:
                     moved = " · no change"
                 if x.get("damage"):
+                    for f, name_of in (("abilities", _ability_name), ("items", _item_name)):
+                        bm, am = before.marginals()[f], after.marginals()[f]
+                        top = max(am, key=lambda v: abs(am.get(v, 0) - bm.get(v, 0))) if am else None
+                        if top is not None and abs(am.get(top, 0) - bm.get(top, 0)) >= 0.01:
+                            moved += f" · {name_of(top) if top else 'no item'} {_pct(bm.get(top, 0))} → {_pct(am.get(top, 0))}"
                     base = R.species_table()[sh.slug]["stats"]
                     rb, ra = self._stat_ranges(base, before), self._stat_ranges(base, after)
                     for stat in x["bears"]:
@@ -678,6 +709,24 @@ class ClosedSheet:
 
 def _span(r):
     return f"{r['lo']}" if r["lo"] == r["hi"] else f"{r['lo']}–{r['hi']}"
+
+
+def _hit_counts(ctx, user, target, count, told):
+    """The hit counts a multi-hit move may have had against `target`, as I told them: one if I said, all it could
+    have had if not; () for one whose power changes from hit to hit, which a sum of first hits doesn't read."""
+    if ctx.effects.get("rising_power") or ctx.effects.get("beat_up"):
+        return ()
+    where = f"|{user.ref}|{target.ref}|"
+    if ctx.effects.get("multi_accuracy"):                # Population Bomb: the first roll that missed ends it
+        rolls = {int(k.rsplit("|", 1)[1]): v for k, v in told.items() if k.startswith(f"accuracy:{ctx.move_id}{where}")}
+        missed = [n for n, v in rolls.items() if n >= 1 and not v]
+        if missed:
+            return (min(min(missed), count),)
+        return (count,) if all(rolls.get(n) for n in range(1, count)) else tuple(range(1, count + 1))
+    if ctx.move["multihit"] is not None and not isinstance(ctx.move["multihit"], int) and user.ability != "skilllink":
+        said = [v for k, v in told.items() if k.startswith("hit_count" + where)]     # 2-5 hits
+        return (max(2, min(5, int(said[0]))),) if said else (2, 3, 4, 5)
+    return (count,)
 
 
 def _capped(target, dmg):

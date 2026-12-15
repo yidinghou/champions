@@ -146,7 +146,7 @@ class DamageClueTest(unittest.TestCase):
     def test_a_hit_theirs_dealt_moves_its_attack(self):
         game = self.record([[1, 0], [0, 0]], {"1,0": {"0:0": {"hp": round(0.19 * self.charizard["max"])}}})
         note, = self.notes(game)
-        self.assertEqual(note["text"], "Rock Slide took Charizard from 100% to 19% · Modest 9.4% → 75%")
+        self.assertEqual(note["text"], "Rock Slide took Charizard from 100% to 19% · Modest 9.4% → 75% · Levitate 29% → 46% · Life Orb 33% → 2.2%")
         self.assertEqual(note["move_name"], "Rock Slide")
         attack = game["closed"]["species"]["garchomp"]["stats"]["attack"]
         self.assertEqual((attack["likely"], attack["lo"], attack["hi"]), (135, 135, 200))   # ruled out, but kept at 0.5%
@@ -169,6 +169,25 @@ class DamageClueTest(unittest.TestCase):
 
     def test_an_hp_left_as_the_engine_had_it_is_no_clue(self):
         self.assertEqual(self.notes(self.record([[1, 0], [0, 0]], {})), [])
+
+    def test_a_multi_hit_ko_tells_its_ability(self):
+        """Population Bomb KO'd from full: only Technician can, however many of its 10 hits landed."""
+        pl = P.make_play(case="play-real")
+        pl.floor, pl.iterations = 0, 200
+        try:
+            pl.post("/api/play/start", {"real": True, "closed": {"name": "Them", "species": ["Maushold"] + SIX[1:]}})
+            game = pl.post("/api/play/leads", {"leads": [[0, 1], [0, 1]]})["game"]
+            bomb = next(o["choice"] for o in game["now"]["menu"][1]["0"]
+                        if o["choice"]["move"] == "populationbomb" and o["choice"]["target"] == [0, 1])
+            body = {"said": {"1,0": bomb}, "mega": {}, "order": [[1, 0]], "told": {}, "fixes": {"1,0": {"0:1": {"hp": 0}}},
+                    "sends": {}}
+            sheet = pl.post("/api/play/record", body)["game"]["closed"]["species"]["maushold-family-of-four"]
+            note, = [n for n in sheet["notes"] if n.get("damage")]
+            self.assertIn("Friend Guard 76% → 1.7%", note["text"])
+            self.assertEqual(sheet["abilities"][0]["id"], "technician")
+            self.assertEqual(sheet["playing"]["ability"], "Technician")
+        finally:
+            pl.drop()
 
     def test_watching_a_hit_changes_nothing(self):
         from champions.engine.replay import restore

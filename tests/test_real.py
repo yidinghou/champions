@@ -34,6 +34,36 @@ class Dice(unittest.TestCase):
         self.assertEqual(rng.randint(1, 100, "hit_count"), 86)              # 5 hits
         self.assertEqual([d["told"] for d in rng.draws], [False, True, True, True])
 
+    def test_a_hit_count_is_told_once_for_a_move_that_rolls_each_hit(self):
+        told = TellingRng({"hits:populationbomb|p2:a|p1:b|1": 3}).told
+        acc = "accuracy:populationbomb|p2:a|p1:b|"
+        self.assertEqual([told.get(acc + str(n)) for n in range(5)], [True, True, True, False, None])
+        self.assertFalse(TellingRng({"hits:populationbomb|p2:a|p1:b|1": 0}).told[acc + "0"])       # 0: it missed
+
+    def test_population_bomb_asks_how_many_hits_not_hit_for_each(self):
+        from champions.engine import game
+        from champions.engine.actions import Move
+        mon = lambda sp, ab, *mv: {"species": sp, "ability": ab, "item": None, "nature": "serious", "sp": "0/0/0/0/0/0",
+                                   "moves": list(mv)}
+        b = game.start([[mon("snorlax", "thickfat", "bodyslam"), mon("dragonite", "innerfocus", "bodyslam")],
+                        [mon("maushold-family-of-four", "technician", "populationbomb"), mon("whimsicott", "prankster", "protect")]],
+                       1, "doubles")
+        choices = [Move(0, 0, "bodyslam", (1, 1)), Move(0, 1, "bodyslam", (1, 1)), Move(1, 0, "populationbomb", (0, 1)),
+                   Move(1, 1, "protect", None)]
+
+        def asked(told):
+            rng = TellingRng(told)
+            reply = api.play(b, choices, 1, rng=rng, hold=0, fixes={})
+            card = next(c for c in reply["cards"] if c["key"] == "1,0")
+            ours = [d for d in rng.draws if d["key"] in card["draws"] and "populationbomb" in d["key"]]
+            return reply, [d for d in real._hit_counts(card, ours, rng)]
+
+        _, draws = asked({})
+        self.assertEqual([(d["kind"], d["value"], d["min"], d["max"]) for d in draws], [("hits", 10, 0, 10)])
+        reply, draws = asked({draws[0]["key"]: 4})
+        self.assertIn("Dragonite (P1) was hit 4 times", reply["log"])
+        self.assertEqual([(d["value"], d["told"]) for d in draws], [(4, True)])
+
     def test_other_draws_take_the_low_end_and_the_first_choice(self):
         rng = TellingRng()
         self.assertEqual(rng.randint(2, 5, "confusion_turns"), 2)
@@ -385,6 +415,27 @@ class Flow(unittest.TestCase):
                     {"end": {"1:0": {"boosts": {"atk": 9}}}}, {"end": {"1:0": {"item": "leftovers"}}}):
             with self.assertRaisesRegex(api.ApiError, "a correction"):
                 self.s.expect({"fixes": bad})
+
+
+
+class OneLeftForTwo(unittest.TestCase):
+    """Both of a side's Pokémon fainted and one is left: only the left slot asks who came in (the one left can't come in
+    twice), so the page's single answer settles it."""
+    def test_only_the_left_slot_asks(self):
+        from champions.engine import game
+        mon = lambda species, ability: {"species": species, "ability": ability, "moves": ["protect"]}
+        b = game.start([[mon("snorlax", "thickfat"), mon("slowbro", "regenerator")],
+                        [mon("sinistcha", "hospitality"), mon("sneasler", "unburden"), mon("eelektross", "levitate")]], 1)
+        for m in b.sides[1].team[:2]:
+            m.hp = 0
+        b.told_sends, b.sends = {(1, 0): None, (1, 1): None}, []
+        game.request_replacements_for(b, 1)
+        self.assertEqual([(q["slot"], q["options"]) for q in b.sends], [(0, [2])])
+        self.assertIsNone(b.sides[1].active[1])
+        b.told_sends, b.sends = {(1, 0): 2}, []                # once told, Eelektross comes in on the left
+        b.sides[1].active = [0, 1]
+        game.request_replacements_for(b, 1)
+        self.assertEqual(b.sides[1].active, [2, None])
 
 
 if __name__ == "__main__":
