@@ -1,0 +1,36 @@
+{
+  "mode": "play",
+  "title": "The M-D moves and abilities left: Perish Song, Hyper Beam's recharge, Rage Fist, Emergency Exit (037)",
+  "seed": 1,
+  "team_name": "Backlog",
+  "team": [
+    {"species": "gengar", "ability": "cursedbody", "item": "focussash", "nature": "timid", "sp": "2/0/0/32/0/32",
+     "moves": ["perishsong", "shadowball", "sludgebomb", "protect"]},
+    {"species": "snorlax", "ability": "thickfat", "item": "leftovers", "nature": "adamant", "sp": "32/32/2/0/0/0",
+     "moves": ["hyperbeam", "bodyslam", "highhorsepower", "protect"]},
+    {"species": "annihilape", "ability": "defiant", "item": "sitrusberry", "nature": "adamant", "sp": "32/32/2/0/0/0",
+     "moves": ["ragefist", "closecombat", "bulkup", "protect"]},
+    {"species": "golisopod", "ability": "emergencyexit", "item": "assaultvest", "nature": "adamant", "sp": "32/32/2/0/0/0",
+     "moves": ["leechlife", "aquajet", "liquidation", "knockoff"]},
+    {"species": "dragapult", "ability": "infiltrator", "item": "lifeorb", "nature": "jolly", "sp": "2/32/0/0/0/32",
+     "moves": ["dragondarts", "phantomforce", "uturn", "protect"]},
+    {"species": "delphox", "ability": "magician", "item": null, "nature": "timid", "sp": "2/0/0/32/0/32",
+     "moves": ["flamethrower", "psyshock", "healpulse", "protect"]}
+  ],
+  "vs": "05-shaikhvgc786",
+  "think_iterations": 20000,
+  "look_for": [
+    "The team screen shows the six with no set problems; Gengar, Snorlax, Annihilape and Golisopod are brought, and MCTS leads Raichu and Farigiraf. Start.",
+    "Turn 1 is pre-played. Gengar's Perish Song step says all four Pokémon are hearing Perish Song (they faint in 3 turns). Snorlax's Hyper Beam hits Farigiraf (69, 31%) and says Snorlax is recharging. At the end of the turn each perish count falls to 3.",
+    "Turn 2 is yours, and the page asks only 'What will Gengar do?': Snorlax, recharging, has nothing to choose.",
+    "Switch Gengar out for Golisopod and lock in. At the end of turn 2 Raichu's, Farigiraf's and Snorlax's perish counts fall to 2; Golisopod, just in, has none. The last line says Snorlax is no longer recharging.",
+    "Turn 3 asks for both Golisopod and Snorlax: Snorlax has its four moves again."
+  ],
+  "bring": [0, 1, 2, 3],
+  "preplay": [
+    {"row": [{"side": 0, "slot": 0, "move": "perishsong", "target": null},
+             {"side": 0, "slot": 1, "move": "hyperbeam", "target": [1, 1]}],
+     "col": [{"side": 1, "slot": 0, "move": "protect", "target": null},
+             {"side": 1, "slot": 1, "move": "trickroom", "target": null}]}
+  ]
+}

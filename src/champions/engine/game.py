@@ -9,10 +9,9 @@ from .decisions import locked_move
 from .effects_table import check_ability, move_effects
 from .pretty import move_name
 from .items import check_item, update_all
-from .errors import Unsupported
 from .hooks import fire
 from .pipeline import run_move
-from . import mega, volatiles
+from . import commander, decisions, hazards, mega, pivot, volatiles
 from .teams import build_battle, moves_data
 from .turn import order_actions, resort, run_residuals, speed
 
@@ -21,8 +20,6 @@ MAX_TURNS = 100
 
 def validate_teams(battle):
     for side in battle.sides:
-        if any(m.ability == "commander" for m in side.team) and any(m.species.startswith("dondozo") for m in side.team):
-            raise Unsupported("Commander beside Dondozo is not modeled yet")
         for m in side.team:
             check_ability(m.ability)
             check_item(m.item)
@@ -57,7 +54,9 @@ def send_in_ability(battle, mon):
 
 def send_in(battle, mon):
     mon.turns_out = 0
-    send_in_ability(battle, mon)
+    hazards.on_entry(battle, mon)                            # before its ability (038)
+    if not mon.fainted:
+        send_in_ability(battle, mon)
 
 
 def legal_choices(battle, side):
@@ -65,21 +64,26 @@ def legal_choices(battle, side):
     out = []
     s = battle.sides[side]
     for slot, mon in s.alive_active():
+        if decisions.cannot_act(mon):
+            continue                                          # inside its Dondozo (036), or recharging (037)
         locked = locked_move(mon)
         if locked:
             out.append(Move(side, slot, *locked))            # the release is the only choice
             continue
-        foes = battle.sides[1 - side].alive_active()
+        foes = [(1 - side, fslot) for fslot, _ in battle.sides[1 - side].alive_active()] or [(1 - side, 0)]
+        allies = [(side, aslot) for aslot, m in s.alive_active() if m is not mon]
         for mv in mon.moves:
-            if not volatiles.can_choose(mon, mv, moves_data()[mv]) or not volatiles.choice_allows(mon, mv):
+            if not volatiles.can_choose(mon, mv, moves_data()[mv]) or not volatiles.choice_allows(mon, mv) \
+                    or decisions.imprisoned(battle, mon, mv):
                 continue
-            for fslot, _ in foes or [(0, None)]:
+            aims = allies if allies and move_effects(mv).get("aims_at_ally") else foes      # Heal Pulse: my ally (037)
+            for aim in aims:
                 bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
                 pivots = bench if move_effects(mv).get("pivot") and len(bench) > 1 else [None]    # name the replacement
                 for pv in pivots:
-                    out.append(Move(side, slot, mv, (1 - side, fslot), pivot_to=pv))
+                    out.append(Move(side, slot, mv, aim, pivot_to=pv))
                     if mega.can_evolve(battle, mon):
-                        out.append(Move(side, slot, mv, (1 - side, fslot), mega=True, pivot_to=pv))
+                        out.append(Move(side, slot, mv, aim, mega=True, pivot_to=pv))
         for i, m in enumerate(s.team):
             if not m.fainted and i not in s.active and not volatiles.is_trapped(mon, battle):
                 out.append(Switch(side, slot, i))
@@ -101,6 +105,10 @@ def validate(battle, choices):
         if (c.side, c.slot) in seen:
             raise ValueError(f"two choices for side {c.side} slot {c.slot}")
         seen.add((c.side, c.slot))
+        if commander.inside(mon):
+            raise ValueError(f"{mon.species.replace('-', ' ').title()} is inside Dondozo and can't act")
+        if "mustrecharge" in mon.volatiles:
+            raise ValueError(f"{mon.species.replace('-', ' ').title()} must recharge and can't act")
         locked = locked_move(mon)
         if locked and not _releases(c, *locked):
             move_id, target = locked
@@ -204,17 +212,24 @@ def request_replacements_for(battle, si):
     """One side's KO'd actives, replaced by the first living bench mon (or left empty when nobody is left)."""
     s = battle.sides[si]
     told = getattr(battle, "told_sends", None)                  # a real game says who was sent in: {(side, slot): index}
+    waiting = 0                                                 # slots before this one still waiting to hear who came in
     for slot, idx in enumerate(s.active):
         if idx is not None and s.team[idx].fainted:
             bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
-            if bench:
+            if len(bench) <= waiting:
+                bench = []                                      # the ones left are spoken for: the left slots fill first
+            while bench:
                 pick = bench[0]
                 if told is not None:
                     battle.sends = [*getattr(battle, "sends", []), {"side": si, "slot": slot, "options": list(bench)}]
                     if (si, slot) in told and told[(si, slot)] is None:
-                        continue                                      # not said yet: the slot waits
+                        waiting += 1
+                        break                                         # not said yet: the slot waits
                     pick = told.get((si, slot)) if told.get((si, slot)) in bench else pick
                 run_switch(battle, Switch(si, slot, pick))
+                if not s.team[pick].fainted:
+                    break
+                bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]   # fainted to a hazard
             else:
                 s.active[slot] = None
 
@@ -228,9 +243,8 @@ def finish_replacement(battle, side, pick):
         if si == side:
             for choice in pick:
                 run_switch(battle, choice)
-            for slot, idx in enumerate(s.active):                 # a slot with nobody left to fill it
-                if idx is not None and s.team[idx].fainted:
-                    s.active[slot] = None
+            request_replacements_for(battle, si)                  # nobody left to fill a slot, or one fainted to a hazard
+
         else:
             request_replacements_for(battle, si)
     check_winner(battle)
@@ -248,6 +262,9 @@ def play_turn(battle, choices, hold=None):
     queue = order_actions(battle, choices)
     while queue:
         queue = resort(battle, queue, chosen_by)      # Speed is re-read after every action
+        queue = [a for a in queue if not commander.inside(chosen_by[(a.choice.side, a.choice.slot)])]   # gone in: cancelled
+        if not queue:
+            break
         act = queue.pop(0)
         battle.arena["pending"] = sum(1 for a in queue if a.kind != 1)     # actions still to come (a Mega is not one)
         c = act.choice
@@ -270,7 +287,12 @@ def play_turn(battle, choices, hold=None):
             return battle
     battle.arena.pop("pending", None)
     battle.arena.pop("choices", None)
+    hp_before = {m.ref: m.hp for s in battle.sides for _, m in s.alive_active()}
     run_residuals(battle)
+    for s in battle.sides:                            # Emergency Exit after end-of-turn damage (037)
+        for _, m in list(s.alive_active()):
+            if pivot.exits(battle, m, hp_before.get(m.ref, 0)):
+                pivot.emergency_exit(battle, m)
     for side in battle.sides:                         # this turn's failures are the turn before's now (034)
         for m in side.team:
             m.failed_last_turn, m.move_failed = m.move_failed, False

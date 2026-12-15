@@ -140,7 +140,7 @@ class Gate(unittest.TestCase):
 
     def test_unsupported_ability_raises(self):
         with self.assertRaises(Unsupported):
-            game.start([[spec("garchomp", ["dragonclaw"], "emergencyexit")],
+            game.start([[spec("garchomp", ["dragonclaw"], "opportunist")],
                         [spec("incineroar", ["fakeout"], "blaze")]], format="singles")
 
     def test_run_to_end_finishes(self):

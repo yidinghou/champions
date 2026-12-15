@@ -21,6 +21,8 @@ def check(ctx):
         return _stop(ctx, reason)
     if "flinch" in user.volatiles:
         return _stop(ctx, "flinch")
+    if decisions.imprisoned(ctx.battle, user, ctx.move_id):
+        return _stop(ctx, "imprison")                       # a foe's Imprison (037)
     reason = volatiles.before_move(ctx.battle, user, ctx.move_id, ctx.move, confusion=not hindered)
     if reason:
         return _stop(ctx, reason)

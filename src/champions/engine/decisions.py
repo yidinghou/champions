@@ -90,7 +90,7 @@ def absorbed_by(user, move, target):
 
 
 def immunity(user, move, target, effects=None):
-    """Why `target` is immune to this move: "bulletproof", "ungrounded" or "type", else None.
+    """Why `target` is immune to this move: "bulletproof", "telepathy", "ungrounded" or "type", else None.
     A status move is checked only if its effects say the type chart applies to it (Thunder Wave)."""
     if target is user:
         return None
@@ -99,6 +99,8 @@ def immunity(user, move, target, effects=None):
     broken = breaks(user, target)
     if target.ability == "bulletproof" and "bullet" in move["flags"] and not broken:
         return "bulletproof"
+    if target.ability == "telepathy" and target.side == user.side and move["category"] != "Status" and not broken:
+        return "telepathy"                    # Telepathy: an ally's attacks don't touch it (037)
     # Levitate (unless Mold Breaker) and Air Balloon lift; Iron Ball grounds
     if move["type"] == "Ground" and "flying" not in target.types \
             and not is_grounded(target, "noability" if broken else None):
@@ -106,8 +108,52 @@ def immunity(user, move, target, effects=None):
     return "type" if is_immune(move["type"], target.types, ignore_for(user, move, target)) else None
 
 
+def inside_commander(user, move_id, target):
+    """Does a move miss `target` because it is a Tatsugiri inside its Dondozo (036)? Helping Hand gets through
+    (as Showdown has it, though a Tatsugiri inside has nothing to help)."""
+    return target is not user and "commanding" in target.volatiles and move_id != "helpinghand"
+
+
+def hidden(mon):
+    """Is `mon` out of sight on the first turn of a move that hides it (Phantom Force, 037)?"""
+    held = mon.volatiles.get(CHARGING)
+    if not held:
+        return False
+    from .effects_table import move_effects
+    return bool(move_effects(held["move"])["charge"].get("hide"))
+
+
+def out_of_reach(user, move_id, target):
+    """Why a move misses `target` before anything else is checked, or None: a Tatsugiri inside its Dondozo
+    ("commanding", 036), or a Pokémon hidden by Phantom Force ("vanished", 037; No Guard on either side reaches it)."""
+    if inside_commander(user, move_id, target):
+        return "commanding"
+    if target is not user and hidden(target) and "noguard" not in (user.ability, target.ability):
+        return "vanished"
+    return None
+
+
+def smart_partner(battle, user, target):
+    """Dragon Darts (037): the target's partner, whom the second dart hits, or None."""
+    return next((m for _, m in battle.sides[target.side].alive_active() if m is not target and m is not user), None)
+
+
+def imprisoned(battle, mon, move_id):
+    """Imprison (037): a foe on the field that used it knows this move, so `mon` can't use it."""
+    return any("imprison" in f.volatiles and move_id in f.moves for _, f in battle.sides[1 - mon.side].alive_active())
+
+
+def cannot_act(mon):
+    """No choice to make this turn: inside its Dondozo (036), or recharging after Hyper Beam (037)."""
+    return "commanding" in mon.volatiles or "mustrecharge" in mon.volatiles
+
+
 def blocked(user, move, target, effects=None):
-    """Why this move does nothing to `target`, or None. Absorbing comes before immunity, as in the engine's steps."""
+    """Why this move does nothing to `target`, or None. Out of reach first (inside its Dondozo, or vanished), then
+    absorbing, then immunity, as in the engine's steps."""
+    reach = out_of_reach(user, None, target)
+    if reach:
+        return reach
     if absorbed_by(user, move, target):
         return "absorbed"
     return immunity(user, move, target, effects)
@@ -145,20 +191,24 @@ def targets(battle, user, chosen, move):
     ally = [m for _, m in battle.sides[user.side].alive_active() if m is not user]
     if kind in SINGLE_TARGET:
         target = battle.mon(*chosen) if chosen else None
+        if chosen and chosen[0] == user.side and (target is None or target.fainted):
+            return Targets([], None, None)  # a fainted ally isn't retargeted (Heal Pulse, 037)
         if target is None or target.fainted:
             target = foes[0] if foes else None
         if target is None:
             return Targets([], None, None)
         mon, cause = redirected_to(battle, user, move, target)
         return Targets([mon], target if cause else None, cause)
-    if kind == "self" or kind in ("allyTeam", "all", "allySide"):
-        mons = [user]                      # the last three act on the party or the whole field, via their handlers
+    if kind == "self" or kind in ("allyTeam", "all", "allySide", "foeSide"):
+        mons = [user]                      # the others act on the party, a side or the whole field, via their handlers
     elif kind == "allAdjacentFoes":
         mons = foes
     elif kind == "allAdjacent":
         mons = foes + ally
     elif kind == "adjacentAlly":
         mons = ally
+    elif kind == "allies":
+        mons = [user] + ally                # Life Dew (037)
     else:
         raise Unsupported(f"target kind not modeled: {kind}")
     return Targets(mons, None, None)

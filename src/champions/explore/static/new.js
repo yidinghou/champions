@@ -835,10 +835,25 @@ function comesInButtons(o) {
 // The moves it could have used, as [option, its number in the menu], as the field stands after what I've confirmed: a
 // target is a place, so it is named by whoever stands there now, and a place whose Pokémon has fainted is left out
 // while the move has another to go to.
+// How a move aims on the field the confirmed cards left: Grassy Surge before it ends Psychic Terrain, so Expanding Force
+// aims at one foe again; Psychic Surge before it makes it hit both. The menu's labels are from the turn's start.
+const PICKS = ['normal', 'any', 'adjacentFoe', 'adjacentAllyOrSelf'], SPREAD_FOES = ['allAdjacentFoes', 'randomNormal'];
+function aimedNow(field, o, x) {
+  const kind = field && ((field.kinds || {})[keyOf(o)] || {})[x.choice.move];
+  if (!kind || !x.choice.target) return x;
+  const picked = !!x.view.target_species, spread = x.view.target === 'both foes';
+  if (PICKS.includes(kind) && spread) {
+    const m = monAt(field, x.choice.target);
+    return m ? {...x, view: {...x.view, target: m.name, target_side: x.choice.target[0], target_species: m.species}} : x;
+  }
+  if (SPREAD_FOES.includes(kind) && picked && x.choice.target[0] !== o[0])
+    return {...x, view: {...x.view, target: 'both foes', target_side: 1 - o[0], target_species: null}};
+  return x;
+}
 function usable(o) {
   const menu = menuOf(o), mega = !!G.rec.mega[keyOf(o)], matching = menu.some(x => !!x.choice.mega === mega);
   const field = stateAfter(G.rec.done), picks = x => !!(x.choice.target && x.view.target_species);
-  const opts = menu.map((x, k) => [x, k]).filter(([x]) => x.view.move && (!matching || !!x.choice.mega === mega));
+  const opts = menu.map((x, k) => [aimedNow(field, o, x), k]).filter(([x]) => x.view.move && (!matching || !!x.choice.mega === mega));
   const up = x => !field || !picks(x) || !downed(field, x.choice.target);
   const alive = new Set(opts.filter(([x]) => up(x)).map(([x]) => x.choice.move));
   return opts.filter(([x]) => up(x) || !alive.has(x.choice.move)).map(([x, k]) => {
@@ -1048,6 +1063,7 @@ async function closedUse(move) {
     if (!sh.seen.moves.includes(move)) {
       const out = await closedSeen({species: actorOf(o).species, move});
       if (!out.playable) { G.error = `The engine can't play that move yet. It's on the sheet now: pick what it should play as.`; render(); return; }
+      if (r.done) await recExpect();             // the cards so far say how it aims now (Grassy Surge before Expanding Force)
     }
     const opts = usable(o).filter(([x]) => x.choice.move === move);
     if (!opts.length) { G.error = 'That move is not open to it now.'; render(); return; }
@@ -1463,7 +1479,7 @@ const act = {
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i); render(); },
   reccomer: d => recAct('reccomer', d), recmega: d => recAct('recmega', d), recstage: d => recAct('recstage', d), rectab: d => recAct('rectab', d), recconfirm: d => recAct('recconfirm', d), leadback: () => leadBack(), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: reopen, redono() { G.redo = null; render(); }, endgame() { G.ending = true; G.error = ''; render(); }, endno() { G.ending = false; render(); },
   endwith: ({w}) => finish({winner: w === '' ? null : +w}), resume: () => finish({resume: true}), recswap: d => recAct('recswap', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
-  recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), sendin: ({q, i}) => sendIn(+q, +i),
+  recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), rechits: d => recAct('rechits', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), sendin: ({q, i}) => sendIn(+q, +i),
   recreveal: d => recAct('recreveal', d), recdone: recDone, recnext: d => recAct('recnext', d), recopen: d => recAct('recopen', d), recredo: d => recAct('recredo', d),
   recsel: d => recAct('recsel', d), recable: d => recAct('recable', d), recuse: d => recAct('recuse', d), recstatus: d => recAct('recstatus', d), recconfused: d => recAct('recconfused', d), recitem: d => recAct('recitem', d), recboost: d => recAct('recboost', d), mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
   mega({s}) { G.mega[+s] = !G.mega[+s]; render(); },

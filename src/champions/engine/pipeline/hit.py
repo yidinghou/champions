@@ -16,7 +16,12 @@ CRIT_PCT = (100 / 24, 12.5, 50, 100)
 
 
 def hit_count(ctx):
-    """Fixed count, or the 2-5 spread: 2 and 3 at 35% each, 4 and 5 at 15% each."""
+    """Fixed count, or the 2-5 spread: 2 and 3 at 35% each, 4 and 5 at 15% each. Dragon Darts at two foes hits each
+    once; Beat Up hits once per party member that joins in (037)."""
+    if ctx.smart:
+        return 1
+    if ctx.effects.get("beat_up"):
+        return len(ctx.hitters)
     mh = ctx.move["multihit"]
     if mh is None:
         if (ctx.user.ability == "parentalbond" and ctx.move["category"] != "Status" and ctx.move["base_power"]
@@ -30,6 +35,17 @@ def hit_count(ctx):
         return 5
     r = ctx.battle.rng.randint(1, 100, "hit_count")
     return 2 if r <= 35 else 3 if r <= 70 else 4 if r <= 85 else 5
+
+
+def beat_up_hitters(battle, user):
+    """Beat Up: the user, then every other party member still standing with no status, in team order."""
+    return [m for m in battle.sides[user.side].team if m is user or (not m.fainted and not m.status)]
+
+
+def beat_up_power(mon):
+    """One Beat Up hit: 5 + the hitter's base Attack / 10."""
+    from ..teams import _species
+    return 5 + _species()[mon.species]["stats"]["attack"] // 10
 
 
 def crit_pct(ctx):
@@ -66,6 +82,8 @@ def run(ctx):
     spread = ctx.move["target"] in SPREAD and len(ctx.targets) > 1   # only if 2+ are actually hit
     ctx.spread = spread                                # roll_damage reads it
     seen = getattr(b, "hit_seen", None)                # an observer told of each hit before it lands (028)
+    if ctx.effects.get("beat_up"):
+        ctx.hitters = beat_up_hitters(b, user)
     for target in list(ctx.targets):
         total, hits, dealt = 0, 0, 0
         b.rng.aim(user, target)
@@ -80,8 +98,12 @@ def run(ctx):
             hits += 1
             if ctx.effects.get("rising_power"):
                 ctx.move = {**ctx.move, "base_power": base * hits}      # Triple Axel: 20, 40, 60
+            if ctx.effects.get("beat_up"):
+                ctx.move = {**ctx.move, "base_power": beat_up_power(ctx.hitters[hits - 1])}
             b.log_event("hit", mon=target.ref, move=ctx.move_id, n=hits, spread=spread)
-            if damaging:
+            if damaging and ctx.move.get("half_hp"):
+                dmg = roll_damage(ctx, target, False, 100)       # Super Fang: no crit, no roll (037)
+            elif damaging:
                 no_crit = target.ability in ("shellarmor", "battlearmor") and not breaks(user, target)
                 crit = not no_crit and b.rng.chance(crit_pct(ctx), "crit")
                 if crit:
@@ -94,6 +116,7 @@ def run(ctx):
                 if dmg and items.can_eat(b, target) and berry_halves(target.item, ctx.move["type"],
                                         move_effectiveness(ctx.move, target.types, ignore)):
                     items.consume(b, target, cause="weaken", move=ctx.move_id)   # the calc already halved this hit
+            if damaging:
                 if behind(ctx, target):                  # the Substitute takes the hit; nothing reaches the mon
                     sub_state = target.volatiles["substitute"]
                     taken = min(dmg, sub_state["hp"])
@@ -133,7 +156,9 @@ def run(ctx):
                 fire(b, "on_user_hit", ctx, [f"item:{user.item}"])
             if target.fainted:
                 break
-        if ctx.effects.get("rising_power"):
+        if ctx.effects.get("rising_power") or ctx.effects.get("beat_up"):
             ctx.move = {**ctx.move, "base_power": base}
+        if damaging and hits and target is not user:
+            target.times_attacked += hits               # Rage Fist counts every hit, a Substitute's too (037)
         ctx.damage[target.ref] = total
         ctx.hit_count[target.ref] = hits

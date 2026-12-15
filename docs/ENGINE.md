@@ -265,10 +265,31 @@ healing), Last Respects (+50 power per fainted ally), Flame Body (30% burn on co
 Tail (stops priority moves at its side). The numbers are the main games' gen 9, not checked in Champions. Tests:
 `tests/test_tournament_teams.py`.
 
+Spec 036 added Commander and Order Up (`commander.py`, decision 059): a Tatsugiri beside a Dondozo goes in on the
+first update after both are out (`commanding`, `commanded`; Dondozo +2 to five stats), has no choice while inside,
+and every move aimed at it misses (the `commanding` move stage). Neither can switch or be forced out. Order Up raises
+Attack, Defense or Speed by the inside Tatsugiri's form. Showdown's rules. Tests: `tests/test_commander.py`.
+
+Spec 037 added the M-D moves and abilities left (decision 060). Most are handlers in `handlers/backlog.py`. Hyper Beam
+leaves the user with no choice the next turn (`mustrecharge`; `decisions.cannot_act`). Phantom Force hides on its
+charge turn (`charge.hide`), and the first move stage is now "out of reach" (`decisions.out_of_reach`: commanding or
+vanished). Rage Fist reads each Pokémon's `times_attacked`, kept on switching. Dragon Darts splits its hits over both
+foes (`ctx.smart`), and Beat Up hits once per healthy party member (`ctx.hitters`). Perish Song counts down at the end
+of the turn (`turn.perish_count`). Imprison filters choices and stops moves at the can-move stage. Emergency Exit
+switches out after a hit or end-of-turn damage (`pivot.exits`). Moody acts at the end of each turn. Life Dew's target
+kind is `allies`, and Heal Pulse is offered at the ally (`aims_at_ally`). Tests: `tests/test_backlog_moves.py`.
+
+Spec 038 added entry hazards (`hazards.py`, decision 061). Stealth Rock, Spikes and Toxic Spikes are layers in
+`side.conditions` (they don't count down), laid by a `hazard` effect with the new `foeSide` target kind (the user is
+the only target, so Protect doesn't stop it; Magic Bounce sends it back). `send_in` runs `hazards.on_entry` before the
+ability, which doesn't start if the hazard knocked the Pokémon out; a replacement that faints that way is replaced
+again. Toxic Debris lays Toxic Spikes from `on_damaging_hit`; Mortal Spin clears the user's side after all hits.
+Tests: `tests/test_hazards.py`.
+
 ## Deferred
 
 volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,
-counters on switch, Corrosion, Substitute interaction), Cloud Nine and Air Lock, Hydration, Dry Skin, Forecast, Dig, Fly, Dive, Bounce and Phantom Force (they hide while charging), the other terrain moves (Terrain Pulse,
-Rising Voltage, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, hazards, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
+counters on switch, Corrosion, Substitute interaction), Cloud Nine and Air Lock, Hydration, Dry Skin, Forecast, Dig, Fly, Dive and Bounce (they hide while charging), the other terrain moves (Terrain Pulse,
+Rising Voltage, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, Sticky Web, Rapid Spin, Defog, Court Change, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
 accuracy, real residual effects, `verify` stubs that need a
 source check. Each `TODO(...)` comment in `src/` names the mechanic it belongs to.

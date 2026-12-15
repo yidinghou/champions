@@ -13,6 +13,7 @@ Numbers and rules are Showdown's gen 9; Champions may differ.
 from __future__ import annotations
 
 from .actions import Switch
+from .commander import held
 from .items import switch_candidates
 
 BATON_VOLATILES = ("confusion", "leechseed", "substitute")
@@ -30,7 +31,7 @@ def pivot(ctx):
     """The user switches out after its move (U-turn and friends)."""
     from .game import run_switch
     b, user = ctx.battle, ctx.user
-    if user.fainted or ctx.failed or not on_field(b, user):
+    if user.fainted or ctx.failed or not on_field(b, user) or held(user):
         return
     bench = switch_candidates(b, user)
     if not bench:
@@ -51,9 +52,39 @@ def force_out(ctx):
     from .game import run_switch
     b = ctx.battle
     for t in list(ctx.targets):
-        if t is ctx.user or t.fainted or not on_field(b, t):
+        if t is ctx.user or t.fainted or not on_field(b, t) or held(t):
             continue
         bench = switch_candidates(b, t)
         if bench:
             to = b.rng.send(t, bench, b.rng.choice(bench, "forceswitch"))
             run_switch(b, Switch(t.side, _slot(b, t), to), cause=ctx.move_id)
+
+
+def exits(battle, mon, hp_before):
+    """Emergency Exit (037): `mon` went from above half HP to half or less and can leave: it holds the ability, still
+    stands on the field, isn't held in by Commander, and has someone to send in."""
+    return (mon.ability == "emergencyexit" and not mon.fainted and on_field(battle, mon) and not held(mon)
+            and mon.hp * 2 <= mon.max_hp < hp_before * 2 and bool(switch_candidates(battle, mon)))
+
+
+def emergency_exit(battle, mon, cause="emergencyexit"):
+    """It switches out at once, for the first on the bench (the engine doesn't ask who)."""
+    from .game import run_switch
+    battle.log_event("ability", mon=mon.ref, ability="emergencyexit")
+    bench = switch_candidates(battle, mon)
+    to = battle.rng.send(mon, bench, bench[0])
+    run_switch(battle, Switch(mon.side, _slot(battle, mon), to), cause=cause)
+
+
+def emergency_exit_after_move(ctx):
+    """After a move, its last target that Emergency Exit sends out goes (as Showdown's switch flags leave it). Not
+    after a Sheer Force move with its effects traded away. Returns True if one went, which calls off the user's pivot."""
+    b = ctx.battle
+    if ctx.move.get("sheer"):
+        return False
+    going = [t for t in ctx.targets if t is not ctx.user and ctx.damage.get(t.ref)
+             and exits(b, t, t.hp + ctx.damage[t.ref])]
+    if not going:
+        return False
+    emergency_exit(b, going[-1])
+    return True

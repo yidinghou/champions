@@ -103,6 +103,8 @@ def blocks_volatile(battle, mon, name):
         return "misty_terrain"
     if t == "electric" and name == "yawn" and is_grounded(mon):
         return "electric_terrain"
+    if name == "yawn" and mon.ability == "leafguard" and weather_for(battle, mon) == "sun":
+        return "leafguard"                                    # Leaf Guard: no Yawn in sun (037)
     return None
 
 
@@ -134,7 +136,8 @@ def marked(move, effects):
     and `ignore_stages` (Darkest Lariat ignores the target's Defense and evasion stages)."""
     weak = effects.get("charge", {}).get("weak_in")
     out = {**move, "weak_in": weak} if weak else move
-    marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry") if effects.get(k)}
+    marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry", "half_hp",
+                               "foul_play") if effects.get(k)}
     if effects.get("attack_stat"):
         marks["atk_stat"] = effects["attack_stat"]
     if effects.get("defense_stat"):
@@ -143,6 +146,8 @@ def marked(move, effects):
         marks["target_power"] = effects["power"]
     if marks.get("weight_power") or marks.get("target_power"):
         marks["base_power"] = 20                       # a placeholder: the real power comes with the target (`against`)
+    if marks.get("half_hp") or effects.get("beat_up"):
+        marks["base_power"] = 1                        # damaging, with the damage or power set later (037)
     return {**out, **marks} if marks else out
 
 
@@ -170,6 +175,8 @@ def _user_power(battle, move, rule, user):
     if rule == "last_respects":
         fainted = sum(1 for m in battle.sides[user.side].team if m.fainted)
         return {**move, "base_power": 50 + 50 * fainted}
+    if rule == "rage_fist":
+        return {**move, "base_power": min(350, 50 + 50 * user.times_attacked)}      # 037
     if rule == "rising_voltage" and terrain(battle) == "electric":
         return {**move, "rising": True}
     return move
@@ -211,6 +218,8 @@ def adjust_move(battle, move, effects, user=None):
         move = _user_power(battle, move, effects.get("power"), user)
         if effects.get("failed_power") and user.failed_last_turn:
             move = {**move, "base_power": move["base_power"] * 2}      # Stomping Tantrum after a failed move (034)
+        if user.ability == "analytic" and moves_last(battle, user):
+            move = {**move, "analytic": True}                          # x1.3 power when nobody moves after it (037)
     if effects.get("terrain_spread") and user is not None and terrain(battle) == effects["terrain_spread"] \
             and is_grounded(user):
         move = {**move, "target": "allAdjacentFoes", "bp_mod": 6144}     # Expanding Force: both foes, x1.5
@@ -220,6 +229,15 @@ def adjust_move(battle, move, effects, user=None):
     if user is not None and user.ability in ATE_TYPE and move["type"] == "Normal" and move["base_power"]:
         return {**move, "type": ATE_TYPE[user.ability], "ate": True}
     return move
+
+
+def moves_last(battle, user):
+    """Analytic: no other Pokémon on the field still has a move to use this turn."""
+    choices, moved = battle.arena.get("choices"), battle.arena.get("moved", ())
+    if choices is None or "pending" not in battle.arena:
+        return False                                          # outside a turn's actions
+    return not any((m.side, m.idx) in choices and m.ref not in moved
+                   for s in battle.sides for _, m in s.alive_active() if m is not user)
 
 
 def accuracy_override(battle, effects, user=None):

@@ -19,6 +19,9 @@ LAB = "https://championslab.xyz/sprites/{}.png"
 OUT = common.SOURCES / "icons"
 DELAY = 0.5
 DATA = Path(__file__).resolve().parent.parent / "data" / "champions.json"
+# forms Pikalytics spells its own way
+ALIASES = {"indeedee-female": "indeedee_f", "toxtricity-low-key": "toxtricity_lowkey",
+           "maushold-family-of-three": "maushold_three"}
 
 
 def pika_names(name):
@@ -26,6 +29,7 @@ def pika_names(name):
     'charizard-mega-x' -> 'charizard_megax'; 'farfetchd-galar' -> 'farfetchd_galar'."""
     base = name.replace("-mega-", "_mega").replace("-", "_")
     out = [base, name.replace("-", "_"), re.sub(r"_mega([xyz])$", r"_mega_\1", base)]
+    out += [n for n in (ALIASES.get(name),) if n]
     return list(dict.fromkeys(out))
 
 

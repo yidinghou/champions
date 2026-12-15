@@ -273,8 +273,8 @@ class SkyAttackAndEncore(unittest.TestCase):
 
 
 class Unsupported(unittest.TestCase):
-    def test_the_five_that_hide_stay_unmodeled(self):
-        for move in ("dig", "fly", "dive", "bounce", "phantomforce"):
+    def test_the_four_that_hide_stay_unmodeled(self):
+        for move in ("dig", "fly", "dive", "bounce"):              # Phantom Force is modeled (037)
             self.assertFalse(is_supported_move(move), move)
         with self.assertRaisesRegex(ValueError, "move not modeled: dig"):
             start([mon("garchomp", "sandveil", "dig")], [snorlax()])

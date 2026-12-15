@@ -255,8 +255,8 @@ class Meta(unittest.TestCase):
         user = b.sides[0].team[0]
         self.assertEqual(user.stages["atk"], 0)         # the foe's last Pokemon: the game is over, no boost
 
-    def test_commander_is_refused_only_beside_dondozo(self):
+    def test_commander_plays_alone_and_beside_dondozo(self):            # refused beside Dondozo until 036
         tatsugiri = mon("tatsugiri-curly", "commander", "protect")
-        start(tatsugiri, mon("garchomp", "sandveil", "protect"))
-        with self.assertRaises(Unsupported):
-            game.start([[tatsugiri, mon("dondozo", "unaware", "protect")], [mon("garchomp", "sandveil", "protect")]], 1)
+        self.assertNotIn("commanding", start(tatsugiri, mon("garchomp", "sandveil", "protect")).sides[0].team[0].volatiles)
+        b = game.start([[tatsugiri, mon("dondozo", "unaware", "protect")], [mon("garchomp", "sandveil", "protect")]], 1)
+        self.assertIn("commanding", b.sides[0].team[0].volatiles)

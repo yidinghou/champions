@@ -212,8 +212,24 @@ class TellingRng(Rng):
 
     def __init__(self, told=None):
         super().__init__(0)
-        self.told = dict(told or {})
+        self.told = self.expand_hits(told or {})
         self.draws, self._seen = [], {}
+
+    @staticmethod
+    def expand_hits(told):
+        """A move that rolls to hit before each hit (Population Bomb, Triple Axel) is told as one count: `hits:MOVE|user|
+        target|n` = k, where n - 1 is its first roll at that target. The first k rolls land and the next one misses (k = 0:
+        it missed); this overrides each roll told on its own."""
+        out = dict(told)
+        for key, k in told.items():
+            if not key.startswith("hits:"):
+                continue
+            label, user, target, n = key.split("|")
+            acc, n, k = "accuracy:" + label[len("hits:"):], int(n) - 1, max(0, int(k))
+            for j in range(k):
+                out[f"{acc}|{user}|{target}|{n + j}"] = True
+            out[f"{acc}|{user}|{target}|{n + k}"] = False
+        return out
 
     def clone(self):
         c = super().clone()

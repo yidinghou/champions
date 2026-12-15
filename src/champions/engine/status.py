@@ -40,8 +40,9 @@ def try_set_status(battle, target, status, user=None, move_id=None, announce=Tru
         if announce:
             battle.log_event("fail", mon=target.ref, move=move_id, reason="already_status")
         return False
-    immune_to = {"thermalexchange": ("brn",), "waterveil": ("brn",), "immunity": ("psn", "tox")}
-    if status in immune_to.get(target.ability, ()):
+    immune_to = {"thermalexchange": ("brn",), "waterveil": ("brn",), "immunity": ("psn", "tox"), "magmaarmor": ("frz",)}
+    leaf_guard = target.ability == "leafguard" and arena.weather_for(battle, target) == "sun"      # 037
+    if status in immune_to.get(target.ability, ()) or leaf_guard:
         if announce:
             battle.log_event("immune", mon=target.ref, move=move_id, ability=target.ability)
         return False
@@ -67,7 +68,19 @@ def try_set_status(battle, target, status, user=None, move_id=None, announce=Tru
     if status == "slp":
         turns = SLEEP_SHORT if battle.rng.chance(SLEEP_SHORT_PCT, "sleep_turns") else SLEEP_LONG
     target.set_status(status, turns)
+    if target.ability == "synchronize" and user is not None and user is not target and status in SYNCHRONIZED \
+            and not cause_hides(move_id):
+        battle.log_event("ability", mon=target.ref, ability="synchronize")
+        try_set_status(battle, user, status, target, "synchronize", announce=False)    # 037: given back
     return True
+
+
+SYNCHRONIZED = ("brn", "par", "psn", "tox")             # Synchronize passes these back, not sleep or freeze
+
+
+def cause_hides(move_id):
+    """A status that Synchronize doesn't pass back: one it gave itself, or Toxic Spikes' (038)."""
+    return move_id in ("synchronize", "toxicspikes")
 
 
 def veiled(battle, mon):

@@ -18,6 +18,7 @@ PREPARE_LINES = {
     "solarbeam": "absorbed light!",
     "solarblade": "absorbed light!",
     "skyattack": "became cloaked in a harsh light!",
+    "phantomforce": "vanished instantly!",
 }
 
 

@@ -24,7 +24,7 @@ BREAKABLE = frozenset({            # defender abilities a Mold Breaker user's mo
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "mirrorarmor", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive", "flashfire",
     "unaware", "immunity", "waterveil", "sturdy", "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
-    "battlearmor"})
+    "battlearmor", "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor"})
 
 
 def breaks(user, target):
@@ -46,6 +46,8 @@ def base_power_mod(attacker, move, fairy_aura=False):
         mod = chain(mod, 5325)
     if ab == "firemane" and move["type"] == "Fire":
         mod = chain(mod, 6144)
+    if ab == "analytic" and move.get("analytic"):
+        mod = chain(mod, 5325)                   # moving last (037)
     if fairy_aura and move["type"] == "Fairy":
         mod = chain(mod, 5448)                   # x1.33 for every Fairy move on the field
     if ab == "toxicboost" and attacker.status in ("psn", "tox") and move["category"] == "Physical":

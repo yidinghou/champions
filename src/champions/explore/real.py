@@ -11,6 +11,7 @@ from ..engine import arena, labels
 from ..engine import told as told_marks
 from ..engine.actions import Move, Switch, from_dict
 from ..engine.effects_table import move_effects
+from ..engine.errors import Unsupported
 from ..engine.replay import restore
 from ..engine.rng import TellingRng
 from ..engine.teams import moves_data
@@ -233,6 +234,31 @@ def _switches(move):
     return bool(effects.get("pivot") or effects.get("force_switch"))
 
 
+def _hit_counts(card, draws, rng):
+    """A move that rolls to hit before each hit (Population Bomb) asks once how many times it hit each target, 0 for a
+    miss, instead of a Hit? for every hit: its accuracy rolls on a target become one `hits` draw where the first was."""
+    move = next((m for kind, _, m in card["marks"] if kind == "move"), None)
+    if not move or not move_effects(move).get("multi_accuracy"):
+        return draws
+    label, out, counts = f"accuracy:{move}", [], {}
+    for d in draws:
+        if d["kind"] != "chance" or d["key"].split("|")[0] != label:
+            out.append(d)
+        elif d["target"] in counts:                       # a later hit's roll: the hits so far go on while they land
+            c = counts[d["target"]]
+            c["value"] += c["_on"] and bool(d["value"])
+            c["_on"] = c["_on"] and bool(d["value"])
+        else:
+            key = f"hits:{move}|{d['user']}|{d['target']}|{int(d['key'].rsplit('|', 1)[1]) + 1}"
+            counts[d["target"]] = c = {"key": key, "user": d["user"], "target": d["target"], "kind": "hits", "text": "Hits",
+                                       "value": int(bool(d["value"])), "min": 0, "max": moves_data()[move]["multihit"],
+                                       "told": key in rng.told, "_on": bool(d["value"])}
+            out.append(c)
+    for c in counts.values():
+        del c["_on"]
+    return out
+
+
 def _after(card, draw):
     """A die that belongs with an action's after effects says what it does (`after`) and to whom (`on`)."""
     base = draw["key"].split("|")[0].split(":")[0]
@@ -261,6 +287,25 @@ def starts_charge(battle, choice):
 def releases(battle, side):
     """[(slot, mon)] of `side` releasing a charge this turn."""
     return [(slot, m) for slot, m in battle.sides[side].alive_active() if "charging" in m.volatiles]
+
+
+def _spreads_in_terrain(move_id):
+    try:
+        return bool(move_effects(move_id).get("terrain_spread"))
+    except Unsupported:
+        return False
+
+
+def _every_aim(battle, side, options):
+    """The options, with a move that spreads only in a terrain (Expanding Force) offered at each foe too: an earlier
+    action can end that terrain, and then it hits the one it was aimed at. The page shows them as one while it spreads."""
+    out = []
+    for c in options:
+        out.append(c)
+        if isinstance(c, Move) and c.target and _spreads_in_terrain(c.move):
+            out += [replace(c, target=(1 - side, fslot)) for fslot, _ in battle.sides[1 - side].alive_active()
+                    if fslot != c.target[1]]
+    return out
 
 
 class RealMixin:
@@ -334,7 +379,7 @@ class RealMixin:
         menu = {}
         for slot, options in sorted(slot_choices(battle, side).items()):
             seen, out = set(), []
-            for c in options:
+            for c in _every_aim(battle, side, options):
                 if starts_charge(battle, c):                    # nobody sees where it is aimed: one option, with no target
                     key = ("charge", c.move, c.mega)
                     if key not in seen:
@@ -382,6 +427,7 @@ class RealMixin:
         for side in (0, 1):
             for slot, options in sorted(slot_choices(battle, side).items()):
                 key = f"{side},{slot}"
+                options = _every_aim(battle, side, options)
                 if key not in said:
                     stand = _stand_in(battle, options)
                     if mega.get(key) and isinstance(stand, Move):          # it evolved before anyone moved, said or not
@@ -498,11 +544,11 @@ class RealMixin:
                          "was": {k: was[k] for k in CARD_FIELDS},
                          "engine": {k: engine[k] for k in CARD_FIELDS}})
         _can(card, mons)
-        draws = [self._comers(card, d) if d["kind"] == "switch" else _after(card, d) for d in draws]
+        draws = [self._comers(card, d) if d["kind"] == "switch" else _after(card, d) for d in _hit_counts(card, draws, rng)]
         lines = [in_percent(line) for line in card["lines"]]
         for name in hidden:
             lines = [line.replace(name, "?") for line in lines]
-        return {"key": card["key"], "draws": draws, "lines": lines, "upto": card["upto"], "confused": labels.EFFECT_NAMES["confusion"],
+        return {"key": card["key"], "draws": draws, "lines": lines, "upto": card["upto"], "kinds": card["kinds"], "confused": labels.EFFECT_NAMES["confusion"],
                 "mons": sorted(mons, key=lambda m: (m["side"], m["slot"]))}
 
     def _comers(self, card, draw):

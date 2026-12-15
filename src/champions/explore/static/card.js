@@ -88,7 +88,7 @@ export function results(rec, card) {
 // What a pane holds once filled in, in a few words, for the checklist beside the card.
 export function summary(rec, card, pane) {
   if (pane === 'before') return byTarget(card).map(([m, ds]) => {
-    const said = ds.map(([d]) => (baseOf(d) === 'accuracy' ? (d.value ? 'hit' : 'missed') : `${drawLabel(d)}: ${drawValue(d)}`));
+    const said = ds.map(([d]) => (baseOf(d) === 'accuracy' ? (d.value ? 'hit' : 'missed') : d.kind === 'hits' && !d.value ? 'missed' : `${drawLabel(d)}: ${drawValue(d)}`));
     return m ? `${m.name} ${said.join(', ')}` : said.join(' · ');
   }).join(' · ');
   if (pane === 'damage') return hurt(card).map(m => {
@@ -119,11 +119,18 @@ const toggle = (act, data, on, mark, key, text) => `<button class="tog side${dat
 function beforeHtml(card) {                     // a row per Pokémon: Heat Wave asks "Hit?" of each target on its own
   return byTarget(card).map(([m, ds]) => {
     const marks = ds.map(([d, i]) => {
+      if (d.kind === 'hits') return hitsRow(d, m, i);
       const text = m ? drawLabel(d) : d.text, pct = d.kind === 'chance' && d.pct ? ` <i class="dpct">${Math.round(d.pct)}%</i>` : '';
       return toggle('recflip', {key: d.key, side: m ? m.side : ''}, d.kind === 'chance' && d.value, d.told ? 'said' : '', i + 1, `${esc(text)}${pct}: <b>${esc(String(drawValue(d)))}</b>`);
     }).join('');
     return m ? `<div class="bgroup side${m.side}">${face(m)}<div class="marks">${marks}</div></div>` : `<div class="marks">${marks}</div>`;
   }).join('');
+}
+// How many times it hit, as one row of numbers (Population Bomb: 1 to 10); its key cycles through them too.
+function hitsRow(d, m, i) {
+  const lo = d.min ?? 2, hi = d.max ?? 5, side = m ? m.side : '', nums = [];
+  for (let n = lo; n <= hi; n++) nums.push(`<button class="tog num side${side} ${d.value === n ? 'on' : ''} ${d.told ? 'said' : ''}" data-act="rechits" data-key="${esc(d.key)}" data-n="${n}">${n}</button>`);
+  return `<span class="hitsrow"><kbd>${i + 1}</kbd>${esc(drawLabel(d))}: ${nums.join('')}</span>`;
 }
 function hpRow(rec, card, m, on) {
   const v = view(rec, card, m), said = 'hp' in v.said ? 'said' : '';
@@ -172,7 +179,7 @@ export function cardHtml(rec, card, title, bare = false) {        // bare: the c
 
 function flip(rec, d) {
   if (d.kind === 'chance') d.value = !d.value;
-  else if (d.kind === 'hits') d.value = d.value >= 5 ? 2 : d.value + 1;
+  else if (d.kind === 'hits') d.value = d.value >= (d.max ?? 5) ? (d.min ?? 2) : d.value + 1;
   else d.value = d.options[(d.options.findIndex(o => o.slot === d.value) + 1) % d.options.length].slot;
   rec.told[d.key] = d.value; d.told = true;
 }
@@ -189,6 +196,7 @@ function switchEffect(rec, card, e) {
 // A click on the card. Returns true when what I said changed.
 export function edit(rec, card, name, d) {
   if (name === 'recflip') { flip(rec, card.draws.find(x => x.key === d.key)); return true; }
+  if (name === 'rechits') { const x = card.draws.find(y => y.key === d.key); x.value = +d.n; rec.told[x.key] = x.value; x.told = true; return true; }
   if (name === 'receffect') { switchEffect(rec, card, effects(card)[+d.i]); return true; }
   const m = card.mons.find(x => x.ref === d.ref);
   if (!m) return false;

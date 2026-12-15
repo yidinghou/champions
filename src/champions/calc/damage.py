@@ -36,6 +36,9 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     bp = move["base_power"]
     if not bp or move["category"] == "Status":
         return 0
+    if move.get("half_hp"):                    # Super Fang: half the target's HP, nothing else counts (037)
+        immune = move_effectiveness(move, defender.types, ignore_immunity_to) == 0
+        return 0 if immune else max(1, defender.hp // 2)
     held = attacker is not defender        # confusion's self-hit ignores items, terrain and weather
     if abilities.breaks(attacker, defender):           # Mold Breaker: the defender's ability does nothing here
         defender = SimpleNamespace(**{**defender.__dict__, "ability": "noability"})
@@ -54,6 +57,9 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     a_key, d_key = ("spa", "spd") if special else ("atk", "def")
     a_key, d_key = move.get("atk_stat", a_key), move.get("def_stat", d_key)      # Body Press, Psyshock
     a_stage, d_stage = attacker.stages[a_key], defender.stages[d_key]
+    a_base = attacker.stats[a_key]
+    if move.get("foul_play"):                  # Foul Play: the target's Attack, with its stages (037)
+        a_base, a_stage = defender.stats["atk"], defender.stages["atk"]
     if held and defender.ability == "unaware":
         a_stage = 0
     if held and attacker.ability == "unaware":
@@ -63,7 +69,7 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     if move.get("ignore_stages"):
         d_stage = 0                          # Darkest Lariat: the target's defending stat is taken at stage 0
     own_attack = held and "atk_stat" not in move           # Body Press: nothing that raises Attack applies to it
-    a = _stat(attacker.stats[a_key], a_stage) * (items.attack_stat_mod(attacker) if own_attack else 1)
+    a = _stat(a_base, a_stage) * (items.attack_stat_mod(attacker) if own_attack else 1)
     if own_attack:
         a = abilities.attack_stat(a, attacker, defender, move, weather)
     d = _stat(defender.stats[d_key], d_stage)
@@ -72,6 +78,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
             a = modify(a, 6144)
         if defender.item == "assaultvest" and d_key == "spd":
             d = modify(d, 6144)
+        if defender.ability == "marvelscale" and defender.status and d_key == "def":
+            d = modify(d, 6144)                # Marvel Scale: x1.5 Defense with a status (037)
 
     if weather == "sand" and d_key == "spd" and "rock" in defender.types:
         d = d * 3 // 2                       # Sand: Rock-types get 1.5x Sp. Def

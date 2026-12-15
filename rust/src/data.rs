@@ -66,17 +66,21 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 50] = [
+const EFFECT_KEYS: [&str; 65] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
     "volatile", "weather", "weather_accuracy", "weather_ball", "weather_heal", "weight_power", "yawn", "knock_off",
     "thaws", "heal", "power", "defense_stat", "attack_stat", "freeze_dry", "terrain_priority", "helping_hand", "needs_attack",
-    "haze", "breaks_protect", "failed_power", "multi_accuracy", "rising_power",
+    "haze", "breaks_protect", "failed_power", "multi_accuracy", "rising_power", "order_up",
+    "half_hp", "clear_terrain", "foul_play", "strength_sap", "heal_pulse", "aims_at_ally",
+    "recharge", "beat_up", "imprison", "perish_song", "smart_target", "skill_swap",
+    "hazard", "mortal_spin",
 ];
 
-const TARGET_KINDS: [&str; 9] =
-    ["normal", "any", "self", "all", "allyTeam", "allySide", "allAdjacentFoes", "allAdjacent", "adjacentAlly"];
+const TARGET_KINDS: [&str; 11] = [
+    "normal", "any", "self", "all", "allyTeam", "allySide", "allAdjacentFoes", "allAdjacent", "adjacentAlly", "allies", "foeSide",
+];
 
 #[derive(Clone)]
 pub struct Secondary {
@@ -95,6 +99,8 @@ pub struct Charge {
     pub boost: Vec<(usize, i64)>,
     pub skip: Option<Id>,
     pub weak_in: Vec<Id>,
+    /// out of reach until it hits (Phantom Force, 037)
+    pub hide: bool,
 }
 
 #[derive(Clone, Default)]
@@ -121,6 +127,9 @@ pub struct Effects {
     /// weather -> percent, or none for "never misses"
     pub weather_accuracy: Vec<(Id, Option<i64>)>,
     pub side_condition: Option<Id>,
+    /// Stealth Rock, Spikes or Toxic Spikes, laid on the foes' side (038)
+    pub hazard: Option<Id>,
+    pub mortal_spin: bool,
     pub break_screens: bool,
     pub redirect: Option<Id>,
     /// "plain", "baton" or "shed"
@@ -134,6 +143,8 @@ pub struct Effects {
     pub failed_power: bool,
     pub multi_accuracy: bool,
     pub rising_power: bool,
+    /// Order Up (036)
+    pub order_up: bool,
     pub terrain_spread: Option<Id>,
     pub trick: bool,
     /// a damaging hit thaws its target, whatever its type
@@ -352,7 +363,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
             "thaws" => e.thaws = true,
             "heal" => e.heal = Some(pair(value)?),
             "power" => {
-                let rules = ["user_hp", "facade", "acrobatics", "last_respects", "weight_ratio", "target_hp", "rising_voltage"];
+                let rules = ["user_hp", "facade", "acrobatics", "last_respects", "weight_ratio", "target_hp", "rising_voltage", "rage_fist"];
                 e.power = Some(known("power", text(value)?, &rules)?);
             }
             "attack_stat" => e.attack_stat = stage_index(text(value)?),
@@ -370,6 +381,8 @@ fn effects(v: &Json) -> Result<Effects, String> {
                 }
             }
             "side_condition" => e.side_condition = Some(known("side condition", text(value)?, &SIDES)?),
+            "hazard" => e.hazard = Some(known("hazard", text(value)?, &crate::rules::HAZARDS)?),
+            "mortal_spin" => e.mortal_spin = true,
             "break_screens" => e.break_screens = true,
             "redirect" => e.redirect = Some(known("redirect", text(value)?, &REDIRECTS)?),
             "pivot" => {
@@ -384,12 +397,13 @@ fn effects(v: &Json) -> Result<Effects, String> {
             "failed_power" => e.failed_power = true,
             "multi_accuracy" => e.multi_accuracy = true,
             "rising_power" => e.rising_power = true,
+            "order_up" => e.order_up = true,
             "terrain_spread" => e.terrain_spread = Some(known("terrain", text(value)?, &TERRAINS)?),
             "trick" => e.trick = true,
             "roost" => e.roost = true,
             "charge" => {
                 for (k, _) in object(value)? {
-                    if !["boost", "skip", "weak_in"].contains(&k.as_str()) {
+                    if !["boost", "skip", "weak_in", "hide"].contains(&k.as_str()) {
                         return Err(format!("charge setting not modeled by the Rust engine: {k}"));
                     }
                 }
@@ -397,6 +411,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
                     boost: value.some("boost").map(stages).transpose()?.unwrap_or_default(),
                     skip: value.some("skip").map(text).transpose()?,
                     weak_in: value.some("weak_in").map(texts).transpose()?.unwrap_or_default(),
+                    hide: value.some("hide").and_then(Json::as_bool).unwrap_or(false),
                 });
             }
             // rest, cure_team, yawn, trick_room, weather_heal, substitute and shed_tail are flags: the key says it all

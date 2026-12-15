@@ -90,12 +90,7 @@ def random_games(count, rnd):
         both = []
         for _ in range(2):
             size = rnd.choice(sizes)
-            team = [random_spec(rnd, *pool) for _ in range(size)]
-            if any(m["species"].startswith("dondozo") for m in team):
-                for m in team:                          # the engine refuses Commander beside Dondozo
-                    if m["ability"] == "commander":
-                        m["ability"] = "noability"
-            both.append(team)
+            both.append([random_spec(rnd, *pool) for _ in range(size)])
         out.append({"label": f"random {n}", "teams": both, "seed": rnd.randrange(2 ** 31),
                     "policy_seed": rnd.randrange(2 ** 31), "max_turns": MAX_TURNS,
                     "format": "singles" if singles else "doubles"})
@@ -169,6 +164,40 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
      [_spec("arbok", "intimidate", "coil", "poisonjab", "protect"), _spec("hatterene", "healer", "storedpower", "luminacrash", "calmmind")]),
     ("034: side-effect attacks, grass knot, water spout", [_spec("metagross", "clearbody", "meteormash", "grassknot", "protect"), _spec("skarmory", "sturdy", "steelwing", "breakingswipe", "protect")],
      [_spec("ampharos", "noability", "paraboliccharge", "chargebeam", "waterspout"), _spec("froslass", "cursedbody", "icefang", "infestation", "protect")]),
+    ("036: commander, order up, red card, eject button", [_spec("tatsugiri-stretchy", "commander", "dracometeor", "muddywater", "protect", item="shedshell"), _spec("dondozo", "unaware", "orderup", "earthquake", "protect", item="ejectbutton"),
+                                                          _spec("pelipper", "drizzle", "uturn", "hurricane", "helpinghand")],
+     [_spec("incineroar", "intimidate", "fakeout", "flareblitz", "partingshot", item="redcard"), _spec("garchomp", "roughskin", "earthquake", "dragontail", "protect"),
+      _spec("tyranitar", "sandstream", "rockslide", "roar", "toxic")]),
+    ("037: super fang, scale shot, foul play, strength sap, life dew, heal pulse, ice spinner, telepathy",
+     [_spec("snorlax", "thickfat", "superfang", "foulplay", "lifedew", "healpulse"), _spec("garchomp", "roughskin", "scaleshot", "earthquake", "icespinner", "protect"),
+      _spec("venusaur", "overgrow", "strengthsap", "gigadrain", "healpulse", "protect", item="bigroot"), _spec("gardevoir", "telepathy", "dazzlinggleam", "healpulse", "protect")],
+     [_spec("rillaboom", "grassysurge", "woodhammer", "fakeout", "protect"), _spec("milotic", "marvelscale", "scald", "lifedew", "protect", item="flameorb"),
+      _spec("tyranitar", "sandstream", "rockslide", "foulplay", "protect")]),
+    ("037: synchronize, leaf guard, magician, analytic, illuminate, magma armor",
+     [_spec("umbreon", "synchronize", "foulplay", "toxic", "muddywater", item="leftovers"), _spec("leafeon", "leafguard", "leafblade", "yawn", "protect", item="lifeorb"),
+      _spec("torkoal", "drought", "eruption", "willowisp", "protect", item="charcoal"), _spec("camerupt", "magmaarmor", "earthpower", "thunderwave", "protect", item="sitrusberry")],
+     [_spec("delphox", "magician", "flamethrower", "psyshock", "protect"), _spec("starmie", "analytic", "hydropump", "muddywater", "icebeam"),
+      _spec("watchog", "illuminate", "superfang", "muddywater", "thunderwave")]),
+    ("037: hyper beam, rage fist, beat up, imprison, perish song, phantom force, dragon darts",
+     [_spec("dragapult", "infiltrator", "dragondarts", "phantomforce", "uturn", "protect"), _spec("annihilape", "defiant", "ragefist", "closecombat", "protect", "bulkup"),
+      _spec("snorlax", "thickfat", "hyperbeam", "perishsong", "imprison", "protect"), _spec("machamp", "noguard", "closecombat", "rockslide", "protect")],
+     [_spec("kingambit", "defiant", "beatup", "suckerpunch", "protect", "swordsdance"), _spec("gengar", "cursedbody", "shadowball", "perishsong", "protect"),
+      _spec("whimsicott", "prankster", "tailwind", "imprison", "protect", "helpinghand"), _spec("hydreigon", "levitate", "dracometeor", "hyperbeam", "uturn")]),
+    ("037: emergency exit, moody, skill swap",
+     [_spec("golisopod", "emergencyexit", "leechlife", "aquajet", "protect", item="sitrusberry"), _spec("glalie", "moody", "icywind", "protect", "earthquake"),
+      _spec("hatterene", "magicbounce", "skillswap", "dazzlinggleam", "protect"), _spec("scovillain", "moody", "flamethrower", "protect")],
+     [_spec("incineroar", "intimidate", "fakeout", "flareblitz", "uturn"), _spec("tyranitar", "sandstream", "rockslide", "skillswap", "protect"),
+      _spec("golisopod", "emergencyexit", "leechlife", "aquajet", "protect", item="lifeorb"), _spec("whimsicott", "prankster", "tailwind", "skillswap", "protect")]),
+    ("038: hazards, toxic debris, mortal spin",
+     [_spec("glimmora", "toxicdebris", "mortalspin", "stealthrock", "toxicspikes", "powergem"), _spec("garchomp", "roughskin", "spikes", "earthquake", "stealthrock", "protect"),
+      _spec("venusaur", "overgrow", "leechseed", "gigadrain", "sludgebomb", "protect"), _spec("corviknight", "pressure", "bravebird", "uturn", "roost", "protect")],
+     [_spec("incineroar", "intimidate", "fakeout", "flareblitz", "uturn", "knockoff"), _spec("sneasler", "unburden", "closecombat", "direclaw", "fakeout", "protect", item="whiteherb"),
+      _spec("toxapex", "regenerator", "infestation", "toxicspikes", "leechseed", "protect"), _spec("skarmory", "sturdy", "spikes", "bravebird", "roost", "uturn")]),
+    ("038: magic bounce, magic guard, poison and steel",
+     [_spec("hatterene", "magicbounce", "dazzlinggleam", "protect", "uturn"), _spec("clefable", "magicguard", "moonblast", "spikes", "protect", item="lifeorb"),
+      _spec("toxapex", "regenerator", "infestation", "toxicspikes", "protect"), _spec("kingambit", "defiant", "ironhead", "suckerpunch", "protect")],
+     [_spec("glimmora", "toxicdebris", "mortalspin", "stealthrock", "spikes", "toxicspikes"), _spec("garchomp", "roughskin", "stealthrock", "earthquake", "spikes", "protect"),
+      _spec("talonflame", "galewings", "bravebird", "uturn", "protect"), _spec("excadrill", "sandrush", "earthquake", "ironhead", "rockslide", "protect")]),
 ]
 
 

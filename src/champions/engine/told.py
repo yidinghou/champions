@@ -6,6 +6,7 @@ A fix is {"SIDE:TEAM INDEX": {hp, status, boosts {stat: stage}, item (False: gon
 from __future__ import annotations
 
 from .actions import Move
+from .decisions import target_kind
 from .effects_table import move_effects
 from .items import update_all
 from .status import SLEEP_LONG, try_set_status
@@ -68,6 +69,13 @@ def survived(battle, choice, engine, fix):
                 mon.add_volatile(effect["volatile"], TIMED[effect["volatile"]])
 
 
+def aim_kinds(battle):
+    """{"SIDE,SLOT": {move: its target kind now}} for each Pokemon on the field: what came before in the turn can change
+    it (Grassy Surge ends Psychic Terrain, so Expanding Force goes back to one target)."""
+    return {f"{s},{slot}": {mv: target_kind(battle, m, mv) for mv in m.moves}
+            for s, side in enumerate(battle.sides) for slot, m in side.alive_active()}
+
+
 def snapshot(battle):
     """{"SIDE:TEAM INDEX": the facts a card shows and lets me change}, for every Pokémon."""
     out = {}
@@ -102,6 +110,6 @@ class Cards:
         now = snapshot(battle)
         draws = getattr(battle.rng, "draws", [])
         self.cards.append({"key": key, "choice": choice, "group": self.group(), "before": self.last, "engine": engine, "after": now,
-                           "draws": [d["key"] for d in draws[self.draws:]], "events": (self.events, len(battle.log)),
+                           "draws": [d["key"] for d in draws[self.draws:]], "kinds": aim_kinds(battle), "events": (self.events, len(battle.log)),
                            "marks": [(e.kind, e.data.get("mon"), e.data.get("move")) for e in battle.log[self.events:]]})
         self.last, self.draws, self.events = now, len(draws), len(battle.log)

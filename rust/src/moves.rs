@@ -28,6 +28,10 @@ pub struct Ctx {
     pub lost: usize,
     pub stopped: bool,
     pub current: Who,
+    /// Dragon Darts aimed at both foes, one hit each (037)
+    pub smart: bool,
+    /// Beat Up: the party members that hit, in team order (037)
+    pub hitters: Vec<Who>,
 }
 
 fn put(list: &mut Vec<(Id, i64)>, who: Id, value: i64) {
@@ -60,6 +64,8 @@ impl Ctx {
             lost: 0,
             stopped: false,
             current: user,
+            smart: false,
+            hitters: Vec::new(),
         }
     }
     /// The effects entry's keys, in order. They borrow the data, not this context, so handlers can change it.
@@ -91,10 +97,11 @@ fn log_move_event(b: &mut Battle, kind: Id, who: Who, id: Id, rest: Vec<(Id, V)>
 
 type Stage = fn(&mut Battle, &mut Ctx);
 
-const IMMUNITY: usize = 7;
-const ACCURACY: usize = 8;
-const STAGES: [Stage; 10] =
-    [stage_targets, stage_condition, stage_protect, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
+const COMMANDING: usize = 1;
+const IMMUNITY: usize = 8;
+const ACCURACY: usize = 9;
+const STAGES: [Stage; 11] =
+    [stage_targets, stage_commanding, stage_condition, stage_protect, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
      stage_accuracy, stage_substitute];
 
 fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
@@ -168,8 +175,11 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
     for (k, stage) in STAGES.iter().enumerate() {
         let had = ctx.targets.len();
         stage(b, &mut ctx);
-        if k == IMMUNITY || k == ACCURACY {
+        if k == COMMANDING || k == IMMUNITY || k == ACCURACY {
             ctx.lost += had - ctx.targets.len();
+        }
+        if ctx.smart && ctx.targets.len() < 2 {
+            ctx.smart = false; // Dragon Darts: one target lost, both hits go to the other
         }
         if ctx.stopped || ctx.targets.is_empty() {
             return ctx;
@@ -190,10 +200,48 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
             }
         }
     }
+    if emergency_exit_after_move(b, &ctx) {
+        return ctx; // Emergency Exit calls off a pivot (037)
+    }
     if ctx.fx.pivot.is_some() {
         pivot(b, &ctx);
     }
     ctx
+}
+
+/// Emergency Exit (037): `who` went from above half HP to half or less and can leave.
+pub fn exits(b: &Battle, who: Who, hp_before: i64) -> bool {
+    let m = b.mon(who);
+    m.ability == "emergencyexit" && !m.fainted() && b.on_field(who) && !held(m)
+        && m.hp * 2 <= m.max_hp && m.max_hp < hp_before * 2 && !switch_candidates(b, who.0).is_empty()
+}
+
+/// It switches out at once, for the first on the bench (the engine doesn't ask who).
+pub fn emergency_exit(b: &mut Battle, who: Who) {
+    b.log_mon("ability", who, [("ability", V::S("emergencyexit"))]);
+    let to = switch_candidates(b, who.0)[0];
+    if let Some(slot) = b.slot_of(who) {
+        game::run_switch(b, who.0, slot, to, Some("emergencyexit"), None);
+    }
+}
+
+/// After a move, its last target that Emergency Exit sends out goes. Not after a Sheer Force move with its effects
+/// traded away. Returns true if one went, which calls off the user's pivot.
+fn emergency_exit_after_move(b: &mut Battle, ctx: &Ctx) -> bool {
+    if ctx.mv.sheer {
+        return false;
+    }
+    let going = ctx.targets.into_iter().filter(|t| {
+        let dealt = lookup(&ctx.damage, b.mon(*t).id);
+        *t != ctx.user && dealt != 0 && exits(b, *t, b.mon(*t).hp + dealt)
+    }).last();
+    match going {
+        Some(t) => {
+            emergency_exit(b, t);
+            true
+        }
+        None => false,
+    }
 }
 
 /// The first turn of a two-turn move. Returns true if the move waits.
@@ -216,6 +264,7 @@ fn can_move(b: &mut Battle, ctx: &mut Ctx) -> bool {
     let (user, id) = (ctx.user, ctx.mv.id);
     let reason = status_before_move(b, user, &ctx.mv)
         .or_else(|| b.mon(user).has_vol("flinch").then_some("flinch"))
+        .or_else(|| imprisoned(b, user, id).then_some("imprison"))
         .or_else(|| volatile_before_move(b, user, id, ctx.mv.is_status()))
         .or_else(|| fails_not_first_turn(b.mon(user), id).then_some("first_turn_only"));
     match reason {
@@ -235,6 +284,12 @@ fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
         b.log_mon("redirect", mon, [("was", was), ("move", V::S(ctx.mv.id)), ("cause", V::S(cause))]);
     }
     ctx.targets = found.mons;
+    if ctx.fx.keys.contains(&"smart_target") && ctx.targets.len() == 1 {
+        if let Some(partner) = smart_partner(b, ctx.user, ctx.targets[0]) {
+            ctx.targets.push(partner); // Dragon Darts: one hit at each (037)
+            ctx.smart = true;
+        }
+    }
     if ctx.targets.is_empty() {
         fail(b, ctx.user, Some(ctx.mv.id), "no_target");
         ctx.stop();
@@ -242,6 +297,19 @@ fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
         fail(b, ctx.user, Some(ctx.mv.id), "target_not_attacking");
         ctx.stop();
     }
+}
+
+/// A Tatsugiri inside its Dondozo (036): every move aimed at it misses, spread moves and an ally's included.
+fn stage_commanding(b: &mut Battle, ctx: &mut Ctx) {
+    let mut kept = Few::new();
+    for t in ctx.targets {
+        if let Some(why) = out_of_reach(ctx.user, Some(ctx.mv.id), b, t) {
+            log_move_event(b, "missed", t, ctx.mv.id, vec![("reason", V::S(why))]);
+        } else {
+            kept.push(t);
+        }
+    }
+    ctx.targets = kept;
 }
 
 /// Sucker Punch: is `target` still to use a damaging move this turn (as Encore or a Choice lock has it)?
@@ -368,6 +436,19 @@ fn stage_bounce(b: &mut Battle, ctx: &mut Ctx) {
     if ctx.bounced || !ctx.mv.is_status() || !ctx.mv.flag("reflectable") {
         return;
     }
+    if ctx.mv.target == "foeSide" {
+        // a hazard: the first foe with Magic Bounce lays it on our side (038)
+        let user = ctx.user;
+        let holder = b.alive_active(1 - user.0).into_iter().map(|(_, w)| w)
+            .find(|f| b.mon(*f).ability == "magicbounce" && !breaks(b.mon(user), b.mon(*f)));
+        if let Some(holder) = holder {
+            ctx.targets = Few::new();
+            let to = V::S(b.mon(user).id);
+            log_move_event(b, "bounce", holder, ctx.mv.id, vec![("to", to)]);
+            run_bounced(b, holder, ctx.mv.id, user);
+        }
+        return;
+    }
     let (mut kept, mut bounced) = (Few::new(), Few::new());
     for t in ctx.targets {
         if t != ctx.user && b.mon(t).ability == "magicbounce" && !breaks(b.mon(ctx.user), b.mon(t)) {
@@ -422,9 +503,9 @@ fn stage_immunity(b: &mut Battle, ctx: &mut Ctx) {
     }
     let mut kept = Few::new();
     for t in ctx.targets {
-        match immunity(b.mon(ctx.user), &ctx.mv, b.mon(t), ctx.fx.type_immunity) {
+        match immunity(b.mon(ctx.user), &ctx.mv, b.mon(t), ctx.fx.type_immunity, ctx.user.0 == t.0) {
             Some(why) => {
-                let ability = (why == "bulletproof").then(|| b.mon(t).ability);
+                let ability = (why == "bulletproof" || why == "telepathy").then(|| b.mon(t).ability);
                 immune(b, t, Some(ctx.mv.id), ability);
             }
             None => kept.push(t),
@@ -521,6 +602,12 @@ fn stage_substitute(b: &mut Battle, ctx: &mut Ctx) {
 }
 
 fn hit_count(b: &mut Battle, ctx: &Ctx) -> i64 {
+    if ctx.smart {
+        return 1; // Dragon Darts at two foes: one each (037)
+    }
+    if ctx.fx.keys.contains(&"beat_up") {
+        return ctx.hitters.len() as i64;
+    }
     match ctx.mv.multihit {
         None => {
             let parental = b.mon(ctx.user).ability == "parentalbond"
@@ -560,11 +647,16 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
     let id = ctx.mv.id;
     let damaging = ctx.mv.damaging();
     let spread = SPREAD.contains(&ctx.mv.target) && ctx.targets.len() > 1;
+    let beat_up = ctx.fx.keys.contains(&"beat_up");
+    if beat_up {
+        ctx.hitters = beat_up_hitters(b, user);
+    }
     for target in ctx.targets {
         let (mut total, mut dealt) = (0i64, 0i64);
         let count = hit_count(b, ctx);
         let parental = b.mon(user).ability == "parentalbond" && ctx.mv.multihit.is_none() && count == 2;
         let base = ctx.mv.base_power;
+        let mut hits = 0i64;
         for n in 1..=count {
             if n > 1 && ctx.fx.multi_accuracy && b.mon(user).ability != "skilllink" {
                 // Triple Axel, Population Bomb: each hit rolls, the first miss ends it
@@ -577,8 +669,18 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
             if ctx.fx.rising_power {
                 ctx.mv.base_power = base * n; // Triple Axel: 20, 40, 60
             }
+            if beat_up {
+                let hitter = ctx.hitters[(n - 1) as usize];
+                ctx.mv.base_power = beat_up_power(b, hitter);
+            }
+            hits += 1;
             log_move_event(b, "hit", target, id, vec![("n", V::I(n)), ("spread", V::B(spread))]);
             if damaging {
+                let mut dmg = if ctx.mv.half_hp {
+                    // Super Fang: no crit, no roll (037)
+                    let hit = Hit { ignore: ignored_immunities(b.mon(user), &ctx.mv, b.mon(target)), ..Hit::default() };
+                    calc::damage(b.mon(user), b.mon(target), &ctx.mv, &hit)
+                } else {
                 let shell = matches!(b.mon(target).ability, "shellarmor" | "battlearmor")
                     && !breaks(b.mon(user), b.mon(target));
                 let crit = !shell && {
@@ -605,13 +707,15 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                     fairy_aura: b.all_active().iter().any(|w| b.mon(*w).ability == "fairyaura"),
                     friend_guard: b.alive_active(target.0).into_iter().any(|(_, w)| w != target && b.mon(w).ability == "friendguard"),
                 };
-                let mut dmg = calc::damage(b.mon(user), b.mon(target), &against(b.mon(user), b.mon(target), &ctx.mv), &hit);
+                let dmg = calc::damage(b.mon(user), b.mon(target), &against(b.mon(user), b.mon(target), &ctx.mv), &hit);
                 if dmg != 0 && can_eat(b, target) {
                     let eff = move_effectiveness(&ctx.mv, &b.mon(target).types, ignore);
                     if berry_halves(b.mon(target).item, ctx.mv.kind, eff) {
                         consume(b, target, "weaken", Some(("move", V::S(id))));
                     }
                 }
+                dmg
+                };
                 if behind(b, ctx, target) {
                     let sub = match b.mon(target).vol("substitute") {
                         Some(Volatile::Substitute { hp }) => *hp,
@@ -678,7 +782,23 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
         }
         ctx.mv.base_power = base;
         put(&mut ctx.damage, b.mon(target).id, total);
+        if damaging && hits > 0 && target != user {
+            b.mon_mut(target).times_attacked += hits; // Rage Fist counts every hit, a Substitute's too (037)
+        }
     }
+}
+
+/// Beat Up: the user, then every other party member still standing with no status, in team order.
+fn beat_up_hitters(b: &Battle, user: Who) -> Vec<Who> {
+    (0..b.sides[user.0].team.len())
+        .map(|i| (user.0, i))
+        .filter(|w| *w == user || (!b.mon(*w).fainted() && b.mon(*w).status.is_none()))
+        .collect()
+}
+
+/// One Beat Up hit: 5 + the hitter's base Attack / 10.
+fn beat_up_power(b: &Battle, hitter: Who) -> i64 {
+    5 + crate::data::data().species.get(b.mon(hitter).species).map_or(0, |s| s.stats[1]) / 10
 }
 
 /// Berserk: a target pushed from above half HP to half or less by this move gets +1 Sp. Atk.
@@ -696,7 +816,7 @@ fn berserk(b: &mut Battle, ctx: &Ctx) {
 fn pivot(b: &mut Battle, ctx: &Ctx) {
     let user = ctx.user;
     let Some(slot) = b.slot_of(user) else { return };
-    if b.mon(user).fainted() || ctx.failed {
+    if b.mon(user).fainted() || ctx.failed || held(b.mon(user)) {
         return;
     }
     let bench = switch_candidates(b, user.0);
@@ -727,7 +847,7 @@ fn pivot(b: &mut Battle, ctx: &Ctx) {
 /// Dragon Tail, Circle Throw, Roar, Whirlwind: each surviving target is replaced by a random bench Pokemon.
 fn force_out(b: &mut Battle, ctx: &Ctx) {
     for t in ctx.targets {
-        if t == ctx.user || b.mon(t).fainted() {
+        if t == ctx.user || b.mon(t).fainted() || held(b.mon(t)) {
             continue;
         }
         let Some(slot) = b.slot_of(t) else { continue };

@@ -503,3 +503,52 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   roll and the later ones together. Skill Link skips the later rolls. Triple Axel's power is set per hit (20, 40, 60)
   before the damage calc, so Technician and the like see each hit's own power.
 - **Battle Armor is modeled** in both engines now (it was already read by the crit check), and Mold Breaker ignores it.
+
+## 059 · Commander is two volatiles and a slot with no choice (036)
+
+- **Commander replaces decision 057's refusal.** A Tatsugiri with Commander beside a Dondozo goes in; alone, or beside
+  anyone else, it does nothing. The stand-ins that played it with no ability (sampled opponents, the closed sheet,
+  the parity script's random teams) are gone.
+- **The state is two volatiles**, `commanding` on Tatsugiri and `commanded` on Dondozo, each the other's team index,
+  so a state dump and the Rust engine restore them with no new field.
+- **It is checked on every update** (`commander.update`, first in `update_all` in both engines), Showdown's onUpdate,
+  so it comes after a switch-in's other abilities (Intimidate first) and ends as soon as Dondozo has fainted.
+- **Inside, Tatsugiri has no choice:** `legal_choices` leaves its slot out, as a fainted slot is, so the solver, the
+  play page and a real game's turn cards need no change. An action it chose before going in is dropped from the
+  turn's queue, so it doesn't count as still to move for Protect.
+- **"Can't be hit" is its own move stage** (`commanding`, just after targets), logging `missed` with reason
+  `commanding`, and counted as lost for Stomping Tantrum. `decisions.blocked` answers the same for the solver.
+  Redirection comes first, as in Showdown: a Thunderbolt at Tatsugiri can be drawn to a Lightning Rod.
+- **Staying in:** both are trapped ahead of the Ghost and Shed Shell escapes; pivots, Roar and its kind, and Eject
+  Button do nothing to them; Red Card is used up but its switch doesn't happen.
+
+## 060 · The M-D backlog: new state only where Showdown keeps it (037)
+
+- **Rage Fist's count is a field on each Pokémon** (`times_attacked`), not a volatile, because it outlives switching.
+  It is in the state dump, the digest and the search key. Every other new state is a volatile: `mustrecharge` (the
+  turn it was set), `imprison`, `perishsong` (the count).
+- **Hyper Beam's recharge turn is a slot with no choice,** the way decision 059 made Commander's, so the solver, the
+  play page and a real game's cards need no change.
+- **"Out of reach" is one check for two causes:** inside a Dondozo (036) and vanished by Phantom Force. The move stage,
+  Perish Song and the solver's `blocked` all ask it. No Guard on either side reaches a vanished Pokémon.
+- **Emergency Exit uses the first bench Pokémon,** as Eject Button does, and calls off the attacker's pivot. It acts
+  after hits and after end-of-turn damage, not after recoil, Life Orb or hazards.
+- **Heal Pulse aims at the user's ally,** not at the foes, so the choices don't double. With no ally it aims at the
+  foes. Aimed at an ally that has fainted, it fails with no retarget, as Showdown has it.
+- **Damp is inert:** it stops only explosion moves, and none is modeled.
+
+## 061 · Hazards are side conditions that hold layers, and act before abilities (038)
+
+- **A hazard's value in `side.conditions` is its layer count,** not turns left, and the end-of-turn countdown skips
+  it. It goes in a state dump, the digest and the search key as the screens do, and the Rust restore accepts it.
+- **On entry, hazards act before the ability,** as Showdown's switch-in order has it (side conditions before
+  abilities). A Pokémon knocked out by one does nothing else: its Intimidate doesn't start.
+- **They act in a fixed order:** Stealth Rock, Spikes, Toxic Spikes. Showdown uses the order they were set, which a
+  state dump sorted by name can't keep.
+- **`foeSide` makes the user the only target,** as `allySide` does, so Protect doesn't stop a hazard and the handler
+  lays it on the other side. Magic Bounce is checked for the side as a whole: the first foe with it, in slot order,
+  sends the hazard back.
+- **A replacement that faints to a hazard is replaced at once** by the next on the bench, in both engines. With a held
+  side (the play page's choice of replacement) the second one is the engine's pick.
+- **Toxic Spikes name the foe's first slot as their source,** as Showdown does, so Safeguard stops them and
+  Synchronize doesn't pass the poison back.

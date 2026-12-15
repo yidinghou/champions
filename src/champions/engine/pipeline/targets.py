@@ -1,7 +1,7 @@
 """Stage 2: turn the move's target type plus the board into the list of mons it hits.
 
 `decisions.targets` decides; this stage logs a redirect, or that there was no target.
-Supported target kinds: normal, any, self, all, allyTeam, allAdjacentFoes, allAdjacent, adjacentAlly.
+Supported target kinds: normal, any, self, all, allyTeam, allAdjacentFoes, allAdjacent, adjacentAlly, allies.
 Anything else raises Unsupported. Adjacency is simplified: every slot is adjacent to every other.
 """
 from .. import decisions, redirect
@@ -15,6 +15,10 @@ def resolve(ctx):
     if found.cause:
         redirect.log_redirect(b, found.mons[0], found.drawn_from, ctx.move_id, found.cause)
     ctx.targets = found.mons
+    if ctx.effects.get("smart_target") and len(ctx.targets) == 1:
+        partner = decisions.smart_partner(b, user, ctx.targets[0])
+        if partner is not None:
+            ctx.targets, ctx.smart = [ctx.targets[0], partner], True     # Dragon Darts: one hit at each (037)
     if not ctx.targets:
         b.log_event("fail", mon=user.ref, move=ctx.move_id, reason="no_target")
         return ctx.stop()

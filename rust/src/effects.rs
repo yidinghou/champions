@@ -1,11 +1,11 @@
 //! Every effect, ability and item handler, dispatched in the order the Python hook registry fires them
 //! (engine/hooks.py and engine/handlers/): by hook, then by source in the order the caller lists the sources.
 
-use crate::data::{data, intern, Id, ATK, DEF, SPA, SPD, SPE};
+use crate::data::{data, intern, Id, ACC, ATK, DEF, SPA, SPD, SPE};
 use crate::game;
 use crate::moves::Ctx;
 use crate::rules::*;
-use crate::calc::{move_effectiveness, stat_with_stage};
+use crate::calc::{modify, move_effectiveness, stat_with_stage};
 use crate::state::{Battle, Volatile, Who, RAISED, V};
 
 /// The abilities with modeled behaviour. Anything else the data calls modeled is refused, per game.
@@ -21,7 +21,7 @@ pub const ABILITIES: [&str; 78] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 45] = [
+pub const MORE_ABILITIES: [&str; 56] = [
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
     "rockhead", "mirrorarmor", "unburden", "flashfire",
     "watercompaction", "specialorder",
@@ -29,6 +29,9 @@ pub const MORE_ABILITIES: [&str; 45] = [
     "battlebond", "costar", "download", "poisontouch", "flamebody", "immunity", "waterveil", "sturdy", "commander",
     "liquidvoice", "armortail", "queenlymajesty", "stamina", "hospitality", "solidrock", "weakarmor", "galewings",
     "naturalcure", "friendguard", "flowerveil", "poisonheal",
+    "toxicdebris",
+    "marvelscale", "magmaarmor", "leafguard", "illuminate", "telepathy", "synchronize", "analytic", "magician",
+    "emergencyexit", "moody",
 ];
 
 // ---- on_switch_in ----
@@ -113,6 +116,7 @@ pub fn on_try_boost(b: &Battle, ctx: &mut StatChange) {
         "innerfocus" | "oblivious" | "owntempo" | "scrappy" if ctx.cause == Cause::Intimidate => ctx.blocked = true,
         "clearbody" | "whitesmoke" if foe_drop => ctx.blocked = true,
         "hypercutter" if foe_drop && ctx.stat == ATK => ctx.blocked = true,
+        "illuminate" if foe_drop && ctx.stat == ACC => ctx.blocked = true, // 037
         "guarddog" if ctx.cause == Cause::Intimidate => ctx.n = 1,
         "mirrorarmor"
             if foe_drop
@@ -223,6 +227,14 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 }
             }
             "secondary" => secondary(b, ctx),
+            "hazard" => {
+                // Stealth Rock, Spikes, Toxic Spikes: a layer on the foes' side (038)
+                if let Some(name) = ctx.fx.hazard {
+                    if lay_hazard(b, 1 - user.0, name, user, id).is_some() {
+                        fail(b, user, Some(id), "max_layers");
+                    }
+                }
+            }
             "heal" => {
                 if let Some((n, d)) = ctx.fx.heal {
                     if b.mon(current).hp >= b.mon(current).max_hp {
@@ -232,6 +244,28 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                         let amount = (b.mon(current).max_hp * n / d).max(1);
                         b.heal(current, amount, Some(id));
                     }
+                }
+            }
+            "strength_sap" => strength_sap(b, ctx),
+            "imprison" => {
+                // foes can't use any move the user knows while it is on the field (037)
+                if b.mon(user).has_vol("imprison") {
+                    fail(b, user, Some(id), "already_imprison");
+                    ctx.failed = true;
+                } else {
+                    b.add_volatile(user, "imprison", Volatile::True);
+                }
+            }
+            "perish_song" => perish_song(b, ctx),
+            "skill_swap" => skill_swap(b, ctx),
+            "heal_pulse" => {
+                // half the target's max HP rounded up; 3/4 with Mega Launcher (037)
+                let max_hp = b.mon(current).max_hp;
+                let amount = if b.mon(user).ability == "megalauncher" { modify(max_hp, 3072) } else { (max_hp + 1) / 2 };
+                if b.mon(current).fainted() || b.heal(current, amount, Some(id)) == 0 {
+                    let full = b.mon(current).hp >= max_hp;
+                    fail(b, current, Some(id), if full { "full_hp" } else { "no_heal" });
+                    ctx.failed = true;
                 }
             }
             "haze" => {
@@ -463,6 +497,14 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
     let item = b.mon(user).item;
     for key in ctx.effect_keys() {
         match key {
+            "order_up" => {
+                // Order Up (036): once it hit, +1 to the stat the form of the Tatsugiri inside the user gives
+                if let Some(stat) = order_up_stat(b, user) {
+                    if (!ctx.damage.is_empty() || !ctx.sub_damage.is_empty()) && !b.mon(user).fainted() {
+                        change_stat(b, user, stat, 1, Some(user), Cause::Own);
+                    }
+                }
+            }
             "self_drop" => {
                 if !ctx.damage.is_empty() {
                     for (stat, n) in &ctx.fx.self_drop {
@@ -502,8 +544,39 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
                     b.heal(user, amount, Some("drain"));
                 }
             }
+            "recharge" => {
+                // Hyper Beam: once it hit, the user must recharge, and has nothing to choose, next turn (037)
+                if (!ctx.damage.is_empty() || !ctx.sub_damage.is_empty()) && !b.mon(user).fainted() {
+                    let turn = b.turn;
+                    b.add_volatile(user, "mustrecharge", Volatile::Int(turn));
+                }
+            }
+            "clear_terrain" => {
+                // Ice Spinner: once it hit, the terrain ends; a hit on a Substitute counts only if the user stands (037)
+                let hit = ctx.damage.iter().any(|(_, d)| *d != 0);
+                let sub = ctx.sub_damage.iter().any(|(_, d)| *d != 0);
+                if hit || (sub && !b.mon(user).fainted()) {
+                    end_terrain(b, ctx.mv.id);
+                }
+            }
+            "mortal_spin" => {
+                // once it hit, the user's side loses its hazards, and the user its Leech Seed and binding;
+                // not with Sheer Force, and a hit on a Substitute counts only if the user stands (038)
+                let hit = ctx.damage.iter().any(|(_, d)| *d != 0);
+                let sub = ctx.sub_damage.iter().any(|(_, d)| *d != 0);
+                if !ctx.mv.sheer && (hit || (sub && !b.mon(user).fainted())) {
+                    b.remove_volatile(user, "leechseed");
+                    clear_hazards(b, user.0, ctx.mv.id, user);
+                    if matches!(b.mon(user).vol("trapped"), Some(Volatile::Trap { dmg: true, .. })) {
+                        b.remove_volatile(user, "trapped");
+                    }
+                }
+            }
             _ => {}
         }
+    }
+    if b.mon(user).ability == "magician" {
+        magician(b, ctx);
     }
     let total = ctx.dealt_total();
     match item {
@@ -548,6 +621,12 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
         _ => {}
     }
     match ability {
+        "toxicdebris" => {
+            // hit by a physical attack, it lays Toxic Spikes on its foes' side, even if it fainted (038)
+            if ctx.mv.category == "Physical" {
+                lay_hazard(b, 1 - target.0, "toxicspikes", target, "toxicdebris");
+            }
+        }
         "roughskin" => {
             if ctx.mv.flag("contact") && !b.mon(user).fainted() && b.mon(user).ability != "magicguard" {
                 let amount = (b.mon(user).max_hp / 8).max(1);
@@ -614,7 +693,7 @@ pub fn on_after_hit_target(b: &mut Battle, ctx: &mut Ctx) {
     match b.mon(holder).item {
         Some("ejectbutton") => {
             let bench = switch_candidates(b, holder.0);
-            if !bench.is_empty() && !b.mon(holder).fainted() {
+            if !bench.is_empty() && !b.mon(holder).fainted() && !held(b.mon(holder)) {
                 let slot = b.slot_of(holder);
                 consume(b, holder, "eject", None);
                 if let Some(slot) = slot {
@@ -630,6 +709,9 @@ pub fn on_after_hit_target(b: &mut Battle, ctx: &mut Ctx) {
             let bench = switch_candidates(b, attacker.0);
             if !bench.is_empty() {
                 consume(b, holder, "red_card", None);
+                if held(b.mon(attacker)) {
+                    return; // used up, but Commander keeps it in (036)
+                }
                 let to = bench[b.choose(bench.len(), "redcard")];
                 game::run_switch(b, attacker.0, slot, to, None, None);
             }
@@ -748,4 +830,101 @@ pub fn on_residual(b: &mut Battle, who: Who) {
         let amount = (b.mon(who).max_hp / 16).max(1);
         b.heal(who, amount, Some("leftovers"));
     }
+}
+
+// ---- 037: handlers/backlog.py ----
+
+/// Strength Sap: the user heals by the target's Attack as it stands (its stage counted, nothing else), then the target's
+/// Attack drops by 1. It fails at -6, and when neither happens.
+fn strength_sap(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, t, id) = (ctx.user, ctx.current, ctx.mv.id);
+    if b.mon(t).stages[ATK] == -6 {
+        fail(b, t, Some(id), "stat_min");
+        ctx.failed = true;
+        return;
+    }
+    let atk = stat_with_stage(b.mon(t).stats[ATK + 1], b.mon(t).stages[ATK]);
+    let dropped = change_stat(b, t, ATK, -1, Some(user), Cause::Foe);
+    let amount = if b.mon(user).item == Some("bigroot") { modify(atk, 5324) } else { atk };
+    let healed = if b.mon(user).fainted() { 0 } else { b.heal(user, amount, Some("strengthsap")) };
+    if dropped == 0 && healed == 0 {
+        fail(b, user, Some(id), "no_effect");
+        ctx.failed = true;
+    }
+}
+
+/// Magician: an attack that hit takes the item of the first Pokémon it hit, fastest first, if the user holds none.
+/// Not with Sheer Force on, and not with a status move.
+fn magician(b: &mut Battle, ctx: &Ctx) {
+    let user = ctx.user;
+    if b.mon(user).fainted() || b.mon(user).item.is_some() || ctx.mv.is_status() || ctx.mv.sheer {
+        return;
+    }
+    let mut hit: Vec<Who> = ctx
+        .targets
+        .iter()
+        .copied()
+        .filter(|t| {
+            let name = b.mon(*t).id;
+            *t != user && (ctx.damage.iter().any(|(n, _)| *n == name) || ctx.sub_damage.iter().any(|(n, _)| *n == name))
+        })
+        .collect();
+    hit.sort_by_key(|t| -game::speed(b, *t));
+    for t in hit {
+        if can_lose(b.mon(t)) {
+            let item = b.mon(t).item;
+            let by = b.mon(user).id;
+            take_item(b, t, "magician", by);
+            b.mon_mut(user).item = item;
+            let from = b.mon(t).id;
+            b.log_mon("item", user, [("item", V::opt(item)), ("cause", V::S("magician_got")), ("by", V::S(from))]);
+            return;
+        }
+    }
+}
+
+/// Perish Song: every Pokémon on the field not already counting starts at 3 (4 here, counted down at the end of this
+/// turn); out of reach it is missed. It fails if nobody was touched.
+fn perish_song(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, id) = (ctx.user, ctx.mv.id);
+    let mut touched = false;
+    for who in b.all_active() {
+        if let Some(why) = out_of_reach(user, Some(id), b, who) {
+            b.log_mon("missed", who, [("move", V::S(id)), ("reason", V::S(why))]);
+            touched = true;
+        } else if !b.mon(who).has_vol("perishsong") {
+            b.add_volatile(who, "perishsong", Volatile::Int(4));
+            touched = true;
+        }
+    }
+    if !touched {
+        fail(b, user, Some(id), "already_perishsong");
+        ctx.failed = true;
+    }
+}
+
+const NO_SWAP: [&str; 29] = [
+    "battlebond", "commander", "illusion", "multitype", "neutralizinggas", "powerconstruct", "protosynthesis",
+    "quarkdrive", "schooling", "shieldsdown", "stancechange", "wonderguard", "zenmode", "zerotohero", "disguise",
+    "iceface", "comatose", "rkssystem", "hungerswitch", "asoneglastrier", "asonespectrier", "poisonpuppeteer",
+    "terashift", "terashell", "teraformzero", "embodyaspectcornerstone", "embodyaspecthearthflame",
+    "embodyaspectteal", "embodyaspectwellspring",
+];
+
+/// Skill Swap: the user and the target trade abilities; the target's new one starts, then the user's. It fails if
+/// either can't be traded.
+fn skill_swap(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, t, id) = (ctx.user, ctx.current, ctx.mv.id);
+    let (mine, theirs) = (b.mon(user).ability, b.mon(t).ability);
+    if b.mon(t).fainted() || b.mon(user).fainted() || NO_SWAP.contains(&mine) || NO_SWAP.contains(&theirs) {
+        fail(b, user, Some(id), "cannot_swap");
+        ctx.failed = true;
+        return;
+    }
+    b.mon_mut(user).ability = theirs;
+    b.mon_mut(t).ability = mine;
+    let target = V::S(b.mon(t).id);
+    b.log_mon("skillswap", user, [("target", target), ("gave", V::S(mine)), ("got", V::S(theirs))]);
+    on_switch_in(b, t);
+    on_switch_in(b, user);
 }

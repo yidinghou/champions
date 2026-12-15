@@ -7,7 +7,11 @@ drain [n, d], protect (True | kingsshield | spikyshield | banefulbunker | endure
 weather_heal, weather_ball, weather_accuracy {weather: True | percent}, side_condition (reflect|lightscreen|auroraveil|tailwind),
 break_screens, redirect (followme|ragepowder), pivot (True | "baton" | "shed"), force_switch, substitute, shed_tail,
 knock_off (1.5x against an item that can be lost, then takes it), weight_power (Low Kick), stage_power (Power Trip), terrain_spread (a terrain that makes the move hit both foes with 1.5x), trick, roost, secondary status_one_of [statuses] (one picked evenly), ignore_stages (the move ignores the target's Defense and evasion stages), charge {boost {stat: n} on the charge turn, skip: the weather that skips the wait, weak_in: weathers that halve power},
-failed_power (x2 if the user's move failed the turn before: Stomping Tantrum), multi_accuracy (each hit rolls accuracy, the first miss ends it), rising_power (hit n has n x the power: Triple Axel).
+failed_power (x2 if the user's move failed the turn before: Stomping Tantrum), multi_accuracy (each hit rolls accuracy, the first miss ends it), rising_power (hit n has n x the power: Triple Axel),
+order_up (+1 Attack, Defense or Speed after a hit, by the form of the Tatsugiri inside the user: Order Up, 036),
+half_hp (Super Fang), clear_terrain (Ice Spinner), foul_play (the target's Attack), strength_sap, heal_pulse,
+aims_at_ally (offered at the user's ally, not at foes: Heal Pulse), recharge (Hyper Beam), beat_up, imprison, perish_song,
+smart_target (Dragon Darts), skill_swap, power rage_fist, charge hide (Phantom Force: out of reach on the charge turn) (037).
 """
 from __future__ import annotations
 
@@ -231,7 +235,7 @@ MOVES = {
     "magmastorm": {"trap": {"turns": [4, 5], "dmg": True}},
     "thundercage": {"trap": {"turns": [4, 5], "dmg": True}},
     "watershuriken": {},
-    "orderup": {},
+    "orderup": {"order_up": True},
     "recover": {"heal": [1, 2]},
     "dragonenergy": {"power": "user_hp"},
     "eruption": {"power": "user_hp"},
@@ -276,6 +280,27 @@ MOVES = {
     "direclaw": {"secondary": [{"chance": 30, "status_one_of": ["psn", "par", "slp"]}]},
     # Psychic Noise, for the two tournament teams of 2026-12-07 (decision 050). Their other eight moves are above, from M-D.
     "psychicnoise": {"secondary": [{"chance": 100, "volatile": "healblock"}]},
+    # 037: the M-D backlog
+    "scaleshot": {"self_drop": {"def": -1, "spe": 1}},
+    "superfang": {"half_hp": True},
+    "icespinner": {"clear_terrain": True},
+    "foulplay": {"foul_play": True},
+    "strengthsap": {"strength_sap": True},
+    "lifedew": {"heal": [1, 4]},
+    "healpulse": {"heal_pulse": True, "aims_at_ally": True},
+    "hyperbeam": {"recharge": True},
+    "ragefist": {"power": "rage_fist"},
+    "beatup": {"beat_up": True},
+    "imprison": {"imprison": True},
+    "perishsong": {"perish_song": True},
+    "phantomforce": {"charge": {"hide": True}, "breaks_protect": True},
+    "dragondarts": {"smart_target": True},
+    "skillswap": {"skill_swap": True},
+    # 038: entry hazards (engine/hazards.py)
+    "stealthrock": {"hazard": "stealthrock"},
+    "spikes": {"hazard": "spikes"},
+    "toxicspikes": {"hazard": "toxicspikes"},
+    "mortalspin": {"secondary": [{"chance": 100, "status": "psn"}], "mortal_spin": True},
     # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
     "electroshot": {"charge": {"boost": {"spa": 1}, "skip": "rain"}},
     "meteorbeam": {"charge": {"boost": {"spa": 1}}},
@@ -288,7 +313,8 @@ MOVES = {
 # modeled so far (checked by hand); anything else raises Unsupported when a team uses it.
 INERT_ABILITIES = {"noability", "goodasgold", "levitate", "keeneye",
                    # no effect on the status cases that use them (status is applied by moves only):
-                   "cursedbody", "quickfeet", "merciless", "pressure", "angerpoint"}
+                   "cursedbody", "quickfeet", "merciless", "pressure", "angerpoint",
+                   "damp"}                     # Damp stops only explosion moves, none modeled (037)
 MODELED_ABILITIES = {
     "intimidate", "innerfocus", "oblivious", "owntempo", "scrappy", "guarddog",
     "clearbody", "whitesmoke", "hypercutter", "guts", "magicguard",
@@ -310,6 +336,11 @@ MODELED_ABILITIES = {
     "battlebond", "costar", "download", "poisontouch", "flamebody", "immunity", "waterveil", "sturdy", "commander",
     "liquidvoice", "armortail", "queenlymajesty", "stamina", "hospitality", "solidrock", "weakarmor", "galewings",
     "naturalcure", "friendguard", "flowerveil", "poisonheal",
+    # 037
+    "marvelscale", "magmaarmor", "leafguard", "illuminate", "telepathy", "synchronize", "analytic", "magician",
+    "emergencyexit", "moody",
+    # 038
+    "toxicdebris",
 }
 
 

@@ -98,7 +98,8 @@ class FieldAndEffects(unittest.TestCase):
         self.assertEqual(board.field(b)["all"], [{"name": labels.TRICK_ROOM_NAME, "left": 3}])
         for kind, name in labels.SIDE_WORDS.items():
             b.sides[1].conditions = {kind: 1}
-            self.assertEqual(board.field(b)["sides"][1], [{"name": name, "left": 1}])
+            left = None if kind in labels.HAZARDS else 1                 # a hazard shows its layers, not turns (038)
+            self.assertEqual(board.field(b)["sides"][1], [{"name": name, "left": left}])
         for kind, name in labels.EFFECT_NAMES.items():
             mon = b.sides[0].team[0]
             mon.item = "choicescarf"

@@ -36,6 +36,10 @@ pub struct Used {
     /// a power rule that needs the target
     pub target_power: Option<Id>,
     pub rising: bool,
+    /// Super Fang: half the target's HP; Foul Play: the target's Attack; Analytic: moving last (037)
+    pub half_hp: bool,
+    pub foul_play: bool,
+    pub analytic: bool,
 }
 
 impl Used {
@@ -65,6 +69,9 @@ impl Used {
             freeze_dry: false,
             target_power: None,
             rising: false,
+            half_hp: false,
+            foul_play: false,
+            analytic: false,
         }
     }
     /// Confusion's self-hit.
@@ -93,6 +100,9 @@ impl Used {
             freeze_dry: false,
             target_power: None,
             rising: false,
+            half_hp: false,
+            foul_play: false,
+            analytic: false,
         }
     }
     pub fn flag(&self, name: &str) -> bool {
@@ -115,9 +125,10 @@ const BREAKABLE: [&str; 22] = [
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard", "battlearmor",
 ];
-const BREAKABLE_TOO: [&str; 14] = [
+const BREAKABLE_TOO: [&str; 19] = [
     "contrary", "defiant", "competitive", "mirrorarmor", "flashfire", "unaware", "immunity", "waterveil", "sturdy",
     "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
+    "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor",
 ];
 
 /// Does `user`'s Mold Breaker switch off `target`'s ability against this move?
@@ -302,6 +313,9 @@ fn attacker_bp_mods(attacker: &Mon, mv: &Used, fairy_aura: bool, mut m: i64) -> 
     if ab == "firemane" && mv.type_is("Fire") {
         ability_mod = chain(ability_mod, 6144);
     }
+    if ab == "analytic" && mv.analytic {
+        ability_mod = chain(ability_mod, 5325); // moving last (037)
+    }
     if fairy_aura && mv.type_is("Fairy") {
         ability_mod = chain(ability_mod, 5448);
     }
@@ -356,6 +370,11 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     if bp == 0 || mv.is_status() {
         return 0;
     }
+    if mv.half_hp {
+        // Super Fang: half the target's HP, nothing else counts (037)
+        let immune = move_effectiveness(mv, &defender.types, hit.ignore) == 0.0;
+        return if immune { 0 } else { (defender.hp / 2).max(1) };
+    }
     let held = !std::ptr::eq(attacker, defender); // confusion's self-hit ignores items, terrain and weather
     let def_ability = if breaks(attacker, defender) { "noability" } else { defender.ability };
     let mut bp_chain = field_bp_mod(hit.weather, hit.terrain, mv, attacker, defender, def_ability);
@@ -376,6 +395,12 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     let (a_key, d_key) = if special { (SPA, SPD) } else { (ATK, DEF) };
     let (a_key, d_key) = (mv.atk_stat.unwrap_or(a_key), mv.def_stat.unwrap_or(d_key));
     let (mut a_stage, mut d_stage) = (attacker.stages[a_key], defender.stages[d_key]);
+    // stats are (hp, atk, def, spa, spd, spe): one past the stage index
+    let mut a_base = attacker.stats[a_key + 1];
+    if mv.foul_play {
+        // Foul Play: the target's Attack, with its stages (037)
+        (a_base, a_stage) = (defender.stats[ATK + 1], defender.stages[ATK]);
+    }
     if held && def_ability == "unaware" {
         a_stage = 0;
     }
@@ -389,9 +414,8 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     if mv.ignore_stages {
         d_stage = 0;
     }
-    // stats are (hp, atk, def, spa, spd, spe): one past the stage index
     let own_attack = held && mv.atk_stat.is_none(); // Body Press: nothing that raises Attack applies to it
-    let mut a = stat_with_stage(attacker.stats[a_key + 1], a_stage);
+    let mut a = stat_with_stage(a_base, a_stage);
     if own_attack {
         if attacker.item == Some("lightball") && attacker.species == data().light_ball_species {
             a *= 2;
@@ -442,6 +466,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         }
         if defender.item == Some("assaultvest") && d_key == SPD {
             d = modify(d, 6144);
+        }
+        if def_ability == "marvelscale" && defender.status.is_some() && d_key == DEF {
+            d = modify(d, 6144); // Marvel Scale: x1.5 Defense with a status (037)
         }
     }
     let guts = attacker.ability == "guts" && attacker.status.is_some() && !special && mv.atk_stat.is_none();

@@ -1,6 +1,6 @@
 """One move, as fixed stages. Each stage removes targets from ctx.targets or stops the move, and logs why.
 
-can_move -> (a two-turn move's charge turn ends here) -> targets -> condition -> protect -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
+can_move -> (a two-turn move's charge turn ends here) -> targets -> commanding -> condition -> protect -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
 A target removed by a stage gets no later stage: no damage, no effects, no self-drop.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from ..hooks import fire
 from ..items import CHOICE_ITEMS
 from ..teams import moves_data
 from .. import arena
-from . import absorb, accuracy, bounce, condition, substitute, can_move, hit, immunity, protect, screens, targets, terrain
+from . import absorb, accuracy, bounce, commanding, condition, substitute, can_move, hit, immunity, protect, screens, targets, terrain
 
 
 @dataclass
@@ -36,6 +36,8 @@ class MoveContext:
     shed_hp: int = 0                                          # Shed Tail: HP of the substitute the replacement gets
     hit_count: Dict[str, int] = field(default_factory=dict)
     lost: int = 0                   # targets lost at the immunity and accuracy stages (034)
+    smart: bool = False             # Dragon Darts aimed at both foes, one hit each (037)
+    hitters: List[Any] = field(default_factory=list)   # Beat Up: the party members that hit, in team order (037)
     stopped: bool = False
     current: Any = None
 
@@ -54,7 +56,7 @@ class MoveContext:
         return out
 
 
-STAGES = [targets.resolve, condition.check, protect.check, terrain.check, screens.check, bounce.check, absorb.check, immunity.check, accuracy.check, substitute.check]
+STAGES = [targets.resolve, commanding.check, condition.check, protect.check, terrain.check, screens.check, bounce.check, absorb.check, immunity.check, accuracy.check, substitute.check]
 
 
 def run_bounced(battle, holder, move_id, victim):
@@ -112,8 +114,10 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
     for stage in STAGES:
         had = len(ctx.targets)
         stage(ctx)
-        if stage in (immunity.check, accuracy.check):
+        if stage in (commanding.check, immunity.check, accuracy.check):
             ctx.lost += had - len(ctx.targets)
+        if ctx.smart and len(ctx.targets) < 2:
+            ctx.smart = False                         # Dragon Darts: one target lost, both hits go to the other
         if ctx.stopped or not ctx.targets:
             return ctx
     hit.run(ctx)
@@ -126,6 +130,8 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
             if t is not user and t.item and not t.fainted and ctx.damage.get(t.ref) and battle.on_field(t):
                 ctx.current = t
                 fire(battle, "on_after_hit_target", ctx, [f"item:{t.item}"])
+    if pivot.emergency_exit_after_move(ctx):
+        return ctx                                    # Emergency Exit calls off a pivot (037)
     if ctx.effects.get("pivot"):
         pivot.pivot(ctx)
     return ctx

@@ -121,8 +121,11 @@ def forget_raises(battle):
 
 
 def update_all(battle):
-    """Showdown's Update event: every active mon may use a berry, herb or seed, in Speed order."""
+    """Showdown's Update event: a Tatsugiri goes into (or out of) its Dondozo (036), then every active mon may use a
+    berry, herb or seed, in Speed order."""
+    from . import commander
     from .turn import speed
+    commander.update(battle)
     mons = [m for s in battle.sides for _, m in s.alive_active() if m.item]
     mons.sort(key=lambda m: -speed(battle, m))
     for m in mons:

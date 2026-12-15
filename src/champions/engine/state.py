@@ -44,6 +44,7 @@ class Mon:
     sp: Dict[str, int] = field(default_factory=dict)
     move_failed: bool = False       # its move failed this turn (034); at the end of the residuals it becomes
     failed_last_turn: bool = False  # this, which Stomping Tantrum reads
+    times_attacked: int = 0         # hits taken from attacks this game, switching kept (Rage Fist, 037)
     _log: Any = field(default=None, repr=False, compare=False)
 
     @property

@@ -179,6 +179,25 @@ class Moves(unittest.TestCase):
         b.arena.pop("terrain")
         self.assertEqual(decisions.move_used(b, user, "expandingforce")["target"], "normal")
 
+    def test_a_card_says_how_expanding_force_aims_on_the_field_that_action_left(self):
+        from champions.engine.told import aim_kinds
+        b = two([mon("indeedee-male", "psychicsurge", "expandingforce", "trick"), mon("corviknight", "mirrorarmor", "roost")],
+                [mon("excadrill", "sandrush", "protect"), mon("sneasler", "unburden", "protect")])
+        self.assertEqual(aim_kinds(b)["0,0"]["expandingforce"], "allAdjacentFoes")
+        arena.set_terrain(b, "grassy")                  # Grassy Surge after it: one target again, so the page asks which
+        self.assertEqual(aim_kinds(b)["0,0"]["expandingforce"], "normal")
+        self.assertEqual(aim_kinds(b)["0,1"]["roost"], "self")
+
+    def test_a_recorded_turn_offers_expanding_force_at_each_foe(self):
+        from champions.explore.real import _every_aim
+        from champions.solver.actions import slot_choices
+        b = two([mon("indeedee-male", "psychicsurge", "expandingforce", "trick"), mon("corviknight", "mirrorarmor", "roost")],
+                [mon("excadrill", "sandrush", "protect"), mon("sneasler", "unburden", "protect")])
+        options = slot_choices(b, 0)[0]
+        self.assertEqual(len([c for c in options if c.move == "expandingforce"]), 1)     # the search keeps one
+        aims = sorted(tuple(c.target) for c in _every_aim(b, 0, options) if c.move == "expandingforce")
+        self.assertEqual(aims, [(1, 0), (1, 1)])                                          # Grassy Surge could end it
+
     def test_power_trip_counts_raised_stages_only(self):
         b = one(mon("corviknight", "mirrorarmor", "powertrip", "bulkup"), mon("excadrill", "sandrush", "protect"))
         user = b.sides[0].team[0]
@@ -293,7 +312,7 @@ class Unburden(unittest.TestCase):
         self.assertTrue({"unburden", "mirrorarmor"} <= MODELED_ABILITIES)
         for move in ("knockoff", "lowkick", "expandingforce", "trick", "powertrip", "bulkup", "roost", "direclaw", "coaching"):
             self.assertIn(move, MOVES)
-        self.assertEqual(len(MOVES), 262)
+        self.assertEqual(len(MOVES), 281)
 
 
 if __name__ == "__main__":

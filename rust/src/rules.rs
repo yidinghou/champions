@@ -2,7 +2,7 @@
 //! status, volatiles, side conditions, stat changes, held items and Mega Evolution.
 
 use crate::calc::{self, ate_type, breaks, effectiveness, is_grounded, modify, Hit, Used};
-use crate::data::{Effects, data, intern, Id, MoveData, ATK, SPA, SPE};
+use crate::data::{Effects, data, intern, Id, MoveData, ATK, DEF, SPA, SPD, SPE};
 use crate::effects;
 use crate::few::Few;
 use crate::game;
@@ -73,13 +73,17 @@ pub fn absorbed_by(user: &Mon, mv: &Used, target: &Mon) -> Option<Absorb> {
     mv.type_is(kind).then_some(effect)
 }
 
-pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool) -> Option<&'static str> {
+/// `allies`: the two are on the same side (Telepathy).
+pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies: bool) -> Option<&'static str> {
     if std::ptr::eq(user, target) || (!mv.damaging() && !type_immunity) {
         return None;
     }
     let broken = breaks(user, target);
     if target.ability == "bulletproof" && mv.flag("bullet") && !broken {
         return Some("bulletproof");
+    }
+    if target.ability == "telepathy" && allies && !mv.is_status() && !broken {
+        return Some("telepathy"); // Telepathy: an ally's attacks don't touch it (037)
     }
     if mv.type_is("Ground") && !target.has_type("flying") && !is_grounded(target, broken.then_some("noability")) {
         return Some("ungrounded");
@@ -157,6 +161,9 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
     match mv.target {
         "normal" | "any" => {
             let mut target = chosen.and_then(|(side, slot)| b.at(side, slot));
+            if chosen.is_some_and(|(side, _)| side == user.0) && target.is_none_or(|t| b.mon(t).fainted()) {
+                return plain(Few::new()); // a fainted ally isn't retargeted (Heal Pulse, 037)
+            }
             if target.is_none_or(|t| b.mon(t).fainted()) {
                 target = foes.first().copied();
             }
@@ -167,6 +174,7 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
         "allAdjacentFoes" => plain(foes),
         "allAdjacent" => plain(foes.into_iter().chain(ally).collect()),
         "adjacentAlly" => plain(ally),
+        "allies" => plain(one(user).into_iter().chain(ally).collect()), // Life Dew (037)
         _ => plain(one(user)), // self, and the ones that act on the party or the whole field
     }
 }
@@ -228,7 +236,7 @@ pub fn set_terrain(b: &mut Battle, kind: Id, setter: Option<Who>, cause: Id) -> 
     true
 }
 
-fn end_terrain(b: &mut Battle, cause: Id) {
+pub fn end_terrain(b: &mut Battle, cause: Id) {
     if let Some((kind, _)) = b.arena.terrain.take() {
         b.log("field", [("effect", V::S("terrain")), ("which", V::S(kind)), ("end", V::B(true)), ("cause", V::S(cause))]);
     }
@@ -267,6 +275,8 @@ pub fn blocks_volatile(b: &Battle, mon: Who, name: &str) -> Option<Id> {
     match terrain(b) {
         Some("misty") if grounded && name == "confusion" => Some("misty_terrain"),
         Some("electric") if grounded && name == "yawn" => Some("electric_terrain"),
+        // Leaf Guard: no Yawn in sun (037)
+        _ if name == "yawn" && b.mon(mon).ability == "leafguard" && weather_for(b, mon) == Some("sun") => Some("leafguard"),
         _ => None,
     }
 }
@@ -312,6 +322,11 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     if mv.weight_power || mv.target_power.is_some() {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
     }
+    mv.half_hp = m.effects.keys.contains(&"half_hp");
+    mv.foul_play = m.effects.keys.contains(&"foul_play");
+    if mv.half_hp || m.effects.keys.contains(&"beat_up") {
+        mv.base_power = 1; // damaging, with the damage or power set later (037)
+    }
     let actor = b.mon(user);
     if actor.ability == "liquidvoice" && mv.flag("sound") {
         mv.kind = data().type_index("Water");
@@ -322,11 +337,15 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         Some("facade") if actor.status.is_some_and(|s| s != "slp") => mv.bp_mod = 8192,
         Some("acrobatics") if actor.item.is_none() => mv.base_power *= 2,
         Some("last_respects") => mv.base_power = 50 + 50 * b.sides[user.0].team.iter().filter(|x| x.fainted()).count() as i64,
+        Some("rage_fist") => mv.base_power = (50 + 50 * actor.times_attacked).min(350), // 037
         Some("rising_voltage") if terrain(b) == Some("electric") => mv.rising = true,
         _ => {}
     }
     if m.effects.failed_power && actor.failed_last_turn {
         mv.base_power *= 2; // Stomping Tantrum after a failed move (034)
+    }
+    if actor.ability == "analytic" && moves_last(b, user) {
+        mv.analytic = true; // x1.3 power when nobody moves after it (037)
     }
     if m.effects.terrain_spread.is_some() && m.effects.terrain_spread == terrain(b) && is_grounded(b.mon(user), None) {
         mv.target = "allAdjacentFoes"; // Expanding Force: both foes, x1.5
@@ -353,6 +372,16 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         }
     }
     mv
+}
+
+/// Analytic: no other Pokémon on the field still has a move to use this turn.
+pub fn moves_last(b: &Battle, user: Who) -> bool {
+    if b.arena.pending.is_none() {
+        return false; // outside a turn's actions
+    }
+    !b.all_active().into_iter().any(|w| {
+        w != user && b.arena.choices.iter().any(|(c, _)| *c == w) && !b.arena.moved.contains(&b.mon(w).id)
+    })
 }
 
 /// Priority a move has now beyond its own: Grassy Glide on Grassy Terrain, Gale Wings at full HP.
@@ -535,9 +564,11 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
     let immune_to: &[&str] = match b.mon(target).ability {
         "thermalexchange" | "waterveil" => &["brn"],
         "immunity" => &["psn", "tox"],
+        "magmaarmor" => &["frz"],
         _ => &[],
     };
-    if immune_to.contains(&status) {
+    let leaf_guard = b.mon(target).ability == "leafguard" && weather_for(b, target) == Some("sun"); // 037
+    if immune_to.contains(&status) || leaf_guard {
         if announce {
             let ability = b.mon(target).ability;
             immune(b, target, move_id, Some(ability));
@@ -580,6 +611,15 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
         turns = if b.chance(100.0 / 3.0, "sleep_turns") { 2 } else { 3 };
     }
     b.set_status(target, status, turns);
+    // Synchronize (037): a burn, paralysis or poison another Pokémon gave it, that Pokémon gets too
+    if let Some(source) = user {
+        if b.mon(target).ability == "synchronize" && source != target && ["brn", "par", "psn", "tox"].contains(&status)
+            && !matches!(move_id, Some("synchronize" | "toxicspikes"))
+        {
+            b.log_mon("ability", target, [("ability", V::S("synchronize"))]);
+            try_set_status(b, source, status, Some(target), Some("synchronize"), false);
+        }
+    }
     true
 }
 
@@ -779,6 +819,9 @@ pub fn can_choose(mon: &Mon, move_id: &str, status_move: bool) -> bool {
 
 pub fn is_trapped(b: &Battle, who: Who) -> bool {
     let m = b.mon(who);
+    if held(m) {
+        return true; // not even a Ghost or Shed Shell gets out of Commander (036)
+    }
     if m.has_type("ghost") || m.item == Some("shedshell") {
         return false;
     }
@@ -908,6 +951,74 @@ pub fn tick_conditions(b: &mut Battle) {
     }
 }
 
+// ---- entry hazards (038) ----
+
+/// The hazards, in the order they act on entry (Showdown: the order they were set).
+pub const HAZARDS: [&str; 3] = ["stealthrock", "spikes", "toxicspikes"];
+
+fn max_layers(name: Id) -> i64 {
+    match name {
+        "spikes" => 3,
+        "toxicspikes" => 2,
+        _ => 1,
+    }
+}
+
+/// One more layer of `name` on `side`; Some("max_layers") when it can't take another.
+pub fn lay_hazard(b: &mut Battle, side: usize, name: Id, mon: Who, cause: Id) -> Option<Id> {
+    let layers = b.sides[side].condition(name);
+    if layers >= max_layers(name) {
+        return Some("max_layers");
+    }
+    b.sides[side].set_condition(name, layers + 1);
+    let mon = V::S(b.mon(mon).id);
+    side_event(b, name, side, vec![("start", V::B(true)), ("layers", V::I(layers + 1)), ("mon", mon), ("cause", V::S(cause))]);
+    None
+}
+
+/// Every hazard off `side` (Mortal Spin).
+pub fn clear_hazards(b: &mut Battle, side: usize, cause: Id, mon: Who) {
+    for name in HAZARDS {
+        if b.sides[side].pop_condition(name).is_some_and(|v| v != 0) {
+            let id = V::S(b.mon(mon).id);
+            side_event(b, name, side, vec![("end", V::B(true)), ("cause", V::S(cause)), ("mon", id)]);
+        }
+    }
+}
+
+/// The hazards on `who`'s side act on it as it comes in, before its ability.
+pub fn hazards_on_entry(b: &mut Battle, who: Who) {
+    for name in HAZARDS {
+        let layers = b.sides[who.0].condition(name);
+        if layers == 0 || b.mon(who).fainted() {
+            continue;
+        }
+        let max_hp = b.mon(who).max_hp;
+        if name == "stealthrock" {
+            if b.mon(who).ability != "magicguard" {
+                let rock = data().type_index("rock").expect("the Rock type");
+                let mult = effectiveness(rock, &b.mon(who).types, &[]);
+                b.take(who, (((max_hp as f64 * mult) as i64) / 8).max(1), Some("stealthrock"));
+            }
+        } else if !is_grounded(b.mon(who), None) {
+            continue;
+        } else if name == "spikes" {
+            if b.mon(who).ability != "magicguard" {
+                let parts = [0, 3, 4, 6][layers.min(3) as usize];
+                b.take(who, (parts * max_hp / 24).max(1), Some("spikes"));
+            }
+        } else if b.mon(who).has_type("poison") {
+            b.sides[who.0].pop_condition(name);
+            let id = V::S(b.mon(who).id);
+            side_event(b, name, who.0, vec![("end", V::B(true)), ("cause", V::S("absorbed")), ("mon", id)]);
+        } else if !b.mon(who).has_type("steel") {
+            let foe = b.at(1 - who.0, 0);              // Showdown names the foe's first slot as the source
+            let status = if layers >= 2 { "tox" } else { "psn" };
+            try_set_status(b, who, status, foe, Some("toxicspikes"), false);
+        }
+    }
+}
+
 // ---- stat changes ----
 
 #[derive(Clone, Copy, PartialEq)]
@@ -916,6 +1027,7 @@ pub enum Cause {
     Foe,
     Intimidate,
     MirrorArmor,
+    Commander,
 }
 
 impl Cause {
@@ -925,6 +1037,7 @@ impl Cause {
             Cause::Foe => "foe",
             Cause::Intimidate => "intimidate",
             Cause::MirrorArmor => "mirrorarmor",
+            Cause::Commander => "commander",
         }
     }
 }
@@ -1045,8 +1158,95 @@ pub fn can_eat(b: &Battle, who: Who) -> bool {
     b.mon(who).item.is_some() && !b.foes(who.0).iter().any(|f| b.mon(*f).ability == "unnerve")
 }
 
-/// Every active Pokemon may use a berry, herb or seed, fastest first.
+// ---- Commander (036): engine/commander.py ----
+
+/// A Tatsugiri inside its Dondozo: no choice, and every move aimed at it misses.
+pub fn inside(m: &Mon) -> bool {
+    m.has_vol("commanding")
+}
+
+/// A Tatsugiri inside a Dondozo, or a Dondozo with one inside: it can't switch out or be forced out.
+pub fn held(m: &Mon) -> bool {
+    m.has_vol("commanding") || m.has_vol("commanded")
+}
+
+/// Does a move miss `target` because it is a Tatsugiri inside its Dondozo? Helping Hand gets through.
+pub fn inside_commander(user: Who, id: Option<Id>, b: &Battle, target: Who) -> bool {
+    target != user && inside(b.mon(target)) && id != Some("helpinghand")
+}
+
+/// Is `mon` out of sight on the first turn of a move that hides it (Phantom Force, 037)?
+pub fn hidden(mon: &Mon) -> bool {
+    match mon.vol("charging") {
+        Some(Volatile::Charge { mv, .. }) => checked(mv).effects.charge.as_ref().is_some_and(|c| c.hide),
+        _ => false,
+    }
+}
+
+/// Why a move misses `target` before anything else is checked: inside its Dondozo ("commanding", 036), or hidden by
+/// Phantom Force ("vanished", 037; No Guard on either side reaches it).
+pub fn out_of_reach(user: Who, id: Option<Id>, b: &Battle, target: Who) -> Option<Id> {
+    if inside_commander(user, id, b, target) {
+        return Some("commanding");
+    }
+    let (u, t) = (b.mon(user), b.mon(target));
+    (target != user && hidden(t) && u.ability != "noguard" && t.ability != "noguard").then_some("vanished")
+}
+
+/// Imprison (037): a foe on the field that used it knows this move, so `who` can't use it.
+pub fn imprisoned(b: &Battle, who: Who, id: &str) -> bool {
+    b.foes(who.0).iter().any(|f| b.mon(*f).has_vol("imprison") && b.mon(*f).moves.contains(&id))
+}
+
+/// No choice to make this turn: inside its Dondozo (036), or recharging after Hyper Beam (037).
+pub fn cannot_act(mon: &Mon) -> bool {
+    mon.has_vol("commanding") || mon.has_vol("mustrecharge")
+}
+
+/// Dragon Darts (037): the target's partner, whom the second dart hits.
+pub fn smart_partner(b: &Battle, user: Who, target: Who) -> Option<Who> {
+    b.alive_active(target.0).into_iter().map(|(_, w)| w).find(|w| *w != target && *w != user)
+}
+
+/// Each living Tatsugiri with Commander goes in beside a living Dondozo, and comes out once there is none.
+pub fn commander_update(b: &mut Battle) {
+    if !b.doubles {
+        return;
+    }
+    for side in 0..2 {
+        for (_, who) in b.alive_active(side) {
+            if b.mon(who).ability != "commander" {
+                continue;
+            }
+            let ally = b.alive_active(side).into_iter().map(|(_, w)| w).find(|w| *w != who);
+            let pair = ally.filter(|a| b.mon(who).species.starts_with("tatsugiri") && b.mon(*a).species.starts_with("dondozo"));
+            let Some(ally) = pair else {
+                b.remove_volatile(who, "commanding");
+                continue;
+            };
+            if b.mon(who).has_vol("commanding") || b.mon(ally).has_vol("commanded") {
+                continue; // already in; or this Dondozo was commanded once
+            }
+            b.add_volatile(who, "commanding", Volatile::Int(ally.1 as i64));
+            b.add_volatile(ally, "commanded", Volatile::Int(who.1 as i64));
+            for stat in [ATK, SPA, SPE, DEF, SPD] {
+                change_stat(b, ally, stat, 2, None, Cause::Commander);
+            }
+        }
+    }
+}
+
+/// The stat Order Up raises, by the form of the Tatsugiri inside `user`; None when none is.
+pub fn order_up_stat(b: &Battle, user: Who) -> Option<usize> {
+    let idx = b.mon(user).vol("commanded")?.int() as usize;
+    let form = b.sides[user.0].team[idx].species;
+    Some(if form.contains("droopy") { DEF } else if form.contains("stretchy") { SPE } else { ATK })
+}
+
+/// A Tatsugiri goes into (or out of) its Dondozo (036), then every active Pokemon may use a berry, herb or seed,
+/// fastest first.
 pub fn update_all(b: &mut Battle) {
+    commander_update(b);
     let mons: Few<Who> = by_speed(b).into_iter().filter(|w| b.mon(*w).item.is_some()).collect();
     for who in mons {
         if !b.mon(who).fainted() {

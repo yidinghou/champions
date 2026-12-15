@@ -15,7 +15,8 @@ CLAY = ("reflect", "lightscreen", "auroraveil")
 SCREENS = CLAY
 CATEGORY = {"reflect": "Physical", "lightscreen": "Special"}     # Aurora Veil covers both
 SIDE_WORDS = {"reflect": "Reflect", "lightscreen": "Light Screen", "auroraveil": "Aurora Veil", "safeguard": "Safeguard", "tailwind": "Tailwind",
-              "wideguard": "Wide Guard", "quickguard": "Quick Guard"}
+              "wideguard": "Wide Guard", "quickguard": "Quick Guard",
+              "stealthrock": "Stealth Rock", "spikes": "Spikes", "toxicspikes": "Toxic Spikes"}       # hazards (038)
 
 
 def active_screens(battle, side):
