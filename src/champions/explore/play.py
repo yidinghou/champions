@@ -310,7 +310,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
                        "cards": cards_for(self.vs["team"], 1)},
                 "players": list(PLAYERS),
                 "closed": self.closed.who if self.closed else None,
-                "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"]} if self.case else None,
+                "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"], "blank": bool(self.case.get("blank"))} if self.case else None,
                 "think": {"floor": self.floor, "cap_mb": self.cap_mb, "iterations": self.iterations}}
 
     # -- the engine's bring
@@ -758,6 +758,8 @@ class Play(real.RealMixin, closed.ClosedMixin):
             if not isinstance(request.get("name"), str):
                 raise api.ApiError("send a species name")
             return closed.preview(request["name"])
+        if name == "lead-search":                # the closed sheet's start screen: my best bring against their six (035)
+            return self.lead_search(request)
         if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen"):
             reply = getattr(self, name)(request)
             if name in ("record", "send", "reopen") and self.is_closed:

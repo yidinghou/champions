@@ -163,6 +163,7 @@ pub fn node_key(b: &Battle) -> Vec<u8> {
             put(&mut key, m.turns_out);
             m.pp.iter().for_each(|n| put(&mut key, *n));
             key.push(u8::from(m.mega));
+            key.push(u8::from(m.move_failed) | u8::from(m.failed_last_turn) << 1);
         }
     }
     for side in &b.sides {

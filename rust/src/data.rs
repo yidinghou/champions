@@ -66,13 +66,13 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 47] = [
+const EFFECT_KEYS: [&str; 50] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
     "volatile", "weather", "weather_accuracy", "weather_ball", "weather_heal", "weight_power", "yawn", "knock_off",
     "thaws", "heal", "power", "defense_stat", "attack_stat", "freeze_dry", "terrain_priority", "helping_hand", "needs_attack",
-    "haze", "breaks_protect",
+    "haze", "breaks_protect", "failed_power", "multi_accuracy", "rising_power",
 ];
 
 const TARGET_KINDS: [&str; 9] =
@@ -130,6 +130,10 @@ pub struct Effects {
     pub knock_off: bool,
     pub weight_power: bool,
     pub stage_power: bool,
+    /// Stomping Tantrum: x2 after a failed move; Triple Axel and Population Bomb: accuracy per hit; Triple Axel: power per hit (034)
+    pub failed_power: bool,
+    pub multi_accuracy: bool,
+    pub rising_power: bool,
     pub terrain_spread: Option<Id>,
     pub trick: bool,
     /// a damaging hit thaws its target, whatever its type
@@ -377,6 +381,9 @@ fn effects(v: &Json) -> Result<Effects, String> {
             "knock_off" => e.knock_off = true,
             "weight_power" => e.weight_power = true,
             "stage_power" => e.stage_power = true,
+            "failed_power" => e.failed_power = true,
+            "multi_accuracy" => e.multi_accuracy = true,
+            "rising_power" => e.rising_power = true,
             "terrain_spread" => e.terrain_spread = Some(known("terrain", text(value)?, &TERRAINS)?),
             "trick" => e.trick = true,
             "roost" => e.roost = true,

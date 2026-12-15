@@ -206,10 +206,38 @@ def _describe(e):
     return f"{k} {d}"
 
 
+def _hit_counts(events):
+    """{index: (mon, n)}: after the event at index, a multi-hit move's line '... was hit n times' (034). For each target
+    it follows the last hit's damage (or its Substitute's), as Showdown's does. Only moves with a hit count get one."""
+    from .teams import moves_data
+    data, after, last = moves_data(), {}, {}
+
+    def close():
+        for mon, (n, at) in last.items():
+            after[at] = after.get(at, []) + [(mon, n)]
+        last.clear()
+
+    for i, e in enumerate(events):
+        d = e.data
+        if e.kind == "move":
+            close()
+        elif e.kind == "hit" and (data.get(d.get("move")) or {}).get("multihit"):
+            last[d["mon"]] = (d["n"], i)
+        elif e.kind in ("damage", "substitute") and d.get("mon") in last and "cause" not in d:
+            n, at = last[d["mon"]]
+            if events[at].turn == e.turn and all(x.kind not in ("hit", "move") for x in events[at + 1:i]):
+                last[d["mon"]] = (n, i)              # the hit's own damage: the line goes after it
+    close()
+    return after
+
+
 def render_turn(events, show_rng=False):
     """Lines for one turn's events. A 'move' event starts a new action block."""
     out = []
-    for e in events:
+    counts = _hit_counts(events)
+    for i, e in enumerate(events):
+        for mon, n in counts.get(i - 1, ()):
+            out.append("  " + paint(f"{mon_name(mon)} was hit {n} time{'s' if n != 1 else ''}", "dim"))
         d = e.data
         if e.kind == "move":
             out.append(f"{paint(mon_name(d['mon']), side_style(d['mon']))} used "
@@ -231,6 +259,8 @@ def render_turn(events, show_rng=False):
                 else:
                     line = paint(line, style)
                 out.append("  " + line)
+    for mon, n in counts.get(len(events) - 1, ()):
+        out.append("  " + paint(f"{mon_name(mon)} was hit {n} time{'s' if n != 1 else ''}", "dim"))
     return out
 
 

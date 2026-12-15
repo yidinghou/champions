@@ -64,6 +64,10 @@ Built again from this file on `spec/029-mcts-draws-sets`, on Reg M-D, after 028:
   - The table: first column M Weather Ball 96% in set with Psychic 84% (60%); Thunderbolt 25% in set (13%).
     Thunderbolt seen: 100% in set and it leads (50%). Choice Scarf on Garchomp too: Thunderbolt still leads (37%);
     the spec's case had the lead pass to Psychic, and here it doesn't.
+  - Walked again after 034 (`move_failed` in the position key, 21 more moves in their sets): first column M Heat Wave
+    97% in set with Thunderbolt 25% (22%), then M Heat Wave with Psychic 84% (15%). Thunderbolt seen: it leads, with
+    M Heat Wave (61%). Choice Scarf on Garchomp too: the lead passes to Psychic (Protect with Psychic, 23%), as the
+    spec's case had it. The case's lines were updated to these.
   - **The screen** (`scripts/screen_drawn_sets.py --games 40 --iterations 10000`, 4.1 min): **the draw 17, the
     likeliest set 23**, none without a winner; the draw won 10 of 20 as player 1 and 7 of 20 as player 2; 8.0 turns a
     game. It lost again, by the same margin as the Reg M-C run (18–22), within a 40-game screen's noise (one standard

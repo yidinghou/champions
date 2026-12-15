@@ -1,0 +1,83 @@
+{
+ "name": "SplashPlate, PTVY9BE1V3 (replica; Sash Gengar and Mega Delphox)",
+ "team": [
+  {
+   "species": "gengar",
+   "ability": "cursedbody",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "shadowball",
+    "sludgebomb",
+    "icywind",
+    "protect"
+   ]
+  },
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "softsand",
+   "nature": "jolly",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "earthquake",
+    "dragonclaw",
+    "rockslide",
+    "protect"
+   ]
+  },
+  {
+   "species": "clefable",
+   "ability": "unaware",
+   "item": "leftovers",
+   "nature": "bold",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "moonblast",
+    "followme",
+    "helpinghand",
+    "protect"
+   ]
+  },
+  {
+   "species": "meowscarada",
+   "ability": "protean",
+   "item": "choicescarf",
+   "nature": "jolly",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "flowertrick",
+    "knockoff",
+    "uturn",
+    "tripleaxel"
+   ]
+  },
+  {
+   "species": "delphox",
+   "ability": "blaze",
+   "item": "delphoxite",
+   "nature": "timid",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "heatwave",
+    "psychic",
+    "nastyplot",
+    "protect"
+   ]
+  },
+  {
+   "species": "corviknight",
+   "ability": "mirrorarmor",
+   "item": "sitrusberry",
+   "nature": "impish",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "bravebird",
+    "bodypress",
+    "roost",
+    "tailwind"
+   ]
+  }
+ ]
+}

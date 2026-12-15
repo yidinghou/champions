@@ -110,10 +110,10 @@ impl Used {
 }
 
 pub const MOLD_BREAKERS: [&str; 3] = ["moldbreaker", "teravolt", "turboblaze"];
-const BREAKABLE: [&str; 21] = [
+const BREAKABLE: [&str; 22] = [
     "voltabsorb", "waterabsorb", "lightningrod", "stormdrain", "sapsipper", "motordrive", "levitate", "eelevate",
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
-    "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard",
+    "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard", "battlearmor",
 ];
 const BREAKABLE_TOO: [&str; 14] = [
     "contrary", "defiant", "competitive", "mirrorarmor", "flashfire", "unaware", "immunity", "waterveil", "sturdy",

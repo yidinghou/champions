@@ -1,0 +1,95 @@
+{
+  "mode": "play",
+  "title": "A closed-sheet game: their six start empty, and one search (a name or the types you can see) puts each in a slot (033)",
+  "look_for": [
+    "Open /closed-sheet: Me's six in one column on the left; on the right a search bar over six empty slots, 'Pokémon 1 · next' outlined. Nothing typed: the four most used, Rillaboom 48%, Heatran 33%, Sneasler 29%, Regidrago 26%, none highlighted; Enter adds nothing.",
+    "Type gar: Garchomp first and highlighted (16%), then Gardevoir, Garbodor, Garganacl. Enter puts Garchomp in slot 1: Rough Skin, six moves (Dragon Claw, Rock Slide, Protect, Stomping Tantrum, Earth Power, Earthquake), three items (Life Orb, Garchompite Z, Choice Scarf). The search clears and slot 2 is next.",
+    "Click Fire, then Flying: the matches narrow to Charizard (12%) and Talonflame (3%), Charizard highlighted; a type that would leave nothing is dimmed. Enter puts Charizard in slot 2, with Blaze (not Drought).",
+    "Add four more (Incineroar, Farigiraf, Sylveon, Venusaur, by name). Garchomp and Charizard no longer show in the matches.",
+    "✕ on slot 2 empties it where it stands: slot 3 doesn't move, and slot 2 is next. Add Charizard again; with the sixth in, the search lets go and Enter starts the game, their six sent in slot order."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "blank": true
+}

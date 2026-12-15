@@ -325,6 +325,9 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         Some("rising_voltage") if terrain(b) == Some("electric") => mv.rising = true,
         _ => {}
     }
+    if m.effects.failed_power && actor.failed_last_turn {
+        mv.base_power *= 2; // Stomping Tantrum after a failed move (034)
+    }
     if m.effects.terrain_spread.is_some() && m.effects.terrain_spread == terrain(b) && is_grounded(b.mon(user), None) {
         mv.target = "allAdjacentFoes"; // Expanding Force: both foes, x1.5
         mv.bp_mod = 6144;
@@ -501,6 +504,9 @@ pub fn terrain_tick(b: &mut Battle) {
 // ---- failures, status and volatiles ----
 
 pub fn fail(b: &mut Battle, who: Who, move_id: Option<Id>, reason: Id) {
+    if reason != "substitute" {
+        b.fails += 1; // a status move into a Substitute isn't a failure (034)
+    }
     b.log_mon("fail", who, [("move", V::opt(move_id)), ("reason", V::S(reason))]);
 }
 

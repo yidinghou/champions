@@ -16,7 +16,9 @@ const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.
   picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], real: false, redo: null, onField: null, ending: false, sends: {}, holding: null};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
 if (D.closed_page) G.real = true;              // /closed-sheet: a closed-sheet game (027), always a real one
-G.closedForm = {name: D.closed || D.vs.name || '', species: D.vs.cards.map(c => c.name)};
+// their six start empty at /closed-sheet; a case fills them from its opponent file unless it says blank (033)
+const caseFills = D.case && !D.case.blank;
+G.closedForm = {name: D.closed || (caseFills ? D.vs.name : D.players[1]) || '', species: [0, 1, 2, 3, 4, 5].map(i => (caseFills && D.vs.cards[i] ? D.vs.cards[i].name : ''))};
 
 async function api(path, body) {
   const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
@@ -105,21 +107,75 @@ function watchScreen() {                       // a real game: two other players
     <div class="startbar">${modeSwitch()}<button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Enter starts.</span><span class="err">${esc(G.error)}</span></div></div>`;
 }
 function keepFocus() {                         // redraw the start screen, and keep the box being typed in, and what it holds
-  const a = document.activeElement, at = a && a.matches && a.matches('[data-closed-species], [data-closed-name]') ? a : null;
-  const sel = at && (at.dataset.closedSpecies != null ? `[data-closed-species="${at.dataset.closedSpecies}"]` : '[data-closed-name]');
+  const a = document.activeElement, at = a && a.matches && a.matches('[data-closed-search], [data-closed-name]') ? a : null;
+  const sel = at && (at.matches('[data-closed-search]') ? '[data-closed-search]' : '[data-closed-name]');
   const value = at && at.value, pos = at && at.selectionStart;
   render();
   const b = sel && document.querySelector(sel);
   if (b) { b.value = value; b.focus(); try { b.setSelectionRange(pos, pos); } catch (e) { /* not text */ } }
 }
-function closedScreen() {                      // /closed-sheet: my team from its file; theirs typed in as six names
+// ---- the lead search (035): my best bring against their six, run from the closed sheet's start screen ----
+const leadNames = () => G.closedForm.species.filter(Boolean);
+function leadBox() {
+  const L = G.lead, names = leadNames(), mine = D.team.cards;
+  const searching = L && !L.result && !L.error;
+  const left = searching ? Math.max(0, Math.ceil((L.end - Date.now()) / 1000)) : 0;
+  const can = names.length >= 4 && names.length <= 6 && !searching && !G.busy;
+  const btn = `<button class="btn ghost" data-act="leadsearch" ${can ? '' : 'disabled'} title="${names.length < 4 ? 'Put in four to six of theirs first' : 'Search my best bring against their six, for 30 s'}">${searching ? `Searching… ${left} s` : 'Best leads'}</button>`;
+  if (!L || !L.result) return `<div class="lbar">${btn}${L && L.error ? `<span class="err">${esc(L.error)}</span>` : ''}</div>`;
+  const R = L.result, theirs = L.names;
+  const signed = v => (v == null ? '–' : `${v > 0 ? '+' : ''}${v.toFixed(2)}`);
+  const row = (b, k) => `<button class="lrow ${L.use === k ? 'on' : ''}" data-act="leaduse" data-k="${k}" title="${esc(b.bring.map(i => mine[i].name).join(', '))}: leads, then the back two in the order they come in">
+      <span class="lmons">${b.bring.slice(0, 2).map(i => sprite(mine[i].species)).join('')}<i>|</i>${b.bring.slice(2).map(i => sprite(mine[i].species)).join('')}</span>
+      <span class="lnum">${pctText(b.p)}</span><span class="lnum ${b.value > 0 ? 'up' : 'down'}">${signed(b.value)}</span></button>`;
+  const pair = l => `<span class="lpair">${l.leads.map(i => esc(theirs[i])).join(' + ')} <i>${pctText(l.p)}</i></span>`;
+  return `<div class="lbar">${btn}<span class="tag">${R.iterations.toLocaleString()} games · ${R.seconds} s</span></div>
+    <div class="lres"><div class="lhead"><span>My bring: leads | back</span><span>share</span><span>value</span></div>
+      ${R.mine.map(row).join('')}
+      <div class="ltheirs"><span class="tag">Their likeliest leads</span>${R.theirs.map(pair).join('')}</div>
+      <p class="tag">${L.use == null ? 'Click one to have its leads picked once the game starts.' : 'Its leads will be picked once the game starts.'}</p></div>`;
+}
+const paintLead = () => { const b = $('#leadbox'); if (b) b.innerHTML = leadBox(); };
+async function leadSearch() {
+  const names = leadNames(), key = names.join('|');
+  const lead = G.lead = {key, names, end: Date.now() + 30000, result: null, error: '', use: null};
+  paintLead();
+  const tick = setInterval(() => (G.lead === lead ? paintLead() : clearInterval(tick)), 1000);
+  try {
+    for (;;) {
+      const r = await api('/api/play/lead-search', {species: names});
+      if (G.lead !== lead) return;                 // their six changed, or the game started: this search is gone
+      if (r.result) { lead.result = r.result; break; }
+      lead.end = Date.now() + r.left * 1000;
+      await new Promise(ok => setTimeout(ok, 1000));
+    }
+  } catch (e) { if (G.lead === lead) lead.error = e.message; }
+  clearInterval(tick);
+  if (G.lead === lead) paintLead();
+}
+function leadDrop() {                            // their six changed: what was searched no longer matches the slots
+  if (!G.lead) return;
+  if (!G.lead.result && !G.lead.error) api('/api/play/lead-search', {stop: true}).catch(() => {});
+  G.lead = null;
+}
+function closedScreen() {                      // /closed-sheet (033): mine in one column, theirs picked by one search, on one screen
+  if (G.lead && G.lead.key !== leadNames().join('|')) leadDrop();
   Closed.loadPreviews(G.closedForm.species, api, keepFocus);
   const mine = D.team.cards.map(m => teamTile(m, '', 'me')).join('');
-  return `<div class="card" data-rate="team screen"><h2>A closed-sheet game</h2>
-    <p class="brings">You know your own sets. Of theirs, only the species: their sets are guessed and learn from what you log. Say who each side led with once it starts.</p>
-    <div class="boards tiles"><div><div class="side-head"><div class="side-title me">${esc(D.team.name)} <span class="tag">${esc(D.team.path)}</span></div></div>${mine}</div>
-      ${Closed.startColumn(G.closedForm.species, D.closed_page.species, G.closedForm.name)}</div>
-    <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="err">${esc(G.error)}</span></div></div>`;
+  return `<div class="card cstart" data-rate="team screen">
+    <div class="cmine"><div class="side-head"><div class="side-title me">${esc(sideName(0))} <span class="tag">${esc(D.team.path)}</span></div></div>${mine}
+      <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Say who each side led with once it starts.</span><span class="err">${esc(G.error)}</span></div>
+      <div id="leadbox">${leadBox()}</div></div>
+    ${Closed.startColumn(G.closedForm, D.closed_page.species)}</div>`;
+}
+function closedPicked(what) {                  // after the picker changed something: redraw, and keep the search focused until the sixth is in
+  if (!what) return false;
+  if (what === 'paint') { Closed.paintPicker(G.closedForm, D.closed_page.species); return true; }
+  render();
+  const box = $('[data-closed-search]');
+  if (what === 'full') { if (document.activeElement) document.activeElement.blur(); }
+  else if (box) box.focus();
+  return true;
 }
 function teamScreen() {
   if (D.closed_page) return closedScreen();
@@ -163,6 +219,9 @@ async function begin() {
     G.busy = '';
     resetTurn();
     G.shown = null; G.leads = [[], []];
+    const L = G.lead;                           // a closed sheet: the bring I chose from the lead search (035) has its leads picked
+    if (D.closed_page && L && L.result && L.use != null) G.leads[0] = L.result.mine[L.use].bring.slice(0, 2);
+    G.lead = null;
   } catch (e) { G.error = e.message; G.busy = ''; }
   clearInterval(tick);
   render();                                     // the battle screen first: the leads play on its field
@@ -1031,10 +1090,19 @@ document.addEventListener('click', e => {
   if (pop && !e.target.closest('#cpop')) { pop = null; paintPop(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { pop = null; paintPop(); e.stopPropagation(); } }, true);
+// the closed sheet's start screen: one search fills their six (033)
+document.addEventListener('input', e => { if (e.target.matches('[data-closed-search]')) closedPicked(Closed.pickerInput(e.target.value)); });
+document.addEventListener('keydown', e => {
+  if (!e.target.matches || !e.target.matches('[data-closed-search]')) return;
+  if (closedPicked(Closed.pickerKey(e, G.closedForm, D.closed_page.species))) { e.preventDefault(); e.stopPropagation(); }
+});
+document.addEventListener('click', e => {
+  if (G.game || !D.closed_page || !e.target.closest('.copp')) return;
+  closedPicked(Closed.pickerClick(e.target, G.closedForm, D.closed_page.species));
+});
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.matches('[data-closed-species]')) { G.closedForm.species[+t.dataset.closedSpecies] = t.value.trim(); setTimeout(keepFocus); }
-  else if (t.matches('[data-closed-name]')) G.closedForm.name = t.value.trim();
+  if (t.matches('[data-closed-name]')) G.closedForm.name = t.value.trim();
   else if (t.matches('[data-closed-other]') && t.value.trim()) closedShown(t.dataset.species, t.dataset.closedOther, t.value.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
 });
 async function say(o, option) {
@@ -1387,6 +1455,8 @@ function finishRate() {
 const act = {
   theme() { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = t; try { localStorage.setItem('newPageTheme', t); } catch (e) { /* no storage */ } render(); },
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
+  leadsearch: () => leadSearch(),
+  leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; paintLead(); } },
   start: begin, again, teams: toTeams, lock, hint, begin: begin2,
   closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value), closedpopclose() { pop = null; paintPop(); },
   opp({v}) { G.real = v === '1'; try { localStorage.setItem('newPageReal', v); } catch (e) { /* no storage */ } render(); },

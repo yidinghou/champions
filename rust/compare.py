@@ -159,6 +159,16 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
      [_spec("azumarill", "thickfat", "aquajet", "waterfall"), _spec("garchomp", "sandveil", "dualwingbeat", "protect")]),
     ("flash fire, stalwart, taunt on encore", [_spec("heatran", "flashfire", "flamethrower", "protect"), _spec("archaludon", "stalwart", "dragonclaw", "substitute")],
      [_spec("charizard", "blaze", "flamethrower", "willowisp", "substitute"), _spec("whimsicott", "prankster", "encore", "taunt", "moonblast")]),
+    ("034: stomping tantrum after a failure", [_spec("garchomp", "roughskin", "stompingtantrum", "protect"), _spec("incineroar", "intimidate", "fakeout", "stompingtantrum", "protect")],
+     [_spec("charizard", "blaze", "heatwave", "protect"), _spec("rotom", "levitate", "thunderbolt", "protect", "thunderwave")]),
+    ("034: triple axel, population bomb, skill link, technician", [_spec("weavile", "pressure", "tripleaxel", "iceshard"), _spec("maushold-family-of-four", "technician", "populationbomb", "tripleaxel", "protect")],
+     [_spec("heracross", "skilllink", "tripleaxel", "protect"), _spec("kangaskhan", "scrappy", "populationbomb", "protect", item="brightpowder")]),
+    ("034: sure crits, shell and battle armor", [_spec("meowscarada", "overgrow", "flowertrick", "protect", item="scopelens"), _spec("glaceon", "icebody", "frostbreath", "protect")],
+     [_spec("torkoal", "shellarmor", "stormthrow", "protect"), _spec("falinks", "battlearmor", "stormthrow", "protect")]),
+    ("034: setup moves, stored power, white herb", [_spec("torkoal", "drought", "shellsmash", "storedpower", "protect", item="whiteherb"), _spec("volcarona", "flamebody", "quiverdance", "fierydance", "protect")],
+     [_spec("arbok", "intimidate", "coil", "poisonjab", "protect"), _spec("hatterene", "healer", "storedpower", "luminacrash", "calmmind")]),
+    ("034: side-effect attacks, grass knot, water spout", [_spec("metagross", "clearbody", "meteormash", "grassknot", "protect"), _spec("skarmory", "sturdy", "steelwing", "breakingswipe", "protect")],
+     [_spec("ampharos", "noability", "paraboliccharge", "chargebeam", "waterspout"), _spec("froslass", "cursedbody", "icefang", "infestation", "protect")]),
 ]
 
 

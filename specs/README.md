@@ -44,6 +44,8 @@ updates its row here. The spec itself keeps the one sentence that says why.
 | The move list for one of theirs, in a closed-sheet game | The top 6, and any other move at 5% or more; the rest by typing. | The owner, 2026-12-08: "maybe listing the top 6 or anything above 5%". | [027](027-closed-sheet.md) |
 | A closed-sheet stand-in's item | None until one is seen, except a Mega Stone at 10% or more. | An item it doesn't have can't make the replay show recoil or healing nobody saw; the stone lets a Mega Evolution be logged. | [027](027-closed-sheet.md) |
 | Their six at /closed-sheet | Empty (a case may fill them in), with the picker's list sorted by share of tournament teams. | The owner, 2026-12-08: "we don't know the opponent's pokemon ahead of time". | [033](033-closed-sheet-picker.md) |
+| A closed sheet's lead search: their sets | Each one's likeliest set, the stand-in Start makes. | The owner, 2026-12-09, over drawing sets each iteration, which the preview search doesn't do. | [035](035-lead-search.md) |
+| A closed sheet's lead search: how long | 30 seconds, from "Best leads". | As the engine's own bring (017). | [035](035-lead-search.md) |
 
 ## Order
 
@@ -85,6 +87,7 @@ place, and 019 removes the explorer.
 | [032](032-reg-md-meta.md) | Regulation M-D's common moves and abilities | 030, 031 |
 | [033](033-closed-sheet-picker.md) | A closed sheet's opponent is picked by one search, by name or by the types I can see | 027 |
 | [034](034-more-moves.md) | Stomping Tantrum, Triple Axel and the cheap moves left | 032 |
+| [035](035-lead-search.md) | A closed sheet's start screen searches my best bring against their six | 017, 027, 033 |
 
 ## Template
 

@@ -62,7 +62,8 @@ def save_log(path, battle):
 
 
 _MON_FIELDS = ("species", "types", "ability", "item", "moves", "stats", "hp", "max_hp", "side", "idx",
-               "stages", "status", "status_turns", "volatiles", "last_move", "turns_out", "pp", "mega", "nature", "sp")
+               "stages", "status", "status_turns", "volatiles", "last_move", "turns_out", "pp", "mega", "nature", "sp",
+               "failed_last_turn")
 
 
 def _copy(v):
@@ -105,7 +106,8 @@ def digest(b):
         return {"hp": m.hp, "status": m.status, "status_turns": m.status_turns,
                 "stages": [m.stages[k] for k in STAT_KEYS], "item": m.item, "ability": m.ability,
                 "types": "/".join(m.types), "turns_out": m.turns_out, "last_move": m.last_move,
-                "pp": [m.pp.get(mv) for mv in m.moves], "mega": m.mega, "volatiles": _canonical(m.volatiles)}
+                "pp": [m.pp.get(mv) for mv in m.moves], "mega": m.mega, "volatiles": _canonical(m.volatiles),
+                "failed_last_turn": m.failed_last_turn}
 
     return {"turn": b.turn, "winner": b.winner,
             "field": {"weather": condition("weather"), "terrain": condition("terrain"),

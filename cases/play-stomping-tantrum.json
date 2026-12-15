@@ -1,0 +1,223 @@
+{
+  "mode": "play",
+  "title": "Stomping Tantrum: double power after a failed move, and not after a Protect (034)",
+  "seed": 1,
+  "team_name": "LenVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "timid",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "heatwave",
+        "solarbeam",
+        "scorchingsands",
+        "protect"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "leafstorm",
+        "sludgebomb",
+        "sleeppowder",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "lumberry",
+      "nature": "jolly",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "earthquake",
+        "dragonclaw",
+        "stompingtantrum",
+        "protect"
+      ]
+    },
+    {
+      "species": "milotic",
+      "ability": "competitive",
+      "item": "leftovers",
+      "nature": "bold",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "scald",
+        "icebeam",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "gardevoir",
+      "ability": "trace",
+      "item": "choicescarf",
+      "nature": "timid",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "moonblast",
+        "psychic",
+        "dazzlinggleam",
+        "trick"
+      ]
+    },
+    {
+      "species": "incineroar",
+      "ability": "intimidate",
+      "item": "sitrusberry",
+      "nature": "careful",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "fakeout",
+        "flareblitz",
+        "knockoff",
+        "partingshot"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000,
+  "look_for": [
+    "The team screen shows LenVGC's six with no set problems, Stomping Tantrum among Garchomp's moves. Bring Garchomp, Incineroar, Charizard and Milotic (already brought) and Start.",
+    "Turn 1 is pre-played. Garchomp's Stomping Tantrum at Charizard says 'It doesn't affect Charizard' (Flying): Garchomp's move failed. Incineroar's Fake Out flinches Farigiraf.",
+    "Turn 2 is pre-played. Garchomp's Stomping Tantrum at Farigiraf does 111 (203/222 to 92/222), at 150 power: 105-124 is its range doubled, against 52-63 at its usual 75. Farigiraf then eats its Sitrus Berry.",
+    "Turn 3 is pre-played. Farigiraf Protects, and the log says 'Farigiraf protected itself' under Garchomp's Stomping Tantrum. A protected move is no failure.",
+    "Turn 4 is yours, Farigiraf at 147/222. Use Stomping Tantrum at Farigiraf. If Farigiraf doesn't Protect again, it takes 52-63: the usual power, not doubled."
+  ],
+  "bring": [
+    2,
+    5,
+    0,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "stompingtantrum",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "fakeout",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "weatherball",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "trickroom",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "stompingtantrum",
+          "target": [
+            1,
+            1
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "knockoff",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "weatherball",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "thunderbolt",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "stompingtantrum",
+          "target": [
+            1,
+            1
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "knockoff",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "weatherball",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    }
+  ]
+}

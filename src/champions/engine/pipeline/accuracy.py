@@ -35,17 +35,29 @@ def final_accuracy(user, target, base, weather=None, target_moved=False, ignore_
     return modify(acc, mod) if mod != 4096 else acc
 
 
-def check(ctx):
+def move_accuracy(ctx):
+    """The move's accuracy now: True (or None) never misses."""
     acc = ctx.move["accuracy"]
     override = arena.accuracy_override(ctx.battle, ctx.effects, ctx.user)
-    if override is not None:
-        acc = override               # True = never misses
+    return override if override is not None else acc
+
+
+def lands(ctx, t, acc):
+    """One accuracy roll against `t`: the accuracy stage's, and each later hit's of a move that rolls per hit (034)."""
+    if t is ctx.user or "noguard" in (ctx.user.ability, t.ability):
+        return True
+    return ctx.battle.rng.chance(final_accuracy(ctx.user, t, acc, arena.weather(ctx.battle), t.ref in ctx.battle.arena.get("moved", ()),
+                                                ctx.move.get("ignore_stages", False)), f"accuracy:{ctx.move_id}")
+
+
+def check(ctx):
+    acc = move_accuracy(ctx)
     if acc is True or acc is None:
         return
     kept = []
     for t in ctx.targets:
         ctx.battle.rng.aim(ctx.user, t)
-        if t is ctx.user or "noguard" in (ctx.user.ability, t.ability) or ctx.battle.rng.chance(final_accuracy(ctx.user, t, acc, arena.weather(ctx.battle), t.ref in ctx.battle.arena.get("moved", ()), ctx.move.get("ignore_stages", False)), f"accuracy:{ctx.move_id}"):
+        if lands(ctx, t, acc):
             kept.append(t)
         else:
             ctx.battle.log_event("missed", mon=t.ref, move=ctx.move_id)

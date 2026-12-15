@@ -1,0 +1,83 @@
+{
+ "name": "Gabeeel, 1st MetaVGC Arena #6 (M-D, 2026-12-05, 9-2)",
+ "team": [
+  {
+   "species": "froslass",
+   "ability": "cursedbody",
+   "item": "froslassite",
+   "nature": "timid",
+   "sp": "0/0/1/32/1/32",
+   "moves": [
+    "blizzard",
+    "shadowball",
+    "auroraveil",
+    "protect"
+   ]
+  },
+  {
+   "species": "heatran",
+   "ability": "flashfire",
+   "item": "shucaberry",
+   "nature": "modest",
+   "sp": "31/0/1/32/1/1",
+   "moves": [
+    "heatwave",
+    "flashcannon",
+    "earthpower",
+    "protect"
+   ]
+  },
+  {
+   "species": "rillaboom",
+   "ability": "grassysurge",
+   "item": "miracleseed",
+   "nature": "adamant",
+   "sp": "31/32/1/0/1/1",
+   "moves": [
+    "fakeout",
+    "woodhammer",
+    "grassyglide",
+    "highhorsepower"
+   ]
+  },
+  {
+   "species": "basculegion-male",
+   "ability": "adaptability",
+   "item": "choicescarf",
+   "nature": "jolly",
+   "sp": "1/32/1/0/0/32",
+   "moves": [
+    "wavecrash",
+    "lastrespects",
+    "aquajet",
+    "flipturn"
+   ]
+  },
+  {
+   "species": "staraptor",
+   "ability": "intimidate",
+   "item": "staraptite",
+   "nature": "jolly",
+   "sp": "1/32/1/0/0/32",
+   "moves": [
+    "closecombat",
+    "bravebird",
+    "tailwind",
+    "protect"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "assaultvest",
+   "nature": "adamant",
+   "sp": "31/32/1/0/1/1",
+   "moves": [
+    "kowtowcleave",
+    "suckerpunch",
+    "ironhead",
+    "lowkick"
+   ]
+  }
+ ]
+}

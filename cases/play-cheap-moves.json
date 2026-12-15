@@ -1,0 +1,210 @@
+{
+  "mode": "play",
+  "title": "The cheap moves: Flower Trick's sure crit, Shell Smash with White Herb, Ice Fang's freeze (034)",
+  "seed": 5,
+  "team_name": "Cheap moves",
+  "team": [
+    {
+      "species": "meowscarada",
+      "ability": "protean",
+      "item": "choicescarf",
+      "nature": "jolly",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "flowertrick",
+        "knockoff",
+        "uturn",
+        "tripleaxel"
+      ]
+    },
+    {
+      "species": "torkoal",
+      "ability": "shellarmor",
+      "item": "whiteherb",
+      "nature": "quiet",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "shellsmash",
+        "heatwave",
+        "eruption",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "lumberry",
+      "nature": "jolly",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "icefang",
+        "earthquake",
+        "stompingtantrum",
+        "protect"
+      ]
+    },
+    {
+      "species": "incineroar",
+      "ability": "intimidate",
+      "item": "sitrusberry",
+      "nature": "careful",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "fakeout",
+        "flareblitz",
+        "knockoff",
+        "partingshot"
+      ]
+    },
+    {
+      "species": "milotic",
+      "ability": "competitive",
+      "item": "leftovers",
+      "nature": "bold",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "scald",
+        "icebeam",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "clefable",
+      "ability": "unaware",
+      "item": "leftovers",
+      "nature": "bold",
+      "sp": "0/0/0/0/0/0",
+      "moves": [
+        "moonblast",
+        "followme",
+        "helpinghand",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000,
+  "look_for": [
+    "The team screen shows the six with no set problems: Meowscarada (Flower Trick), Torkoal (Shell Smash, White Herb), Garchomp (Ice Fang). Bring Meowscarada, Torkoal, Garchomp and Incineroar (already brought) and Start.",
+    "Turn 1 is pre-played. Meowscarada's Flower Trick at Charizard says 'A critical hit!' (22 damage, 155/155 to 133/155): Flower Trick always crits.",
+    "Turn 1, Torkoal's Shell Smash: Defense and Sp. Def fall by 1 first, then Attack, Sp. Atk and Speed rise by 2, then 'Torkoal used its White Herb'. Torkoal's card shows +2 Attack, Sp. Atk and Speed and no drops.",
+    "Turn 2 is pre-played: Garchomp comes in for Meowscarada, and Torkoal Protects.",
+    "Turn 3 is pre-played. Torkoal's +2 Heat Wave does 159 to Farigiraf. Garchomp's Ice Fang then does 32 to Farigiraf, and 'Farigiraf is frozen' (Ice Fang's 10%, rolled apart from its 10% flinch)."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "flowertrick",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "shellsmash",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "weatherball",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "trickroom",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "weatherball",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "thunderbolt",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "icefang",
+          "target": [
+            1,
+            1
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "heatwave",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "thunderbolt",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

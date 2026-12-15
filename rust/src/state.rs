@@ -131,6 +131,10 @@ pub struct Mon {
     /// PP left per move, in move order
     pub pp: Vec<i64>,
     pub mega: bool,
+    /// its move failed this turn (034); at the end of the residuals it becomes `failed_last_turn`, which Stomping
+    /// Tantrum reads
+    pub move_failed: bool,
+    pub failed_last_turn: bool,
     pub nature: Id,
     /// stat points in LONG_STATS order
     pub sp: [i64; 6],
@@ -179,6 +183,8 @@ impl Mon {
         self.volatiles.retain(|(name, _)| *name == "bonded"); // Battle Bond works once a game
         self.last_move = None;
         self.turns_out = 0;
+        self.move_failed = false;
+        self.failed_last_turn = false;
     }
 }
 
@@ -234,6 +240,8 @@ pub struct Battle {
     pub winner: Option<i64>,
     /// false: keep no event log (the draws are the same)
     pub record: bool,
+    /// failures logged so far, counted with the log off too: a move that failed (034)
+    pub fails: i64,
 }
 
 impl Battle {
@@ -434,6 +442,7 @@ impl Battle {
                                 "volatiles",
                                 Json::Arr(volatiles.iter().map(|(n, v)| Json::Arr(vec![text(n), v.canonical()])).collect()),
                             ),
+                            ("failed_last_turn", Json::Bool(m.failed_last_turn)),
                         ])
                     })
                     .collect();
@@ -483,7 +492,7 @@ mod tests {
     }"#;
 
     /// What engine/replay.digest gives for the same state.
-    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2},"sides":[{"active":[0],"conditions":[],"mega_used":false,"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]]}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[]}]}]}"#;
+    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2},"sides":[{"active":[0],"conditions":[],"mega_used":false,"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]],"failed_last_turn":false}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[],"failed_last_turn":false}]}]}"#;
 
     #[test]
     fn digests_a_fixed_state_as_python_does() {

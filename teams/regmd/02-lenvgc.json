@@ -1,0 +1,83 @@
+{
+ "name": "LenVGC, QGYAG5WE3C (replica; Mega Charizard Y balance)",
+ "team": [
+  {
+   "species": "charizard",
+   "ability": "blaze",
+   "item": "charizarditey",
+   "nature": "timid",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "heatwave",
+    "solarbeam",
+    "scorchingsands",
+    "protect"
+   ]
+  },
+  {
+   "species": "venusaur",
+   "ability": "chlorophyll",
+   "item": "focussash",
+   "nature": "modest",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "leafstorm",
+    "sludgebomb",
+    "sleeppowder",
+    "protect"
+   ]
+  },
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "lumberry",
+   "nature": "jolly",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "earthquake",
+    "dragonclaw",
+    "stompingtantrum",
+    "protect"
+   ]
+  },
+  {
+   "species": "milotic",
+   "ability": "competitive",
+   "item": "leftovers",
+   "nature": "bold",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "scald",
+    "icebeam",
+    "recover",
+    "protect"
+   ]
+  },
+  {
+   "species": "gardevoir",
+   "ability": "trace",
+   "item": "choicescarf",
+   "nature": "timid",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "moonblast",
+    "psychic",
+    "dazzlinggleam",
+    "trick"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "sitrusberry",
+   "nature": "careful",
+   "sp": "0/0/0/0/0/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  }
+ ]
+}

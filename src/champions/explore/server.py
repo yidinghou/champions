@@ -56,7 +56,7 @@ class Server:
         data["catalog"] = catalog.catalog()
         if closed_sheet:
             from . import closed
-            data["closed_page"] = {"species": closed.species_names()}
+            data["closed_page"] = {"species": closed.species_list()}
         text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
         return (STATIC / "new.html").read_text().replace("__DATA__", text)
 

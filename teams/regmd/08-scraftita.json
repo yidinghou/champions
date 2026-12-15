@@ -1,0 +1,17 @@
+{
+ "name": "Scraftita, 7RK144RWYP (replica; Mega Blaziken, 2nd local tournament, M-D, 2026-12-06)",
+ "team": [
+  {"species": "blaziken", "ability": "speedboost", "item": "blazikenite", "nature": "adamant", "sp": "2/32/0/0/0/32",
+   "moves": ["flareblitz", "closecombat", "rockslide", "detect"]},
+  {"species": "latios", "ability": "levitate", "item": "choicescarf", "nature": "modest", "sp": "8/0/0/32/1/25",
+   "moves": ["dracometeor", "lusterpurge", "icebeam", "mysticalfire"]},
+  {"species": "rillaboom", "ability": "grassysurge", "item": "assaultvest", "nature": "adamant", "sp": "32/15/0/0/16/3",
+   "moves": ["fakeout", "woodhammer", "grassyglide", "highhorsepower"]},
+  {"species": "farigiraf", "ability": "armortail", "item": "sitrusberry", "nature": "calm", "sp": "29/0/14/0/23/0",
+   "moves": ["psychic", "thunderbolt", "helpinghand", "trickroom"]},
+  {"species": "primarina", "ability": "liquidvoice", "item": "lifeorb", "nature": "modest", "sp": "29/0/0/32/0/5",
+   "moves": ["hypervoice", "moonblast", "dazzlinggleam", "protect"]},
+  {"species": "kingambit", "ability": "defiant", "item": "chopleberry", "nature": "adamant", "sp": "32/32/2/0/0/0",
+   "moves": ["kowtowcleave", "suckerpunch", "ironhead", "lowkick"]}
+ ]
+}

@@ -137,6 +137,8 @@ pub fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
         turns_out: 0,
         pp,
         mega: false,
+        move_failed: false,
+        failed_last_turn: false,
         nature,
         sp,
     })
@@ -219,6 +221,7 @@ pub fn build_battle(teams: &Json, seed: u64, format: &str) -> Result<Battle, Str
         log: Vec::new(),
         winner: None,
         record: true,
+        fails: 0,
     })
 }
 
@@ -238,6 +241,7 @@ pub fn battle_of(teams: [Vec<Mon>; 2], seed: u64) -> Battle {
         log: Vec::new(),
         winner: None,
         record: false,
+        fails: 0,
     }
 }
 
@@ -642,6 +646,11 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     b.arena.pending = None;
     b.arena.choices.clear();
     run_residuals(b);
+    for side in &mut b.sides {
+        for m in &mut side.team {
+            m.failed_last_turn = std::mem::take(&mut m.move_failed); // this turn's failures are the turn before's now (034)
+        }
+    }
     rules::update_all(b);
     request_replacements(b);
     check_winner(b);

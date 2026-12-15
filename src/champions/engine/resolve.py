@@ -7,12 +7,12 @@ from .rng import EnumRng
 
 # Every dataclass field of Mon / Side / Battle is either part of the key or listed as fixed for a whole battle
 # (or irrelevant). tests/test_resolve.py fails if a field is added to the state without being placed in one list.
-MON_KEYED = ("item", "ability", "types", "stats", "hp", "status", "status_turns", "stages", "volatiles", "last_move", "turns_out", "pp", "mega")
+MON_KEYED = ("item", "ability", "types", "stats", "hp", "status", "status_turns", "stages", "volatiles", "last_move", "turns_out", "pp", "mega", "move_failed", "failed_last_turn")
 MON_FIXED = ("species", "moves", "max_hp", "side", "idx", "nature", "sp", "_log")
 SIDE_KEYED = ("active", "conditions", "mega_used")
 SIDE_FIXED = ("team",)
 BATTLE_KEYED = ("arena", "turn", "winner")
-BATTLE_IGNORED = ("sides", "rng", "format", "log", "record")      # log and rng do not affect what happens next here
+BATTLE_IGNORED = ("sides", "rng", "format", "log", "record", "fails")   # log, rng and the running fail count (034) do not affect what happens next here
 
 
 def _freeze(v):

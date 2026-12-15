@@ -24,6 +24,8 @@ pub struct Ctx {
     pub damage: Vec<(Id, i64)>,
     pub sub_damage: Vec<(Id, i64)>,
     pub shed_hp: i64,
+    /// targets lost at the immunity and accuracy stages (034)
+    pub lost: usize,
     pub stopped: bool,
     pub current: Who,
 }
@@ -55,6 +57,7 @@ impl Ctx {
             damage: Vec::new(),
             sub_damage: Vec::new(),
             shed_hp: 0,
+            lost: 0,
             stopped: false,
             current: user,
         }
@@ -88,6 +91,8 @@ fn log_move_event(b: &mut Battle, kind: Id, who: Who, id: Id, rest: Vec<(Id, V)>
 
 type Stage = fn(&mut Battle, &mut Ctx);
 
+const IMMUNITY: usize = 7;
+const ACCURACY: usize = 8;
 const STAGES: [Stage; 10] =
     [stage_targets, stage_condition, stage_protect, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
      stage_accuracy, stage_substitute];
@@ -107,7 +112,15 @@ fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
     hit_run(b, &mut ctx);
 }
 
+/// Use the move; then note whether it failed, as Stomping Tantrum reads it the next turn (034, decision 058): a failure
+/// logged during it, or every target lost at the immunity or accuracy stage, and no damage dealt.
 pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) {
+    let before = b.fails;
+    let ctx = use_move(b, user, id, chosen, pivot_to);
+    b.mon_mut(user).move_failed = ctx.dealt_total() == 0 && (b.fails > before || (ctx.lost > 0 && ctx.targets.is_empty()));
+}
+
+fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) -> Ctx {
     let m = checked(id);
     let no_secondary = b.mon(user).ability == "sheerforce" && m.effects.secondary.is_some();
     let mut mv = move_used(b, user, id);
@@ -125,7 +138,7 @@ pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)
         if locked.is_some() {
             b.remove_volatile(user, "charging");
         }
-        return;
+        return ctx;
     }
     b.log_mon("move", user, [("move", V::S(id))]);
     b.mon_mut(user).last_move = Some(id);
@@ -149,13 +162,17 @@ pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)
             b.mon_mut(user).pp[i] = left;
         }
         if ctx.fx.charge.is_some() && charge_turn(b, &mut ctx) {
-            return;
+            return ctx;
         }
     }
-    for stage in STAGES {
+    for (k, stage) in STAGES.iter().enumerate() {
+        let had = ctx.targets.len();
         stage(b, &mut ctx);
+        if k == IMMUNITY || k == ACCURACY {
+            ctx.lost += had - ctx.targets.len();
+        }
         if ctx.stopped || ctx.targets.is_empty() {
-            return;
+            return ctx;
         }
     }
     hit_run(b, &mut ctx);
@@ -176,6 +193,7 @@ pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)
     if ctx.fx.pivot.is_some() {
         pivot(b, &ctx);
     }
+    ctx
 }
 
 /// The first turn of a two-turn move. Returns true if the move waits.
@@ -447,22 +465,31 @@ pub fn final_accuracy(u: &Mon, t: &Mon, base: i64, weather: Option<Id>, target_m
     }
 }
 
-fn stage_accuracy(b: &mut Battle, ctx: &mut Ctx) {
-    let mut acc = ctx.mv.accuracy;
+/// The move's accuracy now: None never misses.
+fn move_accuracy(b: &Battle, ctx: &Ctx) -> Option<i64> {
     let now = weather_for(b, ctx.user);
-    if let Some((_, pct)) = ctx.fx.weather_accuracy.iter().find(|(w, _)| Some(*w) == now) {
-        acc = *pct;
+    match ctx.fx.weather_accuracy.iter().find(|(w, _)| Some(*w) == now) {
+        Some((_, pct)) => *pct,
+        None => ctx.mv.accuracy,
     }
-    let Some(acc) = acc else { return };
-    let label = if b.record { format!("accuracy:{}", ctx.mv.id) } else { String::new() };
+}
+
+/// One accuracy roll against `t`: the accuracy stage's, and each later hit's of a move that rolls per hit (034).
+fn lands(b: &mut Battle, ctx: &Ctx, t: Who, acc: i64) -> bool {
+    let sure = t == ctx.user || b.mon(ctx.user).ability == "noguard" || b.mon(t).ability == "noguard";
+    sure || {
+        let label = if b.record { format!("accuracy:{}", ctx.mv.id) } else { String::new() };
+        let (u, tm) = (b.mon(ctx.user), b.mon(t));
+        let pct = final_accuracy(u, tm, acc, weather(b), b.arena.moved.contains(&tm.id), ctx.mv.ignore_stages);
+        b.chance(pct as f64, &label)
+    }
+}
+
+fn stage_accuracy(b: &mut Battle, ctx: &mut Ctx) {
+    let Some(acc) = move_accuracy(b, ctx) else { return };
     let mut kept = Few::new();
     for t in ctx.targets {
-        let sure = t == ctx.user || b.mon(ctx.user).ability == "noguard" || b.mon(t).ability == "noguard";
-        let hits = sure || {
-            let (u, tm) = (b.mon(ctx.user), b.mon(t));
-            let pct = final_accuracy(u, tm, acc, weather(b), b.arena.moved.contains(&tm.id), ctx.mv.ignore_stages);
-            b.chance(pct as f64, &label)
-        };
+        let hits = lands(b, ctx, t, acc);
         if hits {
             kept.push(t);
         } else {
@@ -537,7 +564,19 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
         let (mut total, mut dealt) = (0i64, 0i64);
         let count = hit_count(b, ctx);
         let parental = b.mon(user).ability == "parentalbond" && ctx.mv.multihit.is_none() && count == 2;
+        let base = ctx.mv.base_power;
         for n in 1..=count {
+            if n > 1 && ctx.fx.multi_accuracy && b.mon(user).ability != "skilllink" {
+                // Triple Axel, Population Bomb: each hit rolls, the first miss ends it
+                if let Some(acc) = move_accuracy(b, ctx) {
+                    if !lands(b, ctx, target, acc) {
+                        break;
+                    }
+                }
+            }
+            if ctx.fx.rising_power {
+                ctx.mv.base_power = base * n; // Triple Axel: 20, 40, 60
+            }
             log_move_event(b, "hit", target, id, vec![("n", V::I(n)), ("spread", V::B(spread))]);
             if damaging {
                 let shell = matches!(b.mon(target).ability, "shellarmor" | "battlearmor")
@@ -637,6 +676,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                 break;
             }
         }
+        ctx.mv.base_power = base;
         put(&mut ctx.damage, b.mon(target).id, total);
     }
 }
