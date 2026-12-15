@@ -1,7 +1,7 @@
 //! One move, as fixed stages (engine/pipeline/), the charge turn, and the moves that change who is on the field.
 
-use crate::calc::{self, berry_halves, breaks, effectiveness, Hit, Used};
-use crate::data::{Effects, Id, ATK, SPA};
+use crate::calc::{self, berry_halves, breaks, effectiveness, move_effectiveness, Hit, Used};
+use crate::data::{Effects, Id, ATK, SPA, SPE};
 use crate::effects;
 use crate::few::Few;
 use crate::game;
@@ -88,8 +88,8 @@ fn log_move_event(b: &mut Battle, kind: Id, who: Who, id: Id, rest: Vec<(Id, V)>
 
 type Stage = fn(&mut Battle, &mut Ctx);
 
-const STAGES: [Stage; 9] =
-    [stage_targets, stage_protect, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
+const STAGES: [Stage; 10] =
+    [stage_targets, stage_condition, stage_protect, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
      stage_accuracy, stage_substitute];
 
 fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
@@ -138,7 +138,7 @@ pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)
             b.log_mon("ability", user, [("ability", V::S("protean")), ("types", V::Owned(name))]);
         }
     }
-    if b.mon(user).item == Some("choicescarf") && !b.mon(user).has_vol("choicelock") {
+    if b.mon(user).item.is_some_and(|i| CHOICE_ITEMS.contains(&i)) && !b.mon(user).has_vol("choicelock") {
         b.add_volatile(user, "choicelock", Volatile::Name(id));
     }
     if releasing {
@@ -226,11 +226,11 @@ fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
     }
 }
 
-/// Sucker Punch: is `target` still to use a damaging move this turn?
+/// Sucker Punch: is `target` still to use a damaging move this turn (as Encore or a Choice lock has it)?
 fn about_to_attack(b: &Battle, target: Who) -> bool {
     let mon = b.mon(target);
     let Some((_, chosen)) = b.arena.choices.iter().find(|(who, _)| *who == target) else { return false };
-    !b.arena.moved.contains(&mon.id) && !checked(crate::rules::forced_move(mon, chosen)).is_status()
+    !b.arena.moved.contains(&mon.id) && !checked(forced_move(mon, chosen)).is_status()
 }
 
 /// What a Spiky Shield, Baneful Bunker or King's Shield does to a contact attacker.
@@ -254,8 +254,30 @@ fn contact_effect(b: &mut Battle, ctx: &Ctx, shield: &str, target: Who) {
     }
 }
 
+/// A move that fails unless the turn is going a certain way: Helping Hand, once its ally has moved.
+fn stage_condition(b: &mut Battle, ctx: &mut Ctx) {
+    if ctx.fx.helping_hand && ctx.targets.into_iter().any(|t| b.arena.moved.contains(&b.mon(t).id)) {
+        fail(b, ctx.user, Some(ctx.mv.id), "ally_already_moved");
+        ctx.stop();
+    }
+}
+
 fn stage_protect(b: &mut Battle, ctx: &mut Ctx) {
     let id = ctx.mv.id;
+    if ctx.fx.breaks_protect {
+        // Feint: the shield and both guards come down
+        for t in ctx.targets {
+            if t.0 != ctx.user.0 {
+                for guard in ["wideguard", "quickguard"] {
+                    side_guard_ends(b, t.0, guard, "broken");
+                }
+            }
+            if b.mon(t).has_vol("protect") {
+                b.remove_volatile(t, "protect");
+            }
+        }
+        return;
+    }
     let natural = ctx.mv.priority;
     let spread = SPREAD.contains(&ctx.mv.target);
     let mut kept = Few::new();
@@ -359,6 +381,7 @@ fn stage_absorb(b: &mut Battle, ctx: &mut Ctx) {
                         let amount = (b.mon(t).max_hp / part).max(1);
                         b.heal(t, amount, Some(ability));
                     }
+                    Absorb::Volatile(name) => b.mon_mut(t).set_vol(name, Volatile::True),
                 }
             }
             None => kept.push(t),
@@ -394,8 +417,9 @@ fn stage_immunity(b: &mut Battle, ctx: &mut Ctx) {
 
 /// The move's accuracy after stages and the chained modifiers.
 pub fn final_accuracy(u: &Mon, t: &Mon, base: i64, weather: Option<Id>, target_moved: bool, ignore_eva: bool) -> i64 {
-    let eva = if ignore_eva { 0 } else { t.stages[crate::data::EVA] };
-    let s = (u.stages[crate::data::ACC] - eva).clamp(-6, 6);
+    let eva = if ignore_eva || u.ability == "unaware" { 0 } else { t.stages[crate::data::EVA] };
+    let accuracy = if t.ability == "unaware" && !breaks(u, t) { 0 } else { u.stages[crate::data::ACC] };
+    let s = (accuracy - eva).clamp(-6, 6);
     let mult = if s >= 0 { (3 + s) as f64 / 3.0 } else { 3.0 / (3 - s) as f64 };
     let acc = (base as f64 * mult) as i64;
     let mut value = 4096;
@@ -451,7 +475,7 @@ fn stage_accuracy(b: &mut Battle, ctx: &mut Ctx) {
 fn behind(b: &Battle, ctx: &Ctx, target: Who) -> bool {
     target != ctx.user
         && b.mon(target).has_vol("substitute")
-        && !(ctx.mv.flag("bypasssub") || b.mon(ctx.user).ability == "infiltrator")
+        && !(ctx.mv.flag("bypasssub") || matches!(b.mon(ctx.user).ability, "infiltrator" | "stalwart"))
 }
 
 fn stage_substitute(b: &mut Battle, ctx: &mut Ctx) {
@@ -540,10 +564,11 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                     doubles: b.doubles,
                     hit_mod: if parental && n == 2 { 1024 } else { 4096 },
                     fairy_aura: b.all_active().iter().any(|w| b.mon(*w).ability == "fairyaura"),
+                    friend_guard: b.alive_active(target.0).into_iter().any(|(_, w)| w != target && b.mon(w).ability == "friendguard"),
                 };
                 let mut dmg = calc::damage(b.mon(user), b.mon(target), &against(b.mon(user), b.mon(target), &ctx.mv), &hit);
                 if dmg != 0 && can_eat(b, target) {
-                    let eff = calc::move_effectiveness(&ctx.mv, &b.mon(target).types, ignore);
+                    let eff = move_effectiveness(&ctx.mv, &b.mon(target).types, ignore);
                     if berry_halves(b.mon(target).item, ctx.mv.kind, eff) {
                         consume(b, target, "weaken", Some(("move", V::S(id))));
                     }
@@ -568,6 +593,11 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                     ctx.current = target;
                     continue;
                 }
+                let m = b.mon(target);
+                if m.ability == "sturdy" && m.hp == m.max_hp && dmg >= m.hp && !breaks(b.mon(user), m) {
+                    dmg = m.hp - 1;
+                    b.log_mon("ability", target, [("ability", V::S("sturdy"))]);
+                }
                 dmg = cap_damage(b, target, dmg);
                 if b.mon(target).has_vol("endure") && dmg >= b.mon(target).hp {
                     dmg = b.mon(target).hp - 1;
@@ -578,14 +608,27 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                     b.take(user, before, Some("innardsout"));
                 }
                 total += dealt;
+                if b.mon(target).fainted() && dealt != 0 && b.mon(user).ability == "battlebond" && !b.mon(user).fainted()
+                    && !b.mon(user).has_vol("bonded") && b.has_living(target.0)
+                {
+                    b.add_volatile(user, "bonded", Volatile::True);
+                    for stat in [ATK, SPA, SPE] {
+                        change_stat(b, user, stat, 1, Some(user), Cause::Own);
+                    }
+                }
             }
             ctx.current = target;
             effects::on_hit(b, ctx);
             if damaging && dealt != 0 {
-                if ctx.mv.type_is("Fire") && b.mon(target).status == Some("frz") && !b.mon(target).fainted() {
+                if (ctx.mv.type_is("Fire") || ctx.fx.thaws) && b.mon(target).status == Some("frz") && !b.mon(target).fainted() {
                     b.cure_status(target); // a damaging Fire hit thaws its target
                 }
                 effects::on_damaging_hit(b, ctx);
+                if b.mon(user).ability == "poisontouch" && ctx.mv.flag("contact") && !b.mon(target).fainted()
+                    && b.chance(30.0, "poisontouch")
+                {
+                    try_set_status(b, target, "psn", Some(user), Some(id), false);
+                }
             }
             if b.mon(user).item.is_some() && !ctx.mv.sheer {
                 effects::on_user_hit(b, ctx);

@@ -1,9 +1,9 @@
 {
- "fetched_at": "2026-11-13T20:25:43+00:00",
+ "fetched_at": "2026-12-07T23:04:38+00:00",
  "source": "smogon/pokemon-showdown data/mods/champions",
  "learnsets_source_commit": {
-  "sha": "d3de52a178",
-  "date": "2026-09-10T20:10:03Z"
+  "sha": "362d3972f0",
+  "date": "2026-12-02T19:16:29Z"
  },
  "moves": {
   "accelerock": {
@@ -1482,6 +1482,40 @@
    "short_desc": "Confuses the target.",
    "champions_overrides": null
   },
+  "conversion": {
+   "name": "Conversion",
+   "type": "Normal",
+   "category": "Status",
+   "base_power": 0,
+   "accuracy": true,
+   "pp": 20,
+   "priority": 0,
+   "target": "self",
+   "flags": [
+    "metronome",
+    "snatch"
+   ],
+   "multihit": null,
+   "short_desc": "Changes user's type to match its first move.",
+   "champions_overrides": null
+  },
+  "conversion2": {
+   "name": "Conversion 2",
+   "type": "Normal",
+   "category": "Status",
+   "base_power": 0,
+   "accuracy": true,
+   "pp": 20,
+   "priority": 0,
+   "target": "normal",
+   "flags": [
+    "bypasssub",
+    "metronome"
+   ],
+   "multihit": null,
+   "short_desc": "Changes user's type to resist target's last move.",
+   "champions_overrides": null
+  },
   "copycat": {
    "name": "Copycat",
    "type": "Normal",
@@ -1728,10 +1762,38 @@
     "contact",
     "metronome",
     "mirror",
-    "protect"
+    "protect",
+    "slicing"
    ],
    "multihit": null,
    "short_desc": "50% chance to lower the target's Defense by 1.",
+   "champions_overrides": {
+    "flags": {
+     "contact": 1,
+     "protect": 1,
+     "mirror": 1,
+     "metronome": 1,
+     "slicing": 1
+    }
+   }
+  },
+  "crushgrip": {
+   "name": "Crush Grip",
+   "type": "Normal",
+   "category": "Physical",
+   "base_power": 0,
+   "accuracy": 100,
+   "pp": 8,
+   "priority": 0,
+   "target": "normal",
+   "flags": [
+    "contact",
+    "metronome",
+    "mirror",
+    "protect"
+   ],
+   "multihit": null,
+   "short_desc": "More power the more HP the target has left.",
    "champions_overrides": null
   },
   "curse": {
@@ -1916,11 +1978,23 @@
     "contact",
     "metronome",
     "mirror",
-    "protect"
+    "protect",
+    "slicing"
    ],
    "multihit": null,
    "short_desc": "50% chance to sleep, poison, or paralyze target.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "flags": {
+     "contact": 1,
+     "protect": 1,
+     "mirror": 1,
+     "metronome": 1,
+     "slicing": 1
+    },
+    "secondary": {
+     "chance": 30
+    }
+   }
   },
   "disable": {
    "name": "Disable",
@@ -1985,6 +2059,20 @@
    "short_desc": "Dives underwater turn 1, strikes turn 2.",
    "champions_overrides": null
   },
+  "doodle": {
+   "name": "Doodle",
+   "type": "Normal",
+   "category": "Status",
+   "base_power": 0,
+   "accuracy": 100,
+   "pp": 12,
+   "priority": 0,
+   "target": "adjacentFoe",
+   "flags": [],
+   "multihit": null,
+   "short_desc": "User and ally's Abilities become target's Ability.",
+   "champions_overrides": null
+  },
   "doubleedge": {
    "name": "Double-Edge",
    "type": "Normal",
@@ -2035,11 +2123,19 @@
    "flags": [
     "contact",
     "mirror",
-    "protect"
+    "protect",
+    "punch"
    ],
    "multihit": null,
    "short_desc": "User's Electric type: typeless; must be Electric.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "flags": {
+     "contact": 1,
+     "protect": 1,
+     "mirror": 1,
+     "punch": 1
+    }
+   }
   },
   "doubleteam": {
    "name": "Double Team",
@@ -2088,11 +2184,19 @@
    "flags": [
     "allyanim",
     "bypasssub",
-    "metronome"
+    "metronome",
+    "sound"
    ],
    "multihit": null,
    "short_desc": "Ally: Crit ratio +1, or +2 if ally is Dragon type.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "flags": {
+     "bypasssub": 1,
+     "allyanim": 1,
+     "metronome": 1,
+     "sound": 1
+    }
+   }
   },
   "dragonclaw": {
    "name": "Dragon Claw",
@@ -2107,11 +2211,20 @@
     "contact",
     "metronome",
     "mirror",
-    "protect"
+    "protect",
+    "slicing"
    ],
    "multihit": null,
    "short_desc": "No additional effect.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "flags": {
+     "contact": 1,
+     "protect": 1,
+     "mirror": 1,
+     "metronome": 1,
+     "slicing": 1
+    }
+   }
   },
   "dragondance": {
    "name": "Dragon Dance",
@@ -2148,6 +2261,23 @@
    ],
    "multihit": 2,
    "short_desc": "Hits twice. Doubles: Tries to hit each foe once.",
+   "champions_overrides": null
+  },
+  "dragonenergy": {
+   "name": "Dragon Energy",
+   "type": "Dragon",
+   "category": "Special",
+   "base_power": 150,
+   "accuracy": 100,
+   "pp": 8,
+   "priority": 0,
+   "target": "allAdjacentFoes",
+   "flags": [
+    "mirror",
+    "protect"
+   ],
+   "multihit": null,
+   "short_desc": "Less power as user's HP decreases. Hits foe(s).",
    "champions_overrides": null
   },
   "dragonpulse": {
@@ -3381,7 +3511,9 @@
    ],
    "multihit": null,
    "short_desc": "10% chance to freeze. Super effective on Water.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "secondary": null
+   }
   },
   "frenzyplant": {
    "name": "Frenzy Plant",
@@ -3408,7 +3540,7 @@
    "type": "Ice",
    "category": "Special",
    "base_power": 60,
-   "accuracy": 90,
+   "accuracy": 100,
    "pp": 12,
    "priority": 0,
    "target": "normal",
@@ -3419,7 +3551,9 @@
    ],
    "multihit": null,
    "short_desc": "Always results in a critical hit.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "accuracy": 100
+   }
   },
   "futuresight": {
    "name": "Future Sight",
@@ -4101,13 +4235,21 @@
    "priority": 0,
    "target": "allies",
    "flags": [
+    "bypasssub",
     "metronome",
     "snatch",
     "sound"
    ],
    "multihit": null,
    "short_desc": "Raises the user's and ally's Attack by 1.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "flags": {
+     "snatch": 1,
+     "sound": 1,
+     "bypasssub": 1,
+     "metronome": 1
+    }
+   }
   },
   "hurricane": {
    "name": "Hurricane",
@@ -4544,7 +4686,12 @@
    ],
    "multihit": null,
    "short_desc": "30% chance to make the target flinch.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "secondary": {
+     "chance": 20,
+     "volatileStatus": "flinch"
+    }
+   }
   },
   "irontail": {
    "name": "Iron Tail",
@@ -4978,6 +5125,24 @@
    "short_desc": "100% chance to lower the target's Attack by 1.",
    "champions_overrides": null
   },
+  "lusterpurge": {
+   "name": "Luster Purge",
+   "type": "Psychic",
+   "category": "Special",
+   "base_power": 95,
+   "accuracy": 100,
+   "pp": 8,
+   "priority": 0,
+   "target": "normal",
+   "flags": [
+    "metronome",
+    "mirror",
+    "protect"
+   ],
+   "multihit": null,
+   "short_desc": "50% chance to lower the target's Sp. Def by 1.",
+   "champions_overrides": null
+  },
   "machpunch": {
    "name": "Mach Punch",
    "type": "Fighting",
@@ -5036,6 +5201,24 @@
    "short_desc": "For 5 turns, all held items have no effect.",
    "champions_overrides": null
   },
+  "magmastorm": {
+   "name": "Magma Storm",
+   "type": "Fire",
+   "category": "Special",
+   "base_power": 100,
+   "accuracy": 75,
+   "pp": 8,
+   "priority": 0,
+   "target": "normal",
+   "flags": [
+    "metronome",
+    "mirror",
+    "protect"
+   ],
+   "multihit": null,
+   "short_desc": "Traps and damages the target for 4-5 turns.",
+   "champions_overrides": null
+  },
   "magneticflux": {
    "name": "Magnetic Flux",
    "type": "Electric",
@@ -5089,7 +5272,12 @@
    "multihit": null,
    "short_desc": "Lowers the user's Sp. Atk by 1. Hits foe(s).",
    "champions_overrides": {
-    "accuracy": 95
+    "accuracy": 95,
+    "self": {
+     "boosts": {
+      "spa": -2
+     }
+    }
    }
   },
   "matchagotcha": {
@@ -5210,7 +5398,7 @@
    "type": "Steel",
    "category": "Status",
    "base_power": 0,
-   "accuracy": 85,
+   "accuracy": 100,
    "pp": 20,
    "priority": 0,
    "target": "normal",
@@ -5225,7 +5413,9 @@
    ],
    "multihit": null,
    "short_desc": "Lowers the target's Sp. Def by 2.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "accuracy": 100
+   }
   },
   "meteorassault": {
    "name": "Meteor Assault",
@@ -5342,6 +5532,25 @@
    "short_desc": "If hit by special attack, returns double damage.",
    "champions_overrides": null
   },
+  "mistball": {
+   "name": "Mist Ball",
+   "type": "Psychic",
+   "category": "Special",
+   "base_power": 95,
+   "accuracy": 100,
+   "pp": 8,
+   "priority": 0,
+   "target": "normal",
+   "flags": [
+    "bullet",
+    "metronome",
+    "mirror",
+    "protect"
+   ],
+   "multihit": null,
+   "short_desc": "50% chance to lower the target's Sp. Atk by 1.",
+   "champions_overrides": null
+  },
   "mistyexplosion": {
    "name": "Misty Explosion",
    "type": "Fairy",
@@ -5393,7 +5602,14 @@
    ],
    "multihit": null,
    "short_desc": "30% chance to lower the target's Sp. Atk by 1.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "secondary": {
+     "chance": 10,
+     "boosts": {
+      "spa": -1
+     }
+    }
+   }
   },
   "moonlight": {
    "name": "Moonlight",
@@ -5693,6 +5909,22 @@
    ],
    "multihit": null,
    "short_desc": "Traps target, lowers Def and SpD by 1 each turn.",
+   "champions_overrides": null
+  },
+  "orderup": {
+   "name": "Order Up",
+   "type": "Dragon",
+   "category": "Physical",
+   "base_power": 80,
+   "accuracy": 100,
+   "pp": 12,
+   "priority": 0,
+   "target": "normal",
+   "flags": [
+    "protect"
+   ],
+   "multihit": null,
+   "short_desc": "Curly|Droopy|Stretchy eaten: +1 Atk|Def|Spe.",
    "champions_overrides": null
   },
   "outrage": {
@@ -6812,7 +7044,7 @@
    "type": "Rock",
    "category": "Physical",
    "base_power": 75,
-   "accuracy": 90,
+   "accuracy": 95,
    "pp": 12,
    "priority": 0,
    "target": "allAdjacentFoes",
@@ -6823,7 +7055,13 @@
    ],
    "multihit": null,
    "short_desc": "30% chance to make the foe(s) flinch.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "accuracy": 95,
+    "secondary": {
+     "chance": 20,
+     "volatileStatus": "flinch"
+    }
+   }
   },
   "rocktomb": {
    "name": "Rock Tomb",
@@ -7094,7 +7332,7 @@
    "type": "Normal",
    "category": "Status",
    "base_power": 0,
-   "accuracy": 85,
+   "accuracy": 100,
    "pp": 20,
    "priority": 0,
    "target": "normal",
@@ -7109,7 +7347,9 @@
    ],
    "multihit": null,
    "short_desc": "Lowers the target's Defense by 2.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "accuracy": 100
+   }
   },
   "seedbomb": {
    "name": "Seed Bomb",
@@ -7201,11 +7441,20 @@
     "contact",
     "metronome",
     "mirror",
-    "protect"
+    "protect",
+    "slicing"
    ],
    "multihit": null,
    "short_desc": "High critical hit ratio.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "flags": {
+     "contact": 1,
+     "protect": 1,
+     "mirror": 1,
+     "metronome": 1,
+     "slicing": 1
+    }
+   }
   },
   "shadowpunch": {
    "name": "Shadow Punch",
@@ -7993,7 +8242,7 @@
    "type": "Steel",
    "category": "Physical",
    "base_power": 70,
-   "accuracy": 90,
+   "accuracy": 100,
    "pp": 20,
    "priority": 0,
    "target": "normal",
@@ -8005,7 +8254,9 @@
    ],
    "multihit": null,
    "short_desc": "10% chance to raise the user's Defense by 1.",
-   "champions_overrides": null
+   "champions_overrides": {
+    "accuracy": 100
+   }
   },
   "stickyweb": {
    "name": "Sticky Web",
@@ -8760,6 +9011,23 @@
    ],
    "multihit": null,
    "short_desc": "10% chance to paralyze the target.",
+   "champions_overrides": null
+  },
+  "thundercage": {
+   "name": "Thunder Cage",
+   "type": "Electric",
+   "category": "Special",
+   "base_power": 80,
+   "accuracy": 90,
+   "pp": 16,
+   "priority": 0,
+   "target": "normal",
+   "flags": [
+    "mirror",
+    "protect"
+   ],
+   "multihit": null,
+   "short_desc": "Traps and damages the target for 4-5 turns.",
    "champions_overrides": null
   },
   "thunderfang": {

@@ -1,4 +1,5 @@
-"""Stage 3b: Psychic Terrain or Armor Tail stops a priority move aimed at a foe."""
+"""Stage 3b: a priority move aimed at a foe is stopped by Psychic Terrain (a grounded foe), or by Armor Tail or
+Queenly Majesty on the target's side (arena.priority_block)."""
 from .. import arena
 
 

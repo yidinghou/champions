@@ -57,6 +57,7 @@ class PreviewSearch:
                                           "python3 -m champions.rustbin") from None
         self.proc.stdin.write(json.dumps([item]) + "\n")
         self.proc.stdin.close()
+        self.proc.stdin = None      # communicate() and kill() flush a set stdin, and Python 3.12 refuses a closed one (017)
 
     def wait(self):
         if self.result is None:

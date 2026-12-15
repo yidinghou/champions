@@ -40,7 +40,8 @@ def try_set_status(battle, target, status, user=None, move_id=None, announce=Tru
         if announce:
             battle.log_event("fail", mon=target.ref, move=move_id, reason="already_status")
         return False
-    if status == "brn" and target.ability == "thermalexchange":
+    immune_to = {"thermalexchange": ("brn",), "waterveil": ("brn",), "immunity": ("psn", "tox")}
+    if status in immune_to.get(target.ability, ()):
         if announce:
             battle.log_event("immune", mon=target.ref, move=move_id, ability=target.ability)
         return False
@@ -48,6 +49,10 @@ def try_set_status(battle, target, status, user=None, move_id=None, announce=Tru
             and user.ability != "infiltrator":
         if announce:
             battle.log_event("fail", mon=target.ref, move=move_id, reason="safeguard")
+        return False
+    if user is not None and user is not target and veiled(battle, target):
+        if announce:
+            battle.log_event("fail", mon=target.ref, move=move_id, reason="flower_veil")
         return False
     reason = arena.blocks_status(battle, target, status)
     if reason:
@@ -63,6 +68,11 @@ def try_set_status(battle, target, status, user=None, move_id=None, announce=Tru
         turns = SLEEP_SHORT if battle.rng.chance(SLEEP_SHORT_PCT, "sleep_turns") else SLEEP_LONG
     target.set_status(status, turns)
     return True
+
+
+def veiled(battle, mon):
+    """Flower Veil: a Grass type on the side of a holder (itself included)."""
+    return "grass" in mon.types and any(m.ability == "flowerveil" for _, m in battle.sides[mon.side].alive_active())
 
 
 def before_move(battle, mon, move):

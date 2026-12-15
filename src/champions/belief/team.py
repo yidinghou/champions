@@ -12,6 +12,7 @@ import random
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from . import factors as F
+from .support import INERT_ABILITY
 from .belief import Belief, Observation
 from .prior import PriorBook
 
@@ -106,6 +107,10 @@ class TeamBelief:
             if h is None:
                 raise RuntimeError(f"no {view}-simulable set for {s}")
             team.append(h.spec(s))
+        if view != "raw" and any(m["species"].startswith("dondozo") for m in team):
+            for m in team:                         # Commander beside Dondozo isn't modeled: its holder plays without
+                if m.get("ability") == "commander":
+                    m["ability"] = INERT_ABILITY
         return team
 
     def weighted_teams(self, n: int, rng: random.Random, view: str = "project",

@@ -1,0 +1,94 @@
+{
+  "mode": "play",
+  "title": "In a closed-sheet game, MCTS draws the opponent's sets from the guess (029)",
+  "look_for": [
+    "Open /closed-sheet and press Start: their six come from the case's opponent file. Leads, Opp first: Charizard and Farigiraf (char, Enter, fa, Enter); then Me: Charizard and Grimmsnarl (c, Enter, g, Enter), Shift Enter.",
+    "Turn 1, the MCTS table: under each of Opp's choices, how often it was in the set the search drew. The first column: M Weather Ball, 96% in set, and Psychic, 84% in set (60%). The second: Weather Ball with Thunderbolt, 25% in set (13%). My rows say nothing of sets: mine are known.",
+    "Enter Farigiraf's Thunderbolt in turn 1 (Moves: fa, Enter, then Thunderbolt): it is logged as seen and the search runs again. Thunderbolt reads 100% in set and leads the table: Weather Ball at my Charizard with Thunderbolt, 50%.",
+    "Log Choice Scarf on Garchomp (still on the bench; walked through POST /api/play/seen). The columns change; Thunderbolt still leads, at 37%, with Weather Ball at my Charizard."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000
+}

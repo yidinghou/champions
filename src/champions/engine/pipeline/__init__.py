@@ -1,6 +1,6 @@
 """One move, as fixed stages. Each stage removes targets from ctx.targets or stops the move, and logs why.
 
-can_move -> (a two-turn move's charge turn ends here) -> targets -> protect -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
+can_move -> (a two-turn move's charge turn ends here) -> targets -> condition -> protect -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
 A target removed by a stage gets no later stage: no damage, no effects, no self-drop.
 """
 from __future__ import annotations
@@ -11,9 +11,10 @@ from typing import Any, Dict, List, Optional
 from .. import charge, decisions, pivot
 from ..effects_table import move_effects
 from ..hooks import fire
+from ..items import CHOICE_ITEMS
 from ..teams import moves_data
 from .. import arena
-from . import absorb, accuracy, bounce, substitute, can_move, hit, immunity, protect, screens, targets, terrain
+from . import absorb, accuracy, bounce, condition, substitute, can_move, hit, immunity, protect, screens, targets, terrain
 
 
 @dataclass
@@ -29,7 +30,7 @@ class MoveContext:
     bounced: bool = False           # this move was reflected by Magic Bounce (it cannot be reflected again)
     failed: bool = False            # a handler reported that the move did nothing (so a pivot does not follow)
     targets: List[Any] = field(default_factory=list)
-    spread: bool = False   # unused: hit.run decides spread from the targets that are actually hit
+    spread: bool = False   # hit.run sets it from the targets that are actually hit, for roll_damage
     damage: Dict[str, int] = field(default_factory=dict)   # target ref -> total damage dealt
     sub_damage: Dict[str, int] = field(default_factory=dict)  # target ref -> damage a Substitute took
     shed_hp: int = 0                                          # Shed Tail: HP of the substitute the replacement gets
@@ -52,7 +53,7 @@ class MoveContext:
         return out
 
 
-STAGES = [targets.resolve, protect.check, terrain.check, screens.check, bounce.check, absorb.check, immunity.check, accuracy.check, substitute.check]
+STAGES = [targets.resolve, condition.check, protect.check, terrain.check, screens.check, bounce.check, absorb.check, immunity.check, accuracy.check, substitute.check]
 
 
 def run_bounced(battle, holder, move_id, victim):
@@ -89,7 +90,7 @@ def run_move(battle, user, move_id, chosen=None, pivot_to=None):
         user.volatiles["protean"] = list(user.types)         # remembered so it can be undone on switch-out
         user.types = [move["type"].lower()]
         battle.log_event("ability", mon=user.ref, ability="protean", types="/".join(user.types))
-    if user.item == "choicescarf" and "choicelock" not in user.volatiles:
+    if user.item in CHOICE_ITEMS and "choicelock" not in user.volatiles:
         user.add_volatile("choicelock", move_id)
     if releasing:
         user.remove_volatile(decisions.CHARGING)             # its PP was spent on the charge turn

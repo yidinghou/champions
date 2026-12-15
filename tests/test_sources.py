@@ -39,16 +39,22 @@ class SourcesTests(unittest.TestCase):
         self.assertEqual(list(r.items())[:3], [("Rillaboom", 1), ("Sneasler", 2), ("Incineroar", 3)])
 
     def test_pikalytics_garchomp(self):
-        html = page("pikalytics-garchomp")
-        e = pikalytics.parse(html)
-        self.assertEqual(list(e["moves"].items())[:3], [("Protect", 29.158), ("Earthquake", 21.688), ("Rock Slide", 17.053)])
-        self.assertEqual(list(e["teammates"].items())[:2], [("Incineroar", 38.075), ("Charizard", 34.451)])
-        self.assertEqual(list(e["items"].items())[:2], [("Garchompite Z", 53.348), ("Life Orb", 33.361)])
-        self.assertEqual(list(e["abilities"].items())[:2], [("Rough Skin", 92.741), ("Levitate", 3.21)])
-        self.assertEqual((e["usage"], e["rank"], e["winrate"]), (21.0, 4, 49.651))
-        self.assertAlmostEqual(sum(e["items"].values()), 100, delta=1)
-        self.assertAlmostEqual(sum(e["abilities"].values()), 100, delta=1)
-        self.assertEqual(len(pikalytics.roster(html)), 27)
+        e = pikalytics.parse(page("pikalytics-garchomp"))
+        self.assertEqual(list(e["moves"].items())[:3], [("Dragon Claw", 66.7), ("Protect", 64.2), ("Rock Slide", 65.5)])
+        self.assertEqual(list(e["teammates"])[:2], ["Rillaboom", "Heatran"])
+        self.assertEqual(list(e["items"].items())[:2], [("Life Orb", 31.8), ("Garchompite Z", 28.4)])
+        self.assertEqual(list(e["abilities"].items())[:2], [("Rough Skin", 97.0), ("Sand Veil", 1.7)])
+        self.assertEqual(list(e["natures"].items())[:2], [("Jolly", 40.5), ("Adamant", 30.7)])
+        self.assertEqual(list(e["spreads"].items())[:2], [("2/32/0/0/0/32", 30.8), ("2/0/0/32/0/32", 14.3)])
+        self.assertEqual((e["usage"], e["winrate"]), (16.4, 48.0))
+        self.assertAlmostEqual(sum(e["moves"].values()), 400, delta=10)
+        self.assertAlmostEqual(sum(e["items"].values()), 100, delta=5)
+
+    def test_pikalytics_index(self):
+        html = page("pikalytics-index")
+        ranks = pikalytics.index_ranks(html)
+        self.assertEqual((ranks["Rillaboom"], ranks["Heatran"], len(ranks)), (1, 2, 48))
+        self.assertEqual(len(pikalytics.roster(html)), 48)
 
     def test_championslab_meta(self):
         d = championslab.parse(page("championslab-meta"))

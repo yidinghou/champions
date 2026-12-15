@@ -35,3 +35,9 @@ a countdown on Start.
 1. The searched bring against `play-hint`'s six is not Charizard + Venusaur as the spec says; the playout policy and the
    mix are mine. The case says what happens.
 2. The 40-game screen behind the default wasn't re-run.
+3. (Found during 029, fixed in 27c8731.) The preview search and its six tests failed before Rust ran, on Python 3.12.2
+   (conda-forge): `ValueError: I/O operation on closed file`. The search writes its request to the child's stdin and
+   closes it, but `proc.stdin` stayed set. With stdout and stderr both pipes, `communicate()` takes its POSIX path, which
+   flushes `self.stdin` when it is truthy, and a closed file object still is; `kill()` goes the same way. The fix sets
+   `proc.stdin = None` after closing it. Lesson: once you close a child's pipe yourself, drop it too, or pass the input
+   through `communicate(input=...)`.

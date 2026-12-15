@@ -8,12 +8,22 @@ and the cards (`board.js`); everything else of the explorer, the old play page, 
 (`champions explore`, `champions live`, `/api/analyze|step|edit|play/check|play/save`). The server computes what the page
 shows: `eff` and `unusable` per slot (`decisions.type_multiplier`, `volatiles.refusal`), a `guard` on a Protect-like step.
 
+Styles: every rule is in `static/new.css`. Screenshots to take: `specs/img/019-battle.png` and `019-feedback.png`
+([docs/FOLLOW_ME_016.md](../docs/FOLLOW_ME_016.md), Screenshots).
+
+![The play page in a turn: the top bar, the evaluation bar, the field with both strips of six, the step list, and the choose window under the field](img/019-battle.png)
+
 ## Choices
 
 - The window I choose in sits under the field, not over its bottom right: it covers none of the Pokémon either way, and it
   does not move when the field animates.
 - The two benches stay where the field draws them, not in a column at the field's left.
-- Ratings keep to the browser's storage and to `.tmp/ui-feedback.md` through `/api/feedback`.
+- Ratings are points kept by the server, in `.tmp/ui-feedback.json` and `.tmp/ui-feedback.md`. (Later, 7906cc0: they
+  were one point per part, kept in the browser, and each save sent the tab's whole list, so a second point on a part
+  replaced the first and two tabs erased each other's. Now each point is added on the server, which replies with all of
+  them; the turn log is a part of its own; an older file of one point per part still loads. `tests/test_feedback.py`.)
+- (Later, 95aca37.) The page names the players "Me" and "Opp", from `page_data`, whatever the team files call them:
+  the owner reads the page as their own game. Look-for lines that quoted the file names were changed to match.
 - A case can pre-play turns (`preplay`), for the one `bring` it names.
 
 ## Tasks
@@ -37,3 +47,14 @@ shows: `eff` and `unusable` per slot (`decisions.type_multiplier`, `volatiles.re
    `play-back-order` and `play-resume` through the server's calls, and the animation, layout and the ratings widget want the
    owner's eyes.
 2. `play-moves`' turn-3 labels were read from the page; the keys after it (Tab, F, S, M) were pressed on `play-hint`.
+3. **Cases written for the first layout are stale.** After this build, the owner's feedback rounds (c9f1e03 to 60604ff)
+   removed the Hint button, its H key and the hint card. The Matrix panel below the field shows the same table, live.
+   They also removed the side column's last-turn and battle-log cards, in favour of the step list under the field.
+   `POST /api/play/hint` still answers, and `new.js` still has its code, but nothing on the page calls it. Look-for
+   lines that press Hint or read "the side column" no longer hold, and need walking again on today's page:
+   - `play-hint` (1–3, 5, 6);
+   - `play-resume` (2);
+   - `pivot-rain` (2, 4);
+   - `pivot-every-attack` (3, 5);
+   - `play-hidden-aim` (2);
+   - `play-tour` (9, the battle log).

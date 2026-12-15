@@ -1,0 +1,95 @@
+{
+  "mode": "play",
+  "title": "A closed sheet's guess at a spread learns from turn order and damage, and says why (028)",
+  "look_for": [
+    "Open /closed-sheet and press Start: their six come from the case's opponent file. Leads, Opp first: Garchomp and Incineroar (g, Enter, i, Enter); then Me: Charizard and Grimmsnarl (c, Enter, g, Enter), Shift Enter.",
+    "Turn 1, 'Who moved first?': Opp's Garchomp (g, Enter), Rock Slide (type rock, Enter). On its card's Damage step select Charizard and type 19, then go on through the card. Next Me's Charizard (c, Enter), Flamethrower at Garchomp, its HP left as the card has it; the rest as the engine suggests, then Finalize turn.",
+    "Under Garchomp's Rock Slide line in the log: '↳ moved before Charizard (152): Speed 153 or more · no change' and '↳ Rock Slide took Charizard from 100% to 19% · Modest 9.4% → 75%'. Garchomp's plate: Attack 135 likeliest, its range still 135–200 (a set ruled out keeps 0.5%).",
+    "Redo turn 1 (Shift ← on turn 2) with Me's Charizard first: Flamethrower at Garchomp, and on Damage set Garchomp to 70%. Garchomp's stand-in then knocks Charizard out with Rock Slide (it is Jolly or Adamant now, Attack 182 or more). Under Charizard's Flamethrower line: '↳ Flamethrower took Garchomp from 100% to 70% · Naive 0.1% → 7.0% · Sp. Def 105–107 → 94–107'; under Garchomp's line: '↳ moved after Charizard (152): Speed 151 or less · Adamant 38% → 51%'.",
+    "Redo turn 1 once more, Garchomp first, and set Charizard to 77% after Rock Slide: no set deals that little. The note reads '↳ Rock Slide took Charizard from 100% to 77% · no change'."
+  ],
+  "seed": 1,
+  "team_name": "LexiconVGC",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "grimmsnarl",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "careful",
+      "sp": "32/0/19/0/15/0",
+      "moves": [
+        "lightscreen",
+        "reflect",
+        "partingshot",
+        "fakeout"
+      ]
+    },
+    {
+      "species": "pelipper",
+      "ability": "drizzle",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "hurricane",
+        "weatherball",
+        "tailwind",
+        "wideguard"
+      ]
+    },
+    {
+      "species": "archaludon",
+      "ability": "stalwart",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/1/29/4",
+      "moves": [
+        "electroshot",
+        "protect",
+        "dracometeor",
+        "snarl"
+      ]
+    },
+    {
+      "species": "basculegion-male",
+      "ability": "adaptability",
+      "item": "choicescarf",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "flipturn",
+        "protect",
+        "psychicfangs",
+        "headsmash"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000
+}

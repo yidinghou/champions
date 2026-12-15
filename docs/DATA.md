@@ -61,7 +61,7 @@ Dict fields are `{display name: percent}`; spreads are keyed by Stat Points `"hp
 | file | format | fields filled | structural notes |
 |---|---|---|---|
 | `munchstats-doubles.json` | Doubles | name, rank, as_of, moves, items, abilities, natures, spreads, teammate_ranks | Screen-reads of the game's own Battle Data. No `usage`/`winrate`: the game publishes rank only. Moves cover the top 10 only. |
-| `pikalytics-doubles.json` | Doubles | name, rank, usage, winrate, moves, items, abilities, teammates | Tournament teams (Limitless), Reg M-C. `usage` rounded to whole %. Move % use a different scale than MunchStats. No natures or spreads |
+| `pikalytics-doubles.json` | Doubles | name, rank, usage, winrate, moves, items, abilities, teammates, natures, spreads | Tournament teams (Limitless), Reg M-D: moves, items, abilities, teammates. Natures and spreads are the game's own Ranked Battle Data. `rank` for the top 48 only. The primary source for priors while MunchStats still shows M-C |
 | `opgg-singles.json` | **Singles** | name, slug, as_of, moves, spreads | Ladder data. Singles only (Doubles tab is client-side). Move lists partial. No usage/rank |
 | `championslab-doubles.json` | Doubles | name, rank, usage, winrate, as_of | Top 20 only. Extra top-level key `teams`: 8 winning tournament teams, each `{player, event, wins, losses, players, team: [6 names]}` |
 
@@ -99,16 +99,16 @@ Refresh with `champions fetch champions` first, then `moves` and `reference` (bo
 ### `champions.json` — roster
 
 Source: PokeAPI `pokedex/champions` (`fetch/champions.py`). Top level: `fetched_at`, `source`,
-`species_count` (231), `pokemon` (380 forms).
+`species_count` (254), `pokemon` (411 forms).
 
 | field | type | meaning |
 |---|---|---|
 | `name` | str | Form name, PokeAPI style (`garchomp-mega-z`, `pikachu-belle`). Primary key |
 | `species` | str | Base species name (`garchomp`) |
 | `dex_id` | int | National Dex number |
-| `is_default` | bool | True for the species' default form (231 of 380) |
-| `is_mega` | bool | Mega form (82) |
-| `new_in_mc` | bool | Added in Regulation M-C (35). **Hand-maintained** list `NEW_IN_MC` in `fetch/champions.py`; PokeAPI has no regulation info. Verified by `check-roster` |
+| `is_default` | bool | True for the species' default form (254 of 411) |
+| `is_mega` | bool | Mega form (88) |
+| `new_in_md` | bool | Added in Regulation M-D (32). **Hand-maintained** list `NEW_IN_MD` in `fetch/champions.py`; PokeAPI has no regulation info. Verified by `check-roster` |
 | `types` | `[str]` | One or two lowercase types |
 | `stats` | `{stat: int}` | Base stats: `hp, attack, defense, special-attack, special-defense, speed` |
 | `abilities` | `[str]` | Ability slugs the form can have |
@@ -121,7 +121,7 @@ Gigantamax forms are excluded.
 Source: Showdown's compiled main-series `moves.json`, with the `champions` mod's `moves.ts` overrides merged
 on top, plus PP from Serebii (`fetch/moves.py`). Short descriptions from Showdown `data/text/moves.ts`.
 Top level: `fetched_at`, `source`, `learnsets_source_commit` (`{sha, date}` of the Showdown commit),
-`moves` (510, keyed by Showdown id). Only moves some Champions form can learn are included.
+`moves` (520, keyed by Showdown id). Only moves some Champions form can learn are included.
 
 | field | type | meaning |
 |---|---|---|
@@ -136,28 +136,28 @@ Top level: `fetched_at`, `source`, `learnsets_source_commit` (`{sha, date}` of t
 | `flags` | `[str]` | Showdown flags, sorted (`contact`, `protect`, `punch`, `sound`, ...) |
 | `multihit` | int \| `[min, max]` \| null | Fixed hit count (`2`), random range (`[2, 5]`), or null (14 moves have it) |
 | `short_desc` | str | One-line effect text for the base games |
-| `champions_overrides` | object \| null | Fields Champions changes versus the main games (31 moves), e.g. `{"basePower": 90}`. Keys use Showdown names. null if unchanged |
+| `champions_overrides` | object \| null | Fields Champions changes versus the main games (46 moves), e.g. `{"basePower": 90}`. Keys use Showdown names; `flags`, `secondary` and `self` are included. null if unchanged |
 
-Caveat: `short_desc` is base-game text; for the 31 overridden moves it may not mention the Champions change.
+Caveat: `short_desc` is base-game text; for the overridden moves it may not mention the Champions change.
 
 ### `learnsets.json` — who can learn what
 
-Same top-level metadata as `moves.json`, then `learnsets`: `{form name: [move ids]}` for all 380 forms,
+Same top-level metadata as `moves.json`, then `learnsets`: `{form name: [move ids]}` for all 411 forms,
 sorted. Source: Showdown `data/mods/champions/learnsets.ts`. Forms Showdown doesn't list separately (Megas,
 cosmetic forms) fall back to their base species; Floette is mapped to `floetteeternal`.
 
 ### `items.json` — held items
 
-`items`: `{id: {name, short_desc}}`, 165 entries. Only items that are *legal in Champions* are kept
-(165 of Showdown's 585): an item is excluded if flagged `isNonstandard` in Showdown's `items.ts` unless the
+`items`: `{id: {name, short_desc}}`, 177 entries. Only items that are *legal in Champions* are kept
+(177 of Showdown's 585): an item is excluded if flagged `isNonstandard` in Showdown's `items.ts` unless the
 champions mod overrides that flag to null (that is how Mega Stones are included). Names come from
 Showdown's compiled `items.js`, descriptions from `data/text/items.ts`.
 
 ### `abilities.json` — abilities
 
-`abilities`: `{slug: {name, short_desc, champions_override}}`, 216 entries (every ability any roster form
+`abilities`: `{slug: {name, short_desc, champions_override}}`, 228 entries (every ability any roster form
 has). Names and descriptions come from PokeAPI (`short_effect`, falling back to the latest flavor text).
-`champions_override` is true (7 abilities) when the Showdown champions mod changes the ability's behavior,
+`champions_override` is true (10 abilities) when the Showdown champions mod changes the ability's behavior,
 in which case the PokeAPI description may be out of date for Champions.
 
 ### `types.json` — type chart

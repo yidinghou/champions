@@ -1,11 +1,11 @@
-"""Cross-check our new_in_mc tags against Pokemon Showdown's Champions roster.
+"""Cross-check our new_in_md tags against Pokemon Showdown's Champions roster.
 
 Run:  champions check-roster     (after `champions fetch champions`; exits 1 on mismatch)
 
 Showdown's champions mod marks a Pokemon legal when its formats-data.ts entry has
 no isNonstandard and tier != "Illegal". The commit that shipped a regulation flips
 newly legal Pokemon from Past/Illegal to legal, so diffing legality before and after
-that commit gives the regulation's additions. Update MC_COMMIT for the next regulation.
+that commit gives the regulation's additions. Update MD_COMMIT for the next regulation.
 """
 import json
 import re
@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 REPO = "smogon/pokemon-showdown"
-MC_COMMIT = "812501ede865eea397cd6e9a6f040d73ff57cc84"  # "Add Champions Regulation M-C"
+MD_COMMIT = "273d6e76726565894ff34b7f5f494515ad525878"  # "Implement Champions v1.3.0 data" (Regulation M-D)
 RAW = f"https://raw.githubusercontent.com/{REPO}/%s/data/mods/champions/formats-data.ts"
 DATA = Path(__file__).parent.parent / "data" / "champions.json"
 
@@ -41,7 +41,7 @@ def legal_ids(ts):
 
 
 # Showdown abbreviates some form ids.
-ALIASES = {"indeedee-female": "indeedeef"}
+ALIASES = {"indeedee-female": "indeedeef", "greninja-battle-bond": "greninjabond"}
 
 
 def showdown_id(form, legal, known):
@@ -59,10 +59,10 @@ def showdown_id(form, legal, known):
 
 
 def main():
-    parent = json.loads(fetch(f"https://api.github.com/repos/{REPO}/commits/{MC_COMMIT}"))["parents"][0]["sha"]
+    parent = json.loads(fetch(f"https://api.github.com/repos/{REPO}/commits/{MD_COMMIT}"))["parents"][0]["sha"]
     (now, known), (before, _) = legal_ids(fetch(RAW % "master")), legal_ids(fetch(RAW % parent))
     added = now - before
-    print(f"Showdown: {len(now)} legal now, {len(before)} before M-C, {len(added)} added")
+    print(f"Showdown: {len(now)} legal now, {len(before)} before M-D, {len(added)} added")
 
     forms = json.loads(DATA.read_text())["pokemon"]
     # A Mega only counts as new if Showdown lists that exact Mega as added.
@@ -71,10 +71,10 @@ def main():
         sid = showdown_id(f, now, known)
         if sid in added and (not f["is_mega"] or sid == norm(f["name"])):
             expected.add(f["name"])
-    ours = {f["name"] for f in forms if f["new_in_mc"]}
+    ours = {f["name"] for f in forms if f["new_in_md"]}
 
-    for label, names in (("tagged new_in_mc but NOT added by Showdown", ours - expected),
-                         ("added by Showdown but NOT tagged new_in_mc", expected - ours)):
+    for label, names in (("tagged new_in_md but NOT added by Showdown", ours - expected),
+                         ("added by Showdown but NOT tagged new_in_md", expected - ours)):
         print(f"\n{label} ({len(names)}):", ", ".join(sorted(names)) or "none")
 
     covered = {showdown_id(f, now, known) for f in forms}

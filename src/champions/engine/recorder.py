@@ -139,6 +139,7 @@ def record_turn(battle, choices, seed=None, hold=None, rng=None, order=None, sen
     """
     after = battle.clone(rng=rng if rng is not None else Rng(seed) if seed is not None else None, record=True)
     after.told_order = order
+    after.hit_seen = getattr(battle, "hit_seen", None)        # an observer of each hit carries onto the copy (028)
     after.told_sends, after.sends = sends, []
     if fixes is not None:
         after.after_action = Cards(after, fixes)

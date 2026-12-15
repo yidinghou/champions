@@ -1,5 +1,6 @@
 // The battle field: the actives and the bench, the wires of the step being played, and the text box under it.
 // draw(T, k, p, P, t, ends) sets styles and rewrites text only when it changes, so a 60 fps tick stays cheap.
+import {benchText, plateOn, plateTags} from './closed.js';
 import {SIDE, esc, sprite, spriteSrc, monChip, D, hpPercent} from './chips.js';
 import {seg, arrowsOf, boostText, hpColor} from './pose.js';
 
@@ -61,7 +62,7 @@ export class Field {
   constructor(box) {
     this.box = box;
     const slot = (s, n) => {
-      const plate = `<div class="plate"><div class="top"><span><b class="nm"></b><span class="st"></span><span class="bst"></span></span><span class="hp"></span></div>
+      const plate = `<div class="plate"><div class="top"><span><b class="nm"></b><span class="st"></span><span class="bst"></span><span class="csh"></span></span><span class="hp"></span></div>
         <div class="hpb"><i class="lag"></i><i class="fill"></i></div></div>`;
       const spr = '<div class="spw"><img class="spr" alt=""><span class="pop"></span></div>';
       return `<div class="fslot ${SIDE[s]}" data-s="${s}" data-n="${n}">${s ? plate + spr : spr + plate}</div>`;
@@ -69,7 +70,7 @@ export class Field {
     box.innerHTML = `<div class="fd">${arenaLayers}<div class="bench foe"></div><div class="frow foe">${slot(1, 0)}${slot(1, 1)}</div>
       <div class="frow me">${slot(0, 0)}${slot(0, 1)}</div><div class="bench me"></div><svg class="ov"></svg></div>`;
     this.slots = [...box.querySelectorAll('.fslot')].map(e => {
-      e._q = Object.fromEntries(['spr', 'spw', 'nm', 'st', 'bst', 'hp', 'fill', 'lag', 'pop', 'plate'].map(c => [c, e.querySelector('.' + c)]));
+      e._q = Object.fromEntries(['spr', 'spw', 'nm', 'st', 'bst', 'csh', 'hp', 'fill', 'lag', 'pop', 'plate'].map(c => [c, e.querySelector('.' + c)]));
       return e;
     });
     this.key = null;
@@ -124,6 +125,10 @@ export class Field {
       setHtml(q.hp, D.pct ? `${hpPercent(m.hp, info.max)}%` : `${Math.round(m.hp)}/${info.max}`);
       setHtml(q.st, m.status ? `<span class="status">${esc(m.status.toUpperCase())}</span>` : '');
       setHtml(q.bst, boostChips(m.boosts));
+      const sheet = plateOn(info.species, s);    // a closed sheet: theirs shows what is confirmed and opens to confirm more; mine opens its stats
+      setHtml(q.csh, sheet && s === 1 ? plateTags(info.species) : '');
+      q.plate.classList.toggle('cplate', !!sheet);
+      if (sheet) { q.plate.dataset.species = info.species; q.plate.dataset.name = info.name; q.plate.dataset.side = s; } else delete q.plate.dataset.species;
       setPop(q.pop, m.pop);
     }
     [0, 1].forEach(s => {
@@ -132,13 +137,14 @@ export class Field {
       const six = roster.sides[s].length ? roster.sides[s] : board.map(m => m.species);
       const minis = six.map(species => {
         const i = here[species], m = i == null ? null : P[s + ',' + i];
-        const blank = (cls, title) => `<span class="bmini ${cls}" title="${title}">${sprite(species)}<span class="mb"></span></span>`;
+        const blank = (cls, title) => `<span class="bmini ${cls}" title="${title}${s && benchText(species) ? '\n' + esc(benchText(species)) : ''}">${sprite(species)}<span class="mb"></span></span>`;
         // theirs not seen yet: nothing says whether it was brought, until four others have shown
         if ((s || D.pct) && !roster.seen[s].has(species)) return roster.seen[s].size >= 4 ? blank('off', 'not brought') : blank('unknown', 'not seen yet');
         if (!m) return blank('off', 'not brought');
         const f = m.hp / m.m.max, on = P.slots[s].includes(i);
         const down = m.fade >= 1 || m.hp <= 0;
-        return `<span class="bmini ${down ? 'down' : ''} ${on ? 'on' : ''}" title="${esc(m.m.name)}${down ? ', fainted' : ''}">${sprite(species)
+        const sheet = s ? benchText(species) : '';
+        return `<span class="bmini ${down ? 'down' : ''} ${on ? 'on' : ''}" title="${esc(m.m.name)}${down ? ', fainted' : ''}${sheet ? '\n' + esc(sheet) : ''}">${sprite(species)
           }<span class="mb"><i style="width:${f * 100}%;background:${hpColor(f)}"></i></span></span>`;
       }).join('');
       setHtml(this.box.querySelector(`.bench.${SIDE[s]}`), minis);

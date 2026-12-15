@@ -15,7 +15,9 @@ first letter", "4 in one row", "a clear move between states like a back button",
 - **Moves is 023's flow:** who moved (the expected one outlined), what it used, at whom, and its panes.
 - **Once a move is picked, a checklist beside it names the move** (in its type's colour, and who used it) **and the steps
   that move needs:** Target when it could be more than one, Did it hit, Damage, After effects, and Came in for a switch it
-  causes. Each is ticked with what was entered; at the end it reads "Ready · Shift Enter confirms". The owner, 2026-12-08:
+  causes, and, in a closed-sheet game, Item or ability (027). Each is ticked with what was entered, by Pokémon where
+  a step asks of each ("Did it hit: Charizard hit · Grimmsnarl missed", 023); at the end it reads "Ready · Shift Enter
+  confirms". The owner, 2026-12-08:
   "something … that persists so we know this workflow is all for Parting Shot", and "it checklists after selecting a move".
 - **A watched game is laid out in three columns:** the field, the logger beside it, and the turn's log beside that, as
   tall as the field and scrolling past it; the MCTS table keeps the full width below. The logger's controls are a size

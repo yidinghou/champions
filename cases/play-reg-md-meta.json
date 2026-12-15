@@ -1,0 +1,99 @@
+{
+  "mode": "play",
+  "title": "Regulation M-D: Grassy Glide, Helping Hand and Armor Tail",
+  "seed": 1,
+  "team_name": "M-D common sets",
+  "team": [
+    {
+      "species": "rillaboom",
+      "ability": "grassysurge",
+      "item": "assaultvest",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "grassyglide",
+        "woodhammer",
+        "fakeout",
+        "uturn"
+      ]
+    },
+    {
+      "species": "farigiraf",
+      "ability": "armortail",
+      "item": "sitrusberry",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "helpinghand",
+        "psychic",
+        "trickroom",
+        "protect"
+      ]
+    },
+    {
+      "species": "regidrago",
+      "ability": "dragonsmaw",
+      "item": "lifeorb",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "dragonenergy",
+        "dracometeor",
+        "earthpower",
+        "protect"
+      ]
+    },
+    {
+      "species": "heatran",
+      "ability": "flashfire",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/32/0/2",
+      "moves": [
+        "magmastorm",
+        "earthpower",
+        "flashcannon",
+        "protect"
+      ]
+    },
+    {
+      "species": "kingambit",
+      "ability": "defiant",
+      "item": "focussash",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "suckerpunch",
+        "kowtowcleave",
+        "swordsdance",
+        "protect"
+      ]
+    },
+    {
+      "species": "latios",
+      "ability": "levitate",
+      "item": "choicespecs",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "lusterpurge",
+        "dracometeor",
+        "icebeam",
+        "psyshock"
+      ]
+    }
+  ],
+  "vs": "02-joeux9",
+  "think_iterations": 20000,
+  "look_for": [
+    "The team screen shows the six with no set problems: Grassy Glide, Helping Hand, Armor Tail, Dragon's Maw and Dragon Energy among them.",
+    "Bring Rillaboom and Farigiraf to lead (already brought) and Start. Pick Rillaboom's Grassy Glide at Farigiraf and Farigiraf's Helping Hand, then lock in.",
+    "The log reads: Helping Hand, Rillaboom is helped, then Grassy Glide, which the foe Farigiraf's Sap Sipper absorbs (+1 Attack)."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ]
+}

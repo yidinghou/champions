@@ -1,5 +1,5 @@
 {
- "fetched_at": "2026-11-13T20:25:46+00:00",
+ "fetched_at": "2026-12-07T23:04:42+00:00",
  "source": "smogon/pokemon-showdown (items.ts + champions mod, typechart.js)",
  "abilities": {
   "adaptability": {
@@ -97,6 +97,16 @@
    "short_desc": "Negates all effects of weather, but does not prevent the weather itself.",
    "champions_override": false
   },
+  "color-change": {
+   "name": "Color Change",
+   "short_desc": "Changes type to match when hit by a damaging move.",
+   "champions_override": false
+  },
+  "commander": {
+   "name": "Commander",
+   "short_desc": "Goes inside the mouth of an ally Dondozo if one is on the field.",
+   "champions_override": false
+  },
   "competitive": {
    "name": "Competitive",
    "short_desc": "Raises Special Attack by two stages upon having any stat lowered.",
@@ -115,6 +125,11 @@
   "corrosion": {
    "name": "Corrosion",
    "short_desc": "This Pok\u00e9mon can inflict poison on Poison and Steel Pok\u00e9mon.",
+   "champions_override": false
+  },
+  "costar": {
+   "name": "Costar",
+   "short_desc": "Copies ally's stat changes on entering battle.",
    "champions_override": false
   },
   "cud-chew": {
@@ -152,9 +167,19 @@
    "short_desc": "Prevents the first instance of battle damage.",
    "champions_override": false
   },
+  "download": {
+   "name": "Download",
+   "short_desc": "Raises the attack stat corresponding to the opponents' weaker defense one stage upon entering battle.",
+   "champions_override": false
+  },
   "dragonize": {
    "name": "Dragonize",
    "short_desc": "The Pok\u00e9mon's Normal-type moves become Dragon-type moves and their power is boosted by 20%.",
+   "champions_override": false
+  },
+  "dragons-maw": {
+   "name": "Dragon\u2019s Maw",
+   "short_desc": "Powers up Dragon-type moves.",
    "champions_override": false
   },
   "drizzle": {
@@ -230,7 +255,7 @@
   "flash-fire": {
    "name": "Flash Fire",
    "short_desc": "Protects against Fire moves.  Once one has been blocked, the Pok\u00e9mon's own Fire moves inflict 1.5\u00d7 damage until it leaves battle.",
-   "champions_override": false
+   "champions_override": true
   },
   "flower-veil": {
    "name": "Flower Veil",
@@ -822,6 +847,11 @@
    "short_desc": "Extends two-to-five-hit moves and Triple Kick to their full length every time.",
    "champions_override": false
   },
+  "slow-start": {
+   "name": "Slow Start",
+   "short_desc": "Halves Attack and Speed for five turns upon entering battle.",
+   "champions_override": false
+  },
   "slush-rush": {
    "name": "Slush Rush",
    "short_desc": "During Hail, this Pok\u00e9mon has double Speed.",
@@ -857,6 +887,11 @@
    "short_desc": "Protects against sound-based moves.",
    "champions_override": false
   },
+  "special-order": {
+   "name": "Special Order",
+   "short_desc": "When the Pok\u00e9mon enters a battle, its Sp. Atk stat is boosted by 1 stage.",
+   "champions_override": false
+  },
   "speed-boost": {
    "name": "Speed Boost",
    "short_desc": "Raises Speed one stage after each turn.",
@@ -880,7 +915,7 @@
   "stalwart": {
    "name": "Stalwart",
    "short_desc": "Ignores moves and abilities that draw in moves.",
-   "champions_override": false
+   "champions_override": true
   },
   "stamina": {
    "name": "Stamina",
@@ -915,6 +950,11 @@
   "sticky-hold": {
    "name": "Sticky Hold",
    "short_desc": "Prevents a held item from being removed by other Pok\u00e9mon.",
+   "champions_override": false
+  },
+  "storm-drain": {
+   "name": "Storm Drain",
+   "short_desc": "Redirects single-target Water moves to this Pok\u00e9mon where possible.  Absorbs Water moves, raising Special Attack one stage.",
    "champions_override": false
   },
   "strong-jaw": {
@@ -1012,6 +1052,11 @@
    "short_desc": "Strengthens moves that make contact to 1.33\u00d7 their power.",
    "champions_override": false
   },
+  "toxic-boost": {
+   "name": "Toxic Boost",
+   "short_desc": "Increases Attack to 1.5\u00d7 when poisoned.",
+   "champions_override": true
+  },
   "toxic-debris": {
    "name": "Toxic Debris",
    "short_desc": "Scatters poison spikes at the feet of the opposing team when the Pok\u00e9mon takes damage from physical moves.",
@@ -1020,6 +1065,11 @@
   "trace": {
    "name": "Trace",
    "short_desc": "Copies an opponent's ability upon entering battle.",
+   "champions_override": false
+  },
+  "transistor": {
+   "name": "Transistor",
+   "short_desc": "Powers up Electric-type moves.",
    "champions_override": false
   },
   "unaware": {
@@ -1065,6 +1115,16 @@
   "water-bubble": {
    "name": "Water Bubble",
    "short_desc": "Halves damage from Fire moves, doubles damage of Water moves, and prevents burns.",
+   "champions_override": false
+  },
+  "water-compaction": {
+   "name": "Water Compaction",
+   "short_desc": "Raises this Pok\u00e9mon's Defense by two stages when it's hit by a Water move.",
+   "champions_override": false
+  },
+  "water-veil": {
+   "name": "Water Veil",
+   "short_desc": "Prevents burns.",
    "champions_override": false
   },
   "weak-armor": {

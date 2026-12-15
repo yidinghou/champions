@@ -8,7 +8,7 @@ import sys
 from typing import List, Optional
 
 from .belief import AbilitySeen, Belief, ItemSeen, MoveSeen
-from .prior import PriorBook, load_priors
+from .prior import PRIMARY, PriorBook, load_priors
 
 
 def _pct(x: float) -> str:
@@ -68,7 +68,7 @@ def render(book: PriorBook, species: str, moves: List[str], items: List[str], ab
 def main(argv: Optional[List[str]] = None) -> None:
     p = argparse.ArgumentParser(prog="champions belief", description=__doc__.strip().splitlines()[0])
     p.add_argument("species")
-    p.add_argument("--source", default="munchstats-doubles", help="usage snapshot '<site>-<format>' (default: munchstats-doubles)")
+    p.add_argument("--source", default=PRIMARY, help=f"usage snapshot '<site>-<format>' (default: {PRIMARY})")
     p.add_argument("--top", type=int, default=8, help="how many sets to list")
     p.add_argument("--view", choices=["raw", "project", "strict"], default="project",
                    help="raw: as listed; project: unsupported moves removed; strict: only fully simulable sets")

@@ -5,8 +5,8 @@ three small joint factors instead of a flat list of sets:
   moves  - which 4 moves (a conditional-Bernoulli model matched to each move's usage rate)
   ia     - (item, ability, mega form), where a Mega Stone forces the Mega form's ability
   ns     - (nature, spread), independent marginals for now
-MunchStats is the primary source; Pikalytics only fills species MunchStats lacks (its move scale differs, so it
-is never mixed per field). Everything not listed by the source (move tail, unlisted spreads) is reported in `tails`.
+Pikalytics is the primary source while MunchStats still shows the last regulation; MunchStats only fills species
+Pikalytics lacks. A species' fields all come from one source. Everything not listed by the source (move tail, unlisted spreads) is reported in `tails`.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from . import reference as R
 from .names import NameIndex
 
 STALE_DAYS = 30
+PRIMARY, FALLBACK = "pikalytics-doubles", "munchstats-doubles"
 MAX_MOVES_LISTED = 12             # Pikalytics lists dozens; keep the most used so the set space stays small
 DEFAULT_NATURE, DEFAULT_SPREAD = "hardy", "0/0/0/0/0/0"
 _AS_OF_FORMATS = ("%B %d, %Y at %H:%M UTC", "%b %d, %Y, %I:%M %p")
@@ -84,8 +85,8 @@ def build_prior(species: str, entry: dict, source: str) -> Optional[SetPrior]:
     names = [m for m, _ in top]
     p = F.scale_inclusion([pct for _, pct in top])
     moves = F.combo_distribution(names, F.fit_inclusion(p))
-    # munchstats move rates are out of 400 (4 slots x 100%); the share beyond the listed moves is the tail
-    tail_moves = max(0.0, (400.0 - sum(pct for _, pct in top)) / 400.0) if source == "munchstats" else None
+    # move rates are out of 400 (4 slots x 100%); the share beyond the listed moves is the tail
+    tail_moves = max(0.0, (400.0 - sum(pct for _, pct in top)) / 400.0)
 
     item_p, item_listed = _marginal(entry.get("items") or {}, lambda _: True, notes, "item")   # labels only: keep all
     unknown = sorted(i for i in item_p if i and not R.is_item(i))
@@ -184,7 +185,7 @@ class PriorBook:
         return self._cache[slug]
 
 
-def load_priors(source: str = "munchstats-doubles", fallback: Optional[str] = "pikalytics-doubles",
+def load_priors(source: str = PRIMARY, fallback: Optional[str] = FALLBACK,
                 loader: Callable = common.load, names: Optional[NameIndex] = None,
                 now: Optional[datetime] = None) -> PriorBook:
     """Read the primary snapshot (and the fallback, for species the primary lacks). `source` is '<site>-<format>';
@@ -221,5 +222,5 @@ def load_priors(source: str = "munchstats-doubles", fallback: Optional[str] = "p
         if unresolved:
             warnings.append(f"{label}: {len(unresolved)} name(s) did not resolve: {', '.join(unresolved[:8])}")
         if is_fallback and used:
-            warnings.append(f"{label}: used for {used} species the primary source lacks (move scale differs; nature/spread defaulted)")
+            warnings.append(f"{label}: used for {used} species the primary source lacks")
     return PriorBook(entries, warnings, names)

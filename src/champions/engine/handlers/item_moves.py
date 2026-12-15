@@ -43,7 +43,6 @@ def trick(battle, ctx):
 
 
 def choicelock_reset(*mons):
-    """A Pokémon that lost its Choice Scarf is free to pick any move; one that got it locks on its next move."""
+    """A Pokémon whose item changed hands is free to pick any move; one that got a Choice item locks on its next."""
     for mon in mons:
-        if mon.item != "choicescarf":
-            mon.volatiles.pop("choicelock", None)
+        mon.volatiles.pop("choicelock", None)

@@ -2,9 +2,9 @@
 
 Two views of a set:
   project - delete moves the engine cannot simulate, swap an unsimulable ability for the inert 'noability',
-            and keep the set. Gives usable opponents, but they look less capable than they are.
-  strict  - drop the whole set if any move or ability is unsupported. Faithful, but little survives today.
-Items are labels only: the engine models none, so they never count as supported.
+            leave off an unsimulable item, and keep the set. Gives usable opponents, but they look less capable than they are.
+  strict  - drop the whole set if any move, ability or item is unsupported. Faithful, but little survives today.
+Coverage counts moves and abilities only; items don't enter it.
 """
 from __future__ import annotations
 
@@ -12,12 +12,17 @@ from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
 from ..engine.effects_table import is_supported_ability, is_supported_move
+from ..engine.items import is_supported_item
 
 INERT_ABILITY = "noability"
 
 
 def move_ok(move: str) -> bool:
     return is_supported_move(move)
+
+
+def item_ok(item: Optional[str]) -> bool:
+    return is_supported_item(item)
 
 
 def ability_ok(ability: str) -> bool:

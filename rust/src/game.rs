@@ -171,17 +171,26 @@ fn check_item(item: Option<Id>) -> Result<(), String> {
     Ok(())
 }
 
+/// One Pokémon the engine can play: its ability, item, Mega form's ability and moves are all modeled.
+pub fn validate_mon(m: &Mon) -> Result<(), String> {
+    check_ability(m.ability)?;
+    check_item(m.item)?;
+    if let Some(form) = rules::mega_form(m) {
+        check_ability(data().species[form].abilities[0])?;
+    }
+    for mv in &m.moves {
+        rules::move_data(mv)?;
+    }
+    Ok(())
+}
+
 pub fn validate_teams(b: &Battle) -> Result<(), String> {
     for side in &b.sides {
+        if side.team.iter().any(|m| m.ability == "commander") && side.team.iter().any(|m| m.species.starts_with("dondozo")) {
+            return Err("Commander beside Dondozo is not modeled yet".into());
+        }
         for m in &side.team {
-            check_ability(m.ability)?;
-            check_item(m.item)?;
-            if let Some(form) = rules::mega_form(m) {
-                check_ability(data().species[form].abilities[0])?;
-            }
-            for mv in &m.moves {
-                rules::move_data(mv)?;
-            }
+            validate_mon(m)?;
         }
     }
     Ok(())
@@ -265,11 +274,12 @@ pub fn speed(b: &Battle, who: Who) -> i64 {
     if m.has_vol("unburden") && m.item.is_none() && m.ability == "unburden" {
         s *= 2;
     }
-    match m.item {
+    let s = match m.item {
         Some("choicescarf") => s * 3 / 2,
         Some("ironball") => s / 2,
         _ => s,
-    }
+    };
+    if m.ability == "slowstart" && m.has_vol("slowstart") { s / 2 } else { s }
 }
 
 /// Swap the mon in a slot. `cause`: the move that made it happen (log only).
@@ -278,6 +288,9 @@ pub fn run_switch(b: &mut Battle, side: usize, slot: usize, to: usize, cause: Op
         if b.mon(old).ability == "regenerator" && !b.mon(old).fainted() {
             let amount = b.mon(old).max_hp / 3;
             b.heal(old, amount, Some("regenerator"));
+        }
+        if b.mon(old).ability == "naturalcure" && b.mon(old).status.is_some() && !b.mon(old).fainted() {
+            b.cure_status(old);
         }
         b.mon_mut(old).clear_on_switch();
     }
@@ -350,7 +363,8 @@ struct Action {
 
 fn move_priority(b: &Battle, who: Who, id: Id) -> i64 {
     let data = checked(id);
-    data.priority + i64::from(b.mon(who).ability == "prankster" && data.is_status()) + rules::terrain_priority(b, who, id)
+    data.priority + i64::from(b.mon(who).ability == "prankster" && data.is_status())
+        + rules::priority_bonus(b, who, data.kind, &data.effects)
 }
 
 fn order_key(a: &Action, reverse: bool) -> (u8, i64, i64) {
@@ -461,7 +475,10 @@ fn run_residuals(b: &mut Battle) {
             continue;
         }
         let dmg = rules::residual_damage(b.mon_mut(who));
-        if dmg != 0 {
+        if b.mon(who).ability == "poisonheal" && matches!(b.mon(who).status, Some("psn" | "tox")) {
+            let amount = (b.mon(who).max_hp / 8).max(1);
+            b.heal(who, amount, Some("poisonheal"));
+        } else if dmg != 0 {
             let cause = b.mon(who).status;
             b.take(who, dmg, cause);
         }
@@ -471,7 +488,7 @@ fn run_residuals(b: &mut Battle) {
         rules::volatile_residual(b, who);
         if b.mon(who).ability == "healer" && !b.mon(who).fainted() {
             for (_, ally) in b.alive_active(who.0) {
-                if ally != who && b.mon(ally).status.is_some() && b.chance(30.0, "healer") {
+                if ally != who && b.mon(ally).status.is_some() && b.chance(50.0, "healer") {
                     b.cure_status(ally);
                 }
             }
@@ -480,6 +497,23 @@ fn run_residuals(b: &mut Battle) {
         if m.ability == "speedboost" && m.turns_out > 0 && !m.fainted() {
             b.boost(who, SPE, 1, vec![("cause", V::S("speedboost"))]);
         }
+        let orb = match b.mon(who).item {
+            Some("toxicorb") => Some("tox"),
+            Some("flameorb") => Some("brn"),
+            _ => None,
+        };
+        if let Some(status) = orb.filter(|_| !b.mon(who).fainted()) {
+            rules::try_set_status(b, who, status, Some(who), None, false); // after its own status damage
+        }
+        if let Some(left) = b.mon(who).vol("slowstart").map(Volatile::int) {
+            if b.mon(who).turns_out > 0 && !b.mon(who).fainted() {
+                b.mon_mut(who).set_vol("slowstart", Volatile::Int(left - 1));
+                if left - 1 <= 0 {
+                    b.remove_volatile(who, "slowstart");
+                }
+            }
+        }
+        b.mon_mut(who).pop_vol("helpinghand");
         if let Some(Volatile::Types(types)) = b.mon_mut(who).pop_vol("roost") {
             b.mon_mut(who).types = types; // Roost's type loss lasts the turn
         }
@@ -489,7 +523,7 @@ fn run_residuals(b: &mut Battle) {
     }
     for side in 0..2 {
         for guard in ["wideguard", "quickguard"] {
-            rules::side_guard_ends(b, side, guard);
+            rules::side_guard_ends(b, side, guard, "turn");
         }
     }
     rules::tick_conditions(b);
@@ -573,8 +607,6 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
         .collect::<Result<_, _>>()?;
     b.turn += 1;
     b.arena.moved.clear();
-    let turn = b.turn;
-    b.log("turn", [("number", V::I(turn))]);
     b.arena.choices = chosen
         .iter()
         .filter_map(|(c, who)| match c {
@@ -582,6 +614,8 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
             Choice::Switch { .. } => None,
         })
         .collect();
+    let turn = b.turn;
+    b.log("turn", [("number", V::I(turn))]);
     let mut queue = order_actions(b, &chosen);
     while !queue.is_empty() {
         resort(b, &mut queue, &chosen);

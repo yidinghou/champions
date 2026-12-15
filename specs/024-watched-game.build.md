@@ -11,6 +11,8 @@ moved", reveal in place, percentages (`D.pct`).
 - Switches are asked first, since they happen first: asked later, they would change cards already confirmed.
 - A choice is sent as itself, not as a menu number, so naming a species can't shift it.
 - The unseen are guessed as before (the team file's `bring`, else the first of the six that didn't lead), for both sides.
+- (Later, 95aca37.) The players read "Me" and "Opp" everywhere the page names them, not the team files' names
+  (019). The look-for lines of `play-real`, `play-real-aim` and the 034 cases were changed to match.
 
 ## Tasks
 

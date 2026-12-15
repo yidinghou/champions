@@ -17,7 +17,9 @@ editing goes: "set anything, but the UI should help me and we should be able to 
   had faint and I say survived.
 - **A card is up to three panes,** Enter moving through them, each holding only what this move can have done; an empty
   pane is skipped:
-  - "Did it happen?": hit (when it can miss), full paralysis, hit count, a release's aim. A number changes a line;
+  - "Did it happen?": hit (when it can miss), full paralysis, hit count, a release's aim, a row per Pokémon each is
+    about, with its picture and each roll's chance: a spread move asks "Hit?" of each target on its own. A number
+    changes a line;
   - "Damage": the HP left of each Pokémon hurt, with its crit (k). Type it, or ←→ ±1, Shift ±10, or drag;
   - "After effects": the move's own status, stat changes, confusion, flinch or item loss, plus whatever else changed. A
     number turns one on or off.

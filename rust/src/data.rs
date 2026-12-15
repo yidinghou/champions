@@ -66,12 +66,13 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 41] = [
+const EFFECT_KEYS: [&str; 47] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
-    "volatile", "weather", "weather_accuracy", "weather_ball", "weather_heal", "weight_power", "yawn", "knock_off", "super_vs", "terrain_priority", "needs_attack", "helping_hand",
-    "fallen_power",
+    "volatile", "weather", "weather_accuracy", "weather_ball", "weather_heal", "weight_power", "yawn", "knock_off",
+    "thaws", "heal", "power", "defense_stat", "attack_stat", "freeze_dry", "terrain_priority", "helping_hand", "needs_attack",
+    "haze", "breaks_protect",
 ];
 
 const TARGET_KINDS: [&str; 9] =
@@ -85,8 +86,8 @@ pub struct Secondary {
     /// one of these, picked evenly (Dire Claw)
     pub status_one_of: Vec<Id>,
     pub boost: Vec<(usize, i64)>,
-    /// the user's own boost (Ancient Power)
-    pub own: bool,
+    /// what the user gains (Ancient Power)
+    pub self_boost: Vec<(usize, i64)>,
 }
 
 #[derive(Clone)]
@@ -131,15 +132,21 @@ pub struct Effects {
     pub stage_power: bool,
     pub terrain_spread: Option<Id>,
     pub trick: bool,
-    pub roost: bool,
-    /// a type it is super effective on (Freeze-Dry)
-    pub super_vs: Option<Id>,
-    /// +1 priority on this terrain (Grassy Glide)
+    /// a damaging hit thaws its target, whatever its type
+    pub thaws: bool,
+    pub heal: Option<(i64, i64)>,
+    /// the name of a power rule
+    pub power: Option<Id>,
+    pub attack_stat: Option<usize>,
+    pub defense_stat: Option<usize>,
+    pub freeze_dry: bool,
     pub terrain_priority: Option<Id>,
-    pub needs_attack: bool,
     pub helping_hand: bool,
-    /// more power for each fainted ally (Last Respects)
-    pub fallen_power: bool,
+    /// Sucker Punch: fails unless its target is about to attack
+    pub needs_attack: bool,
+    pub haze: bool,
+    pub breaks_protect: bool,
+    pub roost: bool,
     pub charge: Option<Charge>,
 }
 
@@ -303,7 +310,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
                 let mut all = Vec::new();
                 for sec in list(value)? {
                     for (k, _) in object(sec)? {
-                        if !["chance", "volatile", "status", "status_one_of", "boost", "self"].contains(&k.as_str()) {
+                        if !["chance", "volatile", "status", "status_one_of", "boost", "self_boost"].contains(&k.as_str()) {
                             return Err(format!("secondary effect not modeled by the Rust engine: {k}"));
                         }
                     }
@@ -321,7 +328,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
                             .transpose()?
                             .unwrap_or_default(),
                         boost: sec.some("boost").map(stages).transpose()?.unwrap_or_default(),
-                        own: sec.some("self").and_then(Json::as_bool).unwrap_or(false),
+                        self_boost: sec.some("self_boost").map(stages).transpose()?.unwrap_or_default(),
                     });
                 }
                 e.secondary = Some(all);
@@ -334,15 +341,24 @@ fn effects(v: &Json) -> Result<Effects, String> {
                 e.protect = Some(known("protect", kind, &PROTECTS)?);
             }
             "crit_stage" => e.crit_stage = number(value)?,
-            "super_vs" => e.super_vs = Some(text(value)?),
-            "terrain_priority" => e.terrain_priority = Some(known("terrain", text(value)?, &TERRAINS)?),
-            "needs_attack" => e.needs_attack = true,
-            "helping_hand" => e.helping_hand = true,
-            "fallen_power" => e.fallen_power = true,
             "type_immunity" => e.type_immunity = true,
             "weather" => e.weather = Some(known("weather", text(value)?, &WEATHERS)?),
             "terrain" => e.terrain = Some(known("terrain", text(value)?, &TERRAINS)?),
             "weather_ball" => e.weather_ball = true,
+            "thaws" => e.thaws = true,
+            "heal" => e.heal = Some(pair(value)?),
+            "power" => {
+                let rules = ["user_hp", "facade", "acrobatics", "last_respects", "weight_ratio", "target_hp", "rising_voltage"];
+                e.power = Some(known("power", text(value)?, &rules)?);
+            }
+            "attack_stat" => e.attack_stat = stage_index(text(value)?),
+            "defense_stat" => e.defense_stat = stage_index(text(value)?),
+            "freeze_dry" => e.freeze_dry = true,
+            "terrain_priority" => e.terrain_priority = Some(known("terrain", text(value)?, &TERRAINS)?),
+            "helping_hand" => e.helping_hand = true,
+            "needs_attack" => e.needs_attack = true,
+            "haze" => e.haze = true,
+            "breaks_protect" => e.breaks_protect = true,
             "weather_accuracy" => {
                 for (weather, pct) in object(value)? {
                     let pct = if pct.as_bool() == Some(true) { None } else { Some(number(pct)?) };

@@ -100,10 +100,11 @@ def start_mcts(battle, budget=120.0, cap_mb=2000, policy="random", seed=0, root=
 class SlotPair:
     """One side's pick for all of its slots: `choices` (in slot order), its `p` share of that side's mix, and how it did
     over the `n` iterations that played it (`total` of their results, from Player 1's side)."""
-    __slots__ = ("choices", "p", "n", "total")
+    __slots__ = ("choices", "p", "n", "total", "in_set")
 
-    def __init__(self, choices, p, n, total):
+    def __init__(self, choices, p, n, total, in_set=None):
         self.choices, self.p, self.n, self.total = choices, p, n, total
+        self.in_set = in_set            # a search that drew their sets: per choice, the share of draws that held it (029)
 
     @property
     def score(self):
@@ -120,8 +121,15 @@ class SlotResult:
         self.nodes, self.max_depth, self.playouts = line["nodes"], line["max_depth"], line["playouts"]
         self.options = [[[from_dict(c) for c in slot["options"]] for slot in side] for side in line["slots"]]
 
+        held = [[slot.get("in_set") for slot in side] for side in line["slots"]]
+
         def pairs(side):
-            return [SlotPair([self.options[side][s][k] for s, k in enumerate(r["combo"])], r["p"], r["n"], r["total"])
+            def in_set(combo):
+                if all(h is None for h in held[side]):
+                    return None
+                return [held[side][s][k] if held[side][s] is not None else 1.0 for s, k in enumerate(combo)]
+            return [SlotPair([self.options[side][s][k] for s, k in enumerate(r["combo"])], r["p"], r["n"], r["total"],
+                             in_set(r["combo"]))
                     for r in line["rows" if side == 0 else "cols"]]
 
         self.rows, self.cols = pairs(0), pairs(1)
@@ -134,11 +142,14 @@ def _slot_result(line):
     return SlotResult(line)
 
 
-def solve_slot(battle, budget=5.0, iterations=None, seed=0):
+def solve_slot(battle, budget=5.0, iterations=None, seed=0, sets=None, sets_side=1):
     """Search `battle` with the per-slot search and return a SlotResult; the battle is not changed. The same seed and
-    iterations give the same result."""
+    iterations give the same result. `sets`: per Pokémon of Player 2, None or [{w, set}] to draw from each iteration
+    (spec 029)."""
     item = {"engine": "slot", "state": snapshot(battle.clone(record=False)), "budget": budget, "iterations": iterations,
             "policy": "random", "mcts_seed": seed}
+    if sets is not None:
+        item["sets"], item["sets_side"] = sets, sets_side
     try:
         (line,), _ = rustbin.run("mcts", [item], binary=rustbin.BINARY)
     except OSError as e:
@@ -181,8 +192,10 @@ class SlotSearch:
         self.session.kill()
 
 
-def start_slot(battle, budget=120.0, cap_mb=2000, seed=0):
+def start_slot(battle, budget=120.0, cap_mb=2000, seed=0, sets=None):
     """Start a per-slot search that runs until `stop()`, until its tree passes `cap_mb`, or for `budget` seconds."""
     item = {"engine": "slot", "state": snapshot(battle.clone(record=False)), "budget": budget, "until_stopped": True,
             "max_nodes": max(1, int(cap_mb * 1e6 // BYTES_PER_SLOT_NODE)), "policy": "random", "mcts_seed": seed}
+    if sets is not None:
+        item["sets"] = sets
     return SlotSearch(rustbin.Session("mcts", item))

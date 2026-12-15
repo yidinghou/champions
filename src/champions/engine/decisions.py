@@ -10,7 +10,7 @@ from collections import namedtuple
 from ..calc.abilities import breaks
 from ..calc.damage import damage
 from ..calc.field import is_grounded
-from ..calc.typechart import effectiveness, is_immune
+from ..calc.typechart import effectiveness, is_immune, move_effectiveness
 from . import arena
 from .effects_table import move_effects
 from .errors import Unsupported
@@ -25,6 +25,7 @@ ABSORB = {                         # ability -> (move type, what it does)
     "lightningrod": ("Electric", ("boost", "spa")), "stormdrain": ("Water", ("boost", "spa")),
     "sapsipper": ("Grass", ("boost", "atk")), "motordrive": ("Electric", ("boost", "spe")),
     "voltabsorb": ("Electric", ("heal", 4)), "waterabsorb": ("Water", ("heal", 4)),
+    "flashfire": ("Fire", ("volatile", "flashfire")),
 }
 SCRAPPY_HITS = ("ghost",)
 CHARGING = "charging"                                   # where a two-turn move's charge is held (see charge.py)
@@ -44,12 +45,12 @@ SELF_SHIELDS = (True, "kingsshield", "spikyshield", "banefulbunker")
 
 
 def about_to_attack(battle, target):
-    """Sucker Punch: is `target` still to use a damaging move this turn?"""
+    """Sucker Punch: is `target` still to use a damaging move this turn (as Encore or a Choice lock has it)?"""
+    from .volatiles import forced_move
     chosen = battle.arena.get("choices", {}).get((target.side, target.idx))
     if chosen is None or target.ref in battle.arena.get("moved", ()):
         return False
-    encore = target.volatiles.get("encore")
-    return moves_data()[encore["move"] if encore else chosen]["category"] != "Status"
+    return moves_data()[forced_move(target, chosen)]["category"] != "Status"
 
 
 def locked_move(mon):
@@ -177,7 +178,7 @@ def type_multiplier(battle, user, move_id, target):
         return None
     if blocked(user, move, target) is not None:
         return 0.0
-    return effectiveness(move["type"], target.types, ignore_for(user, move, target), move.get("super_vs"))
+    return move_effectiveness(move, target.types, ignore_for(user, move, target))
 
 
 def hit_damage(user, target, move, roll, spread=False, weather=None, doubles=False):

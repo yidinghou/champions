@@ -166,6 +166,51 @@ pub fn line(found: &mcts::Found, seconds: f64, reason: Option<&str>) -> Json {
     Json::Obj(out.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
+/// Their sets to draw from each iteration (spec 029): `sets`, per Pokémon of player 2 (or of `sets_side`), null or a
+/// list of {w, set}. Each set is built and checked as a team member is; one the engine can't play is an error that names it.
+fn draws(item: &Json, battle: &Battle) -> Result<Option<slot::Draws>, String> {
+    let Some(given) = item.some("sets").filter(|v| !matches!(v, Json::Null)) else { return Ok(None) };
+    let side = match item.some("sets_side") {
+        None | Some(Json::Null) => 1,
+        Some(v) => match v.as_i64() {
+            Some(0) => 0,
+            Some(1) => 1,
+            _ => return Err("sets_side is 0 or 1".into()),
+        },
+    };
+    let list = given.as_arr().ok_or("sets is a list, one entry per Pokémon")?;
+    let team = &battle.sides[side].team;
+    if list.len() != team.len() {
+        return Err(format!("sets has {} entries for a team of {}", list.len(), team.len()));
+    }
+    let mut out = Vec::with_capacity(list.len());
+    for (i, entry) in list.iter().enumerate() {
+        if matches!(entry, Json::Null) {
+            out.push(None);
+            continue;
+        }
+        let mon = &team[i];
+        let mut sets = Vec::new();
+        let mut total = 0.0;
+        for (k, one) in entry.as_arr().ok_or("a Pokémon's sets are a list")?.iter().enumerate() {
+            let w = one.some("w").and_then(Json::as_f64).filter(|w| *w >= 0.0 && w.is_finite()).ok_or("a set's w is a weight")?;
+            let spec = one.some("set").ok_or("a set needs its set")?;
+            let named = |e: String| format!("set {} of {}: {e}", k + 1, mon.species);
+            let built = game::build_mon(spec, side).map_err(named)?;
+            if built.species != mon.species {
+                return Err(named(format!("is a {}", built.species)));
+            }
+            game::validate_mon(&built).map_err(named)?;
+            if w > 0.0 {
+                total += w;
+                sets.push((total, built));
+            }
+        }
+        out.push((!sets.is_empty()).then_some(sets));
+    }
+    Ok(Some(slot::Draws { side, sets: out }))
+}
+
 /// The item asks for the per-slot search, the engine in play.
 pub fn is_slot(item: &Json) -> bool {
     item.some("engine").and_then(Json::as_str) == Some("slot")
@@ -182,7 +227,8 @@ pub fn search(item: &Json) -> Result<(Json, u64), String> {
     let stop_mode = set.until_stopped;
     if is_slot(item) {
         slot::ACTIVE.store(true, std::sync::atomic::Ordering::SeqCst);
-        let found = slot::solve(&battle, &set)?;
+        let draws = draws(item, &battle)?;
+        let found = slot::solve(&battle, &set, draws.as_ref())?;
         let seconds = started.elapsed().as_secs_f64();
         let reason = stop_mode.then(mcts::stopped_by);
         return Ok((slot::line(&found, seconds, reason), found.iterations));
@@ -192,3 +238,4 @@ pub fn search(item: &Json) -> Result<(Json, u64), String> {
     let reason = stop_mode.then(mcts::stopped_by);
     Ok((line(&found, seconds, reason), found.iterations))
 }
+

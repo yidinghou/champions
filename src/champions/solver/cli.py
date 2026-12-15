@@ -10,6 +10,7 @@ import sys
 from typing import List, Optional
 
 from ..belief import AbilitySeen, ItemSeen, MoveSeen, TeamBelief, load_priors
+from ..belief.prior import PRIMARY
 from ..belief.reference import species_table
 from .recommend import Recommendation, recommend
 
@@ -75,7 +76,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument("--depth", type=int, default=1, help="turns to look ahead (default 1; 2 is much slower)")
     p.add_argument("--moves", type=int, default=2, help="damaging moves considered per Pokemon (default 2)")
     p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--source", default="munchstats-doubles", help="usage snapshot '<site>-<format>'")
+    p.add_argument("--source", default=PRIMARY, help="usage snapshot '<site>-<format>'")
     p.add_argument("--require-moves", action="store_true",
                    help="resample opposing Pokemon that would otherwise have no simulable move (biases toward modeled species)")
     args = p.parse_args(sys.argv[1:] if argv is None else argv)

@@ -24,6 +24,8 @@ in", and then: "replace real game. HP make it be % only not value. MCTS keep it 
 - **A game that stops before the last faint** (a forfeit) is ended with "End game": who won, or no result. The finished
   turns are saved; "Back to the game" takes it back. The end screen shows the winner, the turns, the file, and redo.
 - **HP is a percentage everywhere:** cards, field, move list and log.
+- **The players are named "Me" and "Opp"** (player 1 and player 2) in the title, the leads question, the cards, the
+  log and the end screen, whatever the team files call them (019).
 - **MCTS stays on screen,** its rows and columns under the players' names.
 
 ## Why

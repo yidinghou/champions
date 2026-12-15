@@ -90,7 +90,7 @@ def save(play, game, directory=None):
         out.mkdir(parents=True, exist_ok=True)
         path = out / file_for(play, game, winner, started)
         data = {"version": VERSION, "format": "doubles", "seed": record["seed"], "teams": record["teams"],
-                "turns": record["turns"],
+                "turns": record["turns"], **({"closed": record["closed"]} if record.get("closed") else {}),
                 "title": f"{play.team.get('name') or 'My team'} against {play.vs.get('name') or 'MCTS'}"
                          + (" (a real game, watched)" if getattr(game, "real", False) else ""),
                 "look_for": play.case["look_for"] if play.case else [],

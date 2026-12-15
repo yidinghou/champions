@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::data::Map;
+use crate::data::{data, Map};
 use crate::few::Few;
 use crate::game::{self, Choice};
 use crate::json::Json;
@@ -19,7 +19,8 @@ use crate::mcts::{self, node_key, playout, result, Settings};
 use crate::policy::slot_choices;
 use crate::rng::Random;
 use crate::search::choice_json;
-use crate::state::{Battle, Volatile};
+use crate::rules;
+use crate::state::{Battle, Mon, Volatile};
 
 /// This process is running a per-slot search: a "peek" line reads this one's tables.
 pub static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -37,12 +38,84 @@ pub struct SlotStats {
     strategy: Vec<f64>,
     total: Vec<f64>,
     n: Vec<u64>,
+    /// at the root of a search that draws sets: the iterations whose draw held each option (spec 029)
+    held: Vec<u64>,
 }
 
 impl SlotStats {
     fn new(slot: usize, options: Vec<Choice>) -> SlotStats {
         let len = options.len();
-        SlotStats { slot, options, regret: vec![0.0; len], strategy: vec![0.0; len], total: vec![0.0; len], n: vec![0; len] }
+        SlotStats { slot, options, regret: vec![0.0; len], strategy: vec![0.0; len], total: vec![0.0; len], n: vec![0; len], held: vec![0; len] }
+    }
+    fn grown(&mut self) {
+        let len = self.options.len();
+        self.regret.resize(len, 0.0);
+        self.strategy.resize(len, 0.0);
+        self.total.resize(len, 0.0);
+        self.n.resize(len, 0);
+        self.held.resize(len, 0);
+    }
+}
+
+// ---- their sets, drawn each iteration (spec 029) ----
+
+/// Per team member of `side`: none (it plays as it stands) or its sets, as (cumulative weight, the set as built).
+pub struct Draws {
+    pub side: usize,
+    pub sets: Vec<Option<Vec<(f64, Mon)>>>,
+}
+
+impl Draws {
+    /// Each Pokémon's set for this iteration, from the draw's own stream (the search's seed and the iteration), so the
+    /// search's own draws are untouched.
+    fn wear_all(&self, b: &mut Battle, seed: u64, iteration: u64) {
+        let mut r = Random::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(iteration.wrapping_mul(0x2545_F491_4F6C_DD1D)) >> 1);
+        for (i, sets) in self.sets.iter().enumerate() {
+            let Some(sets) = sets else { continue };
+            let total = sets.last().map_or(0.0, |(c, _)| *c);
+            let x = r.random() * total;
+            let at = sets.iter().position(|(c, _)| x < *c).unwrap_or(sets.len() - 1);
+            wear(&mut b.sides[self.side].team[i], &sets[at].1);
+        }
+    }
+}
+
+/// Put a set on a Pokémon in play: its moves (PP kept for those it already had), item, ability, nature and stat
+/// points, with its HP kept as the same share. One that has Mega Evolved keeps its item and ability.
+pub fn wear(m: &mut Mon, set: &Mon) {
+    let (hp, max) = (m.hp, m.max_hp);
+    let pp = set.moves.iter().zip(&set.pp).map(|(mv, full)| m.moves.iter().position(|x| x == mv).map_or(*full, |k| m.pp[k])).collect();
+    m.moves = set.moves.clone();
+    m.pp = pp;
+    m.nature = set.nature;
+    m.sp = set.sp;
+    if m.mega {
+        m.stats[0] = set.stats[0];
+        if let Some(form) = rules::mega_form(m) {
+            if let Ok(st) = game::level50(&data().species[form].stats, m.nature, &m.sp) {
+                m.stats[1..].copy_from_slice(&st[1..]);
+            }
+        }
+    } else {
+        m.item = set.item;
+        m.ability = set.ability;
+        m.stats = set.stats;
+    }
+    m.max_hp = m.stats[0];
+    if m.max_hp != max {
+        m.hp = if hp <= 0 { 0 } else { ((hp as f64 / max as f64) * m.max_hp as f64).round().clamp(1.0, m.max_hp as f64) as i64 };
+    }
+}
+
+/// Which of the root's options the drawn sets can play, per slot of the drawn side.
+struct Mask {
+    side: usize,
+    ok: Vec<Vec<bool>>,
+}
+
+impl Mask {
+    fn allows(mask: Option<&Mask>, side: usize, k: usize, a: usize) -> bool {
+        mask.map_or(true, |m| m.side != side || m.ok.get(k).map_or(true, |v| v[a]))
     }
 }
 
@@ -58,24 +131,74 @@ impl Node {
         Node { sides: [side(0), side(1)], visits: 0, sum_v: 0.0 }
     }
 
+    /// The root of a search that draws sets: each drawn slot takes the options of every set its Pokémon could wear,
+    /// after its own.
+    fn rooted(b: &Battle, draws: Option<&Draws>) -> Node {
+        let mut node = Node::new(b);
+        let Some(d) = draws else { return node };
+        for st in node.sides[d.side].iter_mut() {
+            let Some(who) = b.at(d.side, st.slot) else { continue };
+            let Some(Some(sets)) = d.sets.get(who.1) else { continue };
+            for (_, set) in sets {
+                let mut worn = b.clone();
+                wear(worn.mon_mut(who), set);
+                for (slot, options) in slot_choices(&worn, d.side) {
+                    if slot != st.slot {
+                        continue;
+                    }
+                    for c in options {
+                        if !st.options.contains(&c) && st.options.len() < usize::from(NONE) {
+                            st.options.push(c);
+                        }
+                    }
+                }
+            }
+            st.grown();
+        }
+        node
+    }
+
+    /// What this iteration's drawn sets can play at the root, counted as held.
+    fn mask(&mut self, b: &Battle, side: usize) -> Mask {
+        let legal = slot_choices(b, side);
+        let ok: Vec<Vec<bool>> = self.sides[side]
+            .iter_mut()
+            .map(|st| {
+                let list = legal.iter().find(|(slot, _)| *slot == st.slot).map(|(_, o)| o.as_slice()).unwrap_or(&[]);
+                let ok: Vec<bool> = st.options.iter().map(|c| list.contains(c)).collect();
+                for (h, yes) in st.held.iter_mut().zip(&ok) {
+                    *h += u64::from(*yes);
+                }
+                ok
+            })
+            .collect();
+        Mask { side, ok }
+    }
+
     /// One pick per slot of each side, from the slots' current strategies. No two slots of a side switch to the same
     /// Pokémon and at most one Mega Evolves.
-    fn pick(&mut self, explore: f64, rnd: &mut Random, picks: &mut Picks, out: &mut Vec<Choice>) {
+    fn pick(&mut self, explore: f64, rnd: &mut Random, picks: &mut Picks, out: &mut Vec<Choice>, mask: Option<&Mask>) {
         for side in 0..2 {
             let mut switched: Few<usize> = Few::new();
             let mut evolving = false;
             for (k, st) in self.sides[side].iter_mut().enumerate() {
                 let strat = strategy(&st.regret);
-                for (sum, p) in st.strategy.iter_mut().zip(&strat) {
-                    *sum += p;
+                for (a, (sum, p)) in st.strategy.iter_mut().zip(&strat).enumerate() {
+                    if Mask::allows(mask, side, k, a) {
+                        *sum += p; // an option the draw can't play is not counted in the mix
+                    }
                 }
                 let even = explore / strat.len() as f64;
                 let allowed: Vec<bool> = st
                     .options
                     .iter()
-                    .map(|c| match c {
-                        Choice::Switch { to, .. } => !switched.contains(to),
-                        Choice::Move { mega, .. } => !(*mega && evolving),
+                    .enumerate()
+                    .map(|(a, c)| {
+                        Mask::allows(mask, side, k, a)
+                            && match c {
+                                Choice::Switch { to, .. } => !switched.contains(to),
+                                Choice::Move { mega, .. } => !(*mega && evolving),
+                            }
                     })
                     .collect();
                 let weights: Vec<f64> =
@@ -112,7 +235,7 @@ impl Node {
 
     /// Credit the turn's result to the options picked, and move each slot's regrets: its other options against the
     /// one it played, on what each has averaged (an option not yet tried counts as the node's average).
-    fn update(&mut self, picks: &Picks, v: f64) {
+    fn update(&mut self, picks: &Picks, v: f64, mask: Option<&Mask>) {
         self.visits += 1;
         self.sum_v += v;
         let base = self.sum_v / self.visits as f64;
@@ -127,6 +250,9 @@ impl Node {
                 let mean = |st: &SlotStats, i: usize| if st.n[i] != 0 { st.total[i] / st.n[i] as f64 } else { base };
                 let here = mean(st, a);
                 for i in 0..st.options.len() {
+                    if !Mask::allows(mask, side, k, i) {
+                        continue; // its regret is left as it was
+                    }
                     let gain = mean(st, i) - here;
                     st.regret[i] += if side == 0 { gain } else { -gain };
                 }
@@ -189,17 +315,21 @@ fn hide_aims(b: &mut Battle, choices: &mut [Choice], rnd: &mut Random) {
 }
 
 /// One iteration. Returns (depth reached, whether a playout was played).
-fn iterate(battle: &Battle, tree: &mut Tree, s: &Settings, rnd: &mut Random) -> Result<(usize, bool), String> {
+fn iterate(battle: &Battle, tree: &mut Tree, s: &Settings, rnd: &mut Random, draw: Option<(&Draws, u64, u64)>) -> Result<(usize, bool), String> {
     let mut b = battle.clone();
     b.rng = Random::new(rnd.getrandbits(32) as u64);
     b.record = false;
+    let mask = draw.map(|(d, seed, iteration)| {
+        d.wear_all(&mut b, seed, iteration);
+        tree.nodes[0].mask(&b, d.side)
+    });
     let (mut node, mut path, mut played) = (0, Vec::<(usize, Picks)>::new(), false);
     let v = loop {
         if b.winner.is_some() {
             break result(&b);
         }
         let (mut picks, mut choices) = ([[NONE; 2]; 2], Vec::with_capacity(4));
-        tree.nodes[node].pick(s.explore, rnd, &mut picks, &mut choices);
+        tree.nodes[node].pick(s.explore, rnd, &mut picks, &mut choices, if path.is_empty() { mask.as_ref() } else { None });
         if path.is_empty() {
             hide_aims(&mut b, &mut choices, rnd);
         }
@@ -228,8 +358,8 @@ fn iterate(battle: &Battle, tree: &mut Tree, s: &Settings, rnd: &mut Random) -> 
         at.0 += 1;
         at.1 += v;
     }
-    for (node, picks) in &path {
-        tree.nodes[*node].update(picks, v);
+    for (i, (node, picks)) in path.iter().enumerate() {
+        tree.nodes[*node].update(picks, v, if i == 0 { mask.as_ref() } else { None });
     }
     Ok((path.len(), played))
 }
@@ -245,11 +375,14 @@ pub struct Part {
     nodes: usize,
     max_depth: usize,
     playouts: u64,
+    /// the side whose sets the search drew: its slots carry `in_set`
+    drawn: Option<usize>,
 }
 
-fn part(tree: &Tree, iterations: u64, max_depth: usize, playouts: u64) -> Part {
+fn part(tree: &Tree, iterations: u64, max_depth: usize, playouts: u64, drawn: Option<usize>) -> Part {
     let root = &tree.nodes[0];
     Part {
+        drawn,
         slots: root.sides.clone(),
         cells: tree.cells.clone(),
         visits: root.visits,
@@ -266,7 +399,7 @@ static SNAP: Mutex<(u64, Option<Part>)> = Mutex::new((0, None));
 /// The search has begun and has not finished: peeks wait for the one and stop at the other.
 static LIVE: AtomicBool = AtomicBool::new(false);
 
-fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64) -> Result<Part, String> {
+fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64, draws: Option<&Draws>) -> Result<Part, String> {
     struct Done;
     impl Drop for Done {
         fn drop(&mut self) {
@@ -276,7 +409,7 @@ fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64) -> Re
     let _done = Done;
     let mut seen_peek = 0u64;
     let mut rnd = Random::new(seed);
-    let mut tree = Tree { nodes: vec![Node::new(battle)], index: Map::default(), cells: Map::default() };
+    let mut tree = Tree { nodes: vec![Node::rooted(battle, draws)], index: Map::default(), cells: Map::default() };
     tree.index.insert(node_key(battle), 0);
     let started = Instant::now();
     let budget = Duration::from_secs_f64(s.budget);
@@ -288,7 +421,7 @@ fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64) -> Re
                 if want > seen_peek {
                     seen_peek = want;
                     if let Ok(mut snap) = SNAP.lock() {
-                        *snap = (want, Some(part(&tree, done, max_depth, playouts)));
+                        *snap = (want, Some(part(&tree, done, max_depth, playouts, draws.map(|d| d.side))));
                     }
                 }
                 if mcts::STOP.load(Ordering::Relaxed) {
@@ -311,20 +444,20 @@ fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64) -> Re
                 _ => {}
             }
         }
-        let (depth, played) = iterate(battle, &mut tree, s, &mut rnd)?;
+        let (depth, played) = iterate(battle, &mut tree, s, &mut rnd, draws.map(|d| (d, seed, done)))?;
         done += 1;
         playouts += u64::from(played);
         max_depth = max_depth.max(depth);
     }
-    Ok(part(&tree, done, max_depth, playouts))
+    Ok(part(&tree, done, max_depth, playouts, draws.map(|d| d.side)))
 }
 
 /// Search the battle, which is not changed.
-pub fn solve(battle: &Battle, s: &Settings) -> Result<Part, String> {
+pub fn solve(battle: &Battle, s: &Settings, draws: Option<&Draws>) -> Result<Part, String> {
     if s.workers > 1 {
         return Err("the per-slot search runs one tree, with one worker".into());
     }
-    let root = Node::new(battle);
+    let root = Node::rooted(battle, draws);
     if battle.winner.is_some() || root.sides.iter().all(Vec::is_empty) {
         return Ok(Part {
             slots: [Vec::new(), Vec::new()],
@@ -335,6 +468,7 @@ pub fn solve(battle: &Battle, s: &Settings) -> Result<Part, String> {
             nodes: 1,
             max_depth: 0,
             playouts: 0,
+            drawn: None,
         });
     }
     let seed = u64::try_from((i128::from(s.seed) * 1_000_003).unsigned_abs()).map_err(|_| "the search seed is too large".to_string())?;
@@ -345,7 +479,7 @@ pub fn solve(battle: &Battle, s: &Settings) -> Result<Part, String> {
     }
     LIVE.store(true, Ordering::SeqCst);
     mcts::BEGUN.store(true, Ordering::SeqCst);
-    grow(battle, s, s.iterations, seed)
+    grow(battle, s, s.iterations, seed, draws)
 }
 
 /// The search as it stands, for peek number `id`: waits for the worker to deposit its root at its next iteration
@@ -432,18 +566,24 @@ pub fn line(found: &Part, seconds: f64, reason: Option<&str>) -> Json {
         found
             .slots
             .iter()
-            .map(|side| {
+            .enumerate()
+            .map(|(side_no, side)| {
                 Json::Arr(
                     side.iter()
                         .map(|st| {
                             let tried = |i: usize| if st.n[i] != 0 { Json::Num(st.total[i] / st.n[i] as f64) } else { Json::Null };
-                            Json::Obj(vec![
+                            let mut fields = vec![
                                 ("slot".into(), Json::Int(st.slot as i64)),
                                 ("options".into(), Json::Arr(st.options.iter().map(choice_json).collect())),
                                 ("mix".into(), numbers(&mix(st))),
                                 ("n".into(), Json::Arr(st.n.iter().map(|n| int(*n)).collect())),
                                 ("mean".into(), Json::Arr((0..st.options.len()).map(tried).collect())),
-                            ])
+                            ];
+                            if found.drawn == Some(side_no) {
+                                let share = |h: &u64| Json::Num(if found.iterations != 0 { *h as f64 / found.iterations as f64 } else { 0.0 });
+                                fields.push(("in_set".into(), Json::Arr(st.held.iter().map(share).collect())));
+                            }
+                            Json::Obj(fields)
                         })
                         .collect(),
                 )

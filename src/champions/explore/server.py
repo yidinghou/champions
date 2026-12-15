@@ -13,7 +13,8 @@ STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/javascript", "board.js": "text/javascript", "draft.js": "text/javascript",
          "usage.js": "text/javascript", "pose.js": "text/javascript", "weather.js": "text/javascript",
          "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
-         "new.js": "text/javascript", "new.css": "text/css", "card.js": "text/javascript", "pick.js": "text/javascript"}
+         "new.js": "text/javascript", "new.css": "text/css", "card.js": "text/javascript", "pick.js": "text/javascript",
+         "closed.js": "text/javascript"}
 BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
 MAX_BODY = 20_000_000               # a request can carry a rating's markdown
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
@@ -49,22 +50,19 @@ class Server:
         """The reply to GET /api/play."""
         return {**self._play_data(), "catalog": None}
 
-    def page(self):
-        """The play page with its start-up data embedded."""
+    def page(self, closed_sheet=False):
+        """The play page with its start-up data embedded. At /closed-sheet it opens as a closed-sheet game (027)."""
         data = self._play_data()
         data["catalog"] = catalog.catalog()
+        if closed_sheet:
+            from . import closed
+            data["closed_page"] = {"species": closed.species_names()}
         text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
         return (STATIC / "new.html").read_text().replace("__DATA__", text)
 
     def post(self, path, request):
         if path == "/api/feedback":
-            markdown, state = request.get("markdown"), request.get("state")
-            if not isinstance(markdown, str):
-                raise api.ApiError("send the markdown as text")
-            FEEDBACK.parent.mkdir(parents=True, exist_ok=True)
-            FEEDBACK.write_text(markdown)
-            FEEDBACK.with_suffix(".json").write_text(json.dumps(state))
-            return {"saved": True}
+            return self.add_feedback(request)
         if not path.startswith("/api/play/"):
             return None
         mark = self.sprites.mark()
@@ -76,11 +74,38 @@ class Server:
         return reply
 
     def feedback(self):
-        path = FEEDBACK.with_suffix(".json")
-        try:
-            return {"state": json.loads(path.read_text())}
-        except (OSError, ValueError):
-            return {"state": None}
+        return {"state": read_points()}
+
+    def add_feedback(self, request):
+        """One point is added to what the file holds, never the page's whole list: two tabs, or two points on one
+        part, must not wipe each other out. `clear` empties it; `drop` takes one point out by its index."""
+        points = read_points()
+        if request.get("clear"):
+            points = []
+        elif isinstance(request.get("drop"), int):
+            if 0 <= request["drop"] < len(points):
+                points.pop(request["drop"])
+        else:
+            point = request.get("point")
+            if not isinstance(point, dict) or not isinstance(point.get("part"), str):
+                raise api.ApiError("send a point: {part, up, why}")
+            points.append({"part": point["part"], "up": bool(point.get("up")), "why": str(point.get("why") or "")[:300]})
+        FEEDBACK.parent.mkdir(parents=True, exist_ok=True)
+        FEEDBACK.with_suffix(".json").write_text(json.dumps(points))
+        FEEDBACK.write_text("# Play page ratings\n\n" + "".join(
+            f"- {'👍' if p['up'] else '👎'} **{p['part']}**{': ' + p['why'] if p['why'] else ''}\n" for p in points))
+        return {"saved": True, "state": points}
+
+
+def read_points():
+    """The saved feedback points, as a list of {part, up, why}. An older file kept one per part, as a map."""
+    try:
+        state = json.loads(FEEDBACK.with_suffix(".json").read_text())
+    except (OSError, ValueError):
+        return []
+    if isinstance(state, dict):
+        return [{"part": k, "up": bool(v.get("up")), "why": v.get("why") or ""} for k, v in state.items()]
+    return [p for p in state if isinstance(p, dict) and "part" in p] if isinstance(state, list) else []
 
 
 def make_handler(app):
@@ -113,8 +138,8 @@ def make_handler(app):
                     self.send_response(302)
                     self.send_header("Location", "/")
                     self.end_headers()
-                elif path == "/":
-                    self._send(200, app.page().encode(), "text/html; charset=utf-8")
+                elif path in ("/", "/closed-sheet"):
+                    self._send(200, app.page(closed_sheet=path == "/closed-sheet").encode(), "text/html; charset=utf-8")
                 elif path == "/api/play":
                     self._json(200, app.play_data())
                 elif path == "/api/feedback":
