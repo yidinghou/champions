@@ -14,7 +14,7 @@ FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/jav
          "usage.js": "text/javascript", "pose.js": "text/javascript", "weather.js": "text/javascript",
          "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
          "new.js": "text/javascript", "new.css": "text/css", "card.js": "text/javascript", "pick.js": "text/javascript",
-         "closed.js": "text/javascript", "keylog.js": "text/javascript",
+         "closed.js": "text/javascript", "keylog.js": "text/javascript", "reader.js": "text/javascript",
          "watch.js": "text/javascript", "watch.css": "text/css"}
 BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
 MAX_BODY = 20_000_000               # a request can carry a rating's markdown
@@ -22,6 +22,7 @@ ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
 ITEM_ICON = re.compile(r"^/itemicon/([a-z0-9]+)\.png$")
 FEEDBACK = Path(__file__).resolve().parents[3] / ".tmp" / "ui-feedback.md"
 KEYS = Path(__file__).resolve().parents[3] / "runs" / "keys"
+ENTRY_NOTES = Path(__file__).resolve().parents[3] / "runs" / "feedback"
 LOG_ID = re.compile(r"^[A-Za-z0-9-]{1,80}$")
 MAX_EVENTS = 2000
 
@@ -69,6 +70,8 @@ class Server:
             return self.add_feedback(request)
         if path == "/api/keys":
             return self.add_keys(request)
+        if path == "/api/entry-notes":
+            return self.add_entry_note(request)
         if not path.startswith("/api/play/"):
             return None
         mark = self.sprites.mark()
@@ -90,7 +93,7 @@ class Server:
         if not isinstance(events, list) or len(events) > MAX_EVENTS or not all(isinstance(e, dict) for e in events):
             raise api.ApiError(f"send events: a list of at most {MAX_EVENTS} objects")
         keep = {"t", "screen", "sheet", "kind", "turn", "want", "box", "sel", "key", "mods", "act", "label", "i", "typed",
-                "msg", "after", "how", "text", "menu"}
+                "msg", "after", "how", "text", "menu", "read", "keys", "tabs", "dels", "clicks"}
         lines = []
         for e in events:
             one = {}
@@ -110,6 +113,35 @@ class Server:
         with open(out / f"{log}.jsonl", "a") as f:
             f.writelines(lines)
         return {"saved": len(lines)}
+
+    def add_entry_note(self, request, directory=None):
+        """A note on the turn entry (040): what a typed line should have done, kept apart from the page's 👍👎. One JSON
+        object a line in runs/feedback/entry.jsonl, and entry.md to read: the line, what it was read as, the note."""
+        note = request.get("note")
+        if not isinstance(note, dict) or not isinstance(note.get("want"), str) or not note["want"].strip():
+            raise api.ApiError("send a note: {want, typed, read, ...}")
+        keep = {"t": (int, float), "turn": (int,), "typed": (str,), "last": (bool,), "read": (str,), "refused": (str,),
+                "skipped": (str,), "keys": (int,), "tabs": (int,), "dels": (int,), "clicks": (int,), "want": (str,)}
+        one = {k: (v[:600] if isinstance(v, str) else v) for k, v in note.items()
+               if k in keep and isinstance(v, keep[k]) and not (isinstance(v, bool) and bool not in keep[k])}
+        out = Path(directory) if directory else ENTRY_NOTES
+        out.mkdir(parents=True, exist_ok=True)
+        with open(out / "entry.jsonl", "a") as f:
+            f.write(json.dumps(one) + "\n")
+        notes = [json.loads(x) for x in (out / "entry.jsonl").read_text().splitlines() if x.strip()]
+        lines = ["# Turn entry notes", ""]
+        for n in notes:
+            head = f"turn {n.get('turn', '?')} · typed `{n.get('typed', '')}`" + (" (the last line logged)" if n.get("last") else "")
+            lines.append(f"- {head} → {n['want']}")
+            if n.get("read"):
+                lines.append(f"  - read as: {n['read']}")
+            for k in ("refused", "skipped"):
+                if n.get(k):
+                    lines.append(f"  - {k}: {n[k]}")
+            if "keys" in n:
+                lines.append(f"  - {n['keys']} keys · {n.get('tabs', 0)} Tab · {n.get('dels', 0)} ⌫ · {n.get('clicks', 0)} clicks")
+        (out / "entry.md").write_text("\n".join(lines) + "\n")
+        return {"saved": True, "count": len(notes)}
 
     def feedback(self):
         return {"state": read_points()}

@@ -43,8 +43,9 @@ def main(path):
         elif kind == "line":
             if e.get("how") == "logged":
                 totals["lines logged"] += 1
+                totals["keys in logged lines"] += e.get("keys", 0)
                 if trouble:
-                    print(f"turn {e.get('turn') or '?'} · {e.get('text', '').strip()}")
+                    print(f"turn {e.get('turn') or '?'} · {e.get('text', '').strip()}" + (f"  ({e['keys']} keys)" if "keys" in e else ""))
                     print("\n".join(trouble))
                     print()
                 trouble = []
@@ -52,8 +53,10 @@ def main(path):
                 totals["lines taken back"] += 1
                 trouble.append(f"  taken back: {e.get('text', '')}")
     print("Totals")
-    for k in ("lines logged", "lines taken back", "picked by Tab", "picked by click", "Enters", "Enters refused"):
+    for k in ("lines logged", "lines taken back", "picked by Tab", "picked by click", "Enters", "Enters refused", "keys in logged lines"):
         print(f"  {k}: {totals[k]}")
+    if totals["lines logged"]:
+        print(f"  keys a line: {totals['keys in logged lines'] / totals['lines logged']:.1f}")
 
 
 if __name__ == "__main__":

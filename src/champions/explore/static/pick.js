@@ -18,7 +18,7 @@ const matching = () => { const t = letters(typed);                 // or by init
   return buttons().filter(b => keyOf(b).startsWith(t) || wordwise(label(b).dataset.name, typed) || (t.length > 1 && initials(label(b).dataset.name).startsWith(t) && initials(label(b).dataset.name).length > 1)); };
 // the panel's own prompt settings; a panel without them still gets a plain prompt
 const RANK = {who: 0, menu: 1, target: 2, 'came in': 2, extra: 3};       // where each part of a line sits
-const src = () => document.querySelector('#choose .ph-src') || (buttons().length ? {dataset: {line: offered, ph: 'type a name, or part of'}} : null);
+const src = () => document.querySelector('#choose .entry') ? null : document.querySelector('#choose .ph-src') || (buttons().length ? {dataset: {line: offered, ph: 'type a name, or part of'}} : null);
 
 // the name with the letters I've typed marked, past any "Mega " and counting letters only
 function marked(name, count) {
@@ -31,6 +31,7 @@ function marked(name, count) {
 function paintBar(hits) {
   const box = document.querySelector('#choose');
   if (!box) return;
+  if (box.querySelector('.entry')) return;                         // the whole-line box draws itself
   box.querySelectorAll('.typebar').forEach(e => e.remove());
   const s = src();
   if (!s) return;

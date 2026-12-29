@@ -167,3 +167,11 @@ body.wv main, body.wv #view { padding: 0; margin: 0; max-width: none; }
 .w #choose .dmg .took { margin-left: auto; font-weight: 700; } .w #choose .dmg .took i { font-weight: 400; color: var(--muted); }
 .w #choose .sentence .res.dim { opacity: .5; }
 .w #choose .opt .lb { font-weight: 700; }
+
+/* the keystroke tracker and entry notes (apart from the page's 👍👎) */
+.w #choose .keytrack { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); } .w #choose .keytrack b { color: var(--ink); }
+.w #choose .entrynotes { margin-top: 12px; }
+.w #choose .entrynotes .btn.on { border-color: #e4b45a; color: #e4b45a; }
+.w #choose .notebox { display: flex; gap: 6px; margin-top: 8px; }
+.w #choose .notebox input { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 6px; border: 1px dashed #e4b45a; background: transparent; color: var(--ink); font-size: 13.5px; }
+.w-log .expected { margin: 2px 0 4px 22px; font-size: 11.5px; color: var(--muted); font-style: italic; }

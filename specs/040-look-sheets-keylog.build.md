@@ -67,3 +67,9 @@ gets `saved_teams`, `POST /api/play/team` and `POST /api/keys`. The key log is i
   who (035) are in; the key log records 059's page state, with `scripts/clicks.py` to read it. 039's ▶ animations
   wait for the field that plays steps (vs Engine, M5). 035's "Enter commits a piece and clears the box" is left as the
   recordings show it: the prompt keeps the line, each part completed to its full name.
+- 2026-12-29, the owner's comparison against their other computer's feature/mcts: the reader there wasn't pushed, so it
+  was rebuilt here from the gap table (`static/reader.js`, tests in `tests/js/reader.test.mjs`). The owner chose local's
+  way on all four of origin's earlier picks: Mega on the move line, extras on the line, the flinch on the flinched
+  one's line, Esc with text does nothing. Not rebuilt: the "Sure?" on an HP no set gives (needs damage ranges), the
+  berry-above-half check, and the mechanic asks of gap 18 (Trace, Emergency Exit, Follow Me, Ally Switch, Illusion),
+  which wait for their engine merges; training lines go into the key log, not a separate typed.jsonl.

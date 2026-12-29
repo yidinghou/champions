@@ -54,38 +54,48 @@ their screenshots (1.13.49 and 1.14.06) in this merge too, for every game, with 
   Brave Bird on Farigiraf, which has 34 HP left.
   - The top of the logger is the line so far, with a gold blank for what's asked: **who moved?**, **did what?**,
     **whom?**, **who came in?**
-  - Under it, on the left, the `>` prompt. Letters narrow the tiles on the right, and a space can sit inside a name
-    ("brave bird"). **Tab** completes the part to the outlined tile and confirms it: the part fills in the line above,
-    the prompt shows the full name, and the next blank is asked. **Enter** does the same; with nothing typed, Enter
-    takes the outlined tile or logs the line. Under the prompt, each part says what it was read as ("bra = Brave
-    Bird"). Backspace with nothing typed takes the last part back: an extra goes off, then the move, then who moved.
-    (The keys are the owner's word: the recordings can't show them. Stills: `specs/img/040-rec/`.)
-  - **A Mega is a line of its own:** `bl me` reads "Blaziken · Mega Evolve"; Enter logs it under Before anyone moved,
-    and Blaziken's move is its own line after.
-  - **The box is exactly what I typed; the suggestion is on the line above.** Every key stays in the box, matched or
-    not ("✕ nothing here starts …" says so); the gold blank on the line shows the outlined pick ("Latios · Tab"). A
-    name matches letter by letter, word by word (`ge fl` = Gengar flinched) or by initials (`rs` = Rock Slide).
-  - **Damage, and only damage** (the owner's rating): the line reads `Kingambit −10% · Sneasler missed`, nothing more.
-    `-10 -40` is what each target took, in screen order (their row first, left to right: their right before their
-    left; then mine); a space moves on to the next target; `m` is a miss and `ko` a faint in a number's place; a plain
-    number is the HP left. The user's own recoil isn't counted. A miss stays in its place on the line.
-    ![damage](img/040-watched-damage.png)
-  - **Follow-ons are lines of their own:** after a line is logged, the next "who moved?" offers, while typing, what
-    else happened to it: `ki fl` → "Kingambit flinched", `ki cr` → "Kingambit crit"; Enter logs it.
-  - **Esc with nothing typed goes back a step:** a line just logged opens again to fix (a Mega's line too); with
-    something typed, Esc clears it.
-  - **While typing, only the matches show, eight at most** (two by two), with "+N more · type on to narrow".
-  - **A whole line in one go** (035): `la dr ki 50` then Enter. A word that starts no name commits the top pick of the
-    word before it, and an HP after a name commits the name. Keys typed while the next blank draws are held for it.
-  - **Who moved?** lists who has yet to act, fastest first. Enter takes the first. While I type, the moves of those
-    yet to act are tiles too, each with whose it is, so a move alone names who used it (`dra` → Latios · Draco
-    Meteor).
-  - **Did what?** lists its moves, plus **switch** and **mega** first, so "bl sw fa" is a switch to Farigiraf before
-    anyone moved and "bla me" is Blaziken Mega Evolving. The Pre-move / Mega / Moves tabs go.
-  - After a move and its target, the logger asks "What Farigiraf took: HP left, -damage, miss or ko", and the HP left
-    is typed as a number. Then **Finished · log it, or add an extra**: [log ↵] and the extras as tiles (miss, crit, a
-    status, a stat, a lost item), all optional, each typed and Tabbed like any part. Enter logs the line ("Logged
-    Blaziken's line").
+  - Under it, on the left, the `>` prompt; on the right, the menu for the word being typed. (Stills of the
+    recordings: `specs/img/040-rec/`.)
+  - **The whole line is read at once** (rebuilt from the owner's other computer: 035, 045, 051, 062, 064, 072).
+    `static/reader.js` reads the box against the turn; Enter tells the engine what I said: who and the move, then each
+    outcome I named, then each HP. What I didn't say is taken the likely way (the engine's TellingRng): it hit, no crit,
+    no burn. There is no damage step, no "could it move?" step and no follow-on lines.
+    - A word matches by its start, inside the name (`zard`, `chomp`), word by word, by initials (`rs`), or with slips
+      (1 at 4–6 letters, 2 at 7+; a swap is one: `grahcomp`, `rok slide`). A word nothing matches is skipped and says
+      why; the line still logs (`zard xyzzq overheat -30 chomp`).
+    - Numbers: mine in exact HP (`112`, `-40`, `112/155`, `full`), theirs in % (`50`, `-30`, `40%`); rough reads
+      `~70`, `60-75`, `70+`, `half`, `green`, `yellow`, `red`. A number goes to the target named just before or just
+      after it (`fari -30 chomp -10`, `-30 chomp`); the rest go in screen order.
+    - Extras on the line: `miss`/`m`, `crit`, `immune`, `ko`, `brn` `par` `slp` `frz` `psn` `tox`, `atk-1`…, `flinch`.
+      A loose crit or status goes with the number before it (`-10 -30 crit`).
+    - Their item or ability on the line (`fari -60 sitrus`), or alone (`chomp rough skin`), on a closed sheet.
+    - `grimm flinched` is the flinched one's own line; the roll that caused it this turn is told, and with no cause
+      it's refused. `x stuck` is a "couldn't move" (paralysis, sleep). A repeat Protect needs `worked` or `failed`.
+    - Mega is on the move line: `zard me heat wave …` or `zard heat wave … me`. `la sw fa` is a switch.
+    - Side words: `my`, `their`, `opp`; a mirror's bare name asks which side.
+    - A move alone names who; when two share it, the one I log it with most, then the fastest, marked "guess";
+      ⌥⏎ takes the other.
+    - Moves off its four read after the four (their learnset, on a closed sheet).
+    - Habits: the names my words became, and who I log each move with, rank the menu next time (localStorage).
+    - Refused in words: a fainted target, a miss on a move that can't miss, a crit with no roll, a flinch nothing
+      caused, an HP above its max. Words this engine can't play yet (`confused`, `failed`, `illusion`, `trace`) say
+      so and aren't guessed.
+    - Each logged line goes into the key log with what it was typed as and read as (training lines).
+  - **`bl me` alone is a line of its own** (the owner's entry note): "Blaziken Mega Evolved", and Blaziken stays in
+    "who moved?" for its move. `bl me rs …` still logs both in one line.
+  - **The turn log says what wasn't said:** under each line, "⚙ expected, not said: hit Kingambit · no crit · no
+    flinch · Sneasler's damage: the usual roll", so a result the engine filled in is never mistaken for one I typed.
+  - **The keystroke tracker:** under the box, "⌨ this line 14 keys · 1 Tab · 2 ⌫ · this turn 52 keys over 4 lines
+    (13 a line)". Each logged line's counts go into the key log; `scripts/clicks.py` totals keys a line.
+  - **Entry notes, apart from the page's 👍👎:** "✎ Entry notes" in the logger turns on a box: what should this line
+    (or the last one logged) do? ⌘↵ saves it to `runs/feedback/entry.jsonl` and `entry.md` with the line, what it was
+    read as word by word, anything skipped or refused, and its keys. `python scripts/entry_notes.py` lists them;
+    `--tests` prints each as a reader test stub. `POST /api/entry-notes {note: {want, typed, read, …}}`.
+  - **No engine arc in a watched game** (the owner's rating).
+  - **The box is exactly what I typed;** the line above shows what it reads as, with the menu's top pick in its gold
+    blank ("Overheat · Tab"). Tab completes the word; the menu shows eight at most. Enter logs; ^U clears the box; Esc
+    with text does nothing, Esc (or ⌫) on an empty box opens the last line again with its text. Only the last one left
+    to act is put in the box for me; Enter on an empty box takes no one.
   - Turn 0: "their leads came in: [their lead?] [their lead?]" with their six as tiles. My four from team preview
     already holds my leads. Naming their second lead starts turn 1.
   - A Pokémon fainted: "Who came in for Kingambit? [who came in?]", one at a time.

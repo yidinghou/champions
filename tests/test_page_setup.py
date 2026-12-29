@@ -85,3 +85,24 @@ class KeyLog(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EntryNotes(unittest.TestCase):
+    def test_a_note_is_kept_with_its_line_and_written_out_to_read(self):
+        app = Server(fresh())
+        with tempfile.TemporaryDirectory() as d:
+            out = app.add_entry_note({"note": {"t": 1, "turn": 2, "typed": "ki 50", "read": "ki→King's Shield, 50→50%",
+                                               "keys": 6, "tabs": 0, "want": "ki is Kingambit", "secret": "x"}}, d)
+            note = json.loads((Path(d) / "entry.jsonl").read_text().splitlines()[0])
+            md = (Path(d) / "entry.md").read_text()
+        self.assertEqual(out["count"], 1)
+        self.assertEqual((note["typed"], note["want"], note["keys"]), ("ki 50", "ki is Kingambit", 6))
+        self.assertNotIn("secret", note)
+        self.assertIn("typed `ki 50` → ki is Kingambit", md)
+
+    def test_a_note_without_a_want_is_refused(self):
+        app = Server(fresh())
+        with tempfile.TemporaryDirectory() as d:
+            for body in ({}, {"note": {"typed": "x"}}, {"note": {"want": "  "}}):
+                with self.assertRaises(api.ApiError, msg=body):
+                    app.add_entry_note(body, d)

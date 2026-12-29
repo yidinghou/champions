@@ -33,7 +33,7 @@ function after(ev) {                              // what it did, once the page 
   setTimeout(() => { ev.msg = ((q('#choose .err') || {}).textContent || '').trim(); ev.after = ((q('#choose .prompt .typed') || {}).textContent || '').trim(); }, 250);
 }
 // each line as it's logged or taken back (new.js says when)
-export function logLine(how, text) { push({kind: 'line', how, turn: page().turn, text: String(text).replace(/\s*\n\s*/g, ' ').trim()}); }
+export function logLine(how, text, typed, read, keys) { push({kind: 'line', how, turn: page().turn, text: String(text).replace(/\s*\n\s*/g, ' ').trim(), ...(typed ? {typed, read} : {}), ...(keys || {})}); }
 const TEXT = /INPUT|TEXTAREA/;
 addEventListener('keydown', e => {
   if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;

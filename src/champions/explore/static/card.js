@@ -290,3 +290,5 @@ export const hitDraw = (card, ref) => beforeDraws(card).find(d => d.kind === 'ch
 export const critDraw = (card, ref) => { const m = card.mons.find(x => x.ref === ref); return m ? critOf(card, m)[0] : null; };
 export const flinchAt = (card, ref) => effects(card).findIndex(e => e.m.ref === ref && /flinch/i.test(e.text));
 export function setDraw(rec, d, value) { d.value = value; d.told = true; rec.told[d.key] = value; }
+// the reader (040) sets what a line said: exact HP, a status, a stat stage
+export function fix(rec, card, ref, field, value) { set(rec, card, ref, field, value); }
