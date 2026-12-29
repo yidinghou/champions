@@ -93,7 +93,7 @@ place, and 019 removes the explorer.
 | [036](036-commander.md) | Commander: Tatsugiri inside Dondozo, and Order Up | 032 |
 | [037](037-backlog-moves.md) | The M-D moves and abilities left: Emergency Exit to Super Fang | 034, 036 |
 | [038](038-entry-hazards.md) | Entry hazards: Toxic Debris, Toxic Spikes, Stealth Rock, Spikes and Mortal Spin | 037 |
-| [040](040-look-sheets-keylog.md) | Looks (Dusk default), the sheet switch, saved teams and the key log | 033, 035 |
+| [040](040-look-sheets-keylog.md) | Looks (Dusk default), the sheet switch, saved teams, the key log, the new team preview and turn screen | 033, 035 |
 
 ## Template
 

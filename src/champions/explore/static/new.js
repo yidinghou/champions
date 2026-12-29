@@ -14,7 +14,7 @@ import {startLog, newGameLog} from './keylog.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
-  picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], real: false, redo: null, onField: null, ending: false, sends: {}, holding: null};
+  picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, onField: null, ending: false, sends: {}, holding: null};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
 if (D.closed_page) G.real = true;              // /closed-sheet: a closed-sheet game (027), always a real one
 // their six start empty at /closed-sheet; a case fills them from its opponent file unless it says blank (033)
@@ -54,7 +54,8 @@ async function loadTeam(side, path) {
       G.closedForm = {name: out.vs.name, species: [0, 1, 2, 3, 4, 5].map(i => names[i] || '')};
     }
     G.game = null; drawn = null; forgetRecord(); resetTurn(); G.view = null; G.lead = null; clearInterval(poll);
-    G.bring = [...D.team.bring];
+    G.bring = [...D.team.bring]; G.four = [];
+    G.note = `Loaded ${side ? out.vs.name : out.team.name} as ${side ? 'their' : 'my'} six.`;
   } catch (e) { G.error = e.message; }
   render();
   searchBring().then(render);
@@ -118,7 +119,8 @@ const STAT = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
 function natureChips(nature) {                 // the nature's name, then the stat it raises and the one it lowers
   const ud = D.catalog.natures[nature];
   if (!ud) return `<span class="nat">${esc(nature)}</span>`;
-  return `<span class="nat">${esc(nature)}</span><span class="ud"><b class="up">&#9650; ${STAT[ud[0]]}</b><b class="dn">&#9660; ${STAT[ud[1]]}</b></span>`;
+  const st = k => (D.stats && D.stats[k]) || STAT[k];
+  return `<span class="nat">${esc(nature)}<span class="ud"><b class="up">&#9650;${st(ud[0])}</b><b class="dn">&#9660;${st(ud[1])}</b></span></span>`;
 }
 function teamTile(m, badge, cls, attr = '') {  // one Pokémon as a team-preview tile: name and types, ability and nature, four moves, and its picture with its item
   const moves = [0, 1, 2, 3].map(k => { const mv = m.moves[k];
@@ -129,13 +131,13 @@ function teamTile(m, badge, cls, attr = '') {  // one Pokémon as a team-preview
     <div class="tl-body"><div class="tl-moves">${moves}</div>
       <div class="tl-pic">${sprite(m.species)}<span class="tl-item">${m.set.item ? `<img src="/itemicon/${encodeURIComponent(m.set.item)}.png" alt="" onerror="this.remove()">` : ''}${m.item ? esc(m.item) : 'no item'}</span></div></div></div>`;
 }
-function watchScreen() {                       // a real game: two other players, so nobody's four is picked here
-  const six = s => (s ? D.vs.cards : D.team.cards).map(m => teamTile(m, '', s ? 'foe' : 'me')).join('');
-  const column = s => `<div><div class="side-head"><div class="side-title ${s ? 'foe' : 'me'}">${esc(sideName(s))}</div>${savedMenu(s)}</div>${six(s)}</div>`;
-  return `<div class="card" data-rate="team screen"><h2>A real game you're watching</h2>
-    <p class="brings">Say who each side led with once it starts. The other two on each side stay ? until they come in.</p>
-    <div class="boards tiles">${column(0)}${column(1)}</div>
-    <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Enter starts.</span><span class="err">${esc(G.error)}</span></div></div>`;
+function watchScreen() {                       // an open sheet (024): two other players, both sixes known
+  const theirs = D.vs.cards.map(m => teamTile(m, '', 'foe')).join('');
+  const mid = `<div class="phead"><b>Open sheet</b><span class="tag">both sixes known</span></div>
+    <p class="tag">${esc(G.note || '')}</p><div class="pgrow"></div>
+    <p class="tag">Start, and name who each side led with on turn 0 (or click my cards to bring up to four, the first two lead). The other two on each side stay ? until they come in.</p>
+    ${fourBox(false)}`;
+  return prevScreen(mid, theirs, D.vs.cards.length);
 }
 function keepFocus() {                         // redraw the start screen, and keep the box being typed in, and what it holds
   const a = document.activeElement, at = a && a.matches && a.matches('[data-closed-search], [data-closed-name]') ? a : null;
@@ -152,7 +154,7 @@ function leadBox() {
   const searching = L && !L.result && !L.error;
   const left = searching ? Math.max(0, Math.ceil((L.end - Date.now()) / 1000)) : 0;
   const can = names.length >= 4 && names.length <= 6 && !searching && !G.busy;
-  const btn = `<button class="btn ghost" data-act="leadsearch" ${can ? '' : 'disabled'} title="${names.length < 4 ? 'Put in four to six of theirs first' : 'Search my best bring against their six, for 30 s'}">${searching ? `Searching… ${left} s` : 'Best leads'}</button>`;
+  const btn = `<button class="btn ghost" data-act="leadsearch" ${can ? '' : 'disabled'} title="${names.length < 4 ? 'Put in four to six of theirs first' : 'Search my best bring against their six, for 30 s'}">${searching ? `Searching… ${left} s` : '★ Best four'}</button>`;
   if (!L || !L.result) return `<div class="lbar">${btn}${L && L.error ? `<span class="err">${esc(L.error)}</span>` : ''}</div>`;
   const R = L.result, theirs = L.names;
   const signed = v => (v == null ? '–' : `${v > 0 ? '+' : ''}${v.toFixed(2)}`);
@@ -189,15 +191,16 @@ function leadDrop() {                            // their six changed: what was 
   if (!G.lead.result && !G.lead.error) api('/api/play/lead-search', {stop: true}).catch(() => {});
   G.lead = null;
 }
-function closedScreen() {                      // /closed-sheet (033): mine in one column, theirs picked by one search, on one screen
+function closedScreen() {                      // /closed-sheet (033): theirs found in the middle, my four searched with ★ Best four (035)
   if (G.lead && G.lead.key !== leadNames().join('|')) leadDrop();
   Closed.loadPreviews(G.closedForm.species, api, keepFocus);
-  const mine = D.team.cards.map(m => teamTile(m, '', 'me')).join('');
-  return `<div class="card cstart" data-rate="team screen">
-    <div class="cmine"><div class="side-head"><div class="side-title me">${esc(sideName(0))} <span class="tag">${esc(D.team.path)}</span></div>${savedMenu(0)}</div>${mine}
-      <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Say who each side led with once it starts.</span><span class="err">${esc(G.error)}</span></div>
-      <div id="leadbox">${leadBox()}</div></div>
-    ${Closed.startColumn(G.closedForm, D.closed_page.species, savedMenu(1))}</div>`;
+  const n = Closed.filled(G.closedForm);
+  const mid = `<div class="phead"><b>Adding to</b><span class="oppos addto"><button disabled title="My six come from a saved team">My six · ${D.team.cards.length}/6</button><button class="on">Their six · ${n}/6</button></span></div>
+    ${Closed.nameBar(G.closedForm)}${Closed.picker(G.closedForm, D.closed_page.species)}
+    <p class="tag">${esc(G.note || '')}</p><div class="pgrow"></div>
+    <p class="tag">My six are final: Start, and name the leads on turn 0 (or click my cards to bring up to four, the first two lead).</p>
+    ${fourBox(true)}`;
+  return prevScreen(mid, Closed.sixTiles(G.closedForm), n);
 }
 function closedPicked(what) {                  // after the picker changed something: redraw, and keep the search focused until the sixth is in
   if (!what) return false;
@@ -208,16 +211,43 @@ function closedPicked(what) {                  // after the picker changed somet
   else if (box) box.focus();
   return true;
 }
+// ---- team preview (040): my six | the middle | their six ----
+function myTiles() {                           // mine: click to bring (vs Engine) or to name an optional four (a watched game)
+  const four = G.real ? G.four : G.bring, full = four.length >= 4;
+  return D.team.cards.map((m, i) => {
+    const n = four.indexOf(i) + 1;
+    const badge = n ? `<span class="bnum on" title="click to take it out">${n}</span>` : G.real ? '' : `<span class="bnum off">${full ? 'not bringing' : 'bring'}</span>`;
+    return teamTile(m, badge, `me ${n ? 'bringing' : full && !G.real ? 'out' : ''} ${m.broken ? 'brokenmon' : ''}`, `data-s="0" data-i="${i}"`);
+  }).join('');
+}
+function prevScreen(mid, theirs, count) {
+  const problems = D.team.problems.length ? `<div class="problems">${D.team.problems.map(p => `<div>${esc(p)}</div>`).join('')}</div>` : '';
+  return `<div class="prev" data-rate="team screen">
+    <div class="pcol me"><div class="phead"><b class="me">My six</b><span class="tag">${D.team.cards.length}/6 final</span>${savedMenu(0)}</div>${problems}<div class="psix">${myTiles()}</div></div>
+    <div class="pmid">${mid}</div>
+    <div class="pcol foe"><div class="phead"><b class="foe">Their six</b><span class="tag">${count}/6${D.closed_page ? '' : ' final'}</span>${savedMenu(1)}</div><div class="psix">${theirs}</div></div></div>`;
+}
+function fourBox(search) {                     // My four, as lead lead back back, and Start
+  const four = G.real ? G.four : G.bring, opt = G.real;
+  const slots = ['lead', 'lead', 'back', 'back'].map((label, k) => {
+    const m = D.team.cards[four[k]];
+    return `<span class="fslot4 ${m ? 'on' : ''}">${m ? sprite(m.species) : ''}<i>${label}</i></span>`;
+  }).join('');
+  const ready = opt || (four.length === 4 && !D.team.problems.length && D.team.sets.length >= 4);
+  const why = G.busy || (opt ? 'Enter starts.' : four.length === 4 ? '1 and 2 lead · you choose who comes in when one faints · Enter starts.' : `Bring ${4 - four.length} more: click my Pokémon, or press 1 to 6, in order.`);
+  return `<div class="pfour"><b class="me">My four${opt ? ' · optional' : ''}</b>${search ? `<span id="leadbox">${leadBox()}</span>` : ''}</div>
+    <div class="pstart"><button class="btn" data-act="start" ${ready && !G.busy ? '' : 'disabled'}>Start ▸${esc(waiting())}</button><span class="four">${slots}</span></div>
+    <p class="tag">${esc(why)}</p><p class="err">${esc(G.error)}</p>`;
+}
+function toggleFour(i) {
+  const at = G.four.indexOf(i);
+  if (at >= 0) G.four.splice(at, 1); else if (G.four.length < 4) G.four.push(i);
+  if (G.lead) G.lead.use = null;
+  render();
+}
 function teamScreen() {
   if (D.closed_page) return closedScreen();
   if (G.real) return watchScreen();
-  const {cards, sets, problems} = D.team, ready = G.bring.length === 4, full = G.bring.length >= 4;
-  const mine = cards.map((m, i) => {
-    const n = G.bring.indexOf(i) + 1;
-    const badge = n ? `<span class="bnum on" data-bring="${i}" title="click to take it out">${n}</span>`
-      : `<span class="bnum off" data-bring="${i}">${full ? 'not bringing' : 'bring'}</span>`;
-    return teamTile(m, badge, `me ${n ? 'bringing' : full ? 'out' : ''} ${m.broken ? 'brokenmon' : ''}`, `data-s="0" data-i="${i}"`);
-  }).join('');
   const theirs = D.vs.cards.map((m, i) => {
     if (D.vs.hidden) return teamTile(m, '', 'foe');
     const n = D.vs.bring.indexOf(i) + 1;
@@ -225,18 +255,10 @@ function teamScreen() {
   }).join('');
   const names = D.vs.bring.map(i => D.vs.cards[i].name);
   const lead = names.length === 4 ? `${names[0]} and ${names[1]} to lead, then ${names[2]} and ${names[3]}` : joinNames(names);
-  const under = ready ? '1 and 2 lead · you choose who comes in when one faints · MCTS sends in its 3, then 4'
-    : `bring ${4 - G.bring.length} more: click your Pokémon, or press 1 to 6, in the order you want them`;
-  const why = G.busy || (problems.length ? '' : ready ? '' : 'Bring 4 of your Pokémon.');
-  return `<div class="card" data-rate="team screen"><h2>Your team and who you bring</h2>
-    ${problems.length ? `<div class="problems">${problems.map(p => `<div>${esc(p)}</div>`).join('')}</div>` : ''}
-    <div class="boards tiles"><div><div class="side-head"><div class="side-title me">You · ${esc(D.team.name)} <span class="tag">${esc(D.team.path)}</span></div>${savedMenu(0)}</div>
-      <p class="brings">${esc(under)}</p>${mine}</div>
-      <div><div class="side-head"><div class="side-title foe">MCTS · ${esc(D.vs.name)}</div>${savedMenu(1)}</div>
-      <p class="brings">${D.vs.hidden ? 'MCTS is choosing its four.' : `MCTS brings: <b>${esc(lead)}</b>`}</p>${theirs}</div></div>
-    <div class="startbar">
-      <button class="btn" data-act="start" ${ready && !problems.length && !G.busy && sets.length >= 4 ? '' : 'disabled'}>Start${esc(waiting())}</button>
-      <span class="tag">${esc(why)} Enter starts.</span><span class="err">${esc(G.error)}</span></div></div>`;
+  const mid = `<div class="phead"><b>vs Engine</b><span class="tag">MCTS · ${esc(D.vs.name)}</span></div>
+    <p class="tag">${D.vs.hidden ? 'MCTS is choosing its four.' : `MCTS brings: <b>${esc(lead)}</b>`}</p>
+    <p class="tag">${esc(G.note || '')}</p><div class="pgrow"></div>${fourBox(false)}`;
+  return prevScreen(mid, theirs, D.vs.cards.length);
 }
 async function begin() {
   G.error = '';
@@ -252,6 +274,7 @@ async function begin() {
     G.shown = null; G.leads = [[], []];
     const L = G.lead;                           // a closed sheet: the bring I chose from the lead search (035) has its leads picked
     if (D.closed_page && L && L.result && L.use != null) G.leads[0] = L.result.mine[L.use].bring.slice(0, 2);
+    else if (G.real && G.four.length >= 2) G.leads[0] = G.four.slice(0, 2);       // my optional four: the first two lead (040)
     G.lead = null;
   } catch (e) { G.error = e.message; G.busy = ''; }
   clearInterval(tick);
@@ -320,11 +343,11 @@ function arcMarks() {
 function topBar() {
   const fb = `<button class="btn ghost sm ratetoggle ${G.rateOn ? 'on' : ''}" data-act="ratetoggle" title="Show 👍 / 👎 on parts of the page, to say what to change">👍👎 Feedback: ${G.rateOn ? 'on' : 'off'}</button><span class="fbnote" id="fbnote">${G.rateOn ? pointsText() : ''}</span>`;
   const title = `${esc(sideName(0))} <span class="vs">vs</span> ${esc(sideName(1))}`;
-  if (!G.game) return `<span class="title">${title}</span>${sheetSwitch()}<span class="looks">${lookSwitch()}</span>${fb}`;
+  if (!G.game) return `<span class="title">${D.closed_page || G.real ? 'Watched game' : 'vs Engine'} <span class="vs">· team preview</span></span>${sheetSwitch()}<span class="looks">${lookSwitch()}</span>${fb}`;
   const marks = arcMarks();
   const arc = marks.map((m, i) => `<button class="${m.v > .05 ? 'pos' : m.v < -.05 ? 'neg' : ''} ${G.view === i ? 'sel' : ''}" data-act="mark" data-i="${i}"
     style="height:${Math.max(3, Math.round(Math.abs(m.v) * 24) + 4)}px" title="${m.wait ? 'waiting for the search' : `turn ${i + 1}: ${num(m.v)} for ${watching() ? esc(short(0)) : 'you'}`}"></button>`).join('');
-  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><span class="looks">${lookSwitch()}</span>${watching() && ['record', 'sends'].includes(now().kind) && turns().length ? '<button class="btn ghost sm" data-act="endgame" title="A forfeit, or you stopped watching: save what is logged">End game</button>' : ''}<button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
+  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm ask ${G.mx ? 'on' : ''}" data-act="ask" title="Ask the engine: its Matrix in the board's place. Esc puts the board back">Ask the engine<span class="kb">⌃M</span></button><span class="looks">${lookSwitch()}</span>${watching() && ['record', 'sends'].includes(now().kind) && turns().length ? '<button class="btn ghost sm" data-act="endgame" title="A forfeit, or you stopped watching: save what is logged">End game</button>' : ''}<button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
 }
 function thinkText() {
   if (!G.game) return '';
@@ -1381,7 +1404,7 @@ function thoughtLine(t) {
 // ---- drawing ----
 function battleScreen() {
   const caseBox = '';
-  const keys = watching() ? 'type a name, Enter picks it (arrows or Tab move between matches) · Shift Enter goes on · Shift ← goes back one step · Backspace and Esc edit what you typed' : 'a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S and M press Fight, Switch and Mega';
+  const keys = (watching() ? 'type a name, Enter picks it (arrows or Tab move between matches) · Shift Enter goes on · Shift ← goes back one step · Backspace and Esc edit what you typed' : 'a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S and M press Fight, Switch and Mega') + ' · ⌃M the Matrix, Esc back to the board';
   return `${caseBox}<div class="stagewrap"><div class="stagegrid"><div><div class="stage" data-rate="field">${evalBar()}<div id="field"></div></div>
     <p class="keys">Keys: ${keys}</p></div>
     </div>${matrixCard()}</div>`;
@@ -1409,6 +1432,7 @@ function render() {
   $('#top').innerHTML = topBar();
   if (G.game) setRoster();
   document.body.classList.toggle('watch', !!G.game && watching());          // a watched game: field | logger | log
+  $('#view').classList.toggle('mxon', !!G.game && !!G.mx);            // the Matrix behind ⌃M (040)
   if (!G.game) { drawn = null; player = null; $('#view').innerHTML = teamScreen(); paintRatings(); return; }
   if (drawn !== 'battle') {
     $('#view').innerHTML = battleScreen();
@@ -1428,7 +1452,7 @@ function renderCase() {
   if (!D.case) return;
   $('#case').innerHTML = `<div class="card casebox"><details><summary>${esc(D.case.title)}</summary><ol>${D.case.look_for.map(l => `<li>${esc(l)}</li>`).join('')}</ol></details></div>`;
 }
-const forgetRecord = () => Object.assign(G, {rec: null, exp: null, redo: null, ending: false, onField: null, leads: [[], []], sends: {}, holding: null});
+const forgetRecord = () => Object.assign(G, {mx: false, rec: null, exp: null, redo: null, ending: false, onField: null, leads: [[], []], sends: {}, holding: null});
 async function again() {
   G.seed += SEED_NEXT;
   newGameLog();
@@ -1502,6 +1526,7 @@ function finishRate() {
 
 // ---- events ----
 const act = {
+  ask() { G.mx = !G.mx; render(); },
   look({v}) {
     const el = document.documentElement; el.dataset.look = v; el.dataset.theme = v === 'dusk' ? 'dark' : 'light';
     try { localStorage.setItem('newPageLook', v); } catch (e) { /* no storage */ }
@@ -1516,7 +1541,7 @@ const act = {
   },
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
   leadsearch: () => leadSearch(),
-  leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; paintLead(); } },
+  leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; G.four = G.lead.use == null ? [] : G.lead.result.mine[G.lead.use].bring.slice(); render(); } },
   start: begin, again, teams: toTeams, lock, hint, begin: begin2,
   closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value), closedpopclose() { pop = null; paintPop(); },
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i); render(); },
@@ -1548,12 +1573,19 @@ document.addEventListener('click', e => {
   const bring = e.target.closest('[data-bring]');
   if (bring) return toggleBring(+bring.dataset.bring);
   const card = e.target.closest('.pvt[data-i]');
-  if (card && !G.busy && !G.real && card.dataset.s === '0') toggleBring(+card.dataset.i);
+  if (card && !G.busy && card.dataset.s === '0') { if (G.real) toggleFour(+card.dataset.i); else toggleBring(+card.dataset.i); }
 });
+addEventListener('keydown', e => {                     // ⌃M: the Matrix in the board's place, and Esc back (040), from anywhere
+  if (!G.game) return;
+  const flip = e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'm', close = e.key === 'Escape' && G.mx;
+  if (!flip && !close) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  G.mx = flip ? !G.mx : false; render();
+}, true);
 addEventListener('keydown', e => {
   if ((/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== 'range') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!G.game) {
-    if (G.real) { if (e.key === 'Enter' && !G.busy) begin(); return; }
+    if (G.real) { if (e.key === 'Enter' && !G.busy) begin(); else if (/^[1-6]$/.test(e.key) && +e.key <= D.team.cards.length) toggleFour(+e.key - 1); return; }
     if (/^[1-6]$/.test(e.key) && +e.key <= D.team.sets.length) toggleBring(+e.key - 1);
     else if (e.key === 'Enter' && G.bring.length === 4 && !G.busy && !D.team.problems.length) begin();
     return;
