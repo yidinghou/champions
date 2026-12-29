@@ -562,3 +562,71 @@ main:has(.prev) { max-width: none; }
 .prev .pvt .cx { z-index: 2; }
 @media (max-width: 1300px) { .prev { grid-template-columns: 1fr 1fr; } .pmid { grid-column: 1 / -1; order: -1; } }
 .prev .pvt .bnum.off { display: none; }
+
+/* ---- 040: the turn entry. The line as it reads ("Staraptor · Brave Bird → Farigiraf · hit 34/227") with a gold blank
+   for what's asked; under it the > prompt (left) and what can answer it (right) ---- */
+#choose .sentence { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; margin: 0 0 10px; font-size: 13px; }
+#choose .sentence .tn { color: var(--muted); font-weight: 700; font-size: 12px; }
+#choose .sentence .q { color: var(--muted); font-weight: 600; }
+#choose .sentence .mchip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border: 1px solid var(--line); border-radius: 8px; font-weight: 800; background: color-mix(in srgb, var(--ink) 4%, var(--panel)); }
+#choose .sentence .mchip img { width: 28px; height: 28px; object-fit: contain; }
+#choose .sentence .res { padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; font-weight: 700; font-size: 12px; }
+#choose .sentence .arr { color: var(--muted); }
+#choose .blank { padding: 4px 10px; border: 1.5px solid #c9a227; border-radius: 6px; background: color-mix(in srgb, #c9a227 30%, var(--panel)); color: color-mix(in srgb, #c9a227 55%, var(--ink)); font-style: italic; font-weight: 700; }
+#choose .rbody { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 1.25fr); gap: 16px; align-items: start; }
+#choose .promptcol .typebar { display: block; margin: 0; }
+#choose .typebar .prompt { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 10px; border-radius: 7px; background: color-mix(in srgb, var(--ink) 6%, var(--panel)); font: 700 16px ui-monospace, SFMono-Regular, Menlo, monospace; }
+#choose .typebar .prompt .gt { color: var(--muted); }
+body.watch #choose .typebar .typed { font-size: 16px; } body.watch #choose .typebar .typed i { height: 16px; }
+#choose .typebar .prompt .ph { font: 500 12.5px system-ui, sans-serif; color: var(--muted); }
+#choose .typebar .reads { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+#choose .typebar .reads b { color: var(--ink); } #choose .typebar .reads i { font-style: normal; opacity: .7; }
+#choose .typebar .reads .enter { font: inherit; }
+#choose .promptcol .logged { margin-top: 10px; color: var(--muted); }
+#choose .optcol .opthead { margin: 0 0 6px; font-weight: 800; font-size: 12.5px; }
+#choose .optcol .cmd.inorder { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-columns: auto; }
+#choose .opt.extra b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* ---- 040, the owner's ratings of 2026-12-29: team preview fits one screen; moves are raised buttons (on the closed
+   sheet a click confirms one, or says it's known) ---- */
+.prev { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1fr); gap: 10px; }
+.pcol, .pmid { padding: 8px 10px; gap: 5px; }
+.phead { min-height: 26px; } .phead > b { font-size: 16px; } .phead select.saved { font-size: 12px; padding: 2px 6px; }
+.psix, .prev .csix { gap: 5px; }
+.prev .pvt { grid-template-columns: 88px minmax(0, 1fr); padding-bottom: 5px; gap: 3px; column-gap: 8px; }
+.prev .pvt .tl-head { padding: 2px 8px; } .prev .pvt .tl-head b { font-size: 13.5px; }
+.prev .pvt .tl-pic { padding: 2px; margin-left: 5px; gap: 1px; }
+.prev .pvt .tl-pic > img { width: 50px; height: 50px; }
+.prev .pvt .tl-pic .tl-item, .prev .pvt .tl-item, .prev .pvt .citem { font-size: 10.5px; }
+.prev .pvt .tl-sub { gap: 4px; font-size: 11px; padding-right: 6px; }
+.prev .pvt .tl-sub .abil, .prev .pvt .tl-sub .nat { padding: 1px 5px; }
+.prev .pvt .tl-moves { gap: 4px; padding-right: 6px; }
+.prev .pvt .tm { min-height: 24px; font-size: 12.5px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--chipink) 22%, transparent);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--chipink) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, .45);
+  transition: transform .06s, box-shadow .06s; }
+.prev .pvt .tm:hover { filter: brightness(1.05); }
+.prev .pvt .tm:active { transform: translateY(2px); box-shadow: 0 0 0 color-mix(in srgb, var(--chipink) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.cslot { min-height: 84px; font-size: 13px; }
+.cfind { padding: 3px 10px; } .cfind input { font-size: 15px; }
+.pmid .cty { width: 76px; padding: 3px 6px; font-size: 12px; }
+.pmid .cmatches { max-height: 180px; }
+.pstart .btn { font-size: 15px; padding: 7px 18px; }
+.fslot4 img { width: 36px; height: 36px; }
+.prev .pvt .tl-head .tys .tyd, .prev .pvt .tl-head .tys img { height: 16px; } .prev .pvt .tl-head .tys img { width: 16px; }
+.prev .pvt .tl-moves.c6 .tm { min-height: 21px; font-size: 11.5px; }
+.prev .pvt .tl-moves.c6 .tm .ti { height: 16px; width: 16px; }
+.prev .pvt .tm i { font-size: 10px; }
+.prev .pvt .tl-sub .abil, .prev .pvt .tl-sub .nat { line-height: 1.3; }
+main:has(.prev) { padding-bottom: 8px; padding-top: 8px; }
+.prev .copp-t { min-height: 0; }
+.prev .copp-t .tl-pic { gap: 1px; padding: 2px; } .prev .copp-t .tl-pic > img { width: 44px; height: 44px; }
+.prev .copp-t .citems { gap: 0; } .prev .copp-t .citem { line-height: 1.25; font-size: 10px; }
+.prev .pvt.foe .tl-head { padding: 2px 8px; }
+.prev .pvt .tl-moves.c6 .tm { min-height: 0; height: 21px; padding-top: 0; padding-bottom: 0; }
+.prev .pvt .tl-moves.c6 { gap: 3px; }
+.pcol, .pmid { padding: 6px 10px; }
+main:has(.prev) { padding-top: 6px; padding-bottom: 4px; }
+.psix, .prev .csix { gap: 3px; } .phead { min-height: 22px; } .pcol, .pmid { gap: 4px; }
+main:has(.prev) { padding-top: 4px; padding-bottom: 0; }
+.prev .copp-t { grid-template-columns: 112px minmax(0, 1fr); } .fslot4 { width: 58px; } .pstart { gap: 14px; } .pstart .four { gap: 8px; }

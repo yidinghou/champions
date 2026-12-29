@@ -47,3 +47,23 @@ gets `saved_teams`, `POST /api/play/team` and `POST /api/keys`. The key log is i
 ## Gaps
 
 - Nothing reads the key log yet.
+
+## The turn screen and entry, from the recordings
+
+- The owner's recordings of 2026-12-29 (three screen captures, read as frames with ffmpeg) are the target.
+- The watched screen is new code: `watch.js` draws it from what new.js knows (`watchData`), and `watch.css` styles it
+  under `body.wv` and `.w` only. The old field, player and step list are not used in a watched game, so none of
+  their styles apply. vs Engine keeps them.
+- The board shows the state after the confirmed lines: the engine's steps up to `confirmed()`, through `prepTurn`.
+- `pick.js` became the prompt: words, each read as a tile; the reads under it; Backspace on an empty word presses the
+  panel's Back. HP digits stay the card's (`hpKey`); the prompt only shows them.
+- The record's stages: a turn starts on the moves. "Did what?" has switch (to the old pre-move path, which now
+  confirms at once) and mega (sets the Mega, then asks the move again). Back takes a Mega, then a switch, off.
+- Keys (the owner's word, 2026-12-29): Tab completes and confirms a part, Enter confirms or, with nothing typed, logs.
+  Space is part of a name. The card opens on its HP; the before and after panes became the extras (`extrasHtml`),
+  and `reclog` finishes the card at once. Backspace knows each part's place (who, menu, target, extra) and drops the
+  parts the panel no longer holds.
+- From the owner's guides (FOLLOW_ME_UI, 035, 059, 039), 2026-12-29: the whole line in one go and a move alone naming
+  who (035) are in; the key log records 059's page state, with `scripts/clicks.py` to read it. 039's ▶ animations
+  wait for the field that plays steps (vs Engine, M5). 035's "Enter commits a piece and clears the box" is left as the
+  recordings show it: the prompt keeps the line, each part completed to its full name.

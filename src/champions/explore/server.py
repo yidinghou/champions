@@ -14,7 +14,8 @@ FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/jav
          "usage.js": "text/javascript", "pose.js": "text/javascript", "weather.js": "text/javascript",
          "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
          "new.js": "text/javascript", "new.css": "text/css", "card.js": "text/javascript", "pick.js": "text/javascript",
-         "closed.js": "text/javascript", "keylog.js": "text/javascript"}
+         "closed.js": "text/javascript", "keylog.js": "text/javascript",
+         "watch.js": "text/javascript", "watch.css": "text/css"}
 BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
 MAX_BODY = 20_000_000               # a request can carry a rating's markdown
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
@@ -88,11 +89,22 @@ class Server:
             raise api.ApiError("send log: letters, digits and dashes")
         if not isinstance(events, list) or len(events) > MAX_EVENTS or not all(isinstance(e, dict) for e in events):
             raise api.ApiError(f"send events: a list of at most {MAX_EVENTS} objects")
-        keep = {"t", "screen", "sheet", "key", "mods", "act", "label", "typed"}
+        keep = {"t", "screen", "sheet", "kind", "turn", "want", "box", "sel", "key", "mods", "act", "label", "i", "typed",
+                "msg", "after", "how", "text", "menu"}
         lines = []
         for e in events:
-            one = {k: v for k, v in e.items() if k in keep and isinstance(v, (str, int, float, bool))}
-            lines.append(json.dumps({k: v[:80] if isinstance(v, str) else v for k, v in one.items()}) + "\n")
+            one = {}
+            for k, v in e.items():                              # plain values; a list (the menu) of at most 16 short strings
+                if k not in keep:
+                    continue
+                if k == "menu":
+                    if isinstance(v, list):
+                        one[k] = [x[:80] for x in v[:16] if isinstance(x, str)]
+                elif isinstance(v, str):
+                    one[k] = v[:300]
+                elif isinstance(v, (int, float, bool)) or v is None:
+                    one[k] = v
+            lines.append(json.dumps(one) + "\n")
         out = Path(directory) if directory else KEYS
         out.mkdir(parents=True, exist_ok=True)
         with open(out / f"{log}.jsonl", "a") as f:

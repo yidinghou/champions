@@ -60,6 +60,21 @@ class KeyLog(unittest.TestCase):
         self.assertNotIn("secret", lines[1])
         self.assertEqual(lines[0]["key"], "Tab")
 
+    def test_the_page_as_it_was_is_kept_with_the_menu_cut_to_16_short_names(self):
+        app = Server(fresh())
+        menu = [f"Tile {i}" for i in range(20)] + [3, {"x": 1}]
+        with tempfile.TemporaryDirectory() as d:
+            app.add_keys({"log": "g", "events": [
+                {"t": 1, "kind": "click", "turn": 2, "want": "whom?", "box": "staraptor brave bird", "menu": menu,
+                 "sel": "Farigiraf", "act": "recsay", "i": 1, "msg": "", "after": "x" * 400},
+                {"t": 2, "kind": "line", "how": "logged", "text": "Staraptor Brave Bird → Farigiraf"},
+                {"t": 3, "kind": "key", "key": "Tab", "menu": "not a list"}]}, d)
+            lines = [json.loads(x) for x in (Path(d) / "g.jsonl").read_text().splitlines()]
+        self.assertEqual(lines[0]["menu"], [f"Tile {i}" for i in range(16)])
+        self.assertEqual((lines[0]["want"], lines[0]["i"], len(lines[0]["after"])), ("whom?", 1, 300))
+        self.assertEqual(lines[1]["how"], "logged")
+        self.assertNotIn("menu", lines[2])
+
     def test_a_bad_log_id_or_events_are_refused(self):
         app = Server(fresh())
         with tempfile.TemporaryDirectory() as d:
