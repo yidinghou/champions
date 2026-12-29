@@ -87,6 +87,22 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class TypedWords(unittest.TestCase):
+    def test_a_lines_words_are_appended_typed_to_meant(self):
+        app = Server(fresh())
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "typed.jsonl").write_text('{"keep": 1}\n')
+            app.add_typed({"line": {"t": 5, "turn": 1, "text": "blaziken rs", "words": [
+                {"typed": "bl", "meant": "Blaziken", "how": "tab"}, {"typed": "rs", "meant": "Rock Slide", "how": "space", "was": "Rest", "x": 1}]}}, d)
+            rows = [json.loads(x) for x in (Path(d) / "typed.jsonl").read_text().splitlines()]
+        self.assertEqual(rows[0], {"keep": 1})                  # what was there is kept
+        self.assertEqual(rows[1]["words"][1], {"typed": "rs", "meant": "Rock Slide", "how": "space", "was": "Rest"})
+
+    def test_a_line_without_words_is_refused(self):
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(api.ApiError):
+            Server(fresh()).add_typed({"line": {"text": "x"}}, d)
+
+
 class EntryNotes(unittest.TestCase):
     def test_a_note_is_kept_with_its_line_and_written_out_to_read(self):
         app = Server(fresh())

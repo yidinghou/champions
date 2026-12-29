@@ -307,6 +307,7 @@ function expectedOf(card) {
   return out.join(' · ');
 }
 // ---- 040: what the watched screen draws ----
+const endText = t => t.replace(/ \(P[12]\)/g, '');      // the engine's side tags: the band and the log say whose by colour
 function watchData() {
   const kind = now().kind, r = G.rec, cards = s => (s ? D.vs : D.team).cards;
   let board, arena, cur = null, marks = {}, gold = null;
@@ -320,7 +321,10 @@ function watchData() {
       if (text && rows[at] != null) rows[at] += `<div class="expected" data-rate="expected roll">⚙ expected, not said: ${esc(text)}</div>`;
     }
     const mid = r.ended ? Math.max(lead, ...r.order.slice(0, r.done).map(o => uptoOf(keyOf(o)))) : count;
-    cur = {turn: now().turn, count: r.done + (r.ended ? 1 : 0), before: rows.slice(0, lead), moves: rows.slice(lead, mid), end: rows.slice(mid)};
+    // on the end of the turn's step, its part of the log is outlined and shows what the engine has happen, to confirm
+    const endStep = !r.ended && recStep().ask === 'card' && !recStep().o, endCard = endStep ? cardOf('end') : null;
+    const coming = endCard ? (endCard.lines || []).map(t => `<div class="w-line w-coming">${esc(endText(t))}</div>`) : [];
+    cur = {turn: now().turn, count: r.done + (r.ended ? 1 : 0), before: rows.slice(0, lead), moves: rows.slice(lead, mid), end: [...rows.slice(mid), ...coming], endNow: endStep};
     r.order.slice(0, r.done).forEach(o => { marks[keyOf(o)] = 'went'; });
     const step = recStep();
     if (step.o) marks[keyOf(step.o)] = 'moving';
@@ -1025,7 +1029,7 @@ function usedButtons(o) {
 }
 // ---- 040: the line being written, as it reads, and the blank it waits for ----
 const blank = t => `<span class="blank">${esc(t)}</span>`;
-const monChip = o => `<span class="mchip">${sprite(actorOf(o).species)}${sideSpan(o[0], actorOf(o).name)}</span>`;
+const monChip = o => `<span class="mchip ent side${o[0]}">${sprite(actorOf(o).species)}${sideSpan(o[0], actorOf(o).name)}</span>`;
 function usedOf(o) {                             // the option it used, as the field stands now
   const said = G.rec.said[keyOf(o)];
   return said && (usable(o).find(([x]) => x.choice.move === said.move && String(x.choice.target) === String(said.target)) || [])[0];
@@ -1520,12 +1524,13 @@ function turnData(step) {
     for (const [x] of opts) {
       if (x.view.switch || !x.choice.move || seen.has(x.choice.move)) continue;
       seen.add(x.choice.move);
-      moves.push({id: x.choice.move, name: x.view.move, single: opts.filter(([y]) => y.choice.move === x.choice.move).length > 1, protect: PROTECTS.test(x.choice.move)});
+      moves.push({id: x.choice.move, name: x.view.move, single: opts.filter(([y]) => y.choice.move === x.choice.move).length > 1, protect: PROTECTS.test(x.choice.move),
+        spread: x.view.target === 'both foes' ? 'foes' : x.view.target === 'everyone else' ? 'all' : null, type: x.view.type, cat: x.view.cat, bp: x.view.bp});
     }
     const sh = Closed.on() && a.side === 1 ? sheetOf(a.species) : null;
     const more = sh ? sh.moves.filter(m => !seen.has(m.id)).map(m => ({id: m.id, name: m.name, closed: true, single: false, protect: PROTECTS.test(m.id)})) : [];
-    const comers = menuOf(o).filter(x => x.view.switch && x.view.switch !== '?').map(x => ({name: x.view.switch}));
-    return {side: a.side, slot: a.slot, name: a.name, species: a.species, hp: c ? c.hp : b.hp, max: c ? c.max : b.max, moves, more, comers,
+    const comers = menuOf(o).filter(x => x.view.switch && x.view.switch !== '?').map(x => ({name: x.view.switch, species: x.view.to || x.reveal || ''}));
+    return {side: a.side, slot: a.slot, name: a.name, species: a.species, hp: c ? c.hp : b.hp, max: c ? c.max : b.max, moves, more, comers, protected: !!(c && c.protected),
       items: sh ? sh.items.filter(x => x.id) : [], abilities: sh ? sh.abilities.filter(x => x.id) : [],
       megaOk: !r.mega[keyOf(o)] && !evolved(a.side) && menuOf(o).some(x => x.choice.mega)};
   });
@@ -1534,33 +1539,42 @@ function turnData(step) {
 }
 function lineHtml(ev, step) {                     // the line above the box: what it reads as so far, then a gold blank
   const arrow = '<span class="arr">→</span>', res = t => `<span class="res">${esc(t)}</span>`;
-  let out = step.ask === 'card' ? '<span class="q">End of turn</span>' : '';
+  let out = '';                                   // the end of the turn has its band above
   if (ev.who) out += monChip([ev.who.side, ev.who.slot]) + (ev.guess ? '<span class="res dim">guess · ⌥⏎ the other</span>' : '');
-  if (ev.mega) out += `<span class="res">${ICON.mega} Mega</span>`;
-  if (ev.kind === 'switch') out += `<span class="res">${ICON.switch} switch</span>` + (ev.comer ? res(ev.comer.name) : '');
-  if (ev.kind === 'mega') out += res('Mega Evolves');
-  if (ev.kind === 'flinched') out += res('flinched');
-  if (ev.kind === 'stuck') out += res("couldn't move");
-  if (ev.move) out += moveChip({move: ev.move.name});
-  const each = ev.targets.map(t => res(`${t.name}${t.hp ? ' ' + hpText(t.hp) : ''}${(t.extras || []).map(x => ' · ' + x.what).join('')}`));
-  const loose = ev.loose.map(l => res(l.tok || (l.x && l.x.what)));
-  if (each.length || loose.length) out += arrow + each.join('') + loose.join('');
-  out += ev.reveals.map(x => res(`${x.name}`)).join('');
+  if (ev.mega) out += `<span class="act mega">${ICON.mega} Mega</span>`;
+  if (ev.kind === 'switch') out += `<span class="act">${ICON.switch} switch</span>` + (ev.comer ? `<span class="ent side${ev.who.side}">${sprite(((last().board[ev.who.side] || []).find(m => m.name === ev.comer.name) || {}).species || '')}${esc(ev.comer.name)}</span>` : '');
+  if (ev.kind === 'mega') out += '<span class="act mega">Mega Evolves</span>';
+  if (ev.kind === 'flinched') out += '<span class="fxt st-flinch">flinched</span>';
+  if (ev.kind === 'stuck') out += '<span class="fxt st-miss">couldn\'t move</span>';
+  if (ev.move) out += moveChip({move: ev.move.name, type: ev.move.type, cat: ev.move.cat, bp: ev.move.bp}, 'act');
+  const tag = x => `<span class="fxt ${x.status ? `st-${x.status}` : x.stat ? 'st-stat' : `st-${x.what}`}">${esc(x.status || (x.stat ? x.what : x.what))}</span>`;
+  if (ev.stubs && ev.stubs.length) {               // a slot for each target, filled one at a time
+    out += arrow + ev.stubs.map((t, i) => `<span class="stub ent side${t.side} ${i === ev.stubAt ? 'now' : ''} ${t.hp || t.extras.length ? 'filled' : ''}">${sprite(t.species)}<span class="nm">${esc(t.name)}</span>${
+      t.hp ? `<b class="hpv">${esc(hpText(t.hp))}</b>` : i === ev.stubAt ? '<b class="hpv ask">−?</b>' : ''}${t.extras.map(tag).join('')}</span>`).join('');
+  } else {
+    const each = ev.targets.map(t => res(`${t.name}${t.hp ? ' ' + hpText(t.hp) : ''}${(t.extras || []).map(x => ' · ' + x.what).join('')}`));
+    const loose = ev.loose.map(l => res(l.tok || (l.x && l.x.what)));
+    if (each.length || loose.length) out += arrow + each.join('') + loose.join('');
+  }
+  out += ev.reveals.map(x => `<span class="fxt st-item">${esc(x.name)}</span>`).join('');
   const pick = ev.word && ev.offers[0];
-  if (pick) out += `<span class="blank ghost">${esc(pick.name)}${pick.sub ? ` · ${esc(pick.sub)}` : ''} · Tab</span>`;
-  else if (ev.want) out += blank(ev.want);
+  if (pick) out += `<span class="blank ghost">${pick.mv && pick.mv.type ? `<span class="tico" style="--ty:${typeColor(pick.mv.type)}">${tyIcon(pick.mv.type)}</span>` : pick.m ? sprite(pick.m.species) : ''}${esc(pick.name)}${pick.sub ? ` · ${esc(pick.sub)}` : ''} · Tab</span>`;
+  else if (ev.want && (!(ev.stubs && ev.stubs.length) || ev.want === 'whom?')) out += blank(ev.want);
   return out;
 }
 function entryPanel(step) {
   const r = G.rec, n = now(), line = `${n.turn}|${r.done}|${r.ended}|${r.coming}`;
   if (!G.box || G.box.line !== line) G.box = {text: G.box && G.box.next ? G.box.next : step.only ? `${step.left[0].name.toLowerCase()} ` : '', line, msg: G.box && G.box.keep || ''};
-  const ev = G.box.ev = readLine(G.box.text, turnData(step));
+  const ev = G.box.ev = readLine(fullText(), turnData(step));
   const tiles = ev.offers.slice(0, 8).map((o, i) => `<button class="opt ${o.m ? `side${o.m.side}` : ''} ${i === 0 && ev.word ? 'cursor' : ''}" data-act="entrypick" data-i="${i}">${
-    o.what === 'move' ? `<span class="mvn">${esc(o.name)}</span>` : `<b>${esc(o.name)}</b>`}${o.sub ? `<span class="sub2">${esc(o.sub)}</span>` : ''}</button>`).join('');
+    o.what === 'move' ? `${o.mv && o.mv.type ? `<span class="tico" style="--ty:${typeColor(o.mv.type)}">${tyIcon(o.mv.type)}</span>` : ''}<span class="mvn">${esc(o.name)}</span>`
+      : `${o.m ? sprite(o.m.species) : o.c && o.c.species ? sprite(o.c.species) : ''}<b>${esc(o.name)}</b>`}${o.sub ? `<span class="sub2">${esc(o.sub)}</span>` : ''}</button>`).join('');
   const more = ev.offers.length > 8 ? `<p class="moretiles">+${ev.offers.length - 8} more · type on to narrow</p>` : '';
   const skipped = ev.skipped.map(x => `<span class="nomatchmsg">skipped “${esc(x.word)}” · ${esc(x.why)}</span>`).join('');
   const msg = G.box.msg ? `<span class="nomatchmsg">${esc(G.box.msg)}</span>` : '';
-  const ph = step.ask === 'card' ? 'what each took at the end of the turn, or Enter: as the engine has it' : 'the whole line: who, the move, then each target and what it took · Enter logs it';
+  // the end of the turn: nothing is left to enter. Enter logs it as shown; an HP is typed only if one was different
+  const quiet = step.ask === 'card' && !((step.card || {}).lines || []).length;
+  const ph = step.ask === 'card' ? (quiet ? 'nothing happened at the end of the turn · Enter logs it' : 'Enter logs it as shown · a name and its HP only if one was different') : 'the whole line: who, the move, then each target and what it took · Enter logs it';
   const logged = r.logged ? `<p class="tag logged">Logged ${esc(r.logged)}</p>` : '';
   // the keystroke tracker: this line so far, and the turn's logged lines
   const b = G.box, lines = r.lines || [], sum = k => lines.reduce((n, l) => n + (l[k] || 0), 0);
@@ -1570,20 +1584,23 @@ function entryPanel(step) {
   // feedback mode: say what the turn entry should have done with this line (or the last one logged)
   // entry notes, apart from the page's 👍👎: what the reader should do with this line, or the last one logged
   const fb = `<div class="entrynotes"><button class="btn ghost sm ${G.notesOn ? 'on' : ''}" data-act="notestoggle">✎ Entry notes${G.notesOn ? ': on' : ''}</button>${
-    G.notesOn ? `<div class="notebox"><input id="entrynote" placeholder="What should ${b.text.trim() ? 'this line' : 'the last line'} do? e.g. “ki should read as Kingambit”" value="${esc(G.noteDraft || '')}"><button class="btn sm" data-act="entrynote">Save · ⌘↵</button></div>${
+    G.notesOn ? `<div class="notebox"><input id="entrynote" placeholder="What should ${fullText().trim() ? 'this line' : 'the last line'} do? e.g. “ki should read as Kingambit”" value="${esc(G.noteDraft || '')}"><button class="btn sm" data-act="entrynote">Save · ⌘↵</button></div>${
       G.noteMsg ? `<p class="tag">${esc(G.noteMsg)}</p>` : ''}` : ''}</div>`;
-  const head = step.ask === 'card' ? 'End of turn · name who took what:' : ev.want === 'who moved?' ? 'Who moved? Yet to act, fastest first:' : `Next: ${esc(ev.want || 'Enter logs it')}`;
-  return `<div class="sentence" data-rate="logger line"><span class="tn">Turn ${n.turn}</span>${lineHtml(ev, step)}</div>
-    <div class="rbody"><div class="promptcol entry" data-rate="prompt"><div class="typebar"><div class="prompt"><span class="gt">&gt;</span><span class="typed">${esc(G.box.text)}<i></i></span>${
-      G.box.text ? '' : `<span class="ph">${esc(ph)}</span>`}</div><div class="reads">${skipped}${msg}</div></div>${tracker}${G.applying ? '<p class="tag">Logging…</p>' : logged}${fb}</div>
+  const head = step.ask === 'card' ? (quiet ? 'Nothing left to enter' : 'Nothing left to enter · if an HP was different:') : ev.want === 'who moved?' ? 'Who moved? Yet to act, fastest first:' : `Next: ${esc(ev.want || 'Enter logs it')}`;
+  const endLines = step.ask === 'card' ? ((step.card || {}).lines || []) : [];
+  const band = step.ask !== 'card' ? '' : `<div class="endband" data-rate="end of turn band"><b>End of turn ${n.turn}</b><span class="endwhat">${
+    endLines.length ? endLines.map(t => `<span>${esc(endText(t))}</span>`).join('') : '<span class="dim">nothing happens</span>'}</span><span class="endkey">Enter logs it</span></div>`;
+  return `${band}<div class="sentence" data-rate="logger line"><span class="tn">Turn ${n.turn}</span>${lineHtml(ev, step)}</div>
+    <div class="rbody"><div class="promptcol entry" data-rate="prompt"><div class="typebar"><div class="prompt"><span class="gt">&gt;</span><span class="typed">${(G.box.locked || []).map(l => l.how === 'space' ? `<span class="lk sp">${esc(l.typed)}</span>` : `<span class="lk" title="typed “${esc(l.typed)}”">${esc(l.meant)}</span>`).join('')}${esc(G.box.text)}<i></i></span>${
+      fullText() ? '' : `<span class="ph">${esc(ph)}</span>`}</div><div class="reads">${skipped}${msg}</div></div>${tracker}${G.applying ? '<p class="tag">Logging…</p>' : logged}${fb}</div>
     <div class="optcol" data-what="entry" data-rate="logger tiles"><p class="opthead">${head}</p><div class="cmd">${tiles}</div>${more}</div></div>`;
 }
 // an entry note: the line it's about, what the reader made of it word by word, the keys it took, and what I want
 async function saveEntryNote() {
   const el = $('#entrynote'), want = el && el.value.trim();
   if (!want) { G.noteMsg = 'Say what it should do first'; render(); return; }
-  const b = G.box, last = (G.rec.lines || []).slice(-1)[0], typed = b.text.trim() || (last ? last.text : '');
-  const typing = !!b.text.trim(), from = typing ? b : last || {};
+  const b = G.box, last = (G.rec.lines || []).slice(-1)[0], typed = fullText().trim() || (last ? last.text : '');
+  const typing = !!fullText().trim(), from = typing ? b : last || {};
   const ev = typing ? readLine(typed + ' ', turnData(recStep())) : null;      // the last line: as it was read when logged
   const note = {t: Date.now(), turn: now().turn, typed, last: !typing && !!last, want,
     read: ev ? ev.parts.filter(p => p.what !== 'skipped').map(p => `${p.word}→${p.as}`).join(', ') : from.read || '',
@@ -1596,21 +1613,46 @@ async function saveEntryNote() {
   } catch (e) { G.noteMsg = `Not saved: ${e.message}`; }
   render();
 }
-function entryComplete(o) {                       // the word being typed becomes the offer's name
-  const t = G.box.text, cut = t.endsWith(' ') ? t : t.slice(0, t.lastIndexOf(' ') + 1);
-  G.box.text = `${cut}${o.name.toLowerCase()} `; G.box.msg = '';
+// 040: Tab (or a tile click) locks a word: it leaves the box for a chip, as the name it meant, and typed → meant is
+// kept for the reader's long-term feedback (runs/feedback/typed.jsonl). Words typed before it are locked as typed.
+// Space keeps a word open, in the box as typed. ⌫ on an empty box opens the last chip again as it was typed.
+const fullText = (b = G.box) => {                 // locked words are whole words: a space after them
+  const head = (b.locked || []).map(l => l.how === 'space' ? l.typed : l.meant.toLowerCase()).join(' ');
+  return (head ? `${head} ${b.text}` : b.text).replace(/ {2,}/g, ' ');
+};
+function entryComplete(o, how = 'tab') {
+  const b = G.box, t = b.text, cut = t.endsWith(' ') ? t : t.slice(0, t.lastIndexOf(' ') + 1), typed = t.slice(cut.length);
+  b.locked ||= [];
+  if (cut.trim()) b.locked.push({typed: cut.trim(), how: 'space'});
+  b.locked.push({typed: typed || '', meant: o.name, how, what: o.what, ...(b.redo ? {was: b.redo.meant} : {})});
+  b.redo = null; b.text = ''; b.msg = '';
   render();
+}
+function wordsOf(b, ev) {                         // each word of the line: typed → meant, and how it was settled
+  const used = new Set(), meant = w => { const i = ev.parts.findIndex((p, j) => !used.has(j) && String(p.word).split(' ').includes(w)); if (i < 0) return null; used.add(i); return ev.parts[i].as; };
+  const out = [];
+  for (const l of b.locked || []) {
+    if (l.how === 'space') for (const w of l.typed.split(' ').filter(Boolean)) out.push({typed: w, meant: meant(w), how: 'space'});
+    else { meant(l.meant.toLowerCase().split(' ')[0]); out.push({typed: l.typed, meant: l.meant, how: l.how, ...(l.was ? {was: l.was} : {})}); }
+  }
+  const open = b.text.split(' ').filter(Boolean);
+  open.forEach((w, i) => out.push({typed: w, meant: meant(w), how: 'space', ...(i === 0 && b.redo ? {was: b.redo.meant} : {})}));
+  return out;
 }
 function entryKey(e) {
   if (!G.entryOn || G.applying) return false;
   const b = G.box;
   if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key)) { b.keys = (b.keys || 0) + 1; if (e.key === 'Tab') b.tabs = (b.tabs || 0) + 1; if (e.key === 'Backspace') b.dels = (b.dels || 0) + 1; }
-  if (e.ctrlKey && e.key.toLowerCase() === 'u') { b.text = ''; b.msg = ''; render(); return true; }     // ^U: the box
+  if (e.ctrlKey && e.key.toLowerCase() === 'u') { b.text = ''; b.locked = []; b.redo = null; b.msg = ''; render(); return true; }     // ^U: the box
   if (e.metaKey || e.ctrlKey) return false;
   if (e.key === 'Enter') { entryEnter(e.altKey); return true; }
   if (e.key === 'Tab') { const o = b.ev && b.ev.word && b.ev.offers[0]; if (o) entryComplete(o); return true; }
+  if (e.key === 'Backspace' && !b.text && (b.locked || []).length) {      // the last chip opens again, as typed
+    const l = b.locked.pop(); b.text = l.typed; if (l.how !== 'space') b.redo = {typed: l.typed, meant: l.meant};
+    logLine('unlock', l.typed, l.typed, l.meant || ''); b.msg = ''; render(); return true;
+  }
   if (e.key === 'Escape' || (e.key === 'Backspace' && !b.text)) {
-    if (b.text) return true;                                       // Esc with text typed does nothing: an extra Esc undoes no line
+    if (b.text || (b.locked || []).length) return true;                                       // Esc with text typed does nothing: an extra Esc undoes no line
     entryBack(); return true;
   }
   if (e.key === 'Backspace') { b.text = b.text.slice(0, -1); b.msg = ''; render(); return true; }
@@ -1626,12 +1668,20 @@ function entryBack() {                            // the last line opens again, 
   recChanged();
 }
 function entryEnter(alt) {
-  const b = G.box, step = recStep(), ev = readLine(b.text.trim() + ' ', turnData(step));      // the last word too
-  if (!b.text.trim() && step.ask === 'who') { b.msg = '✕ type who moved, or a move'; render(); return; }
+  const b = G.box, step = recStep(), all = fullText().trim(), ev = readLine(all + ' ', turnData(step));      // the last word too
+  if (!all && step.ask === 'who') { b.msg = '✕ type who moved, or a move'; render(); return; }
   if (alt && ev.alt) ev.who = ev.alt;
   const why = lineReady(ev);
   if (why) { b.msg = `✕ ${why}`; render(); return; }
-  applyLine(ev, b.text.trim(), step);
+  // 040: a line in parts. With a target's slot still open, Enter keeps what was typed (as typed) and asks for the next
+  // one. Every target is said: nothing is logged with a slot left open (the owner: "always be explicit")
+  if (ev.stubs && ev.stubAt >= 0) {
+    const next = ev.stubs[ev.stubAt].name;
+    if (b.text.trim()) { (b.locked ||= []).push({typed: b.text.trim(), how: 'space'}); b.text = ''; }
+    b.msg = `↵ next: ${next} −? · a number, -0 if it took nothing, or m for a miss`;
+    logLine('part', all, all, next); render(); return;
+  }
+  applyLine(ev, all, step);
 }
 const refAt = t => `p${t.side + 1}:${(actors().find(a => a.side === t.side && a.slot === t.slot) || {}).species}`;
 function tookHp(card, m, h) {                     // a number said about one target, onto the card
@@ -1705,9 +1755,9 @@ async function applyLine(ev, text, step) {
     } else card = step.card;
     // who each said thing is about: named targets, then the rest in screen order (their row first, left to right)
     const order = hitOrder({o: ev.kind === 'end' ? null : [ev.who.side, ev.who.slot], card});
-    const named = ev.targets.map(t => [t, card.mons.find(m => m.side === t.side && m.slot === t.slot)]);
+    const named = ev.targets.filter(t => !t.implicit).map(t => [t, card.mons.find(m => m.side === t.side && m.slot === t.slot)]);      // one taken as the only foe isn't named
     for (const [t, m] of named) if (!m) return stop(`${t.name} isn't in this action`);
-    const free = order.filter(m => !named.some(([, x]) => x === m));
+    const free = order.filter(m => !named.some(([, x]) => x === m) && !m.protected);      // a protected one took nothing: no number goes to it
     const loose = [];
     for (const l of ev.loose) {                         // "-10 -30 crit": a crit or a status goes with the number before it
       const onLast = l.x && (['crit', 'flinch'].includes(l.x.what) || l.x.status || l.x.stat) && loose.length;
@@ -1741,7 +1791,18 @@ async function applyLine(ev, text, step) {
     }
     if (ev.kind === 'end') r.ended = true;
     else if (switches(card).length) r.coming = 0;           // U-turn and the like: who came in is asked next
-    else r.done++;
+    else {
+      r.done++;
+      // one this move made flinch, that hadn't moved yet (Fake Out), loses its turn: its line is logged without a word.
+      // The engine leaves out a flinch on one that moved already or has Inner Focus
+      ev.autoFlinch = [];
+      for (const a of actors()) {
+        const o = [a.side, a.slot], key = keyOf(o);
+        if (r.order.some(x => keyOf(x) === key) || downed(stateAfter(r.done), o) || !(monAt(stateAfter(r.done), o) || {}).flinched) continue;
+        r.order.push(o); r.hand.push(key); await recExpect(); r.done++;
+        ev.autoFlinch.push(a.name);
+      }
+    }
     lineDone(ev, text, snap);
   } catch (e) { console.error(e); await stop(e.message); }
 }
@@ -1752,7 +1813,11 @@ function lineDone(ev, text, snap) {
     skipped: ev.skipped.map(x => `${x.word} (${x.why})`).join(', ')};
   (r.lines ||= []).push({snap, text, ...keys, ...readAs});      // as it was read when logged, for an entry note later
   r.logged = ev.kind === 'mega' ? `${ev.who.name}’s Mega Evolution` : ev.kind === 'end' ? 'the end of turn' : ev.kind === 'reveal' ? `${ev.who.name}: ${ev.reveals.map(x => x.name).join(', ')}` : `${ev.who.name}’s line`;
+  if ((ev.autoFlinch || []).length) r.logged += ` · ${ev.autoFlinch.join(', ')} flinched`;
   logLine('logged', text, text, JSON.stringify(ev.parts.map(p => [p.word, p.as, p.what])), keys);
+  const words = wordsOf(b, ev);
+  logLine('words', text, text, JSON.stringify(words));
+  fetch('/api/typed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({line: {t: Date.now(), turn: now().turn, text, words}})}).catch(() => {});
   learn(ev);
   G.applying = false; G.box = {next: ''};
   recChanged();
@@ -2082,7 +2147,7 @@ const act = {
   },
   recsw: d => recAct('recsw', d), recmg: d => recAct('recmg', d), reccomer: d => recAct('reccomer', d), recmega: d => recAct('recmega', d), recstage: d => recAct('recstage', d), rectab: d => recAct('rectab', d), recconfirm: d => recAct('recconfirm', d), leadback: () => leadBack(), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: reopen, redono() { G.redo = null; render(); }, endgame() { G.ending = true; G.error = ''; render(); }, endno() { G.ending = false; render(); },
   endwith: ({w}) => finish({winner: w === '' ? null : +w}), resume: () => finish({resume: true}), recswap: d => recAct('recswap', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
-  recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), recmglog: d => recAct('recmglog', d), recfollow: d => recAct('recfollow', d), entrypick: d => { G.box.clicks = (G.box.clicks || 0) + 1; entryComplete(G.box.ev.offers[+d.i]); }, entrynote: () => saveEntryNote(), notestoggle() { G.notesOn = !G.notesOn; try { localStorage.setItem('entryNotesOn', G.notesOn ? '1' : '0'); } catch (e) { /* no storage */ } render(); }, recwhomove: d => recAct('recwhomove', d), reclog: d => recAct('reclog', d), rechits: d => recAct('rechits', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), sendin: ({q, i}) => sendIn(+q, +i),
+  recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), recmglog: d => recAct('recmglog', d), recfollow: d => recAct('recfollow', d), entrypick: d => { G.box.clicks = (G.box.clicks || 0) + 1; entryComplete(G.box.ev.offers[+d.i], 'click'); }, entrynote: () => saveEntryNote(), notestoggle() { G.notesOn = !G.notesOn; try { localStorage.setItem('entryNotesOn', G.notesOn ? '1' : '0'); } catch (e) { /* no storage */ } render(); }, recwhomove: d => recAct('recwhomove', d), reclog: d => recAct('reclog', d), rechits: d => recAct('rechits', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), sendin: ({q, i}) => sendIn(+q, +i),
   recreveal: d => recAct('recreveal', d), recdone: recDone, recnext: d => recAct('recnext', d), recopen: d => recAct('recopen', d), recredo: d => recAct('recredo', d),
   recsel: d => recAct('recsel', d), recable: d => recAct('recable', d), recuse: d => recAct('recuse', d), recstatus: d => recAct('recstatus', d), recconfused: d => recAct('recconfused', d), recitem: d => recAct('recitem', d), recboost: d => recAct('recboost', d), mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
   mega({s}) { G.mega[+s] = !G.mega[+s]; render(); },

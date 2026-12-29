@@ -72,6 +72,8 @@ class Server:
             return self.add_keys(request)
         if path == "/api/entry-notes":
             return self.add_entry_note(request)
+        if path == "/api/typed":
+            return self.add_typed(request)
         if not path.startswith("/api/play/"):
             return None
         mark = self.sprites.mark()
@@ -113,6 +115,25 @@ class Server:
         with open(out / f"{log}.jsonl", "a") as f:
             f.writelines(lines)
         return {"saved": len(lines)}
+
+    def add_typed(self, request, directory=None):
+        """A logged line's words (040): what each word typed was meant as, and how it was settled (Tab, a click, or
+        left open with Space), and what a word ⌫'d and retyped was before. Appended to runs/feedback/typed.jsonl."""
+        line = request.get("line")
+        if not isinstance(line, dict) or not isinstance(line.get("words"), list):
+            raise api.ApiError("send a line: {text, turn, words: [{typed, meant, how}]}")
+        words = []
+        for w in line["words"][:40]:
+            if isinstance(w, dict) and isinstance(w.get("typed"), str):
+                words.append({k: str(w[k])[:80] for k in ("typed", "meant", "how", "was") if w.get(k) is not None})
+        one = {"t": line.get("t") if isinstance(line.get("t"), (int, float)) else None,
+               "turn": line.get("turn") if isinstance(line.get("turn"), int) else None,
+               "text": str(line.get("text", ""))[:300], "words": words}
+        out = Path(directory) if directory else ENTRY_NOTES
+        out.mkdir(parents=True, exist_ok=True)
+        with open(out / "typed.jsonl", "a") as f:
+            f.write(json.dumps(one) + "\n")
+        return {"saved": True}
 
     def add_entry_note(self, request, directory=None):
         """A note on the turn entry (040): what a typed line should have done, kept apart from the page's 👍👎. One JSON

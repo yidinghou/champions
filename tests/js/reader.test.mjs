@@ -6,7 +6,7 @@ const mv = (id, name, x = {}) => ({id, name, single: true, ...x});
 const mon = (side, slot, name, moves, x = {}) => ({side, slot, name, species: name, hp: 100, max: 100, moves, more: [], items: [], abilities: [], comers: [], megaOk: false, ...x});
 const turn = (x = {}) => ({
   mons: [
-    mon(0, 0, 'Charizard', [mv('heatwave', 'Heat Wave', {single: false}), mv('overheat', 'Overheat'), mv('protect', 'Protect', {single: false, protect: true})], {megaOk: true, comers: [{name: 'Farigiraf', k: 4}], hp: 150, max: 160}),
+    mon(0, 0, 'Charizard', [mv('heatwave', 'Heat Wave', {single: false, spread: 'foes'}), mv('overheat', 'Overheat'), mv('protect', 'Protect', {single: false, protect: true})], {megaOk: true, comers: [{name: 'Farigiraf', k: 4}], hp: 150, max: 160}),
     mon(0, 1, 'Grimmsnarl', [mv('fakeout', 'Fake Out'), mv('protect', 'Protect', {single: false, protect: true}), mv('psychic', 'Psychic')], {hp: 180, max: 190}),
     mon(1, 0, 'Garchomp', [mv('rockslide', 'Rock Slide', {single: false}), mv('earthquake', 'Earthquake', {single: false})],
       {more: [mv('swordsdance', 'Swords Dance', {single: false})], abilities: [{id: 'roughskin', name: 'Rough Skin'}], items: [{id: 'sitrusberry', name: 'Sitrus Berry'}]}),
@@ -79,7 +79,7 @@ check('10 Protect worked or failed', () => {
   assert.equal(r('grimm protect failed').protect, 'failed');
 });
 check('11 side words and mirrors', () => {
-  const mirror = turn(); mirror.mons[3] = mon(1, 1, 'Charizard', [mv('heatwave', 'Heat Wave', {single: false})]); mirror.left.push([1, 1]);
+  const mirror = turn(); mirror.mons[3] = mon(1, 1, 'Charizard', [mv('heatwave', 'Heat Wave', {single: false, spread: 'foes'})]); mirror.left.push([1, 1]);
   assert.match(read('zard ', mirror).refused, /which side/);
   assert.equal(read('their zard ', mirror).who.side, 1);
   assert.equal(read('my zard ', mirror).who.side, 0);
@@ -113,6 +113,66 @@ check('bl me alone is a Mega line of its own (an entry note)', () => {
   assert.equal(ev.kind, 'mega');
   assert.equal(ready(ev), '');
   assert.equal(r('zard me heat wave').kind, null);
+});
+check('a spread move stubs a slot per target, in screen order, filled one at a time', () => {
+  const ev = r('zard he');
+  assert.deepEqual(ev.stubs.map(x => x.name), ['Garchomp', 'Farigiraf']);
+  assert.equal(ev.stubAt, 0);
+  assert.equal(ev.want, 'Garchomp −?');
+  assert.equal(read('zard he -1', turn()).stubs[0].hp.v, 1);     // as it's typed
+  const ev2 = r('zard he -10');
+  assert.equal(ev2.stubs[0].hp.v, 10);
+  assert.equal(ev2.want, 'Farigiraf −?');
+  const ev3 = r('zard he fari -30');
+  assert.equal(ev3.stubs[1].hp.v, 30);
+  assert.equal(ev3.stubAt, 0);
+  const ev4 = r('zard he m -30');
+  assert.equal(ev4.stubs[0].extras[0].what, 'miss');
+  assert.equal(ev4.stubs[1].hp.v, 30);
+  assert.equal(ev4.stubAt, -1);
+});
+check('one target, none named: both foes offered; with one foe left, that one', () => {
+  const ev = r('zard overheat');
+  assert.equal(ev.want, 'whom?');
+  assert.equal(ev.stubs.length, 2);
+  const tn = turn(); tn.mons[3].hp = 0;
+  const ev2 = read('zard overheat -40 ', tn);
+  assert.equal(ev2.stubs.length, 1);
+  assert.equal(ev2.stubs[0].hp.v, 40);
+  assert.ok(ev2.targets[0].implicit);
+});
+check('a protected target takes -0 on its own, and a number passes it by', () => {
+  const tn = turn(); tn.mons[2].protected = true;
+  const ev = read('zard he ', tn);
+  assert.equal(ev.stubs[0].hp.v, 0);
+  assert.equal(ev.stubs[0].extras[0].what, 'protected');
+  assert.equal(ev.stubAt, 1);
+  const ev2 = read('zard he -30', tn);
+  assert.equal(ev2.stubs[1].hp.v, 30);
+  assert.equal(ev2.stubAt, -1);
+});
+check("all of a name's initials beat another's start: fo = Fake Out, not Focus Blast", () => {
+  const tn = turn(); tn.mons[1].moves.unshift(mv('focusblast', 'Focus Blast'));
+  assert.equal(read('grimm fo ', tn).move.id, 'fakeout');
+  assert.equal(read('grimm foc ', tn).move.id, 'focusblast');
+});
+check('two short words are not one name with a slip: ga rs = Garchomp, Rock Slide', () => {
+  const ev = r('ga rs');
+  assert.equal(ev.who.name, 'Garchomp');
+  assert.equal(ev.move.id, 'rockslide');
+});
+check("the mover's name again says nothing new, not its Mega Stone", () => {
+  const tn = turn(); tn.mons[2].items.push({id: 'garchompitez', name: 'Garchompite Z'});
+  const ev = read('garchomp ga rock ', tn);
+  assert.equal(ev.move.id, 'rockslide');
+  assert.equal(ev.reveals.length, 0);
+  assert.equal(read('garchomp garchompite ', tn).reveals[0].id, 'garchompitez');
+});
+check('a status move asks for no number', () => {
+  const tn = turn(); tn.mons[0].moves.push(mv('willowisp', 'Will-O-Wisp', {single: true, cat: 'status'}));
+  const ev = read('zard willowisp chomp ', tn);
+  assert.equal(ev.stubs.length, 1);
+  assert.equal(ev.stubAt, -1);
 });
 check('switch', () => {
   const ev = r('zard sw fari');

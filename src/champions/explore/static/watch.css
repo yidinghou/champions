@@ -175,3 +175,44 @@ body.wv main, body.wv #view { padding: 0; margin: 0; max-width: none; }
 .w #choose .notebox { display: flex; gap: 6px; margin-top: 8px; }
 .w #choose .notebox input { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 6px; border: 1px dashed #e4b45a; background: transparent; color: var(--ink); font-size: 13.5px; }
 .w-log .expected { margin: 2px 0 4px 22px; font-size: 11.5px; color: var(--muted); font-style: italic; }
+
+/* the owner's shapes (2026-12-29): a Pokémon is a round pill, an action a square chip, a status or effect a hexagon tag */
+.w .ent, .w #choose .sentence .mchip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 9px 1px 2px; border-radius: 999px;
+  border: 1.5px solid var(--line, #444); background: rgba(255,255,255,.03); vertical-align: middle; }
+.w .ent.side0, .w #choose .sentence .mchip.side0 { border-color: #7e95e8; } .w .ent.side1, .w #choose .sentence .mchip.side1 { border-color: #e47fa0; }
+.w-log .ent img { width: 22px; height: 22px; margin: -3px 0; }
+.w .act, .w-log .cmv, .w #choose .sentence .mv { border-radius: 3px !important; }
+.w .act { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1.5px solid #c9a94a; color: #e8cf7a; font-weight: 700; font-size: .92em; }
+.w .fxt { display: inline-block; margin-left: 4px; padding: 1px 11px; font-size: .86em; font-weight: 600; vertical-align: middle;
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%); background: #4a4a52; color: #eee; }
+.w .fxt.st-brn { background: #c4622d; } .w .fxt.st-par { background: #c9a72a; color: #222; } .w .fxt.st-psn, .w .fxt.st-tox { background: #8e4fb0; }
+.w .fxt.st-slp { background: #6d7280; } .w .fxt.st-frz { background: #4aa3c4; color: #102; } .w .fxt.st-confused { background: #b05a8e; }
+.w .fxt.st-flinch { background: #8a7a5a; } .w .fxt.st-crit { background: #d4503f; } .w .fxt.st-miss, .w .fxt.st-immune { background: #555b66; }
+.w .fxt.st-ko { background: #222; border: 0; color: #f66; } .w .fxt.st-stat { background: #3f6f8f; } .w .fxt.st-item { background: #4f7f4f; }
+.w .hpv { font-weight: 800; margin-left: 4px; } .w .hpv.up { color: #7fd48a; } .w .hpv.ask { color: #e4b45a; }
+.w-log .fxs { display: inline; }
+.w-lt .legend { margin-left: 10px; font-size: 10.5px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.w-lt .legend > span { margin-right: 4px; padding-top: 0; padding-bottom: 0; }
+/* the target slots on the logger line */
+.w #choose .stub { margin-right: 4px; } .w #choose .stub img { width: 26px; height: 26px; margin: -4px 0; }
+.w #choose .stub:not(.filled):not(.now) { opacity: .55; border-style: dashed; }
+.w #choose .stub.now { border-color: #e4b45a; box-shadow: 0 0 0 2px rgba(228,180,90,.25); }
+/* icons in the logger: a Pokémon's sprite, a move's type */
+.w #choose .optcol .opt img { width: 30px; height: 30px; margin: -6px 2px -6px -4px; }
+.w .tico { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ty); margin-right: 6px; }
+.w .tico img { width: 13px !important; height: 13px !important; margin: 0 !important; }
+.w #choose .blank.ghost img { width: 24px; height: 24px; margin: -5px 2px -5px -2px; vertical-align: middle; }
+/* a word locked with Tab or a click: a chip in the box; words passed over stay as typed */
+.w #choose .prompt .typed .lk { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 4px; background: rgba(228,180,90,.16); border: 1px solid rgba(228,180,90,.55); color: #f0d48a; }
+.w #choose .prompt .typed .lk.sp { background: none; border-color: transparent; color: inherit; padding: 0; margin-right: .6em; }
+/* the end of the turn, made apparent: a gold band over the entry, and its part of the turn log outlined */
+.w #choose .endband { display: flex; align-items: center; gap: 14px; margin: -2px 0 12px; padding: 10px 14px; border-radius: 10px;
+  border: 1.5px solid var(--gold, #d9b45a); background: color-mix(in srgb, var(--gold, #d9b45a) 16%, transparent); }
+.w #choose .endband > b { font-size: 17px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold, #d9b45a); white-space: nowrap; }
+.w #choose .endband .endwhat { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.w #choose .endband .endwhat > span { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); font-size: 13.5px; }
+.w #choose .endband .endwhat > .dim { background: none; opacity: .7; font-style: italic; }
+.w #choose .endband .endkey { font-size: 12.5px; opacity: .8; white-space: nowrap; }
+.w-log .w-part.now { outline: 1.5px solid var(--gold, #d9b45a); outline-offset: 2px; border-radius: 6px; }
+.w-log .w-part.now .w-ph { color: var(--gold, #d9b45a); }
+.w-log .w-line.w-coming { opacity: .75; font-style: italic; }

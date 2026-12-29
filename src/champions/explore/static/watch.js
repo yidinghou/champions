@@ -35,11 +35,11 @@ const arenaLine = arena => Object.values(arena || {}).filter(c => c && c.name &&
 // the turn log: the turns before as one line each, then this one in its three parts
 function log(v) {
   const past = v.past.map(p => `<details class="w-past" data-rate="turn log: a past turn"><summary><span class="w-tn">Turn ${p.turn}</span><span class="w-sps">${p.sprites.map(sprite).join('')}</span><span class="w-k">${p.lines.length} line${p.lines.length === 1 ? '' : 's'}</span></summary><div class="w-lines">${p.lines.join('')}</div></details>`).join('');
-  const part = (name, lines) => `<div class="w-part" data-rate="turn log: ${esc(name.toLowerCase())}"><div class="w-ph">${name}</div>${lines.length ? lines.join('') : '<div class="w-none">–</div>'}</div>`;
+  const part = (name, lines, on) => `<div class="w-part ${on ? 'now' : ''}" data-rate="turn log: ${esc(name.toLowerCase())}"><div class="w-ph">${name}</div>${lines.length ? lines.join('') : '<div class="w-none">–</div>'}</div>`;
   const c = v.cur;
   const now = c ? `<div class="w-cur"><div class="w-ch">Turn ${c.turn} · open <b>${c.count}</b> line${c.count === 1 ? '' : 's'}</div>${
-    part('Before anyone moved', c.before)}${part('Moves', c.moves)}${part('End of turn', c.end)}</div>` : '';
-  return `<aside class="w-log" data-rate="turn log"><div class="w-lt">Turn log</div>${past}${now}</aside>`;
+    part('Before anyone moved', c.before)}${part('Moves', c.moves)}${part('End of turn', c.end, c.endNow)}</div>` : '';
+  return `<aside class="w-log" data-rate="turn log"><div class="w-lt">Turn log <span class="legend"><span class="ent">Pokémon</span><span class="act">action</span><span class="fxt st-note">status · effect</span></span></div>${past}${now}</aside>`;
 }
 export function watchScreen(v) {
   const wx = arenaLine(v.arena);

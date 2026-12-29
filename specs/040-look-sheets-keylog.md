@@ -63,6 +63,9 @@ their screenshots (1.13.49 and 1.14.06) in this merge too, for every game, with 
     - A word matches by its start, inside the name (`zard`, `chomp`), word by word, by initials (`rs`), or with slips
       (1 at 4–6 letters, 2 at 7+; a swap is one: `grahcomp`, `rok slide`). A word nothing matches is skipped and says
       why; the line still logs (`zard xyzzq overheat -30 chomp`).
+      All of a name's initials beat another's start (`fo` = Fake Out, not Focus Blast); a slip spans words only when
+      each has 3+ letters (`ga rs` is Garchomp, Rock Slide); the mover's name typed again, with it already in the box,
+      says nothing new (`ga` isn't read as Garchompite Z).
     - Numbers: mine in exact HP (`112`, `-40`, `112/155`, `full`), theirs in % (`50`, `-30`, `40%`); rough reads
       `~70`, `60-75`, `70+`, `half`, `green`, `yellow`, `red`. A number goes to the target named just before or just
       after it (`fari -30 chomp -10`, `-30 chomp`); the rest go in screen order.
@@ -81,6 +84,31 @@ their screenshots (1.13.49 and 1.14.06) in this merge too, for every game, with 
       caused, an HP above its max. Words this engine can't play yet (`confused`, `failed`, `illusion`, `trace`) say
       so and aren't guessed.
     - Each logged line goes into the key log with what it was typed as and read as (training lines).
+  - **Tab locks a word, Space keeps it open:** Tab (or a tile click) takes the top pick and turns the word into a chip
+    in the box, as the name it meant (`la⇥` → [Latios]); words typed before it stay as typed. Space only separates
+    words, which are still read with the whole line. ⌫ on an empty box opens the last chip again as it was typed;
+    ^U clears chips and all. At Enter every word is kept as typed → meant, with how it was settled (tab, click,
+    space) and, for a word ⌫'d and retyped, what it was before: `runs/feedback/typed.jsonl` (append only) and the key log.
+    ![Tab locks](img/040-tab-locks.png)
+  - **Target slots:** after the move, the line stubs a slot for each Pokémon it can hit, with its icon, in screen
+    order (their row first, left to right): `bl rs` → [Kingambit −?] [Sneasler]. They fill one at a time, the open one
+    gold; a number fills its slot as it's typed, `m` / `ko` take a slot, a named target fills its own. A one-target
+    move with none named offers the foes (dashed) under "whom?"; with one foe left, it's that one.
+  - **A line in parts:** with a target's slot still open, Enter keeps what was typed and asks for the next one
+    ("↵ next: Sneasler −?"): `bl rs↵` → Kingambit −?, `-10↵` → Sneasler −?, `-40↵` logs it. Every target is said:
+    nothing is logged with a slot open (`-0` if it took nothing, `m` for a miss). A status move asks for no number.
+    A target that Protected (or Detected) this turn takes −0 on its own, and a loose number passes it by.
+  - **The end of the turn stands out:** a gold band over the entry, "END OF TURN 1", with what the engine has happen
+    then ("Blaziken's Speed rose by 1", or "nothing happens") and "Enter logs it"; the turn log's End of turn part is
+    outlined and shows those lines before they're logged. Nothing is left to enter: an HP only if one was different.
+    ![end of turn](img/040-end-of-turn.png)
+  - **A flinch logs itself:** one that a move made flinch before it moved (Fake Out) loses its turn with no line typed
+    ("Logged Incineroar's line · Blaziken flinched"). The engine leaves out a flinch on one that moved already or
+    has Inner Focus.
+  - **Shapes in the log** (the line and the turn log, with a legend): a Pokémon is a round pill with its icon and side
+    colour; an action (move, Mega, switch) a square chip; a status or effect a hexagon tag, coloured by kind (burn,
+    paralysis, poison, sleep, freeze, confusion, flinch, crit, miss, stat, item, KO); HP a bold number.
+    ![shapes](img/040-shapes.png)
   - **`bl me` alone is a line of its own** (the owner's entry note): "Blaziken Mega Evolved", and Blaziken stays in
     "who moved?" for its move. `bl me rs …` still logs both in one line.
   - **The turn log says what wasn't said:** under each line, "⚙ expected, not said: hit Kingambit · no crit · no

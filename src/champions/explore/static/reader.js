@@ -23,11 +23,13 @@ function slips(a, b) {
   return d[a.length][b.length];
 }
 const allowed = n => (n >= 7 ? 2 : n >= 4 ? 1 : 0);
-// How well a typed word matches a name: 0 exact, 1 its start or word by word, 2 its initials, 3+ with slips; null: no.
+// How well a typed word matches a name: 0 exact, 0.5 all its initials ("fo" = Fake Out, before Focus Blast's start;
+// "rs" = Rock Slide), 1 its start or word by word, 2 the start of its initials, 3+ with slips; null: no.
 export function score(typed, name) {
   const t = letters(typed), n = letters(name);
   if (!t) return null;
   if (t === n) return 0;
+  if (t.length > 1 && t === initials(name)) return 0.5;
   if (n.startsWith(t)) return 1;
   const ts = typed.toLowerCase().trim().split(/\s+/), ws = name.toLowerCase().replace(/^mega /, '').split(/[\s·-]+/).filter(Boolean);
   if (ts.length > 1 && ts.length <= ws.length && ts.every((x, i) => letters(ws[i]).startsWith(letters(x)))) return 1;
@@ -74,10 +76,11 @@ const isNumberish = tok => /^[-~]?\d/.test(tok) || tok in HPWORD;
 // What it returns: {who, move, mega, comer, kind, targets, loose, extras, skipped, refused, parts, want, word, offers}
 export function read(text, turn) {
   const toks = text.toLowerCase().replace(/\s+/g, ' ').trimStart().split(' ');
-  const typing = toks[toks.length - 1];             // the word being typed ('' after a space)
+  let typing = toks[toks.length - 1];             // the word being typed ('' after a space)
   const done = toks.slice(0, -1).filter(Boolean);
+  if (typing && /^[-~]?\d/.test(typing)) { done.push(typing); typing = ''; }      // a number fills its slot as it's typed
   const out = {who: null, guess: false, alt: null, move: null, mega: false, comer: null, kind: turn.end ? 'end' : null, targets: [], loose: [], extras: [],
-    reveals: [], protect: null, skipped: [], refused: null, parts: [], want: turn.end ? 'what each took' : 'who moved?'};
+    reveals: [], protect: null, skipped: [], refused: null, parts: [], want: turn.end ? 'Enter logs it' : 'who moved?'};
   const st = {side: null, current: null, pending: null};
   const field = turn.mons;
   const habit = (word, name) => ((turn.habits || {})[letters(word)] || {})[name] || 0;
@@ -122,12 +125,13 @@ export function read(text, turn) {
   }
 
   function wantNow() {
-    if (turn.end) return 'what each took';
+    if (turn.end) return 'Enter logs it';
     if (!out.who) return 'who moved?';
     if (out.kind === 'switch' && !out.comer) return 'who came in?';
     if (!out.move && !out.kind) return 'did what?';
     if (out.move && out.move.single && !out.targets.length) return 'whom?';
-    return out.move ? 'HP or more' : '';
+    if (out.stubs && out.stubAt >= 0) return `${out.stubs[out.stubAt].name} −?`;
+    return out.move ? 'Enter logs it' : '';
   }
 
   function take(word, span) {                        // read one word (or a few, for a name in words); returns words used
@@ -167,12 +171,17 @@ export function read(text, turn) {
         return 1;
       }
     }
+    // the mover's own name again ("ga" with Garchomp already in the box) says nothing new: not its Mega Stone
+    if (span.length === 1 && out.who && !out.move && !out.kind && score(one, out.who.name) != null && score(one, out.who.name) <= 1) {
+      out.parts.push({word: one, as: out.who.name, what: 'who'}); return 1;
+    }
     // names: the best on offer for where the line is
     const list = offers().filter(o => !['extra'].includes(o.what) || span.length === 1);
     const hits = best(raw, list);
     if (!hits.length) return 0;
     const [o, sc] = hits[0];
-    if (span.length > 1 && sc > 4) return 0;          // a name in words: one slip at most
+    if (span.length > 1 && sc > 4) return 0;          // a name in words: one slip at most,
+    if (span.length > 1 && sc >= 3 && span.some(x => letters(x).length < 3)) return 0;      // and only over whole words: "ga rs" is two
     if (o.what === 'who') {
       const twin = hits.find(([x, s]) => x !== o && x.what === 'who' && s === sc && letters(x.name) === letters(o.name) && x.m.side !== o.m.side);
       if (twin && st.side == null) { out.refused = `“${raw}”: which side? my ${o.name} or their ${o.name}`; return span.length; }
@@ -224,6 +233,35 @@ export function read(text, turn) {
   // dead targets named: refused (062)
   for (const t of out.targets) if ((field.find(m => m.side === t.side && m.slot === t.slot) || {}).hp === 0) out.refused ||= `${t.name} has fainted`;
   for (const d of turn.down || []) if (done.some(w => score(w, d.name) != null && score(w, d.name) <= 1) && !field.some(m => m.name === d.name && m.hp > 0)) out.refused ||= `${d.name} has fainted`;
+  // the targets as slots, in screen order (their row first, left to right), each filled in turn: a number typed loose
+  // goes to the first slot still open; a named target fills its own
+  if (out.move && !out.kind) {
+    const w = out.who, same = (a, b) => a.side === b.side && a.slot === b.slot;
+    const others = field.filter(m => m.hp !== 0 && !same(m, w)), foes = others.filter(m => m.side !== w.side);
+    // one target, none named: with one foe standing it's that one; with two, both are offered (dashed) to name
+    if (out.move.single && !out.targets.length && foes.length === 1) target(foes[0]).implicit = true;
+    const offered = out.move.single && !out.targets.length;
+    const list = out.move.spread === 'foes' ? foes : out.move.spread === 'all' ? others : offered ? [...foes] : [];
+    for (const t of out.targets) { const m = field.find(x => same(x, t)); if (m && !list.includes(m)) list.push(m); }
+    list.sort((a, b) => b.side - a.side || a.slot - b.slot);
+    const stubs = list.map(m => { const t = out.targets.find(x => same(x, m));
+      // a protected one took nothing: its slot is filled already, and a loose number passes it by
+      if (m.protected && !(t && t.hp)) return {name: m.name, side: m.side, slot: m.slot, species: m.species, mine: m.side === 0, named: true, auto: true, hp: {kind: 'dmg', v: 0}, extras: [{what: 'protected'}]};
+      return {name: m.name, side: m.side, slot: m.slot, species: m.species, mine: m.side === 0, named: !!t && !t.implicit, hp: (t && t.hp) || null, extras: t ? [...(t.extras || [])] : []}; });
+    if (offered) { out.stubs = stubs; out.stubAt = -1; out.want = 'whom?'; out.word = typing; const list2 = offers(); out.offers = typing ? best(typing, list2).map(([o]) => o) : list2; return out; }
+    let last = null;
+    for (const l of out.loose) {
+      const withLast = l.x && last && (['crit', 'flinch'].includes(l.x.what) || l.x.status || l.x.stat);
+      const s = withLast ? last : stubs.find(x => !x.named && !x.filled);
+      if (!s) continue;
+      if (l.tok) s.hp = hpOf(l.tok, s.mine); else s.extras.push(l.x);
+      if (!withLast) s.filled = true;
+      last = s;
+    }
+    out.stubs = stubs;
+    // a status move does no damage: its slots take a miss or an effect, but don't wait for a number
+    out.stubAt = out.move.cat === 'status' ? -1 : stubs.findIndex(x => !x.hp && !x.extras.some(e => ['miss', 'ko', 'immune'].includes(e.what)));
+  }
   out.want = wantNow();
   out.word = typing;
   const list = offers();
