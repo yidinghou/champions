@@ -203,10 +203,10 @@ function foeTile(name, i) {
     <div class="tl-sub">${ab ? `<span class="abil">${esc(ab.name)} ${pc(ab.p)}</span>` : ''}${nat ? `<span class="nat">${esc(nat.name)} ${pc(nat.p)}</span>` : ''}</div>
     <div class="tl-body"><div class="tl-moves c6">${moves}</div><div class="tl-pic">${sprite(p.species)}<div class="citems">${items || '<span class="tag">no item</span>'}</div></div></div></div>`;
 }
-export function startColumn(form, list) {
+export function startColumn(form, list, menu = '') {
   if (form.species[pick.next]) pick.next = nextEmpty(form.species);
   const n = pick.next >= 0 ? pick.next + 1 : null;
-  return `<div class="copp"><div class="side-head"><div class="side-title foe">Opponent · closed sheet</div>
+  return `<div class="copp"><div class="side-head"><div class="side-title foe">Opponent · closed sheet</div>${menu}
       <div class="cnamebar"><label class="tag cnamerow">Name <input class="cname" data-closed-name value="${esc(form.name || '')}" placeholder="Opponent"></label>
       <button class="btn ghost cclear" data-closed-clear title="Take out their name and all six, for the next opponent" ${form.name || form.species.some(Boolean) ? '' : 'disabled'}>Clear</button></div></div>
     <div class="cbar">

@@ -160,7 +160,9 @@ table.mx td.played { outline: 2px solid var(--ink); outline-offset: -2px; }
 #top .restart ~ .fbnote, #top .ratetoggle ~ .fbnote { order: 9; }
 .step .chip.mon .nm { display: none; } .step .chip.mon { padding: 2px; }
 .step .after { padding-left: 4px; } .step .subs { padding-left: 20px; }
-#top .theme { margin-left: auto; } #top .theme + .restart { margin-left: 0; }
+#top .looks { margin-left: auto; }
+#top .looks ~ .restart, #top .looks ~ .ratetoggle { margin-left: 0; }
+.side-head select.saved { font: inherit; font-size: 12.5px; font-weight: 600; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); max-width: 260px; }
 .choosebox:empty { visibility: hidden; }
 /* the player controls sit above the log, smaller, in two rows: buttons and speed, then the scrubber */
 .logcol { min-width: 0; }

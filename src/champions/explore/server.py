@@ -14,12 +14,15 @@ FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/jav
          "usage.js": "text/javascript", "pose.js": "text/javascript", "weather.js": "text/javascript",
          "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
          "new.js": "text/javascript", "new.css": "text/css", "card.js": "text/javascript", "pick.js": "text/javascript",
-         "closed.js": "text/javascript"}
+         "closed.js": "text/javascript", "keylog.js": "text/javascript"}
 BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
 MAX_BODY = 20_000_000               # a request can carry a rating's markdown
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
 ITEM_ICON = re.compile(r"^/itemicon/([a-z0-9]+)\.png$")
 FEEDBACK = Path(__file__).resolve().parents[3] / ".tmp" / "ui-feedback.md"
+KEYS = Path(__file__).resolve().parents[3] / "runs" / "keys"
+LOG_ID = re.compile(r"^[A-Za-z0-9-]{1,80}$")
+MAX_EVENTS = 2000
 
 
 class Server:
@@ -63,6 +66,8 @@ class Server:
     def post(self, path, request):
         if path == "/api/feedback":
             return self.add_feedback(request)
+        if path == "/api/keys":
+            return self.add_keys(request)
         if not path.startswith("/api/play/"):
             return None
         mark = self.sprites.mark()
@@ -70,8 +75,29 @@ class Server:
         if reply is None:
             return None
         self._sprites_of(reply.get("game"))
+        for team in (reply.get("team"), reply.get("vs")) if path == "/api/play/team" else ():
+            for one in team["sets"]:
+                self.sprites.add(one.get("species", ""))
         reply["sprites"] = self.sprites.since(mark)
         return reply
+
+    def add_keys(self, request, directory=None):
+        """The key and click log (040): the page's events appended to runs/keys/<log>.jsonl, one object a line."""
+        log, events = request.get("log"), request.get("events")
+        if not isinstance(log, str) or not LOG_ID.match(log):
+            raise api.ApiError("send log: letters, digits and dashes")
+        if not isinstance(events, list) or len(events) > MAX_EVENTS or not all(isinstance(e, dict) for e in events):
+            raise api.ApiError(f"send events: a list of at most {MAX_EVENTS} objects")
+        keep = {"t", "screen", "sheet", "key", "mods", "act", "label", "typed"}
+        lines = []
+        for e in events:
+            one = {k: v for k, v in e.items() if k in keep and isinstance(v, (str, int, float, bool))}
+            lines.append(json.dumps({k: v[:80] if isinstance(v, str) else v for k, v in one.items()}) + "\n")
+        out = Path(directory) if directory else KEYS
+        out.mkdir(parents=True, exist_ok=True)
+        with open(out / f"{log}.jsonl", "a") as f:
+            f.writelines(lines)
+        return {"saved": len(lines)}
 
     def feedback(self):
         return {"state": read_points()}

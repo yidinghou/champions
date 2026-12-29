@@ -10,6 +10,7 @@ import {roster} from './field.js';
 import {cardHtml, cardKey, edit, setHp, panes, results, switches, summary} from './card.js';
 import {pickKey, paintPicks, clearTyped} from './pick.js';
 import * as Closed from './closed.js';
+import {startLog, newGameLog} from './keylog.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
@@ -26,6 +27,37 @@ async function api(path, body) {
   if (!r.ok) throw new Error(out.error || `${r.status} ${r.statusText}`);
   Object.assign(D.sprites, out.sprites || {});
   return out;
+}
+
+// ---- the sheet, the Look and saved teams (040) ----
+const sheet = () => (D.closed_page ? 'closed' : G.real ? 'open' : 'engine');
+startLog(() => ({screen: G.game ? 'battle' : 'team', sheet: sheet()}));
+const SHEETS = [['closed', 'Closed sheet', 'A game I watch where I know only their species: their sets are guessed'],
+  ['open', 'Open sheet', 'A game I watch where both sixes are known'], ['engine', 'vs Engine', 'I play against MCTS']];
+const LOOKS = [['classic', 'Classic'], ['soft', 'Soft paper'], ['dusk', 'Dusk']];
+const segs = (rows, on, act, rate) => `<span class="oppos" data-rate="${rate}">${rows.map(([v, label, title]) =>
+  `<button class="${v === on ? 'on' : ''}" data-act="${act}" data-v="${v}" ${title ? `title="${esc(title)}"` : ''}>${esc(label)}</button>`).join('')}</span>`;
+const sheetSwitch = () => segs(SHEETS, sheet(), 'sheet', 'sheet switch');
+const lookSwitch = () => segs(LOOKS, document.documentElement.dataset.look || 'dusk', 'look', 'look');
+function savedMenu(side) {                      // Load a saved team…: one of the files under teams/ as this side's six
+  return `<select class="saved" data-saved="${side}" title="Load a team file as ${side ? 'their' : 'my'} six" ${G.busy ? 'disabled' : ''}>
+    <option value="">Load a saved team…</option>${(D.saved || []).map(t => `<option value="${esc(t.path)}">${esc(t.name)}</option>`).join('')}</select>`;
+}
+async function loadTeam(side, path) {
+  if (!path) return;
+  G.error = '';
+  try {
+    const out = await api('/api/play/team', {side, path});
+    Object.assign(D, {team: out.team, vs: out.vs, saved: out.saved, closed: out.closed});
+    if (side === 1 && D.closed_page) {          // the closed sheet: their name and six species, the sets still guessed
+      const names = out.vs.cards.map(c => c.name).slice(0, 6);
+      G.closedForm = {name: out.vs.name, species: [0, 1, 2, 3, 4, 5].map(i => names[i] || '')};
+    }
+    G.game = null; drawn = null; forgetRecord(); resetTurn(); G.view = null; G.lead = null; clearInterval(poll);
+    G.bring = [...D.team.bring];
+  } catch (e) { G.error = e.message; }
+  render();
+  searchBring().then(render);
 }
 
 // ---- words ----
@@ -97,14 +129,13 @@ function teamTile(m, badge, cls, attr = '') {  // one Pokémon as a team-preview
     <div class="tl-body"><div class="tl-moves">${moves}</div>
       <div class="tl-pic">${sprite(m.species)}<span class="tl-item">${m.set.item ? `<img src="/itemicon/${encodeURIComponent(m.set.item)}.png" alt="" onerror="this.remove()">` : ''}${m.item ? esc(m.item) : 'no item'}</span></div></div></div>`;
 }
-const modeSwitch = () => `<span class="oppos" data-rate="opponent"><button class="${G.real ? '' : 'on'}" data-act="opp" data-v="0">vs MCTS</button><button class="${G.real ? 'on' : ''}" data-act="opp" data-v="1">A real game</button></span>`;
 function watchScreen() {                       // a real game: two other players, so nobody's four is picked here
   const six = s => (s ? D.vs.cards : D.team.cards).map(m => teamTile(m, '', s ? 'foe' : 'me')).join('');
-  const column = s => `<div><div class="side-head"><div class="side-title ${s ? 'foe' : 'me'}">${esc(sideName(s))}</div></div>${six(s)}</div>`;
+  const column = s => `<div><div class="side-head"><div class="side-title ${s ? 'foe' : 'me'}">${esc(sideName(s))}</div>${savedMenu(s)}</div>${six(s)}</div>`;
   return `<div class="card" data-rate="team screen"><h2>A real game you're watching</h2>
     <p class="brings">Say who each side led with once it starts. The other two on each side stay ? until they come in.</p>
     <div class="boards tiles">${column(0)}${column(1)}</div>
-    <div class="startbar">${modeSwitch()}<button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Enter starts.</span><span class="err">${esc(G.error)}</span></div></div>`;
+    <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Enter starts.</span><span class="err">${esc(G.error)}</span></div></div>`;
 }
 function keepFocus() {                         // redraw the start screen, and keep the box being typed in, and what it holds
   const a = document.activeElement, at = a && a.matches && a.matches('[data-closed-search], [data-closed-name]') ? a : null;
@@ -163,10 +194,10 @@ function closedScreen() {                      // /closed-sheet (033): mine in o
   Closed.loadPreviews(G.closedForm.species, api, keepFocus);
   const mine = D.team.cards.map(m => teamTile(m, '', 'me')).join('');
   return `<div class="card cstart" data-rate="team screen">
-    <div class="cmine"><div class="side-head"><div class="side-title me">${esc(sideName(0))} <span class="tag">${esc(D.team.path)}</span></div></div>${mine}
+    <div class="cmine"><div class="side-head"><div class="side-title me">${esc(sideName(0))} <span class="tag">${esc(D.team.path)}</span></div>${savedMenu(0)}</div>${mine}
       <div class="startbar"><button class="btn" data-act="start" ${G.busy ? 'disabled' : ''}>Start</button><span class="tag">Say who each side led with once it starts.</span><span class="err">${esc(G.error)}</span></div>
       <div id="leadbox">${leadBox()}</div></div>
-    ${Closed.startColumn(G.closedForm, D.closed_page.species)}</div>`;
+    ${Closed.startColumn(G.closedForm, D.closed_page.species, savedMenu(1))}</div>`;
 }
 function closedPicked(what) {                  // after the picker changed something: redraw, and keep the search focused until the sixth is in
   if (!what) return false;
@@ -199,11 +230,11 @@ function teamScreen() {
   const why = G.busy || (problems.length ? '' : ready ? '' : 'Bring 4 of your Pokémon.');
   return `<div class="card" data-rate="team screen"><h2>Your team and who you bring</h2>
     ${problems.length ? `<div class="problems">${problems.map(p => `<div>${esc(p)}</div>`).join('')}</div>` : ''}
-    <div class="boards tiles"><div><div class="side-head"><div class="side-title me">You · ${esc(D.team.name)} <span class="tag">${esc(D.team.path)}</span></div></div>
+    <div class="boards tiles"><div><div class="side-head"><div class="side-title me">You · ${esc(D.team.name)} <span class="tag">${esc(D.team.path)}</span></div>${savedMenu(0)}</div>
       <p class="brings">${esc(under)}</p>${mine}</div>
-      <div><div class="side-head"><div class="side-title foe">MCTS · ${esc(D.vs.name)}</div></div>
+      <div><div class="side-head"><div class="side-title foe">MCTS · ${esc(D.vs.name)}</div>${savedMenu(1)}</div>
       <p class="brings">${D.vs.hidden ? 'MCTS is choosing its four.' : `MCTS brings: <b>${esc(lead)}</b>`}</p>${theirs}</div></div>
-    <div class="startbar">${modeSwitch()}
+    <div class="startbar">
       <button class="btn" data-act="start" ${ready && !problems.length && !G.busy && sets.length >= 4 ? '' : 'disabled'}>Start${esc(waiting())}</button>
       <span class="tag">${esc(why)} Enter starts.</span><span class="err">${esc(G.error)}</span></div></div>`;
 }
@@ -289,11 +320,11 @@ function arcMarks() {
 function topBar() {
   const fb = `<button class="btn ghost sm ratetoggle ${G.rateOn ? 'on' : ''}" data-act="ratetoggle" title="Show 👍 / 👎 on parts of the page, to say what to change">👍👎 Feedback: ${G.rateOn ? 'on' : 'off'}</button><span class="fbnote" id="fbnote">${G.rateOn ? pointsText() : ''}</span>`;
   const title = `${esc(sideName(0))} <span class="vs">vs</span> ${esc(sideName(1))}`;
-  if (!G.game) return `<span class="title">${title}</span>${fb}`;
+  if (!G.game) return `<span class="title">${title}</span>${sheetSwitch()}<span class="looks">${lookSwitch()}</span>${fb}`;
   const marks = arcMarks();
   const arc = marks.map((m, i) => `<button class="${m.v > .05 ? 'pos' : m.v < -.05 ? 'neg' : ''} ${G.view === i ? 'sel' : ''}" data-act="mark" data-i="${i}"
     style="height:${Math.max(3, Math.round(Math.abs(m.v) * 24) + 4)}px" title="${m.wait ? 'waiting for the search' : `turn ${i + 1}: ${num(m.v)} for ${watching() ? esc(short(0)) : 'you'}`}"></button>`).join('');
-  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm theme" data-act="theme" title="Switch between the dark and light page">${document.documentElement.dataset.theme === 'light' ? '🌙 Dark' : '☀ Light'}</button>${watching() && ['record', 'sends'].includes(now().kind) && turns().length ? '<button class="btn ghost sm" data-act="endgame" title="A forfeit, or you stopped watching: save what is logged">End game</button>' : ''}<button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
+  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><span class="looks">${lookSwitch()}</span>${watching() && ['record', 'sends'].includes(now().kind) && turns().length ? '<button class="btn ghost sm" data-act="endgame" title="A forfeit, or you stopped watching: save what is logged">End game</button>' : ''}<button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
 }
 function thinkText() {
   if (!G.game) return '';
@@ -1400,11 +1431,13 @@ function renderCase() {
 const forgetRecord = () => Object.assign(G, {rec: null, exp: null, redo: null, ending: false, onField: null, leads: [[], []], sends: {}, holding: null});
 async function again() {
   G.seed += SEED_NEXT;
+  newGameLog();
   await api('/api/play/new', {});
   G.game = null; drawn = null; resetTurn(); forgetRecord(); G.view = null; clearInterval(poll);
   render(); searchBring().then(render);
 }
 async function toTeams() {
+  newGameLog();                                 // a game's log ends with it: the next starts at its team screen
   await api('/api/play/new', {});
   G.game = null; drawn = null; forgetRecord(); clearInterval(poll); render(); searchBring().then(render);
 }
@@ -1469,13 +1502,23 @@ function finishRate() {
 
 // ---- events ----
 const act = {
-  theme() { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = t; try { localStorage.setItem('newPageTheme', t); } catch (e) { /* no storage */ } render(); },
+  look({v}) {
+    const el = document.documentElement; el.dataset.look = v; el.dataset.theme = v === 'dusk' ? 'dark' : 'light';
+    try { localStorage.setItem('newPageLook', v); } catch (e) { /* no storage */ }
+    render();
+  },
+  sheet({v}) {
+    if (G.game || G.busy) return;                // the switch is only on the team screen
+    if (v === 'closed') { if (!D.closed_page) location.href = '/closed-sheet'; return; }
+    try { localStorage.setItem('newPageReal', v === 'open' ? '1' : '0'); } catch (e) { /* no storage */ }
+    if (D.closed_page) { location.href = '/'; return; }
+    G.real = v === 'open'; G.error = ''; render(); searchBring().then(render);
+  },
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
   leadsearch: () => leadSearch(),
   leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; paintLead(); } },
   start: begin, again, teams: toTeams, lock, hint, begin: begin2,
   closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value), closedpopclose() { pop = null; paintPop(); },
-  opp({v}) { G.real = v === '1'; try { localStorage.setItem('newPageReal', v); } catch (e) { /* no storage */ } render(); },
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i); render(); },
   reccomer: d => recAct('reccomer', d), recmega: d => recAct('recmega', d), recstage: d => recAct('recstage', d), rectab: d => recAct('rectab', d), recconfirm: d => recAct('recconfirm', d), leadback: () => leadBack(), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: reopen, redono() { G.redo = null; render(); }, endgame() { G.ending = true; G.error = ''; render(); }, endno() { G.ending = false; render(); },
   endwith: ({w}) => finish({winner: w === '' ? null : +w}), resume: () => finish({resume: true}), recswap: d => recAct('recswap', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
@@ -1542,6 +1585,10 @@ addEventListener('keydown', e => {
   else if (k === 'f') { const s = current(); if (s != null) { G.tab[s] = 'fight'; G.step = null; render(); } }
   else if (k === 's') { const s = current(); if (s != null) { G.tab[s] = 'switch'; G.step = null; render(); } }
   else if (k === 'm') { const s = current(); if (s != null && canMega(s)) { G.mega[s] = !G.mega[s]; render(); } }
+});
+document.addEventListener('change', e => {            // Load a saved team… (040)
+  const menu = e.target.closest('select[data-saved]');
+  if (menu) loadTeam(+menu.dataset.saved, menu.value);
 });
 document.addEventListener('change', e => {            // an HP bar let go
   const el = e.target.closest('input.hpr'), step = el && openCard();

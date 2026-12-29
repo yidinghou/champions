@@ -1,0 +1,72 @@
+"""The page's setup (spec 040): saved teams loaded as either six, and the key and click log."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from champions.explore import api, play
+from champions.explore.server import Server
+from tests.test_play import fresh
+
+
+class SavedTeams(unittest.TestCase):
+    def test_dd_is_first_and_every_folder_is_listed(self):
+        saved = play.saved_teams()
+        self.assertEqual(saved[0], {"path": "teams/dd.json", "name": "DD"})
+        paths = [t["path"] for t in saved]
+        self.assertTrue(any(p.startswith("teams/regmd/") for p in paths))
+        self.assertTrue(any(p.startswith("teams/meta/") for p in paths))
+
+    def test_the_page_data_carries_the_menu(self):
+        self.assertEqual(fresh().page_data()["saved"], play.saved_teams())
+
+    def test_loading_a_team_sets_that_side_and_ends_the_game(self):
+        session = fresh()
+        session.game = object.__new__(play.Game)        # stands in for an open game
+        session.game.entry = None
+        out = session.post("/api/play/team", {"side": 0, "path": "teams/dd.json"})
+        self.assertIsNone(session.game)
+        self.assertEqual(out["team"]["name"], "DD")
+        self.assertEqual([s["species"] for s in out["team"]["sets"]][:2], ["blaziken", "latios"])
+        out = session.post("/api/play/team", {"side": 1, "path": "teams/conner-pietrusinski.json"})
+        self.assertEqual(out["vs"]["sets"][0]["species"], "froslass")
+        self.assertEqual(out["team"]["name"], "DD")       # mine is kept
+
+    def test_a_path_outside_teams_or_a_bad_side_is_refused(self):
+        session = fresh()
+        for body in ({"side": 0, "path": "cases/play-tour.json"}, {"side": 0, "path": "teams/../cases/play-tour.json"},
+                     {"side": 0, "path": "teams/nowhere.json"}, {"side": 2, "path": "teams/dd.json"}, {"side": 0}):
+            with self.assertRaises(api.ApiError, msg=body):
+                session.load_team(body)
+
+
+class StandIns(unittest.TestCase):
+    def test_with_no_game_open_the_team_screen_shows_the_files_six_not_stand_ins(self):
+        session = fresh()
+        session.vs = {"name": "Opponent", "team": [dict(s, ability="noability") for s in session.vs_file["team"]]}
+        self.assertEqual(session.page_data()["vs"]["sets"], session.vs_file["team"])
+
+
+class KeyLog(unittest.TestCase):
+    def test_events_are_appended_one_a_line_and_unknown_fields_dropped(self):
+        app = Server(fresh())
+        with tempfile.TemporaryDirectory() as d:
+            app.add_keys({"log": "2026-12-29T13-14-06-ab12", "events": [
+                {"t": 1, "screen": "team", "sheet": "closed", "key": "Tab"},
+                {"t": 2, "act": "look", "label": "Dusk", "secret": "x"}]}, d)
+            app.add_keys({"log": "2026-12-29T13-14-06-ab12", "events": [{"t": 3, "typed": True}]}, d)
+            lines = [json.loads(x) for x in (Path(d) / "2026-12-29T13-14-06-ab12.jsonl").read_text().splitlines()]
+        self.assertEqual([x["t"] for x in lines], [1, 2, 3])
+        self.assertNotIn("secret", lines[1])
+        self.assertEqual(lines[0]["key"], "Tab")
+
+    def test_a_bad_log_id_or_events_are_refused(self):
+        app = Server(fresh())
+        with tempfile.TemporaryDirectory() as d:
+            for body in ({"log": "../x", "events": []}, {"log": "ok", "events": "no"}, {"log": "ok", "events": [1]}):
+                with self.assertRaises(api.ApiError, msg=body):
+                    app.add_keys(body, d)
+
+
+if __name__ == "__main__":
+    unittest.main()

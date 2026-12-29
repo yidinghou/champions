@@ -15,6 +15,16 @@
     --me: #9b8cf5; --foe: #f0698f; --good: #54c283; --warn: #e0b84a; --bad: #f0a05a; --red: #e5534b;
     --me-soft: rgba(155,140,245,.16); --foe-soft: rgba(240,105,143,.16);
 }
+:root[data-look="soft"] {      /* Soft paper (040): a warm cream page */
+    --bg: #f1ece1; --panel: #fbf8f1; --ink: #2b2925; --muted: #77726a; --line: #e0d9ca; --track: #e9e2d3;
+    --me: #4a62b0; --foe: #b8455f; --good: #3d8a55; --warn: #b8871c; --bad: #c0612a; --red: #c0403a;
+    --me-soft: rgba(74,98,176,.10); --foe-soft: rgba(184,69,95,.10);
+}
+:root[data-look="dusk"] {      /* Dusk (040), the default: a warm dark page, my side blue and theirs pink */
+    --bg: #262523; --panel: #2f2e2b; --ink: #eceae4; --muted: #a29f97; --line: #43413c; --track: #3b3935;
+    --me: #8ea6e6; --foe: #ee8aa0; --good: #6cc48f; --warn: #e3bd55; --bad: #eea063; --red: #e86a62;
+    --me-soft: rgba(142,166,230,.15); --foe-soft: rgba(238,138,160,.15);
+}
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink);
        font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }

@@ -3,7 +3,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Play against MCTS</title>
 <link rel="icon" href="data:,">
-<script>try { document.documentElement.dataset.theme = localStorage.getItem("newPageTheme") || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
+<script>(function () { var look = "dusk"; try { look = localStorage.getItem("newPageLook") || "dusk"; } catch (e) { /* no storage */ }
+  if (["classic", "soft", "dusk"].indexOf(look) < 0) look = "dusk";
+  document.documentElement.dataset.look = look; document.documentElement.dataset.theme = look === "dusk" ? "dark" : "light"; })();</script>
 <link rel="stylesheet" href="/static/styles.css">
 <link rel="stylesheet" href="/static/play.css">
 <link rel="stylesheet" href="/static/new.css">
