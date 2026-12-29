@@ -43,7 +43,7 @@ class Server:
             for one in team["sets"]:
                 self.sprites.add(one.get("species", ""))
         self._sprites_of(data.get("game"))
-        data.update({"sprites": dict(self.sprites.cache), "typeicons": self.type_icons, "stats": labels.STAT_SHORT,
+        data.update({"sprites": dict(self.sprites.cache), "typeicons": self.type_icons, "iconv": board.icons_version(), "stats": labels.STAT_SHORT,
                      "max_turns": api.game.MAX_TURNS})
         return data
 
@@ -229,8 +229,8 @@ def make_handler(app):
                     self.send_response(302)
                     self.send_header("Location", "/")
                     self.end_headers()
-                elif path in ("/", "/closed-sheet"):
-                    self._send(200, app.page(closed_sheet=path == "/closed-sheet").encode(), "text/html; charset=utf-8")
+                elif path in ("/", "/closed-sheet", "/open"):      # the closed sheet is the default (040); /open: Open sheet, vs Engine
+                    self._send(200, app.page(closed_sheet=path != "/open").encode(), "text/html; charset=utf-8")
                 elif path == "/api/play":
                     self._json(200, app.play_data())
                 elif path == "/api/feedback":
@@ -239,9 +239,9 @@ def make_handler(app):
                     name = path[len("/static/"):]
                     self._send(200, (STATIC / name).read_bytes(), FILES[name] + "; charset=utf-8")
                 elif (item := ITEM_ICON.match(path)) and (board.ITEM_ICONS / f"{item.group(1)}.png").is_file():
-                    self._send(200, (board.ITEM_ICONS / f"{item.group(1)}.png").read_bytes(), "image/png", "max-age=86400")
+                    self._send(200, (board.ITEM_ICONS / f"{item.group(1)}.png").read_bytes(), "image/png", "no-cache")
                 elif icon and (board.ICONS / f"{icon.group(1)}.png").is_file():
-                    self._send(200, (board.ICONS / f"{icon.group(1)}.png").read_bytes(), "image/png", "max-age=86400")
+                    self._send(200, (board.ICONS / f"{icon.group(1)}.png").read_bytes(), "image/png", "no-cache")
                 else:
                     self._error(404, "not found")
             except Exception as e:                      # never drop the connection (constitution 7)

@@ -205,6 +205,103 @@ body.wv main, body.wv #view { padding: 0; margin: 0; max-width: none; }
 /* a word locked with Tab or a click: a chip in the box; words passed over stay as typed */
 .w #choose .prompt .typed .lk { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 4px; background: rgba(228,180,90,.16); border: 1px solid rgba(228,180,90,.55); color: #f0d48a; }
 .w #choose .prompt .typed .lk.sp { background: none; border-color: transparent; color: inherit; padding: 0; margin-right: .6em; }
+
+/* team screen (owner, 2026-12-29): narrower cards, a roomier picker with no scrollbar, icons in proportion */
+body .prev { grid-template-columns: minmax(0, 430px) minmax(0, 1fr) minmax(0, 430px); }
+body .pmid .cmatches { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: 46vh; scrollbar-width: none; }
+body .pmid .cmatches::-webkit-scrollbar { display: none; }
+body .cmatch .tyd { width: 20px; height: 20px; } body .cmatch .tyd img { width: 13px; height: 13px; image-rendering: auto; }
+body .cmatch > img { image-rendering: auto; }
+/* the Pokémon sprites are 128 px renders, not pixel art: smooth when drawn small (item icons, real pixel art, stay crisp) */
+img[src^="data:image/png"] { image-rendering: auto !important; }
+/* the team cards' picture (owner, 2026-12-29): a bigger sprite, the item on one line under it, never broken mid-word */
+body .prev .pvt { grid-template-columns: 96px minmax(0, 1fr); }
+body .prev .pvt .tl-pic { justify-content: center; gap: 2px; padding: 4px 3px; }
+body .prev .pvt .tl-pic > img { width: 64px; height: 64px; margin: -4px 0 -2px; }
+body .prev .pvt .tl-pic .tl-item { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; white-space: nowrap; overflow: hidden;
+  font-size: 10px; line-height: 16px; overflow-wrap: normal; word-break: keep-all; }
+body .prev .pvt .tl-pic .tl-item img { width: 16px; height: 16px; flex: none; margin: 0; }
+body .prev .pvt .tl-pic .tl-item { text-overflow: ellipsis; }
+body .prev .pvt .citems .citem { display: flex; align-items: center; gap: 2px; white-space: nowrap; overflow: hidden; font-size: 10px; }
+body .prev .pvt .citems .citem span { overflow: hidden; text-overflow: ellipsis; }
+/* their cards list likely items with shares: a wider picture column so the names read */
+body .prev .pvt.copp-t { grid-template-columns: 132px minmax(0, 1fr); }
+body .prev .pvt.copp-t .tl-pic > img { width: 60px; height: 60px; }
+body .prev .pvt .citems .citem i { margin-left: auto; padding-left: 3px; font-style: normal; opacity: .6; font-size: 9px; }
+body .prev .pvt .citems .citem img { width: 14px; height: 14px; flex: none; }
+body .prev { grid-template-columns: minmax(0, 430px) minmax(0, 1fr) minmax(0, 480px); }
+body .prev .pvt .citems .citem i { opacity: .8; }
+/* the picker's matches as square tiles, as in the owner's recording: sprite, types in the corner, name and share */
+body .pmid .cmatches { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); grid-auto-rows: auto; gap: 8px; height: auto; max-height: 56vh; padding: 2px; }
+body .pmid .cmatch { position: relative; flex-direction: column; justify-content: flex-end; align-items: center; gap: 1px; aspect-ratio: 1 / 1; min-height: 0;
+  padding: 18px 6px 7px; background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1.5px solid transparent; border-radius: 10px; cursor: pointer; }
+body .pmid .cmatch:hover { border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
+body .pmid .cmatch.on { border-color: #e4b45a; background: rgba(228,180,90,.12); }
+body .pmid .cmatch > img { width: 58px; height: 58px; margin: auto 0 2px; }
+body .pmid .cmatch .tys { position: absolute; top: 6px; left: 6px; margin: 0; gap: 2px; }
+body .pmid .cmatch .tyd { width: 17px; height: 17px; border-radius: 4px; } body .pmid .cmatch .tyd img { width: 11px; height: 11px; }
+body .pmid .cmatch b { font-size: 12.5px; max-width: 100%; text-align: center; }
+body .pmid .cmatch i { min-width: 0; text-align: center; font-size: 11px; }
+body .pmid .cmatches { grid-auto-rows: 116px; }
+body .pmid .cmatch { aspect-ratio: auto; height: 116px; }
+body .pmid .cmatch b { line-height: 17px; flex: none; } body .pmid .cmatch i { line-height: 14px; flex: none; }
+body .pmid .cmatch > img { width: 54px; height: 54px; flex: none; }
+/* type badges on the team cards: square at the header's full height, the glyph inside with room around it */
+body .prev .pvt .tl-head { display: flex; align-items: center; }
+body .prev .pvt .tl-head .tys { display: inline-flex; gap: 3px; margin-left: auto; }
+body .prev .pvt .tl-head .tys .tyd { width: 20px; height: 20px; border-radius: 5px; }
+body .prev .pvt .tl-head .tys .tyd img { width: 14px; height: 14px; }
+body .prev .pvt .tm .ti { width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+body .prev .pvt .tm .ti img { width: 15px; height: 15px; }
+body .prev .pvt .tl-moves.c6 .tm .ti { width: 20px; height: 20px; } body .prev .pvt .tl-moves.c6 .tm .ti img { width: 13px; height: 13px; }
+/* the preview fits one screen with six a side (owner, 2026-12-29, at 110%): the columns take the window's height and
+   the six cards share it; the type stays its size, the padding and sprites give */
+body .prev { height: calc(100vh - 62px); box-sizing: border-box; }
+body .prev > .pcol, body .prev > .pmid { min-height: 0; overflow: hidden; }
+body .prev .psix { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+body .prev .psix > * { flex: 1 1 0; min-height: 0; }
+body .prev .pvt { grid-template-rows: auto auto 1fr; row-gap: 3px; padding-bottom: 4px; overflow: hidden; }
+body .prev .pvt .tl-head { padding: 1px 8px; }
+body .prev .pvt .tl-moves { grid-auto-rows: minmax(0, 1fr); align-content: stretch; gap: 3px; }
+body .prev .pvt .tm { min-height: 0; }
+body .prev .pvt .tl-pic { min-height: 0; overflow: hidden; padding: 2px; }
+body .prev .pvt .tl-pic > img { flex: 1 1 0; min-height: 0; max-height: 58px; width: auto; height: auto; max-width: 64px; object-fit: contain; margin: 0; }
+body .prev .pvt.copp-t .tl-pic > img { max-height: 44px; }
+body .prev .pvt .citems { gap: 0; } body .prev .pvt .citems .citem { line-height: 14px; }
+body .prev .pvt { row-gap: 2px; padding-bottom: 3px; }
+body .prev .pvt .tl-head { padding: 0 8px; min-height: 20px; }
+body .prev .pvt .tl-head .tys .tyd { width: 18px; height: 18px; } body .prev .pvt .tl-head .tys .tyd img { width: 13px; height: 13px; }
+body .prev .pvt .tm { padding-top: 1px; padding-bottom: 1px; }
+body .prev .pvt .tl-moves { gap: 2px 4px; }
+body .prev .pvt .tl-moves.c6 .tm { line-height: 17px; padding-top: 0; padding-bottom: 0; }
+body .prev .pvt .tl-moves.c6 .tm .ti { width: 17px; height: 17px; } body .prev .pvt .tl-moves.c6 .tm .ti img { width: 12px; height: 12px; }
+body .prev .pvt .tl-moves.c6 { grid-auto-rows: 18px; }
+body .prev .pvt .tl-moves.c6 .tm { height: 18px; overflow: hidden; display: flex; align-items: center; }
+body .prev .pvt.copp-t .tl-pic { justify-content: flex-start; gap: 1px; }
+body .prev .pvt.copp-t .tl-pic > img { flex: none; width: 40px; height: 40px; max-height: none; }
+body .prev .pvt .citems .citem { line-height: 13px; }
+body .prev .pvt.copp-t .citems .citem:nth-child(n+3) { display: none; }      /* their two likeliest items fit beside the sprite */
+/* the page at 110% by default (owner, 2026-12-29: "the same when I have 100%"); heights tied to the window divide by it */
+:root { --pagezoom: 1.1; }
+body { zoom: var(--pagezoom); }
+body .prev { height: calc(100vh / var(--pagezoom) - 62px); }
+body .prev .pvt.copp-t .tl-head { padding-right: 26px; }      /* room for the ✕ that takes one out */
+body .prev .pvt .cx { top: 2px; right: 3px; width: 18px; height: 18px; font-size: 10px; }
+.w-log { max-height: calc(100vh / var(--pagezoom) - 60px); }
+body .pmid .cmatches { max-height: calc(56vh / var(--pagezoom)); }
+/* their column wider for long move names; my buttons with less room around the text */
+body .prev { grid-template-columns: minmax(0, 420px) minmax(0, 1fr) minmax(0, 560px); }
+body .prev .pvt .tm { padding-left: 3px; padding-right: 4px; gap: 4px; }
+body .prev .pvt .tl-moves { gap: 2px 3px; }
+body .w-entry { min-height: 290px; }      /* at the page's 110% this is the old 330 on screen, inside the window */
+/* the middle column fits too: narrower type filters (two rows), the tiles take what height is left */
+body .pmid .cty { width: 74px; padding: 4px 6px; font-size: 12.5px; }
+body .pmid .ctys { gap: 4px; }
+body .pmid .cmatches { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); grid-auto-rows: 104px; max-height: calc(100vh / var(--pagezoom) - 440px); }
+body .pmid .cmatch { height: 104px; padding-top: 16px; } body .pmid .cmatch > img { width: 48px; height: 48px; }
+body .pmid .ctys { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+body .pmid .cty { width: auto; min-width: 0; padding: 4px 5px; gap: 3px; font-size: 12px; }
+body .pmid .cty img { width: 14px; height: 14px; }
 /* the end of the turn, made apparent: a gold band over the entry, and its part of the turn log outlined */
 .w #choose .endband { display: flex; align-items: center; gap: 14px; margin: -2px 0 12px; padding: 10px 14px; border-radius: 10px;
   border: 1.5px solid var(--gold, #d9b45a); background: color-mix(in srgb, var(--gold, #d9b45a) 16%, transparent); }

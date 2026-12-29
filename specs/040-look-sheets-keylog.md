@@ -84,6 +84,28 @@ their screenshots (1.13.49 and 1.14.06) in this merge too, for every game, with 
       caused, an HP above its max. Words this engine can't play yet (`confused`, `failed`, `illusion`, `trace`) say
       so and aren't guessed.
     - Each logged line goes into the key log with what it was typed as and read as (training lines).
+  - **Type icons:** the games' current type symbols (terastal.net/type-symbols), the white glyph cut out at 128 px
+    and drawn on each type's colour. ![type icons](img/040-type-icons.png)
+  - **Team screen (owner's ratings):** the side cards are 430 px at most, the middle takes the rest. The picker shows
+    three columns and as many rows as fit, with no scrollbar showing. Clicking a match or a type works in the middle
+    column, and a double-click adds once. Type icons sit in proportion, and the sprites (128 px renders) are drawn
+    smooth, not pixelated. Basculegion-M and both Indeedee are Pikalytics' renders like the rest, saved by hand (Pikalytics
+    now refuses scripted downloads).
+    ![team screen](img/040-team-screen.png)
+    The picker's matches are square tiles, as in the owner's recording: the sprite, its types in the corner, the name
+    and share under it; the lit one gold. ![picker tiles](img/040-picker-tiles.png)
+    Twelve at most: before any filter, the twelve most used; with a name or a type, nothing until twelve or fewer fit
+    ("41 fit · type more, or pick a type…"). Enter and ↑↓ go by what's shown.
+    The cards' picture: a 64 px sprite with the item on one line under it, never broken mid-word; their cards get a
+    wider picture column for the likely items and shares. Icons are served `no-cache`, so a replaced icon shows at
+    once instead of the browser's day-old copy. ![team cards](img/040-team-cards.png)
+    The page is drawn at 110% by default (`--pagezoom`), the size the owner had set by hand; at a browser's 100% the
+    preview fits one screen with six a side: the columns take the window's height and the
+    cards share it (padding and sprites give, not the type); their column is the widest, so long moves read whole,
+    and their cards show their two likeliest items; the type filters sit in two rows of nine.
+    ![fits one screen](img/040-team-fit.png) The closed
+    sheet is the default: `/` serves it, and Open sheet / vs Engine live at `/open`.
+    A closed sheet starts only with all six of theirs named: Start stays greyed with "Name all six of theirs first".
   - **Tab locks a word, Space keeps it open:** Tab (or a tile click) takes the top pick and turns the word into a chip
     in the box, as the name it meant (`la⇥` → [Latios]); words typed before it stay as typed. Space only separates
     words, which are still read with the whole line. ⌫ on an empty box opens the last chip again as it was typed;
@@ -113,7 +135,7 @@ their screenshots (1.13.49 and 1.14.06) in this merge too, for every game, with 
     "who moved?" for its move. `bl me rs …` still logs both in one line.
   - **The turn log says what wasn't said:** under each line, "⚙ expected, not said: hit Kingambit · no crit · no
     flinch · Sneasler's damage: the usual roll", so a result the engine filled in is never mistaken for one I typed.
-  - **The keystroke tracker:** under the box, "⌨ this line 14 keys · 1 Tab · 2 ⌫ · this turn 52 keys over 4 lines
+  - **The keystroke tracker:** shown only while Entry notes is on (the counts are in the key log either way), under the box, "⌨ this line 14 keys · 1 Tab · 2 ⌫ · this turn 52 keys over 4 lines
     (13 a line)". Each logged line's counts go into the key log; `scripts/clicks.py` totals keys a line.
   - **Entry notes, apart from the page's 👍👎:** "✎ Entry notes" in the logger turns on a box: what should this line
     (or the last one logged) do? ⌘↵ saves it to `runs/feedback/entry.jsonl` and `entry.md` with the line, what it was

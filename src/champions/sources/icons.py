@@ -20,7 +20,10 @@ OUT = common.SOURCES / "icons"
 DELAY = 0.5
 DATA = Path(__file__).resolve().parent.parent / "data" / "champions.json"
 # forms Pikalytics spells its own way
-ALIASES = {"indeedee-female": "indeedee_f", "toxtricity-low-key": "toxtricity_lowkey",
+# Pikalytics now refuses scripted downloads (403). These forms were saved from it by hand, under its own spellings
+# (basculegion = the male, indeedee = the male, indeedee_f): see index.json
+BY_HAND = {"basculegion-male": "basculegion", "indeedee-female": "indeedee_f", "indeedee-male": "indeedee"}
+ALIASES = {"indeedee-female": "indeedee_f", "basculegion-male": "basculegion", "indeedee-male": "indeedee", "toxtricity-low-key": "toxtricity_lowkey",
            "maushold-family-of-three": "maushold_three"}
 
 

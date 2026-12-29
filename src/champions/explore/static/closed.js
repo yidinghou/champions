@@ -173,6 +173,13 @@ function matches(six, list, types = pick.types) {
   const taken = inSlots(six), q = fold(pick.q.trim());
   return list.filter(s => !taken.has(s.id) && !taken.has(fold(s.name)) && fits(s, q, types));
 }
+// what the middle shows (owner, 2026-12-29): twelve at most. Before any filter, the twelve most used; with a name or a
+// type, nothing until twelve or fewer fit, so the tiles never crowd. Enter and ↑↓ go by what's shown.
+export const SHOW_MAX = 12;
+function shown(six, list) {
+  const all = matches(six, list), filtered = !!(pick.q.trim() || pick.types.length);
+  return {all, show: !filtered ? all.slice(0, SHOW_MAX) : all.length <= SHOW_MAX ? all : []};
+}
 const share = u => (u >= 10 ? `${Math.round(u)}%` : u >= 1 ? `${Math.round(u)}%` : u > 0 ? '<1%' : '');
 function typeRow(six, list) {
   return TYPES.map(t => {
@@ -182,9 +189,10 @@ function typeRow(six, list) {
   }).join('');
 }
 function matchRow(six, list) {
-  const all = matches(six, list);
+  const {all, show} = shown(six, list);
   if (!all.length) return '<p class="tag cnone">No species fits.</p>';
-  return all.map((s, k) => `<button class="cmatch ${k === pick.at ? 'on' : ''}" data-closed-match="${esc(s.id)}" tabindex="-1">${sprite(s.id)}<b>${esc(s.name)}</b>
+  if (!show.length) return `<p class="tag cnone">${all.length} fit · type more, or pick a type, to bring it to ${SHOW_MAX} or fewer</p>`;
+  return show.map((s, k) => `<button class="cmatch ${k === pick.at ? 'on' : ''}" data-closed-match="${esc(s.id)}" tabindex="-1">${sprite(s.id)}<b>${esc(s.name)}</b>
     <span class="tys">${s.types.map(t => `<span class="tyd" style="background:${typeColor(t)}">${tyIcon(t)}</span>`).join('')}</span><i>${share(s.use)}</i></button>`).join('');
 }
 function foeTile(name, i) {
@@ -248,7 +256,7 @@ export function pickerInput(value) {
   return 'paint';
 }
 export function pickerKey(e, form, list) {
-  const all = matches(form.species, list);
+  const all = shown(form.species, list).show;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     if (!all.length) return null;
     pick.at = pick.at < 0 ? 0 : Math.max(0, Math.min(all.length - 1, pick.at + (e.key === 'ArrowDown' ? 1 : -1)));

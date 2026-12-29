@@ -206,6 +206,7 @@ function closedScreen() {                      // /closed-sheet (033): theirs fo
 }
 function closedPicked(what) {                  // after the picker changed something: redraw, and keep the search focused until the sixth is in
   if (!what) return false;
+  if (G.error && G.error.startsWith('Name all six') && !theirsShort()) G.error = '';
   if (what === 'paint') { Closed.paintPicker(G.closedForm, D.closed_page.species); return true; }
   render();
   const box = $('[data-closed-search]');
@@ -235,8 +236,8 @@ function fourBox(search) {                     // My four, as lead lead back bac
     const m = D.team.cards[four[k]];
     return `<span class="fslot4 ${m ? 'on' : ''}">${m ? sprite(m.species) : ''}<i>${label}</i></span>`;
   }).join('');
-  const ready = opt || (four.length === 4 && !D.team.problems.length && D.team.sets.length >= 4);
-  const why = G.busy || (opt ? 'Enter starts.' : four.length === 4 ? '1 and 2 lead · you choose who comes in when one faints · Enter starts.' : `Bring ${4 - four.length} more: click my Pokémon, or press 1 to 6, in order.`);
+  const ready = !theirsShort() && (opt || (four.length === 4 && !D.team.problems.length && D.team.sets.length >= 4));
+  const why = G.busy || (theirsShort() ? `Name all six of theirs first (${6 - theirsShort()}/6).` : opt ? 'Enter starts.' : four.length === 4 ? '1 and 2 lead · you choose who comes in when one faints · Enter starts.' : `Bring ${4 - four.length} more: click my Pokémon, or press 1 to 6, in order.`);
   return `<div class="pfour"><b class="me">My four${opt ? ' · optional' : ''}</b>${search ? `<span id="leadbox">${leadBox()}</span>` : ''}</div>
     <div class="pstart"><button class="btn" data-act="start" ${ready && !G.busy ? '' : 'disabled'}>Start ▸${esc(waiting())}</button><span class="four">${slots}</span></div>
     <p class="tag">${esc(why)}</p><p class="err">${esc(G.error)}</p>`;
@@ -262,7 +263,10 @@ function teamScreen() {
     <p class="tag">${esc(G.note || '')}</p><div class="pgrow"></div>${fourBox(false)}`;
   return prevScreen(mid, theirs, D.vs.cards.length);
 }
+// a closed sheet starts only with all six of theirs named (owner, 2026-12-29: starting with five was a bug)
+const theirsShort = () => (D.closed_page ? 6 - Closed.filled(G.closedForm) : 0);
 async function begin() {
+  if (theirsShort()) { G.error = `Name all six of theirs first (${6 - theirsShort()}/6).`; render(); return; }
   G.error = '';
   const tick = setInterval(() => { if (!G.game) render(); }, 1000);
   G.busy = 'Starting…'; render();
@@ -1325,7 +1329,9 @@ document.addEventListener('keydown', e => {
   if (closedPicked(Closed.pickerKey(e, G.closedForm, D.closed_page.species))) { e.preventDefault(); e.stopPropagation(); }
 });
 document.addEventListener('click', e => {
-  if (G.game || !D.closed_page || !e.target.closest('.copp')) return;
+  // the picker sits in the middle column now (040), their six on the right: answer either
+  if (G.game || !D.closed_page || !e.target.closest('.copp, [data-closed-match], [data-closed-type], [data-closed-clear], [data-closed-remove], [data-closed-slot]')) return;
+  if (e.detail > 1 && e.target.closest('[data-closed-match]')) return;      // a double-click adds once, not the next one too
   closedPicked(Closed.pickerClick(e.target, G.closedForm, D.closed_page.species));
 });
 document.addEventListener('change', e => {
@@ -1579,7 +1585,8 @@ function entryPanel(step) {
   // the keystroke tracker: this line so far, and the turn's logged lines
   const b = G.box, lines = r.lines || [], sum = k => lines.reduce((n, l) => n + (l[k] || 0), 0);
   const per = lines.length ? Math.round(sum('keys') / lines.length) : 0;
-  const tracker = `<p class="keytrack" data-rate="keystroke tracker">⌨ this line <b>${b.keys || 0}</b> keys${b.tabs ? ` · ${b.tabs} Tab` : ''}${b.dels ? ` · ${b.dels} ⌫` : ''}${b.clicks ? ` · ${b.clicks} click${b.clicks > 1 ? 's' : ''}` : ''}${
+  // the counts are kept in the key log and each entry note; on screen only while entry notes are on
+  const tracker = !G.notesOn ? '' : `<p class="keytrack" data-rate="keystroke tracker">⌨ this line <b>${b.keys || 0}</b> keys${b.tabs ? ` · ${b.tabs} Tab` : ''}${b.dels ? ` · ${b.dels} ⌫` : ''}${b.clicks ? ` · ${b.clicks} click${b.clicks > 1 ? 's' : ''}` : ''}${
     lines.length ? ` · this turn <b>${sum('keys')}</b> keys over ${lines.length} line${lines.length > 1 ? 's' : ''} (${per} a line)` : ''}</p>`;
   // feedback mode: say what the turn entry should have done with this line (or the last one logged)
   // entry notes, apart from the page's 👍👎: what the reader should do with this line, or the last one logged
@@ -2123,9 +2130,9 @@ const act = {
   },
   sheet({v}) {
     if (G.game || G.busy) return;                // the switch is only on the team screen
-    if (v === 'closed') { if (!D.closed_page) location.href = '/closed-sheet'; return; }
+    if (v === 'closed') { if (!D.closed_page) location.href = '/'; return; }
     try { localStorage.setItem('newPageReal', v === 'open' ? '1' : '0'); } catch (e) { /* no storage */ }
-    if (D.closed_page) { location.href = '/'; return; }
+    if (D.closed_page) { location.href = '/open'; return; }
     G.real = v === 'open'; G.error = ''; render(); searchBring().then(render);
   },
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
