@@ -412,6 +412,10 @@ class Refusals(unittest.TestCase):
             body = conn.getresponse().read()
             self.assertIn(b"Play against MCTS", body)
             self.assertNotIn(b"__DATA__", body)
+            self.assertIn(b'"closed_page"', body)                 # the closed sheet is the default (040)
+            conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+            conn.request("GET", "/open")
+            self.assertNotIn(b'"closed_page"', conn.getresponse().read())       # Open sheet and vs Engine
             conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
             conn.request("GET", "/new")
             self.assertEqual(conn.getresponse().status, 404)

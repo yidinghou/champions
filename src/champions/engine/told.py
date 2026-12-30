@@ -84,7 +84,8 @@ def snapshot(battle):
         for i, m in enumerate(side.team):
             out[f"{s}:{i}"] = {"species": m.species, "slot": slots.get(i), "hp": m.hp, "max": m.max_hp, "status": m.status,
                                "boosts": {k: m.stages[k] for k in STATS}, "item": m.item,
-                               "confused": "confusion" in m.volatiles, "flinched": "flinch" in m.volatiles}
+                               "confused": "confusion" in m.volatiles, "flinched": "flinch" in m.volatiles,
+                               "protected": "protect" in m.volatiles}
     return out
 
 

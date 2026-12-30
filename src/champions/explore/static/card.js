@@ -268,3 +268,27 @@ export function cardKey(rec, card, e) {
   if (k === 'i' && m.was.item) return edit(rec, card, 'recitem', data) && 'draw';
   return null;
 }
+// 040: "Finished · log it, or add an extra": what the move did besides the HP, as tiles to type or click, all optional.
+// A miss or a failure, a crit, a status, a stat, a lost item: each one flips what the engine has happen.
+export function extrasHtml(rec, card) {
+  const tile = (act, data, on, text, sub) => `<button class="opt xtra ${on ? 'picked' : ''}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ')}><b>${esc(text)}</b>${sub ? `<span class="sub2">${esc(sub)}</span>` : ''}</button>`;
+  const out = [];
+  beforeDraws(card).forEach((d, i) => {
+    const m = targetOf(card, d);
+    if (d.kind === 'hits') { out.push(hitsRow(d, m, i)); return; }
+    const label = drawLabel(d) === 'Hit' && d.kind === 'chance' ? (d.value ? 'miss' : 'hit after all') : `${drawLabel(d)}: ${drawValue(d)}`;     // the tile says what a press does
+    out.push(tile('recflip', {key: d.key}, d.told, label, m ? m.name : ''));
+  });
+  for (const m of hurt(card)) { const d = critOf(card, m)[0]; if (d) out.push(tile('recflip', {key: d.key}, d.value, 'crit', m.name)); }
+  effects(card).forEach((e, i) => out.push(tile('receffect', {i}, isOn(rec, card, e), e.text, e.m.name)));
+  return out.join('');
+}
+// 040, the owner's rating of 2026-12-29: the damage step shows only what's typed; a miss, a KO, a crit and a flinch
+// are said as words. These find the die each one sets.
+export const hurtMons = card => hurt(card);
+export const hitDraw = (card, ref) => beforeDraws(card).find(d => d.kind === 'chance' && drawLabel(d) === 'Hit' && (targetOf(card, d) || {}).ref === ref);
+export const critDraw = (card, ref) => { const m = card.mons.find(x => x.ref === ref); return m ? critOf(card, m)[0] : null; };
+export const flinchAt = (card, ref) => effects(card).findIndex(e => e.m.ref === ref && /flinch/i.test(e.text));
+export function setDraw(rec, d, value) { d.value = value; d.told = true; rec.told[d.key] = value; }
+// the reader (040) sets what a line said: exact HP, a status, a stat stage
+export function fix(rec, card, ref, field, value) { set(rec, card, ref, field, value); }

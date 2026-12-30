@@ -1,4 +1,5 @@
-// The battle field: the actives and the bench, the wires of the step being played, and the text box under it.
+// The battle board (040): a row a side, its two actives as sprite, name, HP and boosts, then its back as minis ("Back · 2
+// unseen, could be"). Steps animate in place: HP drains, a sprite shakes, fades or drops in. No wires between slots.
 // draw(T, k, p, P, t, ends) sets styles and rewrites text only when it changes, so a 60 fps tick stays cheap.
 import {benchText, plateOn, plateTags} from './closed.js';
 import {SIDE, esc, sprite, spriteSrc, monChip, D, hpPercent} from './chips.js';
@@ -62,13 +63,13 @@ export class Field {
   constructor(box) {
     this.box = box;
     const slot = (s, n) => {
-      const plate = `<div class="plate"><div class="top"><span><b class="nm"></b><span class="st"></span><span class="bst"></span><span class="csh"></span></span><span class="hp"></span></div>
-        <div class="hpb"><i class="lag"></i><i class="fill"></i></div></div>`;
-      const spr = '<div class="spw"><img class="spr" alt=""><span class="pop"></span></div>';
-      return `<div class="fslot ${SIDE[s]}" data-s="${s}" data-n="${n}">${s ? plate + spr : spr + plate}</div>`;
+      const plate = `<div class="plate"><b class="nm"></b><div class="hpl"><div class="hpb"><i class="lag"></i><i class="fill"></i></div><span class="hp"></span></div>
+        <div class="tags"><span class="st"></span><span class="bst"></span><span class="csh"></span></div></div>`;
+      return `<div class="fslot ${SIDE[s]}" data-s="${s}" data-n="${n}"><div class="spw"><img class="spr" alt=""><span class="pop"></span></div>${plate}</div>`;
     };
-    box.innerHTML = `<div class="fd">${arenaLayers}<div class="bench foe"></div><div class="frow foe">${slot(1, 0)}${slot(1, 1)}</div>
-      <div class="frow me">${slot(0, 0)}${slot(0, 1)}</div><div class="bench me"></div><svg class="ov"></svg></div>`;
+    const row = s => `<div class="srow ${SIDE[s]}"><div class="slab">${s ? 'Their side' : 'My side'}</div>
+      <div class="frow ${SIDE[s]}">${slot(s, 0)}${slot(s, 1)}</div><div class="bench ${SIDE[s]}"></div></div>`;
+    box.innerHTML = `<div class="fd rows">${arenaLayers}${row(1)}${row(0)}<svg class="ov"></svg></div>`;
     this.slots = [...box.querySelectorAll('.fslot')].map(e => {
       e._q = Object.fromEntries(['spr', 'spw', 'nm', 'st', 'bst', 'csh', 'hp', 'fill', 'lag', 'pop', 'plate'].map(c => [c, e.querySelector('.' + c)]));
       return e;
@@ -77,6 +78,7 @@ export class Field {
   }
   slotOf([side, idx], P) { return this.slots.find(e => +e.dataset.s === side && P.slots[side][+e.dataset.n] === idx); }
   layout(A, P) {
+    if (this.box.querySelector('.fd.rows')) { this.box.querySelector('svg.ov').innerHTML = ''; return null; }   // the rows draw no wires
     const root = this.box.querySelector('.fd'), svg = root.querySelector('svg.ov');
     svg.innerHTML = '';
     const src = A && this.slotOf(A.src, P);
@@ -135,7 +137,10 @@ export class Field {
       const board = T.boards[k][s], here = Object.fromEntries(board.map((m, i) => [m.species, i]));
       board.forEach((m, i) => { if (P.slots[s].includes(i)) roster.seen[s].add(m.species); });
       const six = roster.sides[s].length ? roster.sides[s] : board.map(m => m.species);
-      const minis = six.map(species => {
+      const away = six.filter(species => here[species] == null || !P.slots[s].includes(here[species]));
+      const unseen = (s || D.pct) ? Math.max(0, 4 - roster.seen[s].size) : 0;
+      const head = `<div class="bhead">Back${unseen ? ` · ${unseen} unseen, could be` : ''}</div>`;
+      const minis = away.map(species => {
         const i = here[species], m = i == null ? null : P[s + ',' + i];
         const blank = (cls, title) => `<span class="bmini ${cls}" title="${title}${s && benchText(species) ? '\n' + esc(benchText(species)) : ''}">${sprite(species)}<span class="mb"></span></span>`;
         // theirs not seen yet: nothing says whether it was brought, until four others have shown
@@ -147,7 +152,7 @@ export class Field {
         return `<span class="bmini ${down ? 'down' : ''} ${on ? 'on' : ''}" title="${esc(m.m.name)}${down ? ', fainted' : ''}${sheet ? '\n' + esc(sheet) : ''}">${sprite(species)
           }<span class="mb"><i style="width:${f * 100}%;background:${hpColor(f)}"></i></span></span>`;
       }).join('');
-      setHtml(this.box.querySelector(`.bench.${SIDE[s]}`), minis);
+      setHtml(this.box.querySelector(`.bench.${SIDE[s]}`), `${head}<div class="bminis">${minis}</div>`);
     });
     if (this.key !== k) { this.key = k; this.wires = this.layout(arrowsOf(st), P); }
     if (this.wires) this.wires.set(P.draw);

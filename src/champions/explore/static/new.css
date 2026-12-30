@@ -160,7 +160,9 @@ table.mx td.played { outline: 2px solid var(--ink); outline-offset: -2px; }
 #top .restart ~ .fbnote, #top .ratetoggle ~ .fbnote { order: 9; }
 .step .chip.mon .nm { display: none; } .step .chip.mon { padding: 2px; }
 .step .after { padding-left: 4px; } .step .subs { padding-left: 20px; }
-#top .theme { margin-left: auto; } #top .theme + .restart { margin-left: 0; }
+#top .looks { margin-left: auto; }
+#top .looks ~ .restart, #top .looks ~ .ratetoggle { margin-left: 0; }
+.side-head select.saved { font: inherit; font-size: 12.5px; font-weight: 600; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); max-width: 260px; }
 .choosebox:empty { visibility: hidden; }
 /* the player controls sit above the log, smaller, in two rows: buttons and speed, then the scrubber */
 .logcol { min-width: 0; }
@@ -454,3 +456,177 @@ body.watch #choose .cmd.inorder .opt.side0, body.watch #choose .cmd.inorder .opt
 .citem img { width: 16px; height: 16px; flex: none; }
 .citem span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .citem i { font-style: normal; font-weight: 600; color: #555; }
+
+/* ---- 040: the turn screen. The board (a row a side), the logger under it, the turn log down the right; the Matrix
+   behind ⌃M in the board's place ---- */
+.anim, body.watch .anim { grid-template-columns: minmax(0, 1fr) minmax(340px, 30%); gap: 14px; align-items: stretch; }
+body.watch .anim > div:first-child { display: block; }
+.anim > div:first-child { min-width: 0; }
+.fd.rows, body.watch .fd.rows { height: auto; overflow: visible; display: flex; flex-direction: column; gap: 0; padding: 6px 14px; border-radius: 12px; }
+.fd.rows .srow { position: relative; z-index: 1; display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 0; }
+.fd.rows .srow + .srow { border-top: 1px solid var(--line); }
+.fd.rows .slab { font-weight: 800; font-size: 15px; } .fd.rows .srow.foe .slab { color: var(--foe); } .fd.rows .srow.me .slab { color: var(--me); }
+.fd.rows .frow { position: static; transform: none; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.fd.rows .fslot { width: auto; flex-direction: row; align-items: center; gap: 10px; min-width: 0; }
+.fd.rows .fslot .spw { width: 72px; height: 72px; flex: none; }
+.fd.rows .fslot .spw::before { display: none; }
+.fd.rows .fslot img.spr { width: 72px; height: 72px; }
+.fd.rows .fslot .plate { flex: 1; min-width: 0; background: none; border: 0; padding: 0; box-shadow: none; display: flex; flex-direction: column; gap: 4px; }
+.fd.rows .plate .nm { font-size: 18px; font-weight: 700; color: var(--sidec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fd.rows .plate .hpl { display: flex; align-items: center; gap: 10px; }
+.fd.rows .plate .hpb { flex: 1; height: 12px; border-radius: 6px; position: relative; overflow: hidden; background: var(--track); }
+.fd.rows .plate .hpb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+.fd.rows .plate .hpb .lag { background: color-mix(in srgb, var(--sidec) 35%, transparent); }
+.fd.rows .fslot.foe .plate .hpb .fill { background: var(--foe) !important; } .fd.rows .fslot.me .plate .hpb .fill { background: var(--me) !important; }
+.fd.rows .plate .hp { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fd.rows .plate .tags { display: flex; gap: 4px; flex-wrap: wrap; min-height: 18px; font-size: 12.5px; font-weight: 700; }
+.fd.rows .plate .tags span:empty { display: none; }
+.fd.rows .bench { position: static; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.fd.rows .bench .bhead { font-size: 10.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.fd.rows .bminis { display: flex; gap: 6px; }
+.fd.rows .bmini { width: 48px; padding: 2px; border: 1px dashed var(--line); border-radius: 6px; }
+.fd.rows .bmini img { width: 40px; height: 40px; }
+.fd.rows .bmini.off { display: none; }
+.fd.rows .fslot .pop { top: 6px; }
+.choosebox { margin-top: 12px; }
+.logcol { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.logcol::before { content: 'Turn log'; display: block; font-weight: 800; font-size: 16px; margin-bottom: 8px; }
+.stage { max-width: none; }
+/* the Matrix behind ⌃M: it takes the board's place; Esc puts the board back */
+#view .mxcard { display: none; }
+#view.mxon .mxcard { display: block; margin-top: 0; }
+#view.mxon .stagegrid { display: none; }
+#top .ask kbd, #top .ask .kb { font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+#top .ask.on { background: var(--ink); color: var(--panel); }
+
+/* ---- 040: team preview. My six | the middle (find, notes, my four, Start) | their six ---- */
+:root { --chip: var(--track); --chipink: var(--ink); --cardbg: color-mix(in srgb, var(--panel) 92%, var(--ink) 4%); }
+:root[data-look="dusk"] { --chip: #d8d4ca; --chipink: #1f1e1b; --cardbg: #34363a; }
+main:has(.prev) { max-width: none; }
+.prev { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.pcol, .pmid { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.phead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 32px; }
+.phead > b { font-size: 18px; } .phead > b.me { color: var(--me); } .phead > b.foe { color: var(--foe); }
+.phead select.saved { font: inherit; font-size: 13px; font-weight: 600; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); margin-left: auto; max-width: 240px; }
+.psix { display: flex; flex-direction: column; gap: 10px; }
+.pgrow { flex: 1; }
+.pmid .cnamebar { justify-content: space-between; }
+.pmid .cbar { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; }
+.cfind { display: flex; align-items: center; gap: 12px; padding: 6px 14px; border-radius: 10px; background: var(--track); }
+.cfind b { font-size: 15px; } .cfind input { flex: 1; font: 18px ui-monospace, SFMono-Regular, Menlo, monospace; border: 0; background: none; color: var(--ink); outline: none; padding: 4px 0; }
+.chelp { margin: 0; }
+.pmid .ctys { flex-wrap: wrap; gap: 5px; }
+.pmid .cmatches { grid-template-columns: repeat(2, minmax(0, 1fr)); height: auto; max-height: 220px; }
+.pfour { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.pfour > b { font-size: 17px; } .pfour > b.me { color: var(--me); }
+.pfour .lbar .btn { padding: 4px 12px; }
+.pstart { display: flex; align-items: center; gap: 22px; }
+.pstart .btn { font-size: 17px; padding: 10px 22px; }
+.pstart .four { display: flex; gap: 12px; }
+.fslot4 { width: 72px; display: flex; flex-direction: column; align-items: center; border-top: 2px solid var(--line); padding-top: 2px; }
+.fslot4 img { width: 44px; height: 44px; image-rendering: pixelated; } .fslot4.on { border-color: var(--me); }
+.fslot4 i { font-style: normal; font-size: 12px; font-weight: 700; color: var(--muted); }
+.pmid p.tag, .pmid p.err { margin: 0; } .pmid p.err:empty, .pmid p.tag:empty { display: none; }
+.cslot { border: 2px dashed var(--line); border-radius: 10px; min-height: 120px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 15px; cursor: pointer; }
+.cslot.next { border-color: var(--foe); color: var(--foe); font-weight: 700; }
+.prev .csix { display: flex; flex-direction: column; gap: 10px; }
+/* a card: a header in the side's colour, then the picture with its item | ability and nature, four moves two by two */
+.prev .pvt { color: var(--ink); background: var(--cardbg); border: 1px solid var(--line); border-radius: 10px; padding: 0 0 8px; gap: 6px;
+  display: grid; grid-template-columns: 132px minmax(0, 1fr); grid-template-areas: "head head" "pic sub" "pic moves"; column-gap: 10px; overflow: visible; }
+.prev .pvt .tl-head { grid-area: head; background: color-mix(in srgb, var(--me) 45%, var(--cardbg)); padding: 5px 10px; border-radius: 9px 9px 0 0; color: #fff; }
+.prev .pvt.foe .tl-head { background: color-mix(in srgb, var(--foe) 45%, var(--cardbg)); }
+.prev .pvt .tl-head b { font-size: 17px; }
+.prev .pvt .tl-body { display: contents; }
+.prev .pvt .tl-pic { grid-area: pic; margin-left: 8px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.prev .pvt .tl-sub { grid-area: sub; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding-right: 8px; font-size: 13px; }
+.prev .pvt .tl-sub .abil, .prev .pvt .tl-sub .nat { background: var(--chip); color: var(--chipink); text-align: center; border-radius: 4px; padding: 3px 6px; font-weight: 700; }
+.prev .pvt .tl-sub .ud { background: none; padding: 0 0 0 6px; font-size: 11.5px; color: var(--chipink); }
+.prev .pvt .tl-moves { grid-area: moves; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding-right: 8px; }
+.prev .pvt .tm { background: var(--chip); color: var(--chipink); border-radius: 4px; font-size: 14px; min-height: 30px; }
+.prev .pvt .ti { border-radius: 4px; }
+.prev .pvt .tl-pic > img { width: 72px; height: 72px; }
+.prev .pvt .tl-pic { justify-content: center; gap: 4px; padding: 6px 4px; }
+.prev .pvt .tl-pic .tl-item { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700; line-height: 1.2; white-space: normal; }
+.prev .pvt .tl-pic .tl-item img { width: 18px; height: 18px; }
+.prev .pvt .tl-sub .nat { text-transform: capitalize; white-space: nowrap; }
+.prev .pvt .tl-sub .ud { display: inline-flex; gap: 4px; text-transform: none; }
+.prev .pvt .tl-sub .ud b.up { color: #c2335a; } .prev .pvt .tl-sub .ud b.dn { color: #2a5fb8; }
+.pmid .cbar { align-items: stretch; } .pmid .cfind { width: 100%; box-sizing: border-box; }
+.pmid .cty { display: inline-flex; align-items: center; gap: 4px; width: 84px; padding: 5px 8px; border-radius: 6px; border: 0; background: var(--ty); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+.pmid .cty .ctyn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; }
+.pmid .cty.dim { opacity: .35; } .pmid .cty.on { box-shadow: 0 0 0 2px var(--ink); }
+.pmid .cty img { width: 16px; height: 16px; flex: none; }
+.prev .pvt .tl-item, .prev .pvt .citem { background: none; color: var(--ink); font-size: 12px; }
+.prev .pvt .bnum { top: -8px; left: -8px; z-index: 2; }
+.prev .pvt.bringing { box-shadow: 0 0 0 3px var(--me); } .prev .pvt.out { opacity: .55; }
+.prev .pvt .cx { z-index: 2; }
+@media (max-width: 1300px) { .prev { grid-template-columns: 1fr 1fr; } .pmid { grid-column: 1 / -1; order: -1; } }
+.prev .pvt .bnum.off { display: none; }
+
+/* ---- 040: the turn entry. The line as it reads ("Staraptor · Brave Bird → Farigiraf · hit 34/227") with a gold blank
+   for what's asked; under it the > prompt (left) and what can answer it (right) ---- */
+#choose .sentence { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; margin: 0 0 10px; font-size: 13px; }
+#choose .sentence .tn { color: var(--muted); font-weight: 700; font-size: 12px; }
+#choose .sentence .q { color: var(--muted); font-weight: 600; }
+#choose .sentence .mchip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border: 1px solid var(--line); border-radius: 8px; font-weight: 800; background: color-mix(in srgb, var(--ink) 4%, var(--panel)); }
+#choose .sentence .mchip img { width: 28px; height: 28px; object-fit: contain; }
+#choose .sentence .res { padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; font-weight: 700; font-size: 12px; }
+#choose .sentence .arr { color: var(--muted); }
+#choose .blank { padding: 4px 10px; border: 1.5px solid #c9a227; border-radius: 6px; background: color-mix(in srgb, #c9a227 30%, var(--panel)); color: color-mix(in srgb, #c9a227 55%, var(--ink)); font-style: italic; font-weight: 700; }
+#choose .rbody { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 1.25fr); gap: 16px; align-items: start; }
+#choose .promptcol .typebar { display: block; margin: 0; }
+#choose .typebar .prompt { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 10px; border-radius: 7px; background: color-mix(in srgb, var(--ink) 6%, var(--panel)); font: 700 16px ui-monospace, SFMono-Regular, Menlo, monospace; }
+#choose .typebar .prompt .gt { color: var(--muted); }
+body.watch #choose .typebar .typed { font-size: 16px; } body.watch #choose .typebar .typed i { height: 16px; }
+#choose .typebar .prompt .ph { font: 500 12.5px system-ui, sans-serif; color: var(--muted); }
+#choose .typebar .reads { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+#choose .typebar .reads b { color: var(--ink); } #choose .typebar .reads i { font-style: normal; opacity: .7; }
+#choose .typebar .reads .enter { font: inherit; }
+#choose .promptcol .logged { margin-top: 10px; color: var(--muted); }
+#choose .optcol .opthead { margin: 0 0 6px; font-weight: 800; font-size: 12.5px; }
+#choose .optcol .cmd.inorder { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-columns: auto; }
+#choose .opt.extra b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* ---- 040, the owner's ratings of 2026-12-29: team preview fits one screen; moves are raised buttons (on the closed
+   sheet a click confirms one, or says it's known) ---- */
+.prev { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1fr); gap: 10px; }
+.pcol, .pmid { padding: 8px 10px; gap: 5px; }
+.phead { min-height: 26px; } .phead > b { font-size: 16px; } .phead select.saved { font-size: 12px; padding: 2px 6px; }
+.psix, .prev .csix { gap: 5px; }
+.prev .pvt { grid-template-columns: 88px minmax(0, 1fr); padding-bottom: 5px; gap: 3px; column-gap: 8px; }
+.prev .pvt .tl-head { padding: 2px 8px; } .prev .pvt .tl-head b { font-size: 13.5px; }
+.prev .pvt .tl-pic { padding: 2px; margin-left: 5px; gap: 1px; }
+.prev .pvt .tl-pic > img { width: 50px; height: 50px; }
+.prev .pvt .tl-pic .tl-item, .prev .pvt .tl-item, .prev .pvt .citem { font-size: 10.5px; }
+.prev .pvt .tl-sub { gap: 4px; font-size: 11px; padding-right: 6px; }
+.prev .pvt .tl-sub .abil, .prev .pvt .tl-sub .nat { padding: 1px 5px; }
+.prev .pvt .tl-moves { gap: 4px; padding-right: 6px; }
+.prev .pvt .tm { min-height: 24px; font-size: 12.5px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--chipink) 22%, transparent);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--chipink) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, .45);
+  transition: transform .06s, box-shadow .06s; }
+.prev .pvt .tm:hover { filter: brightness(1.05); }
+.prev .pvt .tm:active { transform: translateY(2px); box-shadow: 0 0 0 color-mix(in srgb, var(--chipink) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.cslot { min-height: 84px; font-size: 13px; }
+.cfind { padding: 3px 10px; } .cfind input { font-size: 15px; }
+.pmid .cty { width: 76px; padding: 3px 6px; font-size: 12px; }
+.pmid .cmatches { max-height: 180px; }
+.pstart .btn { font-size: 15px; padding: 7px 18px; }
+.fslot4 img { width: 36px; height: 36px; }
+.prev .pvt .tl-head .tys .tyd, .prev .pvt .tl-head .tys img { height: 16px; } .prev .pvt .tl-head .tys img { width: 16px; }
+.prev .pvt .tl-moves.c6 .tm { min-height: 21px; font-size: 11.5px; }
+.prev .pvt .tl-moves.c6 .tm .ti { height: 16px; width: 16px; }
+.prev .pvt .tm i { font-size: 10px; }
+.prev .pvt .tl-sub .abil, .prev .pvt .tl-sub .nat { line-height: 1.3; }
+main:has(.prev) { padding-bottom: 8px; padding-top: 8px; }
+.prev .copp-t { min-height: 0; }
+.prev .copp-t .tl-pic { gap: 1px; padding: 2px; } .prev .copp-t .tl-pic > img { width: 44px; height: 44px; }
+.prev .copp-t .citems { gap: 0; } .prev .copp-t .citem { line-height: 1.25; font-size: 10px; }
+.prev .pvt.foe .tl-head { padding: 2px 8px; }
+.prev .pvt .tl-moves.c6 .tm { min-height: 0; height: 21px; padding-top: 0; padding-bottom: 0; }
+.prev .pvt .tl-moves.c6 { gap: 3px; }
+.pcol, .pmid { padding: 6px 10px; }
+main:has(.prev) { padding-top: 6px; padding-bottom: 4px; }
+.psix, .prev .csix { gap: 3px; } .phead { min-height: 22px; } .pcol, .pmid { gap: 4px; }
+main:has(.prev) { padding-top: 4px; padding-bottom: 0; }
+.prev .copp-t { grid-template-columns: 112px minmax(0, 1fr); } .fslot4 { width: 58px; } .pstart { gap: 14px; } .pstart .four { gap: 8px; }

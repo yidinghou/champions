@@ -46,6 +46,8 @@ updates its row here. The spec itself keeps the one sentence that says why.
 | Their six at /closed-sheet | Empty (a case may fill them in), with the picker's list sorted by share of tournament teams. | The owner, 2026-12-08: "we don't know the opponent's pokemon ahead of time". | [033](033-closed-sheet-picker.md) |
 | A closed sheet's lead search: their sets | Each one's likeliest set, the stand-in Start makes. | The owner, 2026-12-09, over drawing sets each iteration, which the preview search doesn't do. | [035](035-lead-search.md) |
 | A closed sheet's lead search: how long | 30 seconds, from "Best leads". | As the engine's own bring (017). | [035](035-lead-search.md) |
+| The page's Look | Dusk; the browser keeps the last one picked. | The owner played every logged game on Dusk and made it the default on the 2026-12-29 walk. | [040](040-look-sheets-keylog.md) |
+| The key and click log | On, to `runs/keys/`, one file per game. | What's never clicked is how later cuts are chosen. | [040](040-look-sheets-keylog.md) |
 
 ## Order
 
@@ -91,6 +93,7 @@ place, and 019 removes the explorer.
 | [036](036-commander.md) | Commander: Tatsugiri inside Dondozo, and Order Up | 032 |
 | [037](037-backlog-moves.md) | The M-D moves and abilities left: Emergency Exit to Super Fang | 034, 036 |
 | [038](038-entry-hazards.md) | Entry hazards: Toxic Debris, Toxic Spikes, Stealth Rock, Spikes and Mortal Spin | 037 |
+| [040](040-look-sheets-keylog.md) | Looks (Dusk default), the sheet switch, saved teams, the key log, the new team preview and turn screen | 033, 035 |
 
 ## Template
 

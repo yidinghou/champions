@@ -19,21 +19,30 @@ const brief = text => text
   .replace(/'s (Attack|Defense|Sp\. Atk|Sp\. Def|Speed|accuracy|evasiveness) (rose|fell)(?: sharply| drastically| severely)? by (\d+)(?: \(stage -?\d+\))?/g,
            (_, s, way, k) => ` ${STAT[s]} ${way === 'rose' ? '+' : '−'}${k}`)
   .replace(/ \(stage -?\d+\)/g, '');
+// 040, the owner's shapes: a Pokémon is a round pill, an action a square chip, a status or effect a hexagon tag
+export function fxClass(text) {
+  const t = String(text).toLowerCase();
+  return /burn/.test(t) ? 'st-brn' : /paraly/.test(t) ? 'st-par' : /poison|toxic/.test(t) ? 'st-psn' : /sleep|asleep/.test(t) ? 'st-slp'
+    : /froze|freeze/.test(t) ? 'st-frz' : /confus/.test(t) ? 'st-confused' : /flinch/.test(t) ? 'st-flinch' : /crit/.test(t) ? 'st-crit'
+    : /miss|immune|protect|fail|blocked/.test(t) ? 'st-miss' : /\b(atk|def|spa|spd|spe|acc|eva)\b|[+−-]\d/.test(t) ? 'st-stat'
+    : /faint|ko\b/.test(t) ? 'st-ko' : /berry|item|ate|restored|leftovers|heal/.test(t) ? 'st-item' : 'st-note';
+}
+const fxt = text => `<span class="fxt ${fxClass(text)}">${esc(text)}</span>`;
 function lineRow(T, st, n) {
   const S = T.boards[n], N = T.boards[n + 1];
-  const mon = ([s, i], bd = N) => { const m = bd[s][i]; return `${sprite(m.species)}<span class="${s ? 'foename' : 'myname'}">${esc(m.name)}</span>`; };
+  const mon = ([s, i], bd = N) => { const m = bd[s][i]; return `<span class="ent side${s}">${sprite(m.species)}<span class="${s ? 'foename' : 'myname'}">${esc(m.name)}</span></span>`; };
   const share = ([s, i], v) => pct(v / N[s][i].max);
-  const dots = list => (list.length ? `<span class="fx"> · ${list.map(esc).join(', ')}</span>` : '');
+  const dots = list => (list.length ? `<span class="fxs">${list.map(fxt).join('')}</span>` : '');
   let body, kind = st.k;
   if (st.k === 'move') {
     const hits = st.hits.filter(h => !(h.out === 'hit' && !h.dmg && !h.heal && h.mon[0] === st.user[0] && h.mon[1] === st.user[1]));
-    const tg = hits.map(h => `${mon(h.mon)}${h.dmg ? ` <b>−${share(h.mon, h.dmg)}</b>` : ''}${h.heal ? ` <b class="up">+${share(h.mon, h.heal)}</b>` : ''}${
-      h.out !== 'hit' ? ` <span class="fx">${esc(OUT[h.out] || h.out)}</span>` : ''}${h.crit ? ' <b>crit</b>' : ''}`).join(', ');
+    const tg = hits.map(h => `${mon(h.mon)}${h.dmg ? ` <b class="hpv">−${share(h.mon, h.dmg)}</b>` : ''}${h.heal ? ` <b class="hpv up">+${share(h.mon, h.heal)}</b>` : ''}${
+      h.out !== 'hit' ? fxt(OUT[h.out] || h.out) : ''}${h.crit ? fxt('crit') : ''}`).join(' ');
     const fx = [...st.self.map(e => `${e.dmg ? '−' + share(st.user, e.dmg) : '+' + share(st.user, e.heal)} ${e.why}`), ...st.notes.map(t => brief(named(t))),
                 ...(st.effects || []).map(e => brief(named(e.text)))];
     // a yellow M, as in the MCTS table, on the move of one that Mega Evolved this turn
     const evolved = T.steps.slice(0, n).some(x => x.mega && x.mon && x.mon[0] === st.user[0] && x.mon[1] === st.user[1]);
-    body = `${mon(st.user)} ${evolved ? '<sup class="mg">M</sup>' : ''}<span class="cmv" style="--ty:${typeColor(st.move.type)}">${esc(st.move.move)}</span>${tg ? ` → ${tg}` : ''}${dots(fx)}${
+    body = `${mon(st.user)} ${evolved ? '<sup class="mg">M</sup>' : ''}<span class="cmv act" style="--ty:${typeColor(st.move.type)}">${esc(st.move.move)}</span>${tg ? ` → ${tg}` : ''}${dots(fx)}${
       st.user[0] === 1 ? noteFor(N[1][st.user[1]].species, st.move.move) : hitNoteFor(st.move.move)}`;
   } else if (st.k === 'switch') {
     body = st.out != null && !st.replace ? `${who_(st.side)}: ${mon([st.side, st.out], S)} → <b>${mon([st.side, st.in])}</b>`
@@ -44,14 +53,14 @@ function lineRow(T, st, n) {
     body = `${st.mon ? mon(st.mon) + "'s " : ''}${esc(st.ability)}${dots([...st.boosts.map(([m, s, v]) => `${N[m[0]][m[1]].name} ${boostText(s, v)}`),
                                                                        ...st.blocked.map(m => `${N[m[0]][m[1]].name} blocked`)])}`;
   } else if (st.k === 'faint') {
-    body = `${mon(st.mon)} fainted`;
+    body = `${mon(st.mon)}${fxt('fainted')}`;
   } else if (st.k === 'cant') {
-    body = `${mon(st.mon)} couldn't move${dots([st.why])}`;
+    body = `${mon(st.mon)}${fxt("couldn't move")}${dots([st.why])}`;
   } else if (st.k === 'residual') {
-    body = `${mon(st.mon)} <span class="fx">${esc(st.why)}</span> <b class="${st.dmg ? '' : 'up'}">${st.dmg ? '−' + share(st.mon, st.dmg) : '+' + share(st.mon, st.heal)}</b>`;
+    body = `${mon(st.mon)}${fxt(st.why)} <b class="hpv ${st.dmg ? '' : 'up'}">${st.dmg ? '−' + share(st.mon, st.dmg) : '+' + share(st.mon, st.heal)}</b>`;
   } else {
     kind = st.mega ? 'mega' : 'note';
-    body = st.mega && st.mon ? `${mon(st.mon)} <span class="fx">Mega Evolved</span>` : `${st.mon ? mon(st.mon) + ' ' : ''}<span class="${st.mon ? 'fx' : ''}">${esc(named(st.text).replace(/^.*? \((?:[^)]*)\) /, st.mon ? '' : '$&'))}</span>`;
+    body = st.mega && st.mon ? `${mon(st.mon)}<span class="act mega">Mega Evolved</span>` : `${st.mon ? mon(st.mon) + ' ' : ''}<span class="${st.mon ? 'fx' : ''}">${esc(named(st.text).replace(/^.*? \((?:[^)]*)\) /, st.mon ? '' : '$&'))}</span>`;
   }
   return `<div class="step crow k-${kind} ${stepClass(st)}" data-n="${n}"><span class="num">${n + 1}</span><span class="ci">${GLYPH[kind]}</span><span class="cb">${body}</span></div>`;
 }

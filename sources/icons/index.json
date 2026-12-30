@@ -1205,8 +1205,8 @@
    "bytes": 7915
   },
   "indeedee-male": {
-   "source": "https://championslab.xyz/sprites/876.png",
-   "bytes": 102904
+   "source": "https://cdn.pikalytics.com/images/championssprites/indeedee.png (saved by hand)",
+   "bytes": 9735
   },
   "morpeko-full-belly": {
    "source": "https://championslab.xyz/sprites/877.png",
@@ -1229,8 +1229,8 @@
    "bytes": 3727
   },
   "basculegion-male": {
-   "source": "https://championslab.xyz/sprites/902.png",
-   "bytes": 106510
+   "source": "https://cdn.pikalytics.com/images/championssprites/basculegion.png (saved by hand)",
+   "bytes": 5125
   },
   "basculegion-female": {
    "source": "https://cdn.pikalytics.com/images/championssprites/basculegion_female.png",
@@ -1497,7 +1497,7 @@
    "bytes": 10553
   },
   "indeedee-female": {
-   "source": "https://cdn.pikalytics.com/images/championssprites/indeedee_f.png",
+   "source": "https://cdn.pikalytics.com/images/championssprites/indeedee_f.png (saved by hand)",
    "bytes": 10522
   },
   "maushold-family-of-three": {

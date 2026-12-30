@@ -73,3 +73,10 @@ and the site's robots.txt says `ai-train=no`, so only one page is fetched.
 - Full-roster runs (MunchStats ≈40 min at its requested 10 s delay).
 - Parse Pikalytics cores and MunchStats Top Teams.
 - MunchStats Singles and a staleness check that warns when `as_of` is older than a few days.
+
+## Type icons (`typeicons/*.png`)
+
+The games' current type symbols, from https://terastal.net/type-symbols (`/assets/type-symbols/<type>-type-symbol.png`,
+512 px badges), fetched 2026-12-29 at the owner's request. Only the white glyph is kept, cut out to a transparent
+128 px PNG; the page draws each type's colour behind it. The earlier sets (an SVG set from
+duiker101/pokemon-type-svg-icons, and before it the first PNGs) are in git history.

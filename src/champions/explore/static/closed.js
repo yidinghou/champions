@@ -173,24 +173,32 @@ function matches(six, list, types = pick.types) {
   const taken = inSlots(six), q = fold(pick.q.trim());
   return list.filter(s => !taken.has(s.id) && !taken.has(fold(s.name)) && fits(s, q, types));
 }
+// what the middle shows (owner, 2026-12-29): twelve at most. Before any filter, the twelve most used; with a name or a
+// type, nothing until twelve or fewer fit, so the tiles never crowd. Enter and ↑↓ go by what's shown.
+export const SHOW_MAX = 12;
+function shown(six, list) {
+  const all = matches(six, list), filtered = !!(pick.q.trim() || pick.types.length);
+  return {all, show: !filtered ? all.slice(0, SHOW_MAX) : all.length <= SHOW_MAX ? all : []};
+}
 const share = u => (u >= 10 ? `${Math.round(u)}%` : u >= 1 ? `${Math.round(u)}%` : u > 0 ? '<1%' : '');
 function typeRow(six, list) {
   return TYPES.map(t => {
     const on = pick.types.includes(t);
     const dim = !on && !matches(six, list, [...pick.types.slice(-1), t]).length;      // what picking it would leave
-    return `<button class="cty ${on ? 'on' : ''} ${dim ? 'dim' : ''}" style="--ty:${typeColor(t)}" data-closed-type="${t}" title="${t}" tabindex="-1">${tyIcon(t)}</button>`;
+    return `<button class="cty ${on ? 'on' : ''} ${dim ? 'dim' : ''}" style="--ty:${typeColor(t)}" data-closed-type="${t}" title="${t}" tabindex="-1">${tyIcon(t)}<span class="ctyn">${t}</span></button>`;
   }).join('');
 }
 function matchRow(six, list) {
-  const all = matches(six, list);
+  const {all, show} = shown(six, list);
   if (!all.length) return '<p class="tag cnone">No species fits.</p>';
-  return all.map((s, k) => `<button class="cmatch ${k === pick.at ? 'on' : ''}" data-closed-match="${esc(s.id)}" tabindex="-1">${sprite(s.id)}<b>${esc(s.name)}</b>
+  if (!show.length) return `<p class="tag cnone">${all.length} fit · type more, or pick a type, to bring it to ${SHOW_MAX} or fewer</p>`;
+  return show.map((s, k) => `<button class="cmatch ${k === pick.at ? 'on' : ''}" data-closed-match="${esc(s.id)}" tabindex="-1">${sprite(s.id)}<b>${esc(s.name)}</b>
     <span class="tys">${s.types.map(t => `<span class="tyd" style="background:${typeColor(t)}">${tyIcon(t)}</span>`).join('')}</span><i>${share(s.use)}</i></button>`).join('');
 }
 function foeTile(name, i) {
   if (!name) {
     const next = i === pick.next;
-    return `<div class="cslot ${next ? 'next' : ''}" data-closed-slot="${i}">Pokémon ${i + 1}${next ? ' · next' : ''}</div>`;
+    return `<div class="cslot ${next ? 'next' : ''}" data-closed-slot="${i}">${next ? '+ adding here · find one in the middle' : '+ empty · click to add here'}</div>`;
   }
   const p = previews[name], ok = p && p !== 'loading' && !p.error;
   const x = `<button class="cx" data-closed-remove="${i}" title="take it out" tabindex="-1">✕</button>`;
@@ -203,19 +211,26 @@ function foeTile(name, i) {
     <div class="tl-sub">${ab ? `<span class="abil">${esc(ab.name)} ${pc(ab.p)}</span>` : ''}${nat ? `<span class="nat">${esc(nat.name)} ${pc(nat.p)}</span>` : ''}</div>
     <div class="tl-body"><div class="tl-moves c6">${moves}</div><div class="tl-pic">${sprite(p.species)}<div class="citems">${items || '<span class="tag">no item</span>'}</div></div></div></div>`;
 }
-export function startColumn(form, list) {
+// the closed sheet's start screen in parts (040): their name, the picker (in the middle column), and their six
+export function nameBar(form) {
+  return `<div class="cnamebar"><label class="tag cnamerow">Name <input class="cname" data-closed-name value="${esc(form.name || '')}" placeholder="Opponent"></label>
+      <button class="btn ghost cclear" data-closed-clear title="Take out their name and all six, for the next opponent" ${form.name || form.species.some(Boolean) ? '' : 'disabled'}>Clear</button></div>`;
+}
+export function picker(form, list) {
   if (form.species[pick.next]) pick.next = nextEmpty(form.species);
   const n = pick.next >= 0 ? pick.next + 1 : null;
-  return `<div class="copp"><div class="side-head"><div class="side-title foe">Opponent · closed sheet</div>
-      <div class="cnamebar"><label class="tag cnamerow">Name <input class="cname" data-closed-name value="${esc(form.name || '')}" placeholder="Opponent"></label>
-      <button class="btn ghost cclear" data-closed-clear title="Take out their name and all six, for the next opponent" ${form.name || form.species.some(Boolean) ? '' : 'disabled'}>Clear</button></div></div>
-    <div class="cbar">
+  return `<div class="cbar"><label class="cfind"><b>Find</b>
       <input class="csearch" data-closed-search value="${esc(pick.q)}" autocomplete="off" spellcheck="false"
-        placeholder="${n ? `Search for Pokémon ${n}… · ↑↓ · Enter adds · Esc clears` : 'All six are in · ✕ takes one out'}" ${n ? '' : 'disabled'}>
+        placeholder="${n ? 'a name or a type' : 'All six are in · ✕ takes one out'}" ${n ? '' : 'disabled'}></label>
+      <p class="tag chelp">${n ? `Type a name, or click a type to keep it as a filter · ↑↓ · Enter adds Pokémon ${n} · Esc clears` : ''}</p>
       <div class="ctys">${typeRow(form.species, list)}</div>
       <div class="cmatches">${matchRow(form.species, list)}</div>
-    </div>
-    <div class="csix">${[0, 1, 2, 3, 4, 5].map(i => foeTile(form.species[i], i)).join('')}</div></div>`;
+    </div>`;
+}
+export const filled = form => form.species.filter(Boolean).length;
+export function sixTiles(form) {
+  if (form.species[pick.next]) pick.next = nextEmpty(form.species);
+  return `<div class="csix">${[0, 1, 2, 3, 4, 5].map(i => foeTile(form.species[i], i)).join('')}</div>`;
 }
 // redraw only the types and the matches, so the box keeps its focus while typing
 export function paintPicker(form, list) {
@@ -241,7 +256,7 @@ export function pickerInput(value) {
   return 'paint';
 }
 export function pickerKey(e, form, list) {
-  const all = matches(form.species, list);
+  const all = shown(form.species, list).show;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     if (!all.length) return null;
     pick.at = pick.at < 0 ? 0 : Math.max(0, Math.min(all.length - 1, pick.at + (e.key === 'ArrowDown' ? 1 : -1)));

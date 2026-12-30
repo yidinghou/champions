@@ -37,7 +37,8 @@ LISTED = 4                      # the engine's options the reveal shows
 SHOWN = 6                       # my rows the hint and the Matrix show, and its columns
 PLAYERS = ("Me", "Opp")         # what the page calls player 1 and player 2, whatever the team files say (019)
 ROOT_DIR = Path(__file__).resolve().parents[3]
-META = ROOT_DIR / "teams" / "meta"
+TEAMS = ROOT_DIR / "teams"
+META = TEAMS / "meta"
 PLAY_DIR = ROOT_DIR / ".tmp" / "play"
 BRING, MIN_TEAM, MAX_TEAM = 4, 4, 6
 
@@ -74,6 +75,30 @@ def check_team_file(data, where):
 
 def read_team(path):
     return check_team_file(_read_json(path), str(path))
+
+
+def saved_teams():
+    """The team files under teams/ for the page's Load a saved team… menu (040): DD first, then teams/, regmd, meta."""
+    out = []
+    for folder in (TEAMS, TEAMS / "regmd", META):
+        for path in sorted(folder.glob("*.json")):
+            try:
+                data = read_team(path)
+            except (PlayError, ValueError, OSError):
+                continue
+            out.append({"path": shown(path), "name": data.get("name") or path.stem})
+    out.sort(key=lambda t: t["path"] != "teams/dd.json")
+    return out
+
+
+def saved_team_path(given):
+    """A path from the menu, as a file under teams/; anything else is refused."""
+    if not isinstance(given, str) or not given.endswith(".json"):
+        raise api.ApiError("send the path of a team file under teams/")
+    path = (ROOT_DIR / given).resolve()
+    if not path.is_relative_to(TEAMS.resolve()) or not path.is_file():
+        raise api.ApiError(f"{given}: not a team file under teams/")
+    return path
 
 
 def team_names():
@@ -302,13 +327,15 @@ class Play(real.RealMixin, closed.ClosedMixin):
 
     def page_data(self):
         sets = self.team["team"]
+        vs = self.vs if self.game else self.vs_file     # no game open: the file's six, not a closed sheet's stand-ins (040)
         return {"team": {"path": shown(self.team_path), "name": self.team.get("name") or "Your team", "sets": sets,
                          "bring": prefill(self.team),
                          "problems": edit.team_problems(sets, sets) if sets else [], "cards": cards_for(sets, 0, sets)},
-                "vs": {"name": self.vs.get("name") or "MCTS", "sets": self.vs["team"],
-                       "bring": [] if self.searching else brought(self.vs), "hidden": self.searching,
-                       "cards": cards_for(self.vs["team"], 1)},
+                "vs": {"name": vs.get("name") or "MCTS", "sets": vs["team"],
+                       "bring": [] if self.searching else brought(vs), "hidden": self.searching,
+                       "cards": cards_for(vs["team"], 1)},
                 "players": list(PLAYERS),
+                "saved": saved_teams(),
                 "closed": self.closed.who if self.closed else None,
                 "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"], "blank": bool(self.case.get("blank"))} if self.case else None,
                 "think": {"floor": self.floor, "cap_mb": self.cap_mb, "iterations": self.iterations}}
@@ -451,6 +478,26 @@ class Play(real.RealMixin, closed.ClosedMixin):
     def new_game(self, request):
         self.drop()
         return {"game": None}
+
+    def load_team(self, request):
+        """Load a saved team as one side's six (040). Any open game, and any bring search, ends."""
+        side = request.get("side")
+        if side not in (0, 1):
+            raise api.ApiError("send side 0 (mine) or 1 (theirs)")
+        path = saved_team_path(request.get("path"))
+        try:
+            data = read_team(path)
+        except PlayError as e:
+            raise api.ApiError(str(e)) from None
+        self.drop()
+        if self._preview:
+            self._preview["search"].kill()
+            self._preview = None
+        if side == 0:
+            self.team_path, self.team = path, data
+        else:
+            self.vs_path, self.vs, self.vs_file = path, data, data
+        return self.start_data()
 
     def view(self, at):
         g = self.game
@@ -758,6 +805,8 @@ class Play(real.RealMixin, closed.ClosedMixin):
             if not isinstance(request.get("name"), str):
                 raise api.ApiError("send a species name")
             return closed.preview(request["name"])
+        if name == "team":                       # Load a saved team… (040)
+            return self.load_team(request)
         if name == "lead-search":                # the closed sheet's start screen: my best bring against their six (035)
             return self.lead_search(request)
         if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen"):

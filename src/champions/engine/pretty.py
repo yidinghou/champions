@@ -35,7 +35,7 @@ def side_style(ref):
     return "bold " + SIDE_COLORS[0 if side == "p1" else 1]
 STATUS_WORDS = {"brn": "burned", "psn": "poisoned", "tox": "badly poisoned", "par": "paralyzed",
                 "slp": "asleep", "frz": "frozen"}
-VOLATILE_WORDS = {"confusion": "confused", "taunt": "taunted", "encore": "encored", "disable": "disabled",
+VOLATILE_WORDS = {"confusion": "confused", "flinch": "flinching", "taunt": "taunted", "encore": "encored", "disable": "disabled",
                   "leechseed": "seeded", "trapped": "trapped", "yawn": "drowsy", "substitute": "behind a substitute", "followme": "the center of attention", "ragepowder": "the center of attention", "choicelock": "locked into a move",
                   "helpinghand": "helped", "throatchop": "unable to use sound moves", "healblock": "unable to heal",
                   "slowstart": "slow to start", "flashfire": "fired up", "bonded": "bonded",

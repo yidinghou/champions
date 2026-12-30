@@ -126,5 +126,11 @@ class Sprites:
         return dict(list(self.cache.items())[mark:])
 
 
+def icons_version():
+    """The newest icon file's time: /icon/ links carry it, so a replaced icon is fetched again, not taken from a
+    browser's old copy."""
+    return int(max((p.stat().st_mtime for p in ICONS.glob("*.png")), default=0))
+
+
 def type_icons():
-    return {p.stem: _data_uri(p, "image/svg+xml") for p in sorted(TYPEICONS.glob("*.svg"))}
+    return {p.stem: _data_uri(p, "image/png") for p in sorted(TYPEICONS.glob("*.png"))}
