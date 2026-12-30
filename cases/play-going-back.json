@@ -93,7 +93,7 @@
     "Me and op. Before logging anything else, type garch and Enter: it asks which side, My Garchomp or Opp Garchomp. Press Ctrl U to clear the box and type op: only their two are offered.",
     "A wrong send-in. Type me garch dragon claw incin ko, then op garch protect, then Enter. The turn log calls them My Garchomp and Opp Garchomp. Say Dragonite came in. Press Esc: it asks again, and Dragonite is unseen again. Say Sylveon.",
     "All the way back. On turn 2, keep pressing Esc: who came in, then turn 1 again, then each line you typed as you typed it, then the Trace answer, then the leads. Name them again to go on.",
-    "The file. Click ⤓ Game at the top: the browser downloads the game so far, and the game goes on."
+    "The file. Press Ctrl K, then click ⤓ Game: the browser downloads the game so far, and the game goes on."
   ],
   "walk": [
     {
@@ -403,7 +403,12 @@
       "type": "sylv"
     },
     {
-      "check": "⤓ Game is in the top bar",
+      "press": "k",
+      "ctrl": true,
+      "note": "Ctrl K opens the menu"
+    },
+    {
+      "check": "⤓ Game is in the menu",
       "see": {
         "top": "⤓ Game"
       }

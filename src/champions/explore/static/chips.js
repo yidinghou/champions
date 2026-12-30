@@ -26,7 +26,7 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 export const spriteSrc = sp => D.sprites[sp] || (NO_ICON.has(sp) ? BLANK : `/icon/${encodeURIComponent(sp)}.png${D.iconv ? `?v=${D.iconv}` : ''}`);
 export const sprite = sp => `<img src="${spriteSrc(sp)}" alt="" onerror="this.style.visibility='hidden'">`;      // a form with no icon file: an empty space, not a broken frame
 // the Mega form one can take, on a preview tile (042)
-export const megaMark = f => `<span class="tl-mega" title="${esc(f.name)}: ${esc(f.ability)} · ${esc(f.types.join('/'))}${f.p == null ? '' : ` · ${Math.round(f.p * 100)}%`}">${sprite(f.species)}<i>${esc(f.ability)}</i></span>`;
+const megaMark = f => `<span class="t-mega" title="${esc(f.name)}: ${esc(f.ability)} · ${esc(f.types.join('/'))}${f.p == null ? '' : ` · ${Math.round(f.p * 100)}%`}">${sprite(f.species)}</span>`;
 export const monChip = (name, sp, side, attr = '') => `<span class="chip mon ${SIDE[side]}" title="${esc(name)}" ${attr}>${sprite(sp)}<span class="nm">${esc(name)}</span></span>`;
 export const tyIcon = ty => (D.typeicons[ty] ? `<img src="${D.typeicons[ty]}" alt="">` : '');
 export const typeColor = ty => TYPE[ty] || '#888';
@@ -116,4 +116,17 @@ export function drawWires(root = document) {
     });
     row.querySelector('svg.wires').innerHTML = svg;
   });
+}
+
+// a Pokémon at team preview, each part in its own form: who it is (picture, name, types); its item in a box, the other likely
+// ones as icons beside their chance; ability and nature as labelled lines; its moves as bars, as long as each is likely
+export function monTile(m, {badge = '', cls = '', attr = ''} = {}) {
+  const num = p => `${p >= .995 ? 100 : p < .01 ? '<1' : Math.round(p * 100)}%`, pc = p => (p == null ? '' : `<i>${num(p)}</i>`);
+  const icon = x => `<img src="/itemicon/${encodeURIComponent(x.id)}.png" alt="" onerror="this.remove()">`, [first, ...others] = m.items;
+  return `<div class="t-mon ${cls}" ${attr}>${badge}
+    <div class="t-who"><div class="t-pic">${sprite(m.species)}</div><div class="t-nm"><b>${esc(m.name)}</b><span class="t-tys">${m.types.map(t => `<span style="background:${typeColor(t)}" title="${esc(t)}">${tyIcon(t)}</span>`).join('')}${(m.megas || []).map(megaMark).join('')}</span></div></div>
+    <div class="t-items">${first ? `<div class="t-item" title="${esc(first.name)}">${icon(first)}<b>${esc(first.name)}</b>${pc(first.p)}</div>` : '<div class="t-item">no item</div>'}${
+      others.length ? `<div class="t-or"><span>or</span>${others.map(x => `<span title="${esc(x.name)} ${num(x.p)}">${icon(x)}${pc(x.p)}</span>`).join('')}</div>` : ''}</div>
+    <div class="t-traits"><div><small>Ability</small>${m.ability}</div><div><small>Nature</small>${m.nature}</div></div>
+    <div class="t-mvs">${m.moves.map(v => `<div class="t-mv ${v.bad ? 'bad' : ''}" style="--ty:${typeColor(v.type)};--p:${v.p == null ? 0 : Math.round(v.p * 100)}%"><span>${tyIcon(v.type)}</span><b title="${esc(v.name)}">${esc(v.name)}</b>${pc(v.p)}</div>`).join('')}</div></div>`;
 }
