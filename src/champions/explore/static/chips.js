@@ -25,6 +25,8 @@ const NO_ICON = new Set(D.catalog.species.filter(s => !s.icon).map(s => s.id));
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 export const spriteSrc = sp => D.sprites[sp] || (NO_ICON.has(sp) ? BLANK : `/icon/${encodeURIComponent(sp)}.png${D.iconv ? `?v=${D.iconv}` : ''}`);
 export const sprite = sp => `<img src="${spriteSrc(sp)}" alt="" onerror="this.style.visibility='hidden'">`;      // a form with no icon file: an empty space, not a broken frame
+// the Mega form one can take, on a preview tile (042)
+export const megaMark = f => `<span class="tl-mega" title="${esc(f.name)}: ${esc(f.ability)} · ${esc(f.types.join('/'))}${f.p == null ? '' : ` · ${Math.round(f.p * 100)}%`}">${sprite(f.species)}<i>${esc(f.ability)}</i></span>`;
 export const monChip = (name, sp, side, attr = '') => `<span class="chip mon ${SIDE[side]}" title="${esc(name)}" ${attr}>${sprite(sp)}<span class="nm">${esc(name)}</span></span>`;
 export const tyIcon = ty => (D.typeicons[ty] ? `<img src="${D.typeicons[ty]}" alt="">` : '');
 export const typeColor = ty => TYPE[ty] || '#888';

@@ -4,6 +4,8 @@ from __future__ import annotations
 import itertools
 
 from . import handlers  # noqa: F401  (registers handlers)
+from dataclasses import replace
+
 from .actions import Move, Switch
 from .decisions import locked_move
 from .effects_table import check_ability, move_effects
@@ -11,7 +13,7 @@ from .pretty import move_name
 from .items import check_item, update_all
 from .hooks import fire
 from .pipeline import run_move
-from . import commander, decisions, hazards, mega, pivot, volatiles
+from . import commander, decisions, forms, hazards, mega, pivot, volatiles
 from .teams import build_battle, moves_data
 from .turn import order_actions, resort, run_residuals, speed
 
@@ -39,9 +41,11 @@ def start(teams, seed=0, format="doubles", rng=None):
 
 def open_battle(b, seed):
     """The leads come in: all of them are on the field, then what their arrival sets off, fastest first."""
+    entering = [m for s in b.sides for _, m in s.alive_active()]
+    for m in entering:
+        forms.take_illusion(b, m)
     b.log_event("start", format=b.format, seed=seed)
     b.arena["moved"] = []
-    entering = [m for s in b.sides for _, m in s.alive_active()]
     for m in sorted(entering, key=lambda m: -speed(b, m)):   # TODO: random speed ties
         send_in(b, m)
     update_all(b)                                            # seeds, herbs and berries that are ready on entry
@@ -143,9 +147,12 @@ def run_switch(battle, act, cause=None, passing=None):
             old.heal(old.max_hp // 3, cause="regenerator")
         if old.ability == "naturalcure" and old.status and not old.fainted:
             old.cure_status()
+        forms.leave(old)
         old.clear_on_switch()
     s.active[act.slot] = act.to
+    s.came_in(act.slot, act.to)
     new = s.team[act.to]
+    forms.take_illusion(battle, new)
     battle.log_event("switch", mon=new.ref, slot=act.slot, cause=cause)
     if passing:
         new.stages.update(passing["stages"])
@@ -164,7 +171,9 @@ def run_action(battle, act):
     run_move(battle, mon, move_id, target, getattr(act, "pivot_to", None))
     if "protect" not in move_effects(act.move):
         mon.volatiles.pop("protect_chain", None)      # the Protect chain breaks on any other move
-    if battle.sides[mon.side].mon_at(act.slot) is mon:        # not if an Eject Button or Red Card moved it out
+    if "ally_switch" not in move_effects(act.move):
+        mon.volatiles.pop("switch_chain", None)       # so does Ally Switch's (042)
+    if battle.on_field(mon):                          # not if an Eject Button or Red Card moved it out
         mon.turns_out += 1
     battle.arena["moved"].append(mon.ref)
 
@@ -268,7 +277,8 @@ def play_turn(battle, choices, hold=None):
         act = queue.pop(0)
         battle.arena["pending"] = sum(1 for a in queue if a.kind != 1)     # actions still to come (a Mega is not one)
         c = act.choice
-        mon = battle.mon(c.side, c.slot)
+        slot = decisions.slot_now(battle, c.side, c.slot)
+        mon = battle.mon(c.side, slot)
         if mon is None or mon.fainted:
             continue                                  # KO'd earlier this turn: loses its action
         if mon is not chosen_by[(c.side, c.slot)]:
@@ -277,16 +287,18 @@ def play_turn(battle, choices, hold=None):
             mega.evolve(battle, mon)
             update_all(battle)
             continue                                  # its move comes later in the queue
-        run_action(battle, c)
+        run_action(battle, c if slot == c.slot else replace(c, slot=slot))
         update_all(battle)
         if after_action:
             after_action(battle, c)
         if check_winner(battle) is not None:
             battle.arena.pop("pending", None)
             battle.arena.pop("choices", None)
+            battle.arena.pop("swapped", None)
             return battle
     battle.arena.pop("pending", None)
     battle.arena.pop("choices", None)
+    battle.arena.pop("swapped", None)
     hp_before = {m.ref: m.hp for s in battle.sides for _, m in s.alive_active()}
     run_residuals(battle)
     for s in battle.sides:                            # Emergency Exit after end-of-turn damage (037)

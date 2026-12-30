@@ -165,6 +165,7 @@ pub fn node_key(b: &Battle) -> Vec<u8> {
             key.push(u8::from(m.mega));
             key.push(u8::from(m.move_failed) | u8::from(m.failed_last_turn) << 1);
             put(&mut key, m.times_attacked);
+            put_option(&mut key, m.form);
         }
     }
     for side in &b.sides {
@@ -177,6 +178,7 @@ pub fn node_key(b: &Battle) -> Vec<u8> {
             put(&mut key, value);
         }
         key.push(u8::from(side.mega_used));
+        key.extend_from_slice(&side.order);
     }
     for condition in [b.arena.weather, b.arena.terrain] {
         put_option(&mut key, condition.map(|(which, _)| which));

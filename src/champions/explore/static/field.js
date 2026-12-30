@@ -52,7 +52,8 @@ export class Field {
       e.classList.toggle('moving', id != null && mark === 'moving');
       if (id == null) continue;
       const m = P[s + ',' + id], info = m.m;
-      if (e._sp !== info.species) { e._sp = info.species; q.spr.src = spriteSrc(info.species); }
+      const look = info.look || info.species;                                     // its Mega's, a stance's, or an Illusion's (042)
+      if (e._sp !== look) { e._sp = look; q.spr.src = spriteSrc(look); }
       let x = m.x + Math.sin(P.ms / 14) * 6 * m.shake, y = 8 * m.fade - 10 * m.hop + m.y, scale = 1, op = 1 - .65 * m.fade, white = 0;
       if (st.k === 'switch' && st.side === s && id === st.out) { scale = 1 - .5 * m.leave; op *= 1 - m.leave; y += (s ? -1 : 1) * 18 * m.leave; }
       if (st.k === 'leads' || (st.k === 'switch' && st.side === s && id === st.in)) {   // drops in, flashes white, settles
@@ -73,6 +74,7 @@ export class Field {
       setHtml(q.flag, FLAGS[m.fade >= 1 ? 'fainted' : mark]);
       const gone = !info.item && ((this._used[s] || {})[info.species] || ((v.used || [])[s] || {})[info.species]);
       setHtml(q.tags, `${m.status ? `<span class="status" style="background:${STATUS_COL[m.status]}">${esc(m.status.toUpperCase())}</span>` : ''}${boostNotes(m.boosts)}${
+        info.form ? `<span class="w-form">${esc(info.form)}</span>` : ''}${
         info.item ? `<span class="w-item">${esc(info.item)}</span>` : gone ? `<span class="w-item">${esc(gone)} · used</span>` : ''}`);
       if (!m.pop) { if (q.pop._t) { q.pop._t = ''; q.pop.textContent = ''; q.pop.style.opacity = 0; } }
       else {

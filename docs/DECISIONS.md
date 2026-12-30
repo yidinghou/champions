@@ -552,3 +552,18 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   side (the play page's choice of replacement) the second one is the engine's pick.
 - **Toxic Spikes name the foe's first slot as their source,** as Showdown does, so Safeguard stops them and
   Synchronize doesn't pass the poison back.
+
+## 062 · A form is one field, Ally Switch moves places and not choices, and the spread cut is set at the start (042)
+
+- **`Mon.form` holds the form it is in when its species doesn't say so,** and the species never changes. The log, the
+  record and the told dice name a Pokémon by its species, so a change of species mid-battle would break all three.
+- **Ally Switch swaps `side.active` and remembers that it did** (`arena.swapped`, gone by the end of the turn). A choice keeps
+  the slot it was made from, which the told order and the cards are keyed by; the engine works out where that Pokémon
+  stands now. Moves aimed at a slot need no change: they hit whoever is there.
+- **`Side.order` is the party's order,** changed as each Pokémon comes in, because Illusion copies the last one. It is
+  in the dump, the digest and the search key.
+- **The ×0.75 is decided when the targets are found,** as Showdown's `trySpreadMoveHit` sets `spreadHit` before Protect,
+  immunity and accuracy. The solver's estimate asks the same question.
+- **In a watched game the page never says whom Zoroark copies.** That rests on the engine's guess at their back two.
+- **An Illusion is told after the fact, and the whole stay is replayed.** The moves go to Zoroark's sheet if it can learn
+  them, an HP I entered stays the share I saw, and it is refused, with nothing changed, if Zoroark can't have done it.

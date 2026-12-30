@@ -1,0 +1,89 @@
+{
+ "name": "Mechanics I, theirs",
+ "bring": [
+  "garchomp",
+  "golisopod",
+  "rotom",
+  "incineroar"
+ ],
+ "team": [
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "sitrusberry",
+   "nature": "jolly",
+   "sp": "32/2/0/0/0/32",
+   "moves": [
+    "rockslide",
+    "earthquake",
+    "dragonclaw",
+    "protect"
+   ]
+  },
+  {
+   "species": "golisopod",
+   "ability": "emergencyexit",
+   "item": "leftovers",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/0",
+   "moves": [
+    "leechlife",
+    "aquajet",
+    "liquidation",
+    "protect"
+   ]
+  },
+  {
+   "species": "rotom",
+   "ability": "levitate",
+   "item": "expertbelt",
+   "nature": "timid",
+   "sp": "32/0/0/2/0/32",
+   "moves": [
+    "thunderwave",
+    "thunderbolt",
+    "shadowball",
+    "protect"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "charcoal",
+   "nature": "careful",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "blackglasses",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "suckerpunch",
+    "ironhead",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "sylveon",
+   "ability": "pixilate",
+   "item": "fairyfeather",
+   "nature": "modest",
+   "sp": "32/0/0/32/2/0",
+   "moves": [
+    "hypervoice",
+    "moonblast",
+    "shadowball",
+    "protect"
+   ]
+  }
+ ]
+}

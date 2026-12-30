@@ -63,7 +63,7 @@ def save_log(path, battle):
 
 _MON_FIELDS = ("species", "types", "ability", "item", "moves", "stats", "hp", "max_hp", "side", "idx",
                "stages", "status", "status_turns", "volatiles", "last_move", "turns_out", "pp", "mega", "nature", "sp",
-               "failed_last_turn", "times_attacked")
+               "failed_last_turn", "times_attacked", "form")
 
 
 def _copy(v):
@@ -80,7 +80,7 @@ def snapshot(b):
         "format": b.format, "turn": b.turn, "winner": b.winner, "arena": json.loads(json.dumps(b.arena)),
         "seed": b.rng.seed, "rng_state": b.rng.getstate(), "log": log_to_list(b),
         "sides": [{"active": list(s.active), "conditions": json.loads(json.dumps(s.conditions)),
-                   "mega_used": s.mega_used,
+                   "mega_used": s.mega_used, "order": list(s.order),
                    "team": [{f: json.loads(json.dumps(getattr(m, f))) for f in _MON_FIELDS} for m in s.team]}
                   for s in b.sides],
     }
@@ -107,21 +107,21 @@ def digest(b):
                 "stages": [m.stages[k] for k in STAT_KEYS], "item": m.item, "ability": m.ability,
                 "types": "/".join(m.types), "turns_out": m.turns_out, "last_move": m.last_move,
                 "pp": [m.pp.get(mv) for mv in m.moves], "mega": m.mega, "volatiles": _canonical(m.volatiles),
-                "failed_last_turn": m.failed_last_turn, "times_attacked": m.times_attacked}
+                "failed_last_turn": m.failed_last_turn, "times_attacked": m.times_attacked, "form": m.form}
 
     return {"turn": b.turn, "winner": b.winner,
             "field": {"weather": condition("weather"), "terrain": condition("terrain"),
                       "trick_room": b.arena.get("trick_room") or None},
             "sides": [{"active": list(s.active),
                        "conditions": [[k, s.conditions[k]] for k in sorted(s.conditions) if s.conditions[k]],
-                       "mega_used": s.mega_used, "team": [mon(m) for m in s.team]} for s in b.sides]}
+                       "mega_used": s.mega_used, "order": list(s.order), "team": [mon(m) for m in s.team]} for s in b.sides]}
 
 
 def restore(d):
     """A battle from a snapshot. It shares nothing with `d`, so playing it leaves the snapshot as it was."""
     d = _copy(d)
     sides = [Side(team=[Mon(**m) for m in sd["team"]], active=list(sd["active"]),
-                  conditions=dict(sd["conditions"]), mega_used=sd["mega_used"]) for sd in d["sides"]]
+                  conditions=dict(sd["conditions"]), mega_used=sd["mega_used"], order=sd.get("order") or []) for sd in d["sides"]]
     rng = Rng(d["seed"])
     rng.setstate(d["rng_state"])
     b = Battle(sides=sides, rng=rng, format=d["format"], arena=dict(d["arena"]), turn=d["turn"],

@@ -48,10 +48,9 @@ const STATUS = {brn: 'brn', burn: 'brn', burned: 'brn', par: 'par', para: 'par',
 const HPWORD = {full: 100, half: 50, green: 75, yellow: 35, red: 12};
 const EXTRA = {m: 'miss', miss: 'miss', missed: 'miss', immune: 'immune', crit: 'crit', crits: 'crit', critical: 'crit', ko: 'ko', ko_d: 'ko',
   fainted: 'ko', faint: 'ko', fnt: 'ko', flinch: 'flinch', flinched: 'flinch', worked: 'worked', failed: 'failed', fail: 'failed',
+  confused: 'confused', confusion: 'confused', snapped: 'snapped', snappedout: 'snapped', hititself: 'stuck',
   me: 'mega', mega: 'mega', sw: 'switch', switch: 'switch', switched: 'switch', stuck: 'stuck', cantmove: 'stuck', couldntmove: 'stuck'};
-// words for what this engine can't play yet: refused with why, never guessed
-const NOT_YET = {confused: 'confusion', confusion: 'confusion', hititself: 'confusion', snappedout: 'confusion', illusion: 'Illusion',
-  trace: 'Trace', traced: 'Trace', allyswitch: 'Ally Switch'};
+const FOX = /^(illusion|disguised)$/;               // "chomp illusion": what looks like Garchomp is Zoroark (042)
 const STAT = /^(atk|def|spa|spd|spe|acc|eva)([+-][1-6])$/;
 
 // A number, read for the side it's about: mine in exact HP, theirs in %.
@@ -83,7 +82,7 @@ export function read(text, turn) {
     reveals: [], protect: null, skipped: [], refused: null, parts: [], want: turn.end ? 'Enter logs it' : 'who moved?'};
   const st = {side: null, current: null, pending: null};
   // 041: choosing against the engine (choosing.js): only what I do is said, never what comes of it. sending: who fainted
-  const mine = !!turn.choose;
+  const mine = !!turn.choose, fox = !mine && toks.some(w => FOX.test(w));
   if (mine) { out.choose = true; out.want = 'who?'; }
   if (turn.sending) { out.who = turn.sending; out.kind = 'switch'; out.want = 'who comes in?'; }
   const field = turn.mons;
@@ -94,10 +93,11 @@ export function read(text, turn) {
     return scored;
   };
   const sideOk = m => st.side == null || m.side === st.side;
-  const leftMons = () => (turn.left || []).map(([s, l]) => field.find(m => m.side === s && m.slot === l)).filter(Boolean);
+  const leftMons = () => fox ? field.filter(m => m.hp !== 0) : (turn.left || []).map(([s, l]) => field.find(m => m.side === s && m.slot === l)).filter(Boolean);
   const target = m => { let t = out.targets.find(x => x.side === m.side && x.slot === m.slot); if (!t) out.targets.push(t = {side: m.side, slot: m.slot, name: m.name, mine: m.side === 0}); return t; };
 
   // what can come next, as [{name, what, ...}], for the menu and for reading
+  const megas = w => (w.stones || []).length > 1 ? w.stones.map(s => ({name: `mega-${s.form.slice(-1)}`, what: 'mega', stone: s})) : [{name: 'mega', what: 'mega'}];
   function offers() {
     if (turn.end) return field.filter(sideOk).map(m => ({name: m.name, what: 'target', m}));
     if (!out.who) {
@@ -113,7 +113,7 @@ export function read(text, turn) {
     if (!out.move && !out.comer && !out.kind) {
       const acts = [...w.moves.map(mv => ({name: mv.name, what: 'move', mv})), ...(w.more || []).map(mv => ({name: mv.name, what: 'move', mv, sub: 'off its four'}))];
       if (w.comers.length) acts.push({name: 'switch', what: 'switch'});
-      if (w.megaOk && !out.mega) acts.push({name: 'mega', what: 'mega'});
+      if (w.megaOk && !out.mega) acts.push(...megas(w));
       if (mine) return acts;
       return [...acts, ...w.items.map(x => ({name: x.name, what: 'item', x})), ...w.abilities.map(x => ({name: x.name, what: 'ability', x})),
         {name: 'flinched', what: 'flinch'}, {name: 'stuck', what: 'stuck', sub: "couldn't move"}];
@@ -130,7 +130,7 @@ export function read(text, turn) {
       const cur = st.current || out.targets[out.targets.length - 1];
       const foe = cur && field.find(m => m.side === cur.side && m.slot === cur.slot);
       const reveal = foe ? [...foe.items.map(x => ({name: x.name, what: 'item', x, m: foe})), ...foe.abilities.map(x => ({name: x.name, what: 'ability', x, m: foe}))] : [];
-      return [...tg, ...['miss', 'crit', 'immune', 'ko'].map(n => ({name: n, what: 'extra'})), ...(w.megaOk && !out.mega ? [{name: 'mega', what: 'mega'}] : []), ...reveal];
+      return [...tg, ...['miss', 'crit', 'immune', 'ko'].map(n => ({name: n, what: 'extra'})), ...(w.megaOk && !out.mega ? megas(w) : []), ...reveal];
     }
     return [];
   }
@@ -149,12 +149,19 @@ export function read(text, turn) {
 
   function take(word, span) {                        // read one word (or a few, for a name in words); returns words used
     const raw = span.join(' '), one = span[0];
+    if (span.length === 2 && EXTRA[one] === 'mega' && out.who && out.who.megaOk && !out.mega) {       // two stones: "zard mega x"
+      const stone = (out.who.stones || []).length > 1 && out.who.stones.find(s => s.form.endsWith(`-${span[1]}`));
+      if (stone) { out.mega = true; out.stone = stone; out.parts.push({word: raw, as: `Mega ${span[1].toUpperCase()}`, what: 'mega'}); return 2; }
+    }
     if (span.length > 1 && EXTRA[one] === 'mega' && out.who && out.who.megaOk && !out.mega) return 0;       // “mega flash …”: mega is a word of its own
     if (span.length === 1) {
       if (one in SIDE_WORDS && (one !== 'me' || !out.who)) { st.side = SIDE_WORDS[one]; out.parts.push({word: one, as: st.side ? 'their' : 'my', what: 'side'}); return 1; }
       if (/^(l|r)$/.test(one) && st.current) { return 1; }
-      const nb = one.replace(/['’]/g, '');
-      if (nb in NOT_YET) { out.refused = `“${one}”: ${NOT_YET[nb]} isn't in this engine yet`; out.parts.push({word: one, as: one, what: 'refused'}); return 1; }
+      if (FOX.test(one) && !mine) {
+        if (!out.who || out.move || out.kind) { out.refused = '“illusion” goes after a name: “chomp illusion”, on a line of its own'; return 1; }
+        if (!out.who.foxOk) { out.refused = `no Zoroark on ${out.who.side ? 'their' : 'my'} side`; return 1; }
+        out.kind = 'illusion'; out.parts.push({word: one, as: 'was Zoroark', what: 'action'}); return 1;
+      }
     }
     // numbers and HP words, once there's something to say them about
     if (span.length === 1 && isNumberish(one) && !mine && (out.move || turn.end)) {
@@ -175,8 +182,8 @@ export function read(text, turn) {
       if (mine && (ex || stat || status) && !['mega', 'switch'].includes(ex) && !best(one, offers()).length) return skip(one, 'the engine plays what comes of it');
       if (!mine && out.who && !out.move && !out.kind && (ex === 'flinch' || ex === 'stuck')) { out.kind = ex === 'flinch' ? 'flinched' : 'stuck'; out.parts.push({word: one, as: ex === 'flinch' ? 'flinched' : "couldn't move", what: 'action'}); return 1; }
       if (!mine && out.move && (ex === 'worked' || ex === 'failed') && out.move.protect) { out.protect = ex; out.parts.push({word: one, as: ex, what: 'extra'}); return 1; }
-      if (!mine && out.move && ex === 'failed') { out.refused = '“failed”: a move failing isn’t in this engine yet'; return 1; }
-      if (!mine && (out.move || turn.end) && (['miss', 'crit', 'immune', 'ko', 'flinch'].includes(ex) || stat || status)) {
+      if (!mine && out.move && (ex === 'worked' || ex === 'failed')) { out.protect = ex; out.parts.push({word: one, as: ex, what: 'extra'}); return 1; }      // Sucker Punch, Upper Hand
+      if (!mine && (out.move || turn.end) && (['miss', 'crit', 'immune', 'ko', 'flinch', 'confused', 'snapped'].includes(ex) || stat || status)) {
         const tgt = st.current || out.targets[out.targets.length - 1] || null;
         const what = ex || (stat ? `${stat[1]}${stat[2]}` : status);
         const x = {what, stat: stat ? [stat[1], +stat[2]] : null, status: status || null};
@@ -211,7 +218,7 @@ export function read(text, turn) {
       out.parts.push({word: raw, as: `${o.mv.name} (${users[0].name}${users.length > 1 ? '?' : ''})`, what: 'move'});
     } else if (o.what === 'move') { out.move = o.mv; out.parts.push({word: raw, as: o.name, what: 'move'}); }
     else if (o.what === 'switch') { out.kind = 'switch'; out.parts.push({word: raw, as: 'switch', what: 'switch'}); }
-    else if (o.what === 'mega') { out.mega = true; out.parts.push({word: raw, as: 'Mega', what: 'mega'}); }
+    else if (o.what === 'mega') { out.mega = true; if (o.stone) out.stone = o.stone; out.parts.push({word: raw, as: o.stone ? o.name.replace('mega', 'Mega') : 'Mega', what: 'mega'}); }
     else if (o.what === 'comer') { out.comer = o.c; out.parts.push({word: raw, as: o.name, what: 'comer'}); }
     else if (o.what === 'flinch' || o.what === 'stuck') { out.kind = o.what === 'flinch' ? 'flinched' : 'stuck'; out.parts.push({word: raw, as: o.name, what: 'action'}); }
     else if (o.what === 'item' || o.what === 'ability') {
@@ -268,7 +275,7 @@ export function read(text, turn) {
     if (offered) { out.stubs = stubs; out.stubAt = -1; out.want = 'whom?'; out.word = typing; const list2 = offers(); out.offers = typing ? best(typing, list2).map(([o]) => o) : list2; return out; }
     let last = null;
     for (const l of out.loose) {
-      const withLast = l.x && last && (['crit', 'flinch'].includes(l.x.what) || l.x.status || l.x.stat);
+      const withLast = l.x && last && (['crit', 'flinch', 'confused', 'snapped'].includes(l.x.what) || l.x.status || l.x.stat);
       const s = withLast ? last : stubs.find(x => !x.named && !x.filled);
       if (!s) continue;
       if (l.tok) s.hp = hpOf(l.tok, s.mine); else s.extras.push(l.x);
@@ -304,7 +311,7 @@ export function ready(ev) {
   }
   if (!ev.who) return 'say who moved';
   if (ev.kind === 'switch' && !ev.comer) return `say who came in for ${ev.who.name}`;
-  if (['flinched', 'stuck', 'reveal', 'mega'].includes(ev.kind)) return '';
+  if (['flinched', 'stuck', 'reveal', 'mega', 'illusion'].includes(ev.kind)) return '';
   if (!ev.move && !ev.kind) return `say what ${ev.who.name} did`;
   return '';
 }

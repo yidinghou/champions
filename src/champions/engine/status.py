@@ -40,7 +40,8 @@ def try_set_status(battle, target, status, user=None, move_id=None, announce=Tru
         if announce:
             battle.log_event("fail", mon=target.ref, move=move_id, reason="already_status")
         return False
-    immune_to = {"thermalexchange": ("brn",), "waterveil": ("brn",), "immunity": ("psn", "tox"), "magmaarmor": ("frz",)}
+    immune_to = {"thermalexchange": ("brn",), "waterveil": ("brn",), "immunity": ("psn", "tox"), "magmaarmor": ("frz",),
+                 "limber": ("par",)}
     leaf_guard = target.ability == "leafguard" and arena.weather_for(battle, target) == "sun"      # 037
     if status in immune_to.get(target.ability, ()) or leaf_guard:
         if announce:

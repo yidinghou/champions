@@ -153,7 +153,7 @@ def cards_for(sets, side, held=()):
         try:
             spec = {**wanted, "moves": [m for m in wanted["moves"] if m is not None]}
             mon = build_mon(spec, side, i)
-            card = {**board_mon(mon_record(mon, None)), **board.card_fields(mon)}
+            card = {**board_mon(mon_record(mon, None)), **board.card_fields(mon), "evolves": board.evolves(mon)}
             was = held[i] if i < len(held) and isinstance(held[i], dict) else {}
             stand_in = SimpleNamespace(species=was.get("species", mon.species), moves=was.get("moves", []))
             for move in card["moves"]:
@@ -809,7 +809,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
             return self.load_team(request)
         if name == "lead-search":                # the closed sheet's start screen: my best bring against their six (035)
             return self.lead_search(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen", "illusion"):
             reply = getattr(self, name)(request)
             if name in ("record", "send", "reopen") and self.is_closed:
                 reply = self._closed_after(name, request, reply)

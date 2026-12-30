@@ -125,10 +125,10 @@ const BREAKABLE: [&str; 22] = [
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard", "battlearmor",
 ];
-const BREAKABLE_TOO: [&str; 19] = [
+const BREAKABLE_TOO: [&str; 21] = [
     "contrary", "defiant", "competitive", "mirrorarmor", "flashfire", "unaware", "immunity", "waterveil", "sturdy",
     "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
-    "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor",
+    "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor", "limber", "disguise",
 ];
 
 /// Does `user`'s Mold Breaker switch off `target`'s ability against this move?

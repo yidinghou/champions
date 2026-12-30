@@ -121,11 +121,11 @@ class DarkestLariat(unittest.TestCase):
 
 class TheList(unittest.TestCase):
     def test_the_moves_and_abilities_the_spec_adds(self):
-        self.assertEqual(len(MOVES), 281)                       # 262, then 15 more in 037 and 4 in 038
+        self.assertEqual(len(MOVES), 284)                       # 262, then 15 more in 037, 4 in 038 and 3 in 042
         self.assertTrue({"roughskin", "rockhead"} <= MODELED_ABILITIES)
         for move in ("flareblitz", "hypervoice", "heatwave", "firelash", "darkestlariat", "powergem", "quickattack", "stompingtantrum"):
             self.assertIn(move, MOVES)
-        for move in ("upperhand", "steelroller", "stickyweb"):        # Hyper Beam and Perish Song came in 037
+        for move in ("steelroller", "stickyweb"):        # Hyper Beam and Perish Song came in 037, Upper Hand in 042
             self.assertNotIn(move, MOVES)
 
     def test_sound_moves_hit_behind_a_substitute(self):

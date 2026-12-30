@@ -11,7 +11,8 @@ failed_power (x2 if the user's move failed the turn before: Stomping Tantrum), m
 order_up (+1 Attack, Defense or Speed after a hit, by the form of the Tatsugiri inside the user: Order Up, 036),
 half_hp (Super Fang), clear_terrain (Ice Spinner), foul_play (the target's Attack), strength_sap, heal_pulse,
 aims_at_ally (offered at the user's ally, not at foes: Heal Pulse), recharge (Hyper Beam), beat_up, imprison, perish_song,
-smart_target (Dragon Darts), skill_swap, power rage_fist, charge hide (Phantom Force: out of reach on the charge turn) (037).
+smart_target (Dragon Darts), skill_swap, power rage_fist, charge hide (Phantom Force: out of reach on the charge turn) (037),
+needs_priority (Upper Hand: works only on a target about to use an attack with raised priority), psych_up, ally_switch (042).
 """
 from __future__ import annotations
 
@@ -301,6 +302,10 @@ MOVES = {
     "spikes": {"hazard": "spikes"},
     "toxicspikes": {"hazard": "toxicspikes"},
     "mortalspin": {"secondary": [{"chance": 100, "status": "psn"}], "mortal_spin": True},
+    # 042
+    "upperhand": {"needs_priority": True, "secondary": [{"chance": 100, "volatile": "flinch"}]},
+    "psychup": {"psych_up": True},
+    "allyswitch": {"ally_switch": True},
     # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
     "electroshot": {"charge": {"boost": {"spa": 1}, "skip": "rain"}},
     "meteorbeam": {"charge": {"boost": {"spa": 1}}},
@@ -341,6 +346,8 @@ MODELED_ABILITIES = {
     "emergencyexit", "moody",
     # 038
     "toxicdebris",
+    # 042 (engine/forms.py, and Limber in status.py)
+    "limber", "disguise", "stancechange", "illusion",
 }
 
 

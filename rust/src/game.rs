@@ -7,7 +7,8 @@ use crate::json::Json;
 use crate::moves;
 use crate::rng::Random;
 use crate::rules::{self, checked, locked_move};
-use crate::state::{Arena, Battle, Mon, Side, Volatile, Who, V};
+use crate::forms;
+use crate::state::{Arena, Battle, Mon, Side, Volatile, Who, BROUGHT, V};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Choice {
@@ -140,6 +141,7 @@ pub fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
         move_failed: false,
         failed_last_turn: false,
         times_attacked: 0,
+        form: None,
         nature,
         sp,
     })
@@ -208,7 +210,7 @@ pub fn build_battle(teams: &Json, seed: u64, format: &str) -> Result<Battle, Str
         let specs = teams[s].as_arr().ok_or("a team is a list")?;
         let team: Vec<Mon> = specs.iter().map(|spec| build_mon(spec, s)).collect::<Result<_, _>>()?;
         let active = (0..slots).map(|i| (i < team.len()).then_some(i)).collect();
-        Ok(Side { team, active, conditions: Vec::new(), mega_used: false })
+        Ok(Side { team, active, conditions: Vec::new(), mega_used: false, order: BROUGHT })
     };
     Ok(Battle {
         sides: [side(0)?, side(1)?],
@@ -228,7 +230,7 @@ pub fn battle_of(teams: [Vec<Mon>; 2], seed: u64) -> Battle {
     let [mine, theirs] = teams;
     let side = |team: Vec<Mon>| {
         let active = (0..2).map(|i| (i < team.len()).then_some(i)).collect();
-        Side { team, active, conditions: Vec::new(), mega_used: false }
+        Side { team, active, conditions: Vec::new(), mega_used: false, order: BROUGHT }
     };
     Battle {
         sides: [side(mine), side(theirs)],
@@ -246,6 +248,9 @@ pub fn battle_of(teams: [Vec<Mon>; 2], seed: u64) -> Battle {
 /// Check the teams, then bring the leads in: all are on the field, then what their arrival sets off, fastest first.
 pub fn start(b: &mut Battle, seed: i64) -> Result<(), String> {
     validate_teams(b)?;
+    for who in b.all_active() {
+        forms::take_illusion(b, who);
+    }
     let format = if b.doubles { "doubles" } else { "singles" };
     b.log("start", [("format", V::S(format)), ("seed", V::I(seed))]);
     b.arena.moved.clear();
@@ -324,10 +329,13 @@ pub fn run_switch(b: &mut Battle, side: usize, slot: usize, to: usize, cause: Op
         if b.mon(old).ability == "naturalcure" && b.mon(old).status.is_some() && !b.mon(old).fainted() {
             b.cure_status(old);
         }
+        forms::leave(b.mon_mut(old));
         b.mon_mut(old).clear_on_switch();
     }
     b.sides[side].active[slot] = Some(to);
+    b.sides[side].came_in(slot, to);
     let new = (side, to);
+    forms::take_illusion(b, new);
     b.log_mon("switch", new, [("slot", V::I(slot as i64)), ("cause", V::opt(cause))]);
     if let Some(passing) = passing {
         if let Some(stages) = passing.stages {
@@ -400,7 +408,7 @@ struct Action {
     speed: i64,
 }
 
-fn move_priority(b: &Battle, who: Who, id: Id) -> i64 {
+pub fn move_priority(b: &Battle, who: Who, id: Id) -> i64 {
     let data = checked(id);
     data.priority + i64::from(b.mon(who).ability == "prankster" && data.is_status())
         + rules::priority_bonus(b, who, data.kind, &data.effects)
@@ -462,13 +470,16 @@ fn resort(b: &Battle, queue: &mut [Action], chosen: &[(Choice, Who)]) {
 fn run_action(b: &mut Battle, who: Who, choice: Choice) {
     match choice {
         Choice::Switch { side, slot, to } => run_switch(b, side, slot, to, None, None),
-        Choice::Move { slot, mv, target, pivot_to, .. } => {
+        Choice::Move { mv, target, pivot_to, .. } => {
             let used = if locked_move(b.mon(who)).is_some() { mv } else { rules::forced_move(b.mon(who), mv) };
             moves::run_move(b, who, used, target, pivot_to);
             if checked(mv).effects.protect.is_none() {
                 b.mon_mut(who).pop_vol("protect_chain");
             }
-            if b.at(who.0, slot) == Some(who) {
+            if !checked(mv).effects.keys.contains(&"ally_switch") {
+                b.mon_mut(who).pop_vol("switch_chain");
+            }
+            if b.on_field(who) {
                 b.mon_mut(who).turns_out += 1;
             }
             let id = b.mon(who).id;
@@ -672,6 +683,7 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
         .collect::<Result<_, _>>()?;
     b.turn += 1;
     b.arena.moved.clear();
+    b.arena.swapped = [false, false];
     b.arena.choices = chosen
         .iter()
         .filter_map(|(c, who)| match c {
@@ -692,7 +704,8 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
         let action = queue.remove(0);
         b.arena.pending = Some(queue.iter().filter(|a| a.kind != 1).count() as i64);
         let (side, slot) = action.choice.spot();
-        let Some(who) = b.at(side, slot) else { continue };
+        let now = if b.arena.swapped[side] { 1 - slot } else { slot }; // Ally Switch moved it (042)
+        let Some(who) = b.at(side, now) else { continue };
         if b.mon(who).fainted() || chosen_mon(&chosen, (side, slot)) != Some(who) {
             continue;
         }

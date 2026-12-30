@@ -28,6 +28,7 @@ STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Sp
 CAUSE_WORDS = {"brn": "burn", "psn": "poison", "tox": "poison", "recoil": "recoil", "drain": "drain",
                "confusion": "confusion", "substitute": "substitute", "leechseed": "Leech Seed", "trapped": "trap",
                "grassy": "Grassy Terrain", "sand": "sandstorm", "told": "as seen",
+               "disguise": "Disguise",
                "stealthrock": "Stealth Rock", "spikes": "Spikes"}                      # hazards (038)
 
 

@@ -27,7 +27,7 @@ export function monCard(m, was, side, set, ghost, at, extra = {}) {
   const rows = [0, 1, 2, 3].filter(k => m.moves[k] || (swapped || marked('move', k)))
     .map(k => moveRow(m.moves[k], part('move', k), marked('move', k))).join('');
   return `<div class="mon-card ${SIDE[side]} ${m.active ? 'active' : 'bench'} ${m.hp <= 0 ? 'fainted' : ''} ${at ? 'click' : ''} ${
-      swapped ? 'swapped' : ''} ${extra.cls || ''}" ${open} ${tip}>${extra.badge || ''}<span ${part('species')}>${sprite(m.species)}</span>
+      swapped ? 'swapped' : ''} ${extra.cls || ''}" ${open} ${tip}>${extra.badge || ''}<span ${part('species')}>${sprite(m.look || m.species)}</span>
     <div><div class="mon-top"><span><b ${part('species')}>${esc(m.name)}</b>${swapped ? ` <span class="was">was ${esc(was.name)}</span>` : ''} ${
         m.types.map(typeChip).join(' ')}${m.status ? ` <span class="status">${esc(m.status)}</span>` : ''} ${
         m.effects.map(e => `<span class="fchip">${esc(e)}</span>`).join(' ')}

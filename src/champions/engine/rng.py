@@ -207,7 +207,7 @@ class TellingRng(Rng):
     KIND = (("accuracy", "chance"), ("crit", "chance"), ("secondary", "chance"), ("protect", "chance"),
             ("damage_roll", "roll"), ("hit_count", "hits"))
     TEXT = {"accuracy": "Hit", "crit": "Critical hit", "secondary": "Extra effect", "protect": "Protect worked",
-            "damage_roll": "Damage roll", "hit_count": "Hits"}
+            "damage_roll": "Damage roll", "hit_count": "Hits", "protect:allyswitch": "Ally Switch worked"}
     LIKELY_ROLL, LIKELY_HITS = 93, 3
 
     def __init__(self, told=None):
@@ -245,7 +245,7 @@ class TellingRng(Rng):
         base = label.split(":")[0]
         user, target = self.at or (None, None)
         self.draws.append({"key": key, "user": user, "target": target, "kind": kind,
-                           "text": self.TEXT.get(base, base) + (f" ({label.split(':', 1)[1]})" if ":" in label else ""),
+                           "text": self.TEXT.get(label) or self.TEXT.get(base, base) + (f" ({label.split(':', 1)[1]})" if ":" in label else ""),
                            "value": value, "told": key in self.told, **extra})
 
     def ask(self, key, text, likely, user):

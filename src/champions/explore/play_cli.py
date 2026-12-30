@@ -8,6 +8,14 @@ from . import cases, play
 from .server import Server, serve
 
 
+def opens_at(case, closed_sheet=False):
+    """The page to open. A case's pre-played turns are only played vs Engine, so it opens there, whichever sheet the
+    browser had last (042)."""
+    if closed_sheet:
+        return "closed-sheet"
+    return "open?sheet=engine" if (case or {}).get("preplay") else ""
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Play a game against the engine's search. You are Player 1.")
     ap.add_argument("team", nargs="?", metavar="TEAM.json", help="your team: 4 to 6 sets (a file that doesn't exist yet "
@@ -42,7 +50,7 @@ def main(argv=None):
         sys.exit(f"cannot serve on port {args.port}: {e.strerror or e}")
     if session.case:
         print(cases.describe(session.case), file=sys.stderr)
-    url = f"http://127.0.0.1:{server.server_address[1]}/{'closed-sheet' if args.closed_sheet else ''}"
+    url = f"http://127.0.0.1:{server.server_address[1]}/{opens_at(session.case, args.closed_sheet)}"
     print(f"play at {url}  (Ctrl-C to stop)", file=sys.stderr)
     if not args.no_open:
         webbrowser.open(url)

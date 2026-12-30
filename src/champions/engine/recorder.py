@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import namedtuple
 
-from . import game, mega
+from . import forms, game, mega
 from .pretty import _describe, mon_name, move_name
 from .rng import Rng
 from .told import Cards
@@ -19,12 +19,12 @@ QUIET = {"hit", "rng", "turn"}
 OUTCOMES = {"hit", "protected", "immune", "missed", "blocked"}
 
 
-def mon_record(mon, slot):
-    """The plain facts about one Pokemon. slot: its field slot, None on the bench."""
+def mon_record(mon, slot, team=()):
+    """The plain facts about one Pokemon. slot: its field slot, None on the bench. team: its party, for an Illusion."""
     return {"ref": mon.ref, "species": mon.species, "types": list(mon.types), "ability": mon.ability, "item": mon.item,
             "moves": [{"id": m, "pp": mon.pp.get(m)} for m in mon.moves], "hp": mon.hp, "max_hp": mon.max_hp,
             "status": mon.status, "stages": {k: v for k, v in mon.stages.items() if v}, "slot": slot,
-            "fainted": mon.fainted}
+            "fainted": mon.fainted, "look": forms.look(mon, team), "form": forms.form_words(mon, team)}
 
 
 def _condition(battle, kind):
@@ -36,7 +36,7 @@ def frame_state(battle):
     sides, room = [], battle.arena.get("trick_room")
     for side in battle.sides:
         slots = {i: n for n, i in enumerate(side.active) if i is not None}
-        sides.append({"active": list(side.active), "team": [mon_record(m, slots.get(i)) for i, m in enumerate(side.team)]})
+        sides.append({"active": list(side.active), "team": [mon_record(m, slots.get(i), side.team) for i, m in enumerate(side.team)]})
     return {"sides": sides, "arena": {"weather": _condition(battle, "weather"), "terrain": _condition(battle, "terrain"),
                                        "room": {"id": "trickroom", "left": room} if room else None,
                                        "sides": [{k: v for k, v in side.conditions.items() if v} for side in battle.sides]}}

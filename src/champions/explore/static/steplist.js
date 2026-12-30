@@ -27,7 +27,7 @@ export function fxClass(text) {
 const fxt = text => `<span class="fxt ${fxClass(text)}">${esc(text)}</span>`;
 export function stepRow(T, st, n) {
   const S = T.boards[n], N = T.boards[n + 1];
-  const mon = ([s, i], bd = N) => { const m = bd[s][i]; return `<span class="ent side${s}">${sprite(m.species)}<span class="${s ? 'foename' : 'myname'}">${esc(m.name)}</span></span>`; };
+  const mon = ([s, i], bd = N) => { const m = bd[s][i]; return `<span class="ent side${s}">${sprite(m.look || m.species)}<span class="${s ? 'foename' : 'myname'}">${esc(m.name)}</span></span>`; };
   const share = ([s, i], v) => pct(v / N[s][i].max);
   const dots = list => (list.length ? `<span class="fxs">${list.map(fxt).join('')}</span>` : '');
   let body, kind = st.k;

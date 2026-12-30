@@ -32,7 +32,7 @@ def one_move(attacker, target, move, second=None, partner=None):
         return None
     hits = [e for e in events if e.kind == "hit"]
     return (({e.data["mon"] for e in hits}, any(e.data["spread"] for e in hits)),
-            ({m.ref for m in landed}, spread))
+            ({m.ref for m in landed}, spread and bool(landed)))
 
 
 GYARADOS, ROTOM, VENUSAUR = mon("gyarados"), mon("rotom"), mon("venusaur")
@@ -69,7 +69,7 @@ RULES = [
      {"second": RAICHU}, {"p2:gyarados"}),
     ("A spread move isn't redirected", GYARADOS, mon("snorlax"), "surf", {"second": DRAIN},
      {"p2:snorlax", "p1:dragonite"}),
-    ("Spread cut only when 2+ are hit", GYARADOS, mon("rotom", "levitate"), "earthquake",
+    ("The spread cut stays when one is immune", GYARADOS, mon("rotom", "levitate"), "earthquake",
      {"second": mon("snorlax")}, {"p2:snorlax"}),
     ("Psychic Terrain stops priority", mon("snorlax"), mon("snorlax"), "extremespeed",
      {"second": mon("skarmory", "psychicsurge")}, set()),
@@ -91,10 +91,10 @@ class Rules(unittest.TestCase):
                 self.assertEqual(hit, expected)                 # so a case can't quietly stop testing its rule
                 self.assertEqual(estimate, engine)
 
-    def test_the_spread_cut_needs_two_hit(self):
+    def test_the_spread_cut_needs_two_aimed_at_not_two_hit(self):                 # Showdown's rule (042)
         engine, _ = one_move(GYARADOS, mon("rotom", "levitate"), "earthquake", second=mon("snorlax"),
                              partner=mon("skarmory"))
-        self.assertEqual(engine, ({"p2:snorlax"}, False))
+        self.assertEqual(engine, ({"p2:snorlax"}, True))
 
 
 SWEEP_MOVES = ("earthquake", "surf", "rockslide", "thunderbolt", "hydropump", "gigadrain", "sludgebomb",

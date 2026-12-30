@@ -1,7 +1,7 @@
 // The play page at /. It draws what the server holds (GET /api/play) and sends my picks; it works out no battle rule:
 // the menu, the legal pairs, how effective a move is, why one can't be chosen, who comes in, and what the engine did all
 // come from the server.
-import {$, D, esc, num, sprite, spriteSrc, moveChip, tyIcon, typeColor, ICON, hpPercent} from './chips.js';
+import {$, D, esc, num, megaMark, sprite, spriteSrc, moveChip, tyIcon, typeColor, ICON, hpPercent} from './chips.js';
 import {monCard, DIE} from './board.js';
 import {Player} from './player.js';
 import {prepTurn, pose, rest} from './pose.js';
@@ -19,6 +19,7 @@ const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
   picks: [], said: [], chosen: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, ending: false, sends: {}};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
+if (new URLSearchParams(location.search).get('sheet') === 'engine') G.real = false;     // a case with pre-played turns (042)
 if (D.closed_page) G.real = true;              // /closed-sheet: a closed-sheet game (027), always a real one
 // their six start empty at /closed-sheet; a case fills them from its opponent file unless it says blank (033)
 const caseFills = D.case && !D.case.blank;
@@ -129,7 +130,7 @@ function teamTile(m, badge, cls, attr = '') {  // one Pokémon as a team-preview
   const moves = [0, 1, 2, 3].map(k => { const mv = m.moves[k];
     return mv ? `<span class="tm ${mv.bad ? 'bad' : ''}" style="--ty:${typeColor(mv.type)}"><span class="ti">${tyIcon(mv.type) || ''}</span>${esc(mv.move)}</span>` : '<span class="tm empty"></span>'; }).join('');
   return `<div class="pvt ${cls}" ${attr}>${badge}
-    <div class="tl-head"><b>${esc(m.name)}</b><span class="tys">${m.types.map(t => `<span class="tyd" style="background:${typeColor(t)}" title="${esc(t)}">${tyIcon(t)}</span>`).join('')}</span></div>
+    <div class="tl-head"><b>${esc(m.name)}</b>${m.evolves ? megaMark(m.evolves) : ''}<span class="tys">${m.types.map(t => `<span class="tyd" style="background:${typeColor(t)}" title="${esc(t)}">${tyIcon(t)}</span>`).join('')}</span></div>
     <div class="tl-sub"><span class="abil">${esc(m.ability)}</span>${natureChips(m.set.nature)}</div>
     <div class="tl-body"><div class="tl-moves">${moves}</div>
       <div class="tl-pic">${sprite(m.species)}<span class="tl-item">${m.set.item ? `<img src="/itemicon/${encodeURIComponent(m.set.item)}.png" alt="" onerror="this.remove()">` : ''}${m.item ? esc(m.item) : 'no item'}</span></div></div></div>`;
@@ -1150,6 +1151,17 @@ async function showSpecies(side, species, index) {
   return reply.index;
 }
 // ---- a closed sheet: what theirs used, or showed, goes on its sheet; a move its stand-in lacks is put in first ----
+// 042: can it Mega Evolve now? The menu says so when its stone is known; on a closed sheet a stone nobody has seen counts
+// too, and saying it Mega Evolved puts the stone on its sheet
+function megaOf(o, sh) {
+  if (G.rec.mega[keyOf(o)] || evolved(o[0])) return {megaOk: false};
+  if (menuOf(o).some(x => x.choice.mega) && !(sh && sh.stones.length > 1)) return {megaOk: true};
+  const used = ((last().board || [])[o[0]] || []).some(m => m.mega);
+  return used || !sh || !sh.stones.length ? {megaOk: false} : {megaOk: true, stones: sh.stones};
+}
+// and is there an Illusion on this side's six that isn't standing here as itself?
+const foxIn = side => (side ? D.vs : D.team).cards.some(m => /^zoroark/.test(m.species) || m.ability === 'Illusion')
+  || (side === 1 && Closed.on() && Object.keys(G.game.closed.species).some(s => /^zoroark/.test(s)));
 async function closedSeen(body) {
   const out = await api('/api/play/seen', body);
   apply(out);
@@ -1378,7 +1390,7 @@ function learn(ev) {                              // the words I used, and who I
   if (ev.move && ev.who) { const u = (h.users[ev.move.id] ||= {}), k = `${ev.who.side}:${ev.who.species}`; u[k] = (u[k] || 0) + 1; }
   try { localStorage.setItem(HABITS, JSON.stringify(h)); } catch { /* full: habits are a nicety */ }
 }
-const PROTECTS = /^(protect|detect|spikyshield|kingsshield|banefulbunker|silktrap|burningbulwark|obstruct|maxguard)$/;
+const PROTECTS = /^(protect|detect|spikyshield|kingsshield|banefulbunker|silktrap|burningbulwark|obstruct|maxguard|allyswitch)$/;
 const sheetOf = sp => { const all = (G.game.closed || {}).species || {}; return all[sp] || all[Object.keys(all).find(k => sp.startsWith(k + '-'))] || null; };
 function turnData(step) {
   const r = G.rec, before = stateAfter(r.done), board = last().board, h = habits();
@@ -1397,7 +1409,7 @@ function turnData(step) {
     const comers = menuOf(o).filter(x => x.view.switch && x.view.switch !== '?').map(x => ({name: x.view.switch, species: x.view.to || x.reveal || ''}));
     return {side: a.side, slot: a.slot, name: a.name, species: a.species, hp: c ? c.hp : b.hp, max: c ? c.max : b.max, moves, more, comers, protected: !!(c && c.protected),
       items: sh ? sh.items.filter(x => x.id) : [], abilities: sh ? sh.abilities.filter(x => x.id) : [],
-      megaOk: !r.mega[keyOf(o)] && !evolved(a.side) && menuOf(o).some(x => x.choice.mega)};
+      ...megaOf(o, sh), foxOk: foxIn(a.side)};
   });
   const down = [0, 1].flatMap(side => board[side].filter(m => m.hp <= 0).map(m => ({side, name: m.name})));
   return {mons, down, left: step.ask === 'who' ? step.guess.map(a => [a.side, a.slot]) : [], end: step.ask === 'card' && !step.o, habits: h.words, users: h.users};
@@ -1408,6 +1420,7 @@ function lineHtml(ev, step) {                     // the line above the box: wha
   if (ev.who) out += (ev.choose ? `<span class="mchip ent side0">${sprite(ev.who.species)}${sideSpan(0, ev.who.name)}</span>` : monChip([ev.who.side, ev.who.slot])) + (ev.guess ? '<span class="res dim">guess · ⌥⏎ the other</span>' : '');
   if (ev.mega) out += `<span class="act mega">${ICON.mega} Mega</span>`;
   if (ev.kind === 'switch') out += `<span class="act">${ICON.switch} switch</span>` + (ev.comer ? `<span class="ent side${ev.who.side}">${sprite(((last().board[ev.who.side] || []).find(m => m.name === ev.comer.name) || {}).species || '')}${esc(ev.comer.name)}</span>` : '');
+  if (ev.kind === 'illusion') out += '<span class="act">was Zoroark</span>';
   if (ev.kind === 'mega') out += '<span class="act mega">Mega Evolves</span>';
   if (ev.kind === 'flinched') out += '<span class="fxt st-flinch">flinched</span>';
   if (ev.kind === 'stuck') out += '<span class="fxt st-miss">couldn\'t move</span>';
@@ -1585,6 +1598,20 @@ async function applyLine(ev, text, step) {
     const told = (d, v) => { r.told[d.key] = v; };
     if (ev.kind !== 'end') {
       const o = [ev.who.side, ev.who.slot], key = keyOf(o), name = ev.who.name;
+      if (ev.kind === 'illusion') {                     // it was Zoroark: its whole stay is logged again as Zoroark's
+        const out = await api('/api/play/illusion', {side: o[0], slot: o[1], record: recBody()});
+        apply(out); G.exp = null; syncLive();
+        Object.assign(r, out.record, {lines: [], logged: ''});           // the lines before it name the other one: Esc goes back past them
+        await recExpect();
+        keptLine(ev, text);
+        r.logged = `${name} was Zoroark`; G.applying = false; G.box = {next: ''};
+        recChanged(); return;
+      }
+      if (ev.mega && ev.who.stones) {                   // its stone goes on its sheet, and it evolves with it
+        const stone = ev.stone || (ev.who.stones.length === 1 ? ev.who.stones[0] : null);
+        if (!stone) return stop(`which Mega? say mega ${ev.who.stones.map(s => s.form.slice(-1)).join(' or mega ')}`);
+        await closedSeen({species: ev.who.species, item: stone.id}); await recExpect();
+      }
       for (const x of ev.reveals) if (Closed.on() && x.side === 1) await closedSeen({species: x.species, [x.kind]: x.id});
       if (ev.kind === 'switch') {
         if (r.done > r.switched.length) return stop('a switch goes before anyone moves: Esc back to it, or Clear turn');
@@ -1630,6 +1657,9 @@ async function applyLine(ev, text, step) {
         const able = card.draws.find(d => d.key.startsWith('able|'));
         if (able) told(able, true);                             // a move said: it moved
         const pd = card.draws.find(d => d.key.startsWith('protect'));
+        const worked = card.draws.find(d => d.key.startsWith('works|'));
+        if (worked) told(worked, ev.protect !== 'failed');      // Sucker Punch, Upper Hand: it worked unless I say it failed
+        else if (ev.protect === 'failed' && !pd) return stop(`nothing makes ${ev.move.name} fail here`);
         if (pd) { if (!ev.protect) return stop(`${name} used ${ev.move.name} again: say worked or failed`); told(pd, ev.protect === 'worked'); }
       }
       if (!ev.move) { lineDone(ev, text, snap); return; }
@@ -1641,7 +1671,7 @@ async function applyLine(ev, text, step) {
     const free = order.filter(m => !named.some(([, x]) => x === m) && !m.protected);      // a protected one took nothing: no number goes to it
     const loose = [];
     for (const l of ev.loose) {                         // "-10 -30 crit": a crit or a status goes with the number before it
-      const onLast = l.x && (['crit', 'flinch'].includes(l.x.what) || l.x.status || l.x.stat) && loose.length;
+      const onLast = l.x && (['crit', 'flinch', 'confused', 'snapped'].includes(l.x.what) || l.x.status || l.x.stat) && loose.length;
       const m = onLast ? loose[loose.length - 1].m : free.shift();
       if (!m) return stop(`more numbers than targets: “${l.tok || l.x.what}”`);
       loose.push({...l, m});
@@ -1667,6 +1697,7 @@ async function applyLine(ev, text, step) {
         if (x.what === 'ko') setHp(r, card, m.ref, 0);
         if (x.what === 'immune') setHp(r, card, m.ref, hpPercent(m.was.hp, m.max));
         if (x.status) fix(r, card, m.ref, 'status', x.status);
+        if (x.what === 'confused' || x.what === 'snapped') fix(r, card, m.ref, 'confused', x.what === 'confused');
         if (x.stat) fix(r, card, m.ref, 'boosts', {[x.stat[0]]: Math.max(-6, Math.min(6, (m.was.boosts[x.stat[0]] || 0) + x.stat[1]))});
       }
     }

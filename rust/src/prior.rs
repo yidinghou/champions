@@ -2,6 +2,7 @@
 //! what stops it come from the rules.
 
 use crate::calc::{self, Hit, Used};
+use crate::forms;
 use crate::game::Choice;
 use crate::moves::final_accuracy;
 use crate::policy::slot_choices;
@@ -29,6 +30,11 @@ fn hit_damage(b: &Battle, user: Who, target: Who, mv: &Used, spread: bool) -> i6
     if out_of_reach(user, None, b, target).is_some() || absorbed_by(u, mv, t).is_some() || immunity(u, mv, t, false, user.0 == target.0).is_some() {
         return 0;
     }
+    if forms::absorbs(u, t) {
+        return forms::bust_cost(t); // all an attack does to a Disguise (042)
+    }
+    let as_blade = forms::as_attacker(u, mv);
+    let u = as_blade.as_ref().unwrap_or(u);
     let ignore = ignored_immunities(u, mv, t);
     calc::damage(u, t, &against(u, t, mv), &Hit { roll: AVG_ROLL, spread, ignore, ..Hit::default() })
 }
@@ -45,8 +51,9 @@ pub fn pressure(b: &Battle, user: Who, choice: &Choice) -> Option<f64> {
     if !mv.damaging() {
         return None;
     }
-    let landed: Vec<Who> = targets(b, user, *target, &mv)
-        .mons
+    let aimed = targets(b, user, *target, &mv).mons;
+    let spread = SPREAD.contains(&mv.target) && aimed.len() > 1;
+    let landed: Vec<Who> = aimed
         .into_iter()
         .filter(|t| {
             let (u, tm) = (b.mon(user), b.mon(*t));
@@ -56,7 +63,6 @@ pub fn pressure(b: &Battle, user: Who, choice: &Choice) -> Option<f64> {
                 && immunity(u, &mv, tm, false, user.0 == t.0).is_none()
         })
         .collect();
-    let spread = SPREAD.contains(&mv.target) && landed.len() > 1;
     let mut total = 0.0;
     for t in &landed {
         let hit = match mv.accuracy {

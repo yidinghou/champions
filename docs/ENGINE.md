@@ -286,6 +286,13 @@ ability, which doesn't start if the hazard knocked the Pokémon out; a replaceme
 again. Toxic Debris lays Toxic Spikes from `on_damaging_hit`; Mortal Spin clears the user's side after all hits.
 Tests: `tests/test_hazards.py`.
 
+Spec 042 added what changes who or what a Pokémon is mid-battle (`forms.py`, decision 062): Disguise and Stance Change
+(`Mon.form`), and Illusion (`Side.order`, the `illusion` volatile). Disguise is asked for each hit in `pipeline/hit.py`;
+Stance Change runs just before the `move` event. Ally Switch swaps `side.active` and marks the side in `arena.swapped`
+until the turn ends. Upper Hand is a `needs_priority` condition beside Sucker Punch's; Psych Up a handler in
+`handlers/field.py`; Limber a row in `status.py`. A spread move's ×0.75 is now set in `targets.resolve` and stays when a
+target is spared. Tests: `tests/test_mechanics_042.py`, `tests/test_mechanics_042_page.py`.
+
 ## Deferred
 
 volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,
