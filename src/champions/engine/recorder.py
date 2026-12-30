@@ -33,11 +33,13 @@ def _condition(battle, kind):
 
 
 def frame_state(battle):
-    sides = []
+    sides, room = [], battle.arena.get("trick_room")
     for side in battle.sides:
         slots = {i: n for n, i in enumerate(side.active) if i is not None}
         sides.append({"active": list(side.active), "team": [mon_record(m, slots.get(i)) for i, m in enumerate(side.team)]})
-    return {"sides": sides, "arena": {"weather": _condition(battle, "weather"), "terrain": _condition(battle, "terrain")}}
+    return {"sides": sides, "arena": {"weather": _condition(battle, "weather"), "terrain": _condition(battle, "terrain"),
+                                       "room": {"id": "trickroom", "left": room} if room else None,
+                                       "sides": [{k: v for k, v in side.conditions.items() if v} for side in battle.sides]}}
 
 
 # battle: after the opening. before: the state before it. frames and groups: as record_turn gives them.

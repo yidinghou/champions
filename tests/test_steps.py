@@ -126,7 +126,7 @@ class TurnSteps(unittest.TestCase):
         battle = game.start([[mon("garchomp", "sandveil", "electricterrain"), mon("incineroar", "blaze", "sandstorm")],
                              [mon("snorlax", "noability", "raindance"), mon("clefable", "noability", "dragonclaw")]], 1)
         before = arena_view(frame_state(battle)["arena"])
-        self.assertEqual(before, {"weather": None, "terrain": None})
+        self.assertEqual(before, {"weather": None, "terrain": None, "room": None, "sides": [[], []]})
         _, steps = play(battle, [Move(0, 0, "electricterrain"), Move(0, 1, "sandstorm"),
                                  Move(1, 0, "raindance"), Move(1, 1, "dragonclaw", (0, 1))])
         self.assertEqual([s["move"]["move"] for s in steps],

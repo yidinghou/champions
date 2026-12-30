@@ -25,6 +25,11 @@ check('1 slips', () => {
   assert.ok(score('grahcomp', 'Garchomp') != null);
   assert.equal(score('xyz', 'Garchomp'), null);
 });
+check('1b a word of its own after a name, and mega before its move', () => {
+  assert.equal(r('charizard o garch').move.id, 'overheat');
+  const ev = r('zard mega overheat chomp');
+  assert.equal(ev.mega, true); assert.equal(ev.move.id, 'overheat');
+});
 check('2 unknown word skipped, line still reads', () => {
   const ev = r('zard xyzzq overheat -30 chomp');
   assert.equal(ev.move.id, 'overheat');

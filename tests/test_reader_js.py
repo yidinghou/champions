@@ -13,3 +13,8 @@ class Reader(unittest.TestCase):
         out = subprocess.run(["node", str(ROOT / "tests/js/reader.test.mjs")], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr[-2000:])
         self.assertIn("checks passed", out.stdout)
+
+    def test_a_typed_choice_against_the_engine_names_the_menus_option(self):
+        out = subprocess.run(["node", str(ROOT / "tests/js/choosing.test.mjs")], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr[-2000:])
+        self.assertIn("choosing: ok", out.stdout)

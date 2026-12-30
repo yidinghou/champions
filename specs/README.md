@@ -31,7 +31,7 @@ updates its row here. The spec itself keeps the one sentence that says why.
 | How long the engine thinks | At least 1 s (the floor), then until you lock in. Its search tree is capped at 2,000 MB, about 8 s. It runs one tree. | A search stopped at N iterations is exactly an N-iteration search, so the record replays whenever you lock in. The floor gives a turn locked in at once a real search. | [011](011-play-vs-engine.md), [016](016-one-engine.md) |
 | The hint | None on the page since c9f1e03: the Hint button and card went, and the live Matrix panel below the field shows that table (019). `POST /api/play/hint` still answers. | The owner, 2026-11-30: nothing unasked while I choose; then 2026-12-04, overriding it for the Matrix: "I can't see the MCTS matrix". | [015](015-hint-while-choosing.md), [016](016-one-engine.md), [019](019-play-page-new.md) |
 | The engine's bring | A 30-second search at team preview, hidden from you until Start (`--preview 30`). `--preview 0` brings the team file's four, shown. | In a 40-game screen, with seats swapped and both sides using the same search for their turns, the searched bring beat the team file's bring 26–14. | [017](017-preview-bring.md) |
-| The live evaluation and the live Matrix | On. After the floor, the bar and the turn's Matrix read the running search once a second, and the thinking line ticks the time and iterations. | The owner, 2026-12-02 and 2026-12-04, overriding "no running numbers" for these. A read costs 0.6 ms and changes nothing the engine does. | [019](019-play-page-new.md) |
+| The live evaluation and the live Matrix | On. After the floor, the top bar and the turn's Matrix read the running search once a second, and the thinking line ticks the time and iterations. | The owner, 2026-12-02 and 2026-12-04, overriding "no running numbers" for these. A read costs 0.6 ms and changes nothing the engine does. | [019](019-play-page-new.md) |
 | Saving a game | Every finished game, to `runs/play/`, which git ignores. | The owner, 2026-12-02: "when I beat the computer we should write the history". | [020](020-saved-games.md) |
 | A surprise, in `champions games` | The value moved toward you by 0.3 or more over one turn. | The report's one flag. | [020](020-saved-games.md) |
 | The mode | vs MCTS; the browser keeps the last choice. A real game is one I watch; a closed-sheet game is one I play. | Play as before unless I say it's a real game. | [021](021-real-game.md), [024](024-watched-game.md), [027](027-closed-sheet.md) |
@@ -94,6 +94,7 @@ place, and 019 removes the explorer.
 | [037](037-backlog-moves.md) | The M-D moves and abilities left: Emergency Exit to Super Fang | 034, 036 |
 | [038](038-entry-hazards.md) | Entry hazards: Toxic Debris, Toxic Spikes, Stealth Rock, Spikes and Mortal Spin | 037 |
 | [040](040-look-sheets-keylog.md) | Looks (Dusk default), the sheet switch, saved teams, the key log, the new team preview and turn screen | 033, 035 |
+| [041](041-play-animation.md) | How a played turn looks: attacks, Protect, statuses, weather and screens with their turns left; choosing by typing | 040 |
 
 ## Template
 

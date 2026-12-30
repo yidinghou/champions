@@ -1,0 +1,35 @@
+{
+  "mode": "play",
+  "title": "The field: sun, rain, Grassy Terrain, Trick Room, and each side's screens and Tailwind with their turns left (041)",
+  "seed": 1,
+  "team_name": "Field",
+  "team": [
+    {"species": "grimmsnarl", "ability": "prankster", "item": "sitrusberry", "nature": "careful", "sp": "32/0/19/0/15/0",
+     "moves": ["reflect", "lightscreen", "spiritbreak", "fakeout"]},
+    {"species": "rillaboom", "ability": "grassysurge", "item": "assaultvest", "nature": "adamant", "sp": "32/32/2/0/0/0",
+     "moves": ["woodhammer", "fakeout", "uturn", "knockoff"]},
+    {"species": "corviknight", "ability": "pressure", "item": "leftovers", "nature": "impish", "sp": "32/2/32/0/0/0",
+     "moves": ["bravebird", "uturn", "roost", "tailwind"]},
+    {"species": "garchomp", "ability": "roughskin", "item": "lifeorb", "nature": "jolly", "sp": "2/32/0/0/0/32",
+     "moves": ["rockslide", "dragonclaw", "swordsdance", "protect"]}
+  ],
+  "vs": "05-shaikhvgc786",
+  "think_iterations": 20000,
+  "look_for": [
+    "Open it at /open and click vs Engine. Grimmsnarl, Rillaboom, Corviknight and Garchomp are brought. Start: turns 1 and 2 are pre-played. Grassy Surge has washed the board green, and the middle line keeps the colour.",
+    "Turn 1 (click its lines in the turn log). Torkoal's Drought: sun rays, then faint ones stay. Reflect: a wash over my side, and 'Reflect · 5 left' under 'My side'. Farigiraf's Rain Dance: a shower takes the sun's place. After the end of the turn: Rain 4, Grassy Terrain 4, Reflect 4.",
+    "Turn 2. Light Screen and Tailwind each wash over my side and add a tag. Trick Room twists the field once, and a dashed frame stays. After the end of the turn: Rain 3, Grassy Terrain 3, Trick Room 4, Reflect 3, Light Screen 4, Tailwind 3. Three tags don't make the row taller.",
+    "Turn 3 is yours. Each turn takes one off every count, and a tag, the frame, the shower or the green line goes when its count runs out."
+  ],
+  "bring": [0, 1, 2, 3],
+  "preplay": [
+    {"row": [{"side": 0, "slot": 0, "move": "reflect", "target": null},
+             {"side": 0, "slot": 1, "switch": 2}],
+     "col": [{"side": 1, "slot": 0, "switch": 3},
+             {"side": 1, "slot": 1, "move": "raindance", "target": null}]},
+    {"row": [{"side": 0, "slot": 0, "move": "lightscreen", "target": null},
+             {"side": 0, "slot": 1, "move": "tailwind", "target": null}],
+     "col": [{"side": 1, "slot": 0, "move": "protect", "target": null},
+             {"side": 1, "slot": 1, "move": "trickroom", "target": null}]}
+  ]
+}
