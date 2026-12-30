@@ -8,12 +8,11 @@ from . import cases, play
 from .server import Server, serve
 
 
-def opens_at(case, closed_sheet=False):
+def opens_at(case, closed_sheet=False, walk=False):
     """The page to open. A case's pre-played turns are only played vs Engine, so it opens there, whichever sheet the
     browser had last (042)."""
-    if closed_sheet:
-        return "closed-sheet"
-    return "open?sheet=engine" if (case or {}).get("preplay") else ""
+    at = "closed-sheet" if closed_sheet else "open?sheet=engine" if (case or {}).get("preplay") else ""
+    return at + ("&" if "?" in at else "?") + "walk=1" if walk else at
 
 
 def main(argv=None):
@@ -33,12 +32,16 @@ def main(argv=None):
     ap.add_argument("--no-open", action="store_true", help="don't open the browser")
     ap.add_argument("--closed-sheet", action="store_true", help="open at /closed-sheet: a game where you know only the "
                     "opponent's species, and their sets are guessed (the page is at /closed-sheet either way)")
+    ap.add_argument("--walk", action="store_true", help="the case plays itself: its steps are typed for you, with a pause "
+                    "at each check (a case with a 'walk')")
     args = ap.parse_args(argv)
     if bool(args.team) == bool(args.case):
         ap.error("give a team file, or --case NAME")
     if args.floor < 0 or args.cap_mb < 1 or args.preview < 0:
         ap.error("--floor and --preview can't be negative, and --cap-mb must be at least 1")
     try:
+        if args.walk and not (args.case and play.load_case(args.case).get("walk")):
+            ap.error("--walk needs a --case that has a walk")
         session = play.make_play(args.team, args.case, args.vs, args.seed, floor=args.floor, cap_mb=args.cap_mb,
                                  preview=args.preview)
         app = Server(session)
@@ -50,7 +53,7 @@ def main(argv=None):
         sys.exit(f"cannot serve on port {args.port}: {e.strerror or e}")
     if session.case:
         print(cases.describe(session.case), file=sys.stderr)
-    url = f"http://127.0.0.1:{server.server_address[1]}/{opens_at(session.case, args.closed_sheet)}"
+    url = f"http://127.0.0.1:{server.server_address[1]}/{opens_at(session.case, args.closed_sheet, args.walk)}"
     print(f"play at {url}  (Ctrl-C to stop)", file=sys.stderr)
     if not args.no_open:
         webbrowser.open(url)

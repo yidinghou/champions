@@ -198,7 +198,37 @@ class EnumRng(Rng):
         return self._note(label, self._draw(label, [(True, p), (False, 1 - p)]))
 
 
-class TellingRng(Rng):
+class TellsTrace:
+    """Dice that can be told whose ability Trace copied, of two foes that could give one (043): `told` holds
+    {"trace|holder|n": the foe's slot}. Until told, it is whichever the dice pick. Each is kept in `draws`."""
+
+    def traced(self, mon, foes):
+        n = self._seen.get(("trace", mon.ref), 0)
+        self._seen[("trace", mon.ref)] = n + 1
+        key = f"trace|{mon.ref}|{n}"
+        picked = self.choice(foes, "trace")
+        told = next((f for f in foes if f[0] == self.told.get(key)), None)
+        slot, foe = told or picked
+        self.draws.append({"key": key, "user": mon.ref, "target": None, "kind": "trace", "text": "Traced", "value": slot,
+                           "told": told is not None,
+                           "options": [{"slot": s, "species": f.species, "ability": f.ability} for s, f in foes]})
+        return foe
+
+
+class OpeningRng(TellsTrace, Rng):
+    """A watched game's opening: the seed's own dice, but for what I told of it (043)."""
+
+    def __init__(self, seed, told=None):
+        super().__init__(seed)
+        self.told, self.draws, self._seen = dict(told or {}), [], {}
+
+    def clone(self):
+        c = super().clone()
+        c.told, c.draws, c._seen = dict(self.told), list(self.draws), dict(self._seen)
+        return c
+
+
+class TellingRng(TellsTrace, Rng):
     """A real game's record (spec 021): the outcomes the player told, and the likely way for everything else. Each draw is
     keyed `label|user|target|n` (n counts the same draw earlier this turn) and kept in `draws` for the page to ask about.
     Likely: a chance of 50% or more happens, a damage roll is 93, a 2-5 hit move hits 3 times; any other draw takes its

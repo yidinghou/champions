@@ -96,6 +96,7 @@ place, and 019 removes the explorer.
 | [040](040-look-sheets-keylog.md) | Looks (Dusk default), the sheet switch, saved teams, the key log, the new team preview and turn screen | 033, 035 |
 | [041](041-play-animation.md) | How a played turn looks: attacks, Protect, statuses, weather and screens with their turns left; choosing by typing | 040 |
 | [042](042-mechanics.md) | Mechanics I and II: Disguise, Aegislash, Ally Switch, Limber, Upper Hand, Psych Up, Illusion, the spread cut, a Mega's picture | 037, 038, 041 |
+| [043](043-going-back.md) | Going back: a wrong lead, a wrong send-in, whose ability Trace copied; the game so far as a file | 024, 040, 042 |
 
 ## Template
 

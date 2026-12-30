@@ -14,7 +14,8 @@ from ..engine.actions import Move, Switch, from_dict
 from ..engine.effects_table import move_effects
 from ..engine.errors import Unsupported
 from ..engine.replay import restore
-from ..engine.rng import TellingRng
+from ..engine.recorder import record_start
+from ..engine.rng import OpeningRng, TellingRng
 from ..engine.teams import moves_data
 from ..engine.turn import move_priority
 from ..solver.actions import refusal, slot_choices
@@ -125,6 +126,21 @@ def _waiting(sends):
     return {**{(side, slot): None for side in (0, 1) for slot in (0, 1)}, **sends}
 
 
+def open_recorded(teams, seed, told, where):
+    """A recorded game's opening played again, with what I told of it. Returns (the opening, its Trace questions)."""
+    rng = OpeningRng(seed, told)
+    opening = cases.build(teams, seed, where, lambda t, s, f: record_start(t, s, f, rng=rng))
+    return opening, _traces(rng)
+
+
+def _traces(rng):
+    """The page's questions of whose ability Trace copied: each names the holder and the foes it could have been."""
+    from .play import species_name
+    return [{**d, "side": int(d["user"][1]) - 1, "species": d["user"].split(":")[1], "name": species_name(d["user"].split(":")[1]),
+             "options": [{**o, "name": species_name(o["species"]), "ability": labels.ability_name(o["ability"])} for o in d["options"]]}
+            for d in rng.draws if d["kind"] == "trace"]
+
+
 def play_recorded(battle, turn, seed):
     """One recorded turn played again: the choices of both sides, and for a real game's turn what I told (its dice, the
     order it happened in and who was sent in). Returns the step reply."""
@@ -138,9 +154,11 @@ def play_recorded(battle, turn, seed):
     if not told:
         return api.play(battle, choices, seed, hold=0)
     sends = {_spot(k): v for k, v in told["sends"].items()}
-    return api.play(battle, choices, seed, hold=None if both else 0, rng=TellingRng(told["told"]),
-                    order=[tuple(o) for o in told["order"]] or None, sends=_waiting(sends) if both else sends,
-                    fixes=told.get("fixes", {}))
+    rng = TellingRng(told["told"])
+    reply = api.play(battle, choices, seed, hold=None if both else 0, rng=rng,
+                     order=[tuple(o) for o in told["order"]] or None, sends=_waiting(sends) if both else sends,
+                     fixes=told.get("fixes", {}))
+    return {**reply, "traces": _traces(rng)}
 
 
 ENTERED = ("said", "mega", "order", "told", "fixes", "sends")       # a record body, kept so a turn can be reopened
@@ -413,13 +431,12 @@ class RealMixin:
         g.teams = teams
         g.record["teams"] = teams
         try:
-            from ..engine.recorder import record_start
-            opening = cases.build(g.teams, self._turn_seed(g.seed, 0), "the teams", record_start)
+            opening, traces = open_recorded(g.teams, self._turn_seed(g.seed, 0), None, "the teams")
         except cases.CaseError as e:
             raise api.ApiError(str(e)) from None
         first = api.start_node(opening)
         g.snaps.append(first.pop("state"))
-        first["unseen"] = self._hidden()
+        first.update(unseen=self._hidden(), traces=traces)
         g.nodes.append(first)
         self._open()
         return {"game": self.view(0)}
@@ -475,7 +492,109 @@ class RealMixin:
 
     def _now_record(self):
         battle = restore(self.game.snaps[-1])
-        return {"kind": "record", "turn": battle.turn + 1, "menu": [self._menu(battle, side) for side in (0, 1)]}
+        return {"kind": "record", "turn": battle.turn + 1, "menu": [self._menu(battle, side) for side in (0, 1)],
+                "traces": [t for t in self.game.nodes[-1].get("traces", []) if not t["told"]], "back": self._back()}
+
+    # -- one step back from a turn with nothing logged (043)
+
+    def _entered(self):
+        """What was entered for the last turn, as it was played: nothing before turn 1."""
+        turns = self.game.record["turns"]
+        return turns[-1]["real"]["entered"] if turns else {}
+
+    def _back(self):
+        """What came just before the open turn, so it can be put right: {kind: trace | send | leads | turn, label}."""
+        g = self.game
+        node, turns = g.nodes[-1], g.record["turns"]
+        answered = [t for t in node.get("traces", []) if t["told"] and t["key"] not in self._entered().get("told", {})]
+        if answered:
+            return {"kind": "trace", "key": answered[-1]["key"], "label": f"whose ability {answered[-1]['name']} traced"}
+        if node.get("sent"):
+            return {"kind": "send", "label": f"who came in for {' and '.join(node['sent'])}"}
+        if not turns:
+            return {"kind": "leads", "label": "my last lead"}
+        return {"kind": "turn", "turn": turns[-1]["turn"], "label": f"turn {turns[-1]['turn']}"}
+
+    def trace(self, request):
+        """Whose ability Trace copied as the leads, or those sent in, arrived: {key, slot}; slot null takes it back. The
+        game is played again with it. A Trace during a turn is told with the turn."""
+        g = self.game
+        if g is None or not g.real or g.stage != "play" or g.entry is None:
+            raise api.ApiError("no turn of a real game is open")
+        ask = next((t for t in g.nodes[-1].get("traces", []) if t["key"] == request.get("key")), None)
+        if ask is None:
+            raise api.ApiError("nothing was traced there")
+        slot = request.get("slot")
+        if slot is not None and (isinstance(slot, bool) or slot not in [o["slot"] for o in ask["options"]]):
+            raise api.ApiError("say which of the two foes it was")
+        turns = g.record["turns"]
+        told = turns[-1]["real"]["told"] if turns else g.record.setdefault("told", {})
+        told.pop(ask["key"], None)
+        if slot is not None:
+            told[ask["key"]] = slot
+        self._rebuild()
+        return {"game": self.view(0)}
+
+    def relead(self, request):
+        """Back to who led, from turn 1: the reply's `leads` are the two each side had, as places in its six. What the
+        turn's lines showed of a closed sheet goes with them."""
+        g = self.game
+        if g is None or not g.real or g.stage != "play" or g.ended is not None:
+            raise api.ApiError("no real game is open")
+        if g.record["turns"]:
+            raise api.ApiError("go back to turn 1 first")
+        leads = []
+        for side in (0, 1):
+            names = [s["species"] for s in self._data(side)["team"]]
+            leads.append([names.index(spec["species"]) for spec in g.teams[side][:2]])
+        if g.entry:
+            g.entry["search"].kill()
+        g.nodes, g.snaps, g.entry, g.stage = [], [], None, "leads"
+        g.teams, g.bring, g.vs_bring, g.unseen = [[], []], [], [], [set(), set()]
+        g.record["teams"] = g.teams
+        g.record.pop("told", None)
+        if self.is_closed:
+            self.closed.drop_after(0)
+            self._closed_apply()
+        return {"game": self.view(0), "leads": leads}
+
+    def unsend(self, request):
+        """Who came in as this turn opened is asked again: those sent in go back, guesses again if that was their first
+        time out."""
+        g = self.game
+        if g is None or not g.real or g.stage != "play" or g.entry is None or not g.nodes[-1].get("sent"):
+            raise api.ApiError("nobody was sent in as this turn opened")
+        g.entry["search"].kill()
+        turn, entered = g.record["turns"][-1], self._entered()
+        real = turn["real"]
+        real["sends"] = {k: v for k, v in real["sends"].items() if k in entered["sends"]}
+        real["told"] = {k: v for k, v in real["told"].items() if not k.startswith("trace|") or k in entered["told"]}
+        reply = play_recorded(restore(g.snaps[-2]), turn, turn["seed"])
+        node = g.nodes[-1]
+        node.update(self._node(reply), traces=reply["traces"])
+        del node["sent"]
+        g.snaps[-1], g.entry = reply["state"], None
+        g.owed = self._owing(reply, {_spot(k): v for k, v in real["sends"].items()})
+        g.unseen = self._never_out([[], []])
+        node["unseen"] = real["unseen"] = self._hidden()
+        return {"game": self.view(len(g.nodes) - 1)}
+
+    def _never_out(self, keep):
+        """Per side, the guesses: those that haven't been on the field in any state, and aren't in `keep`."""
+        g, out = self.game, []
+        for side in (0, 1):
+            boards = [b for n in g.nodes for b in [n["board"], n.get("before"), *[st["board"] for st in n.get("steps", [])]] if b]
+            seen = {i for b in boards for i, m in enumerate(b[side]) if m.get("active")}
+            out.append(set(range(len(g.teams[side]))) - seen - set(keep[side]))
+        return out
+
+    @staticmethod
+    def _owing(reply, sends):
+        """Those the turn left fainted whose replacement `sends` doesn't say."""
+        if reply["winner"] is not None:
+            return []
+        return [{**q, "for": next(m["name"] for m in reply["after"][q["side"]] if m.get("slot") == q["slot"])}
+                for q in reply.get("sends", []) if sends.get((q["side"], q["slot"])) not in q["options"]]
 
     # -- what I said, and what the engine makes of it
 
@@ -574,7 +693,7 @@ class RealMixin:
                 "steps": [_step(st, g.unseen) for st in reply["steps"]], "before": masked(reply["before"], g.unseen),
                 "arena_before": reply["arena_before"],
                 "log": [in_percent(line) for line in reply["log"]], "winner": reply["winner"], "sends": asked,
-                "first_out": self._first_out(reply, asked), "cards": [self._card(c, rng) for c in reply["cards"]]}
+                "traces": _traces(rng), "first_out": self._first_out(reply, asked), "cards": [self._card(c, rng) for c in reply["cards"]]}
 
     def _send(self, reply, question):
         """Who could be sent in for a fainted one: those seen, and each species the unseen ones could be."""
@@ -708,7 +827,7 @@ class RealMixin:
                           thought={"seconds": running.seconds, "iterations": result.iterations, "tree_mb": running.tree_mb,
                                    "stopped_by": stopped},
                           reveal=reveal, analysis={"value": reveal["value"], "best": reveal["best"], "table": reveal["table"]},
-                          hinted=list(entry["hinted"]), unseen=self._hidden())
+                          hinted=list(entry["hinted"]), unseen=self._hidden(), traces=_traces(rng))
         g.record["turns"].append({"turn": entry["turn"], "seed": reply["seed"], "row": [c.to_dict() for c in mine],
                                   "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
                                   "hints": list(entry["hinted"]),
@@ -721,9 +840,7 @@ class RealMixin:
         g.nodes.append(node)
         g.snaps.append(reply["state"])
         g.entry = None
-        g.owed = [] if reply["winner"] is not None else [
-            {**q, "for": next(m["name"] for m in reply["after"][q["side"]] if m.get("slot") == q["slot"])}
-            for q in reply.get("sends", []) if sends.get((q["side"], q["slot"])) not in q["options"]]
+        g.owed = self._owing(reply, sends)
         self._open()
         self._finish()
         return {"game": self.view(at)}
@@ -757,7 +874,9 @@ class RealMixin:
         for side, pick in picks:
             g.unseen[side].discard(pick)
         node = g.nodes[-1]
-        node.update(self._node(reply), unseen=self._hidden())
+        if any(len(self._send({"after": node["board"]}, q)["options"]) > 1 for q in g.owed):
+            node["sent"] = [q["for"] for q in g.owed]          # there was a choice, so it can be taken back (043)
+        node.update(self._node(reply), traces=reply["traces"], unseen=self._hidden())
         turn["real"]["unseen"] = self._hidden()
         g.snaps[-1] = reply["state"]
         g.owed = []
@@ -822,10 +941,8 @@ class RealMixin:
         keep = request.get("keep")
         if g is None or not g.real or g.stage != "play" or not (isinstance(keep, list) and len(keep) == 2):
             raise api.ApiError("say what each side still uses")
-        for side in (0, 1):
-            boards = [b for n in g.nodes for b in [n["board"], n.get("before"), *[st["board"] for st in n.get("steps", [])]] if b]
-            seen = {i for b in boards for i, m in enumerate(b[side]) if m.get("active")}
-            g.unseen[side] |= set(range(len(g.teams[side]))) - seen - set(keep[side])
+        for side, guesses in enumerate(self._never_out(keep)):
+            g.unseen[side] |= guesses
         return {"game": self.view(len(g.nodes) - 1)}
 
     def reveal(self, request):
@@ -940,14 +1057,13 @@ class RealMixin:
         chose stays."""
         g = self.game
         g.record["teams"] = g.teams
-        from ..engine.recorder import record_start
         from .play import turn_seed
         if g.entry:
             g.entry["search"].kill()
-        opening = cases.build(g.teams, turn_seed(g.seed, 0), "the teams", record_start)
+        opening, traces = open_recorded(g.teams, turn_seed(g.seed, 0), g.record.get("told"), "the teams")
         first = api.start_node(opening)
         snaps = [first.pop("state")]
-        first["unseen"] = self._hidden()
+        first.update(unseen=self._hidden(), traces=traces)
         kept = [n for n in g.nodes[1:]]
         nodes = [first]
         battle = restore(snaps[0])
@@ -956,7 +1072,7 @@ class RealMixin:
             reply = play_recorded(battle, turn, turn["seed"])
             if reply.get("replace") is not None and "replace" in turn:
                 reply = api.replace(restore(reply["state"]), 0, turn["replace"])
-            nodes.append({**old, **self._node(reply), "unseen": old.get("unseen", [[], []])})
+            nodes.append({**old, **self._node(reply), "traces": reply.get("traces", []), "unseen": old.get("unseen", [[], []])})
             snaps.append(reply["state"])
             battle = restore(reply["state"])
         g.nodes, g.snaps = nodes, snaps

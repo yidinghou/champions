@@ -293,6 +293,10 @@ until the turn ends. Upper Hand is a `needs_priority` condition beside Sucker Pu
 `handlers/field.py`; Limber a row in `status.py`. A spread move's ×0.75 is now set in `targets.resolve` and stays when a
 target is spared. Tests: `tests/test_mechanics_042.py`, `tests/test_mechanics_042_page.py`.
 
+Spec 043 lets a watched game say whose ability Trace copied (decision 063): with two foes that could give one, the handler
+asks `rng.traced`, which only `TellingRng` and `OpeningRng` have. Every other battle draws as before, so Rust is
+unchanged. Tests: `tests/test_going_back.py`.
+
 ## Deferred
 
 volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,

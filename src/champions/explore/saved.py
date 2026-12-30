@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ..engine.actions import from_dict
 from ..engine.replay import restore
-from . import api, cases, real
+from . import api, real
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 RUNS = ROOT_DIR / "runs" / "play"
@@ -49,8 +49,7 @@ def _commit():
 def replays_to_the_same_end(record, final_snap, early=False):
     """Does the record, played again from its opening, end where the game ended? No search is rerun: only the choices."""
     from .play import turn_seed
-    from ..engine.recorder import record_start
-    opening = cases.build(record["teams"], turn_seed(record["seed"], 0), "the record", record_start)
+    opening, _ = real.open_recorded(record["teams"], turn_seed(record["seed"], 0), record.get("told"), "the record")
     battle = opening.battle
     for turn in record["turns"]:
         reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
@@ -67,44 +66,67 @@ def _result(winner, ended):
     return {0: "won", 1: "lost"}.get(winner, "unfinished" if ended else "drew")
 
 
-def file_for(play, game, winner, started):
+def file_for(play, game, winner, started, ended=None):
     """The file's name: when the game started, the teams, a case's name and the result."""
-    result = _result(winner, getattr(game, "ended", None))
+    result = _result(winner, ended)
     mine = _slug(Path(play.team_path).stem if not play.case else (play.team.get("name") or "team"))
     theirs = _slug(re.sub(r"^\d+-", "", Path(play.vs_path).stem))
     case = f"-case-{_slug(play.case['_name'])}" if play.case else ""
     return f"{started:%Y-%m-%d-%H%M}-{mine}-vs-{theirs}{case}-{result}.json"
 
 
+def data_of(play, game, ended):
+    """(the file's name, what it holds) for a game. ended: {winner} for one stopped before the last faint, else None.
+    Raises ValueError when the record doesn't play again to where the game stands."""
+    node, record = game.nodes[-1], game.record
+    winner = ended["winner"] if ended else node["winner"]
+    if not replays_to_the_same_end(record, game.snaps[-1], early=bool(ended)):
+        raise ValueError("the record doesn't play again to the same end, so it was not saved")
+    started = datetime.datetime.fromtimestamp(game.started)
+    return file_for(play, game, winner, started, ended), {
+        "version": VERSION, "format": "doubles", "seed": record["seed"], "teams": record["teams"],
+        "turns": record["turns"], **{k: record[k] for k in ("closed", "told") if record.get(k)},
+        "title": f"{play.team.get('name') or 'My team'} against {play.vs.get('name') or 'MCTS'}"
+                 + (" (a real game, watched)" if getattr(game, "real", False) else ""),
+        "look_for": play.case["look_for"] if play.case else [],
+        "analysis": game.analysis,
+        "play": {"me": 0, "team": play.team.get("name"), "team_file": play.shown_team(), "vs": play.vs.get("name"),
+                 "case": play.case["_name"] if play.case else None,
+                 "sixes": [play.team["team"], play.vs["team"]], "bring": game.bring, "watched": bool(getattr(game, "real", False)), "engine": "per-slot",
+                 "preview": game.preview, "floor": play.floor, "cap_mb": play.cap_mb, "iterations": play.iterations,
+                 "commit": _commit(), "started": started.isoformat(timespec="seconds"),
+                 "ended": datetime.datetime.now().isoformat(timespec="seconds"), "winner": winner,
+                 "result": _result(winner, ended), "ended_early": bool(ended), "turns": len(record["turns"]),
+                 "each_turn": [{"replace": t.get("replace"), "hints": t.get("hints", []),
+                                "preplayed": bool(t.get("preplayed")), "log": n["log"]}
+                               for t, n in zip(record["turns"], [n for n in game.nodes if n.get("mine")])]}}
+
+
+def download(play):
+    """The game as it stands, as the file `save` would write: {name, data}. Nothing is written here (043)."""
+    game = play.game
+    if game is None or not game.record["turns"]:
+        raise api.ApiError("there is no turn to save yet")
+    if game.waiting is not None:
+        raise api.ApiError("choose who comes in first")
+    ended = getattr(game, "ended", None) or (None if game.nodes[-1]["winner"] is not None else {"winner": None})
+    try:
+        name, data = data_of(play, game, ended)
+    except ValueError as e:
+        raise api.ApiError(str(e)) from None
+    return {"name": name, "data": data}
+
+
 def save(play, game, directory=None):
     """Write the finished game. Returns {at: path} or {error: why}; it never raises."""
     try:
-        node = game.nodes[-1]
-        ended = getattr(game, "ended", None)
-        winner = ended["winner"] if ended else node["winner"]
-        record = game.record
-        if not replays_to_the_same_end(record, game.snaps[-1], early=bool(ended)):
-            return {"error": "the record doesn't play again to the same end, so it was not saved"}
-        started = datetime.datetime.fromtimestamp(game.started)
+        try:
+            name, data = data_of(play, game, getattr(game, "ended", None))
+        except ValueError as e:
+            return {"error": str(e)}
         out = Path(directory) if directory else RUNS
         out.mkdir(parents=True, exist_ok=True)
-        path = out / file_for(play, game, winner, started)
-        data = {"version": VERSION, "format": "doubles", "seed": record["seed"], "teams": record["teams"],
-                "turns": record["turns"], **({"closed": record["closed"]} if record.get("closed") else {}),
-                "title": f"{play.team.get('name') or 'My team'} against {play.vs.get('name') or 'MCTS'}"
-                         + (" (a real game, watched)" if getattr(game, "real", False) else ""),
-                "look_for": play.case["look_for"] if play.case else [],
-                "analysis": game.analysis,
-                "play": {"me": 0, "team": play.team.get("name"), "team_file": play.shown_team(), "vs": play.vs.get("name"),
-                         "case": play.case["_name"] if play.case else None,
-                         "sixes": [play.team["team"], play.vs["team"]], "bring": game.bring, "watched": bool(getattr(game, "real", False)), "engine": "per-slot",
-                         "preview": game.preview, "floor": play.floor, "cap_mb": play.cap_mb, "iterations": play.iterations,
-                         "commit": _commit(), "started": started.isoformat(timespec="seconds"),
-                         "ended": datetime.datetime.now().isoformat(timespec="seconds"), "winner": winner,
-                         "result": _result(winner, ended), "ended_early": bool(ended), "turns": len(record["turns"]),
-                         "each_turn": [{"replace": t.get("replace"), "hints": t.get("hints", []),
-                                        "preplayed": bool(t.get("preplayed")), "log": n["log"]}
-                                       for t, n in zip(record["turns"], [n for n in game.nodes if n.get("mine")])]}}
+        path = out / name
         path.write_text(json.dumps(data, ensure_ascii=False))
         before = getattr(game, "filed", None)
         if before and before != path:
@@ -152,7 +174,7 @@ def drifted(data, search=None):
     if data["play"]["engine"] != "per-slot":
         return "not rerun"
     saved = {a["turn"]: a for a in data["analysis"] if a}
-    record = {k: data[k] for k in ("seed", "teams", "turns")}
+    record = {k: data[k] for k in ("seed", "teams", "turns", "told") if k in data}
     record["preview"] = data["play"].get("preview")
     try:
         for turn, (reply, result) in zip(data["turns"], play_mod.replay(record, **({"search": search} if search else {}))):

@@ -124,6 +124,40 @@ check('16 a fainted target is refused', () => {
   const tn = turn(); tn.mons[3].hp = 0;
   assert.match(read('zard overheat fari 50 ', tn).refused, /fainted/);
 });
+check('me and op say which side, and twins are named by theirs', () => {
+  const two = () => { const x = turn(); x.mons[2] = {...x.mons[0], side: 1, slot: 0, megaOk: false}; return x; };
+  const go = text => read(text + ' ', two());
+  assert.equal(go('me char').who.side, 0);
+  assert.equal(go('op char').who.side, 1);
+  assert.equal(go('char').refused, '“char”: which side? My Charizard or Opp Charizard');
+  // a target: said by side, else the one facing who moved
+  assert.deepEqual(go('me grimm fake out op char').targets.map(z => z.side), [1]);
+  assert.deepEqual(go('me grimm fake out me char').targets.map(z => z.side), [0]);
+  assert.deepEqual(go('me grimm fake out char').targets.map(z => z.side), [1]);
+  assert.deepEqual(go('op farig psychic char').targets.map(z => z.side), [0]);
+  // "me" is still Mega after a name, or after a move with no one of mine named next
+  assert.ok(go('me char me overheat op char').mega);
+  assert.ok(go('me char overheat op char -20 me').mega);
+  const ally = go('me char overheat me grimm');
+  assert.equal(ally.mega, false); assert.deepEqual(ally.targets.map(z => z.name), ['Grimmsnarl']);
+  // the menu: both named by side, a side word alone shows that side, and a pick carries its side
+  assert.deepEqual(read('char', two()).offers.filter(o => o.what === 'who').map(o => o.label), ['My Charizard', 'Opp Charizard']);
+  assert.deepEqual(read('op', two()).offers.filter(o => o.what === 'who').map(o => o.say || o.name), ['Opp Charizard', 'Farigiraf']);
+  assert.equal(read('op ch', two()).offers[0].say, 'Charizard');
+  assert.equal(read('gr', two()).offers[0].label, undefined);
+  // a Mega is still the same Pokémon
+  const m = two(); m.mons[1] = {...m.mons[1]}; m.mons[2].name = 'Mega Charizard Y';
+  assert.match(read('char ', m).refused, /My Charizard or Opp Mega Charizard Y/);
+  // the one that fainted isn't who is meant
+  const f = two(); f.mons[2].hp = 0;
+  assert.deepEqual(read('me grimm fake out char ', f).targets.map(z => z.side), [0]);
+});
+check('a plain Mega beside a Z', () => {
+  const x = turn(); x.mons[0].stones = [{id: 'a', form: 'garchomp-mega'}, {id: 'z', form: 'garchomp-mega-z'}];
+  assert.deepEqual(read('zard me', x).offers.slice(0, 2).map(o => o.name), ['mega', 'mega-z']);
+  assert.equal(read('zard mega overheat ', x).stone.id, 'a');
+  assert.equal(read('zard mega z overheat ', x).stone.id, 'z');
+});
 check('mega on the move line', () => {
   assert.ok(r('zard me heat wave').mega);
   assert.ok(r('zard heat wave -10 -20 me').mega);

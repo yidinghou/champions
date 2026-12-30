@@ -2,6 +2,7 @@
 import {D, PLAYER, esc, pct, sprite, typeColor} from './chips.js';
 import {OUT, boostText, stepClass} from './pose.js';
 import {noteFor, hitNoteFor} from './closed.js';
+import {baseName} from './reader.js';
 
 const who_ = s => esc((D.names || PLAYER)[s]);
 const first = n => D.names[n - 1].split(' ')[0];
@@ -27,7 +28,9 @@ export function fxClass(text) {
 const fxt = text => `<span class="fxt ${fxClass(text)}">${esc(text)}</span>`;
 export function stepRow(T, st, n) {
   const S = T.boards[n], N = T.boards[n + 1];
-  const mon = ([s, i], bd = N) => { const m = bd[s][i]; return `<span class="ent side${s}">${sprite(m.look || m.species)}<span class="${s ? 'foename' : 'myname'}">${esc(m.name)}</span></span>`; };
+  // the same Pokémon out on both sides: each is called by its side, as on the typed line (043)
+  const name = ([s, i], bd = N) => (bd[1 - s].some(x => x.active && baseName(x.name) === baseName(bd[s][i].name)) ? `${s ? 'Opp' : 'My'} ` : '') + bd[s][i].name;
+  const mon = ([s, i], bd = N) => { const m = bd[s][i]; return `<span class="ent side${s}">${sprite(m.look || m.species)}<span class="${s ? 'foename' : 'myname'}">${esc(name([s, i], bd))}</span></span>`; };
   const share = ([s, i], v) => pct(v / N[s][i].max);
   const dots = list => (list.length ? `<span class="fxs">${list.map(fxt).join('')}</span>` : '');
   let body, kind = st.k;
@@ -47,8 +50,8 @@ export function stepRow(T, st, n) {
   } else if (st.k === 'leads') {
     body = [0, 1].map(s => `${who_(s)} ${st.mons.filter(m => m[0] === s).map(m => mon(m)).join(' ')}`).join('<span class="fx"> · </span>');
   } else if (st.k === 'ability') {
-    body = `${st.mon ? mon(st.mon) + "'s " : ''}${esc(st.ability)}${dots([...st.boosts.map(([m, s, v]) => `${N[m[0]][m[1]].name} ${boostText(s, v)}`),
-                                                                       ...st.blocked.map(m => `${N[m[0]][m[1]].name} blocked`)])}`;
+    body = `${st.mon ? mon(st.mon) + "'s " : ''}${esc(st.ability)}${dots([...st.boosts.map(([m, s, v]) => `${name(m)} ${boostText(s, v)}`),
+                                                                       ...st.blocked.map(m => `${name(m)} blocked`)])}`;
   } else if (st.k === 'faint') {
     body = `${mon(st.mon)}${fxt('fainted')}`;
   } else if (st.k === 'cant') {

@@ -57,7 +57,7 @@ body.wv main, body.wv #view { padding: 0; margin: 0; max-width: none; }
 .w #choose .rbody { grid-template-columns: minmax(200px, 1fr) minmax(0, 1.15fr); gap: 14px; }
 .w #choose .typebar { display: block; margin: 0; }
 .w #choose .typebar .prompt { border-radius: 3px; min-height: 28px; padding: 3px 8px; font-size: 14px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.w #choose .typebar .typed { font: 700 14px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+.w #choose .typebar .typed { font: 700 14px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .w #choose .typebar .typed i { display: inline-block; width: 1.5px; height: 14px; background: var(--ink); vertical-align: -2px; margin-left: 1px; }
 .w #choose .typebar .reads { font-size: 10.5px; }
 .w #choose .promptcol .logged { font-size: 10.5px; margin: 10px 0 0; color: var(--muted); }
@@ -320,3 +320,10 @@ body .pmid .cty img { width: 14px; height: 14px; }
 .w #choose .opt .eff.up { color: var(--good); } .w #choose .opt .eff.down, .w #choose .opt .eff.zero { color: var(--red); }
 .w #choose .opt .mvinfo { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; white-space: nowrap; line-height: 1.25; } .w #choose .opt .effs { display: flex; gap: 4px; }
 .w #choose .opt .eff { padding: 0 5px; } .w #choose .opt .mvn { white-space: nowrap; }
+
+/* a case playing itself (walk.js) */
+#walk { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 20px; background: #16181d; color: #f1f1ee; border-top: 2px solid #e4b45a; font: 600 16px/1.35 system-ui, sans-serif; }
+#walk .wk-say { min-width: 0; } #walk b { color: #e4b45a; margin-right: 4px; } #walk b.ok { color: #6fce8b; } #walk b.bad { color: #ff8b7a; }
+#walk .wk-do { display: flex; align-items: center; gap: 6px; flex: none; font-size: 13px; } #walk .wk-do span { margin-right: 8px; opacity: .75; }
+#walk button { font: 600 13px system-ui, sans-serif; color: inherit; background: none; border: 1px solid #555a66; border-radius: 6px; padding: 5px 10px; cursor: pointer; } #walk button.on { border-color: #e4b45a; color: #e4b45a; }
+body.walking { padding-bottom: 90px; } body.walking #case { display: none; }

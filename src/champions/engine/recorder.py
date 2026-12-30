@@ -114,9 +114,9 @@ def _empty_field(battle):
     return state
 
 
-def record_start(teams, seed=0, format="doubles"):
-    """The same battle `game.start` gives, with its opening recorded."""
-    battle = build_battle(teams, seed, format)
+def record_start(teams, seed=0, format="doubles", rng=None):
+    """The same battle `game.start` gives, with its opening recorded. rng: the dice to use (a watched game's opening)."""
+    battle = build_battle(teams, seed, format, rng)
     game.validate_teams(battle)
     before = _empty_field(battle)
     tape = _Tape(battle)
