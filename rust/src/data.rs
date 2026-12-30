@@ -66,7 +66,7 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 65] = [
+const EFFECT_KEYS: [&str; 68] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
@@ -75,7 +75,7 @@ const EFFECT_KEYS: [&str; 65] = [
     "haze", "breaks_protect", "failed_power", "multi_accuracy", "rising_power", "order_up",
     "half_hp", "clear_terrain", "foul_play", "strength_sap", "heal_pulse", "aims_at_ally",
     "recharge", "beat_up", "imprison", "perish_song", "smart_target", "skill_swap",
-    "hazard", "mortal_spin",
+    "hazard", "mortal_spin", "needs_priority", "psych_up", "ally_switch",
 ];
 
 const TARGET_KINDS: [&str; 11] = [

@@ -488,3 +488,9 @@ main:has(.prev) { padding-top: 6px; padding-bottom: 4px; }
 .psix, .prev .csix { gap: 3px; } .phead { min-height: 22px; } .pcol, .pmid { gap: 4px; }
 main:has(.prev) { padding-top: 4px; padding-bottom: 0; }
 .prev .copp-t { grid-template-columns: 112px minmax(0, 1fr); } .fslot4 { width: 58px; } .pstart { gap: 14px; } .pstart .four { gap: 8px; }
+
+/* 042: the Mega form one can take, on its preview tile; and a form's name on the field */
+.tl-mega { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; font-size: 10px; opacity: .9; white-space: nowrap; }
+.tl-mega img { width: 24px; height: 24px; object-fit: contain; margin: -4px 0; }
+.tl-mega i { font-style: normal; }
+.w-form { font-weight: 700; }

@@ -45,6 +45,7 @@ class Mon:
     move_failed: bool = False       # its move failed this turn (034); at the end of the residuals it becomes
     failed_last_turn: bool = False  # this, which Stomping Tantrum reads
     times_attacked: int = 0         # hits taken from attacks this game, switching kept (Rage Fist, 037)
+    form: Optional[str] = None      # "busted", "blade" or "shield" when it isn't the form its species names (042)
     _log: Any = field(default=None, repr=False, compare=False)
 
     @property
@@ -84,7 +85,7 @@ class Mon:
         before = self.stages[stat]
         after = max(STAGE_MIN, min(STAGE_MAX, before + n))
         self.stages[stat] = after
-        if after > before and extra.get("cause") not in ("mirrorherb", "haze", "costar"):      # for a foe's Mirror Herb, until the next update
+        if after > before and extra.get("cause") not in ("mirrorherb", "haze", "costar", "psychup"):      # for a foe's Mirror Herb, until the next update
             self.volatiles[f"raised:{stat}"] = self.volatiles.get(f"raised:{stat}", 0) + after - before
         self._emit("boost", stat=stat, change=after - before, stage=after, **extra)
         return after - before
@@ -141,6 +142,15 @@ class Side:
     active: List[Optional[int]]            # team index per slot, None = empty
     conditions: Dict[str, Any] = field(default_factory=dict)
     mega_used: bool = False
+    order: List[int] = field(default_factory=list)      # the party's order now, the field's slots first (Illusion, 042)
+
+    def __post_init__(self):
+        self.order = list(self.order) or list(range(len(self.team)))
+
+    def came_in(self, slot, idx):
+        """`idx` takes the slot's place in the party, and whoever had it takes the place `idx` had."""
+        at = self.order.index(idx)
+        self.order[slot], self.order[at] = self.order[at], self.order[slot]
 
     def mon_at(self, slot):
         i = self.active[slot]
@@ -155,7 +165,7 @@ class Side:
 
     def clone(self, log=None):
         return Side(team=[m.clone(log) for m in self.team], active=list(self.active),
-                    conditions=_cp(self.conditions), mega_used=self.mega_used)
+                    conditions=_cp(self.conditions), mega_used=self.mega_used, order=self.order)
 
 
 @dataclass

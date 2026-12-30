@@ -81,6 +81,10 @@ def form_ability(form_name):
     return key(_forms()[form_name]["abilities"][0])
 
 
+def form_types(form_name):
+    return _forms()[form_name]["types"]
+
+
 def can_evolve(battle, mon):
     return (form_for(mon) is not None and not mon.mega and not battle.sides[mon.side].mega_used)
 
@@ -111,6 +115,7 @@ def evolve(battle, mon):
     mon.types = list(form["types"])
     mon.ability = form_ability(form_name)
     mon.mega = True
+    mon.volatiles.pop("illusion", None)
     battle.sides[mon.side].mega_used = True
     battle.log_event("mega", mon=mon.ref, form=form_name, ability=mon.ability, types="/".join(mon.types))
     send_in_ability(battle, mon)

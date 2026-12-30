@@ -8,17 +8,13 @@ from __future__ import annotations
 
 from . import decisions, labels
 from .effects_table import move_effects
-from .pretty import HIDDEN_VOLATILES
+from .pretty import HIDDEN_VOLATILES, species_name
 from .teams import moves_data
 
 ENTRY_BOOSTS = ("intimidate",)                  # switch-in abilities whose stat changes make an ability step
 AIMS = {"allySide": "side", "allyTeam": "side", "foeSide": "foe", "all": "field"}     # a move aimed at no Pokemon, by its data
 SWAPPED = ("trick", "trick_gave", "knockoff", "magician", "magician_got", "told")      # an item that moved, not one used up
 REACTIONS = ("defiant", "competitive")          # a boost these answer with belongs to the same ability step
-
-
-def species_name(species):
-    return species.replace("-", " ").title()
 
 
 def move_view(move_id, pp):
@@ -30,6 +26,7 @@ def move_view(move_id, pp):
 def board_mon(record):
     """One Pokemon on a board, from the recorder's record of it."""
     return {"name": species_name(record["species"]), "species": record["species"], "types": record["types"],
+            "look": record["look"], "form": record["form"],
             "hp": record["hp"], "max": record["max_hp"], "status": record["status"],
             "active": record["slot"] is not None, "slot": record["slot"], "boosts": record["stages"],
             "ability": labels.ability_name(record["ability"]),
@@ -140,6 +137,9 @@ class _Turn:
             fainted = out is not None and self.prev["sides"][side]["team"][out]["fainted"]
             self.add({"k": "switch", "side": side, "slot": slot, "out": out, "in": mon[1],
                       "replace": fainted or self.groups[self.group] == "replace"}, state)
+        elif kind == "form" and data["ability"] == "stancechange":       # it changes just before its move (042)
+            self.close()
+            self.add({"k": "note", "mon": mon, "text": frame["text"]}, state)
         elif kind == "mega":
             self.close()
             self.add({"k": "note", "mon": mon, "text": frame["text"], "mega": True}, state)     # the page draws its mark

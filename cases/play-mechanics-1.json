@@ -1,0 +1,276 @@
+{
+  "mode": "play",
+  "title": "Mechanics I: Disguise, Aegislash, the spread cut, Emergency Exit, Ally Switch and Limber (042)",
+  "seed": 1,
+  "team_name": "Mechanics I",
+  "team": [
+    {
+      "species": "mimikyu-disguised",
+      "ability": "disguise",
+      "item": "leftovers",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "shadowsneak",
+        "playrough",
+        "swordsdance",
+        "protect"
+      ]
+    },
+    {
+      "species": "aegislash-shield",
+      "ability": "stancechange",
+      "item": "sitrusberry",
+      "nature": "quiet",
+      "sp": "32/2/0/32/0/0",
+      "moves": [
+        "ironhead",
+        "kingsshield",
+        "shadowball",
+        "swordsdance"
+      ]
+    },
+    {
+      "species": "farigiraf",
+      "ability": "armortail",
+      "item": "rockyhelmet",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "allyswitch",
+        "psychic",
+        "trickroom",
+        "protect"
+      ]
+    },
+    {
+      "species": "hawlucha",
+      "ability": "limber",
+      "item": "focussash",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "acrobatics",
+        "closecombat",
+        "upperhand",
+        "protect"
+      ]
+    },
+    {
+      "species": "primarina",
+      "ability": "liquidvoice",
+      "item": "mysticwater",
+      "nature": "modest",
+      "sp": "32/0/0/32/2/0",
+      "moves": [
+        "hypervoice",
+        "moonblast",
+        "icebeam",
+        "protect"
+      ]
+    },
+    {
+      "species": "dragonite",
+      "ability": "multiscale",
+      "item": "lumberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "extremespeed",
+        "dragonclaw",
+        "dragondance",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/042-mechanics-1.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Click Start: turns 1 to 5 are already in the turn log, and turn 5 plays on the board. Click an earlier turn's heading to unfold it. Click a line to play just that step. The names are Mimikyu and Aegislash, with no form after them.",
+    "Turn 1. Garchomp's Rock Slide: Mimikyu's Disguise takes the hit, it loses 12% (1/8) and its plate says Busted from here on. Aegislash loses 6%. Then 'Aegislash changed to Blade Forme!' just before Iron Head, and its picture is the blade.",
+    "Turn 2. King's Shield: Aegislash is the shield again. Rock Slide is stopped by it and still hits Mimikyu for the lower, two-target damage (33).",
+    "Turn 3. Shadow Ball takes Golisopod under half: Emergency Exit, and Rotom comes in.",
+    "Turn 4. Farigiraf's Ally Switch: it and Aegislash trade places on the field. Dragon Claw, aimed at Aegislash's place, hits Farigiraf; Thunder Wave, aimed at Farigiraf's, paralyses Aegislash.",
+    "Turn 5. Hawlucha comes in and Thunder Wave does nothing to it: 'Immune · Limber'."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "swordsdance",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "ironhead",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "rockslide",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "shadowsneak",
+          "target": [
+            1,
+            1
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "kingsshield",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "rockslide",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "aquajet",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "shadowball",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "aquajet",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "allyswitch",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "swordsdance",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "dragonclaw",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "thunderwave",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 1,
+          "switch": 3
+        },
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "kingsshield",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "thunderwave",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

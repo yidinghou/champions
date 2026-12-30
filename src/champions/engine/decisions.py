@@ -11,7 +11,7 @@ from ..calc.abilities import breaks
 from ..calc.damage import damage
 from ..calc.field import is_grounded
 from ..calc.typechart import effectiveness, is_immune, move_effectiveness
-from . import arena
+from . import arena, forms
 from .effects_table import move_effects
 from .errors import Unsupported
 from .teams import moves_data
@@ -51,6 +51,20 @@ def about_to_attack(battle, target):
     if chosen is None or target.ref in battle.arena.get("moved", ()):
         return False
     return moves_data()[forced_move(target, chosen)]["category"] != "Status"
+
+
+def about_to_strike_first(battle, target):
+    """Upper Hand (042): is `target` still to use, this turn, an attack whose priority is above 0 now?"""
+    from .turn import move_priority
+    from .volatiles import forced_move
+    if not about_to_attack(battle, target):
+        return False
+    return move_priority(battle, target, forced_move(target, battle.arena["choices"][(target.side, target.idx)])) > 0
+
+
+def slot_now(battle, side, slot):
+    """Where the Pokémon that chose from `slot` this turn stands now: Ally Switch trades a side's two places (042)."""
+    return 1 - slot if side in battle.arena.get("swapped", ()) else slot
 
 
 def locked_move(mon):
@@ -193,6 +207,10 @@ def targets(battle, user, chosen, move):
         target = battle.mon(*chosen) if chosen else None
         if chosen and chosen[0] == user.side and (target is None or target.fainted):
             return Targets([], None, None)  # a fainted ally isn't retargeted (Heal Pulse, 037)
+        if target is user:                      # aimed at its ally, and Ally Switch has since put it there itself (042)
+            if not ally:
+                return Targets([], None, None)
+            target = ally[0]
         if target is None or target.fainted:
             target = foes[0] if foes else None
         if target is None:
@@ -236,6 +254,9 @@ def hit_damage(user, target, move, roll, spread=False, weather=None, doubles=Fal
     estimate, switch scoring, position scoring and the live calc get damage."""
     if blocked(user, move, target):
         return 0
+    if forms.absorbs(user, target):
+        return forms.bust_cost(target)                  # all an attack does to a Disguise (042)
+    user = forms.as_attacker(user, move)
     return damage(user, target, arena.against(move, user, target), roll=roll, spread=spread,
                   ignore_immunity_to=ignore_for(user, move, target),
                   weather=weather, doubles=doubles)

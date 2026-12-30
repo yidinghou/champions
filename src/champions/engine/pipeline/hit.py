@@ -1,6 +1,6 @@
 """Per-target hit loop: per hit, crit roll, damage roll, damage, then on_hit handlers."""
 from ...calc.damage import damage
-from .. import arena, decisions, items, screens
+from .. import arena, decisions, forms, items, screens
 from ...calc.items import berry_halves
 from ...calc.typechart import move_effectiveness
 from ..hooks import fire
@@ -9,7 +9,6 @@ from ..status import try_set_status
 from ...calc.abilities import breaks
 from .accuracy import lands, move_accuracy
 from .substitute import behind
-from .targets import SPREAD
 
 # chance of a crit per crit stage, in percent (1/24, 1/8, 1/2, always)
 CRIT_PCT = (100 / 24, 12.5, 50, 100)
@@ -26,7 +25,7 @@ def hit_count(ctx):
     if mh is None:
         if (ctx.user.ability == "parentalbond" and ctx.move["category"] != "Status" and ctx.move["base_power"]
                 and "noparentalbond" not in ctx.move["flags"] and "charge" not in ctx.move["flags"]
-                and not (ctx.move["target"] in SPREAD and len(ctx.targets) > 1)):
+                and not ctx.spread):
             return 2                                   # Parental Bond: a second hit at 1/4 power
         return 1
     if isinstance(mh, int):
@@ -79,8 +78,7 @@ def last_stand(battle, target, dmg):
 def run(ctx):
     b, user = ctx.battle, ctx.user
     damaging = ctx.move["category"] != "Status" and ctx.move["base_power"]
-    spread = ctx.move["target"] in SPREAD and len(ctx.targets) > 1   # only if 2+ are actually hit
-    ctx.spread = spread                                # roll_damage reads it
+    spread = ctx.spread                                # roll_damage reads it too
     seen = getattr(b, "hit_seen", None)                # an observer told of each hit before it lands (028)
     if ctx.effects.get("beat_up"):
         ctx.hitters = beat_up_hitters(b, user)
@@ -101,19 +99,20 @@ def run(ctx):
             if ctx.effects.get("beat_up"):
                 ctx.move = {**ctx.move, "base_power": beat_up_power(ctx.hitters[hits - 1])}
             b.log_event("hit", mon=target.ref, move=ctx.move_id, n=hits, spread=spread)
+            ctx.absorbed = bool(damaging) and forms.absorbs(user, target) and not behind(ctx, target)
             if damaging and ctx.move.get("half_hp"):
                 dmg = roll_damage(ctx, target, False, 100)       # Super Fang: no crit, no roll (037)
             elif damaging:
                 no_crit = target.ability in ("shellarmor", "battlearmor") and not breaks(user, target)
-                crit = not no_crit and b.rng.chance(crit_pct(ctx), "crit")
+                crit = not no_crit and b.rng.chance(crit_pct(ctx), "crit") and not ctx.absorbed
                 if crit:
                     b.log_event("crit", mon=target.ref, move=ctx.move_id)
-                if seen:
+                if seen and not ctx.absorbed:
                     seen(ctx, target, crit=crit, hits=hits, count=count, parental=parental)
                 roll = b.rng.randint(85, 100, "damage_roll")
                 ignore = decisions.ignore_for(user, ctx.move, target)
                 dmg = roll_damage(ctx, target, crit, roll, parental, hits)
-                if dmg and items.can_eat(b, target) and berry_halves(target.item, ctx.move["type"],
+                if dmg and not ctx.absorbed and items.can_eat(b, target) and berry_halves(target.item, ctx.move["type"],
                                         move_effectiveness(ctx.move, target.types, ignore)):
                     items.consume(b, target, cause="weaken", move=ctx.move_id)   # the calc already halved this hit
             if damaging:
@@ -129,6 +128,10 @@ def run(ctx):
                     ctx.current = target
                     fire(b, "on_hit", ctx, ["effect:self_drop"] if "self_drop" in ctx.effects else [])   # the user's own drop still happens
                     continue
+            if ctx.absorbed:
+                forms.bust(b, target)                        # the Disguise takes this hit whole (042)
+                dealt = 0
+            elif damaging:
                 if target.ability == "sturdy" and target.hp == target.max_hp <= dmg and not breaks(user, target):
                     dmg = target.hp - 1
                     b.log_event("ability", mon=target.ref, ability="sturdy")
@@ -145,7 +148,7 @@ def run(ctx):
                         change_stat(b, user, stat, 1, source=user, cause="self")
             ctx.current = target
             fire(b, "on_hit", ctx, ctx.sources(user, target))
-            if damaging and dealt:
+            if damaging and (dealt or ctx.absorbed):
                 if (ctx.move["type"] == "Fire" or ctx.effects.get("thaws")) and target.status == "frz" and not target.fainted:
                     target.cure_status()                 # a damaging Fire hit thaws its target
                 fire(b, "on_damaging_hit", ctx, ([f"item:{target.item}"] if target.item else []) + [f"ability:{target.ability}"])
@@ -154,6 +157,8 @@ def run(ctx):
                     try_set_status(b, target, "psn", user, ctx.move_id, announce=False)
             if user.item and not ctx.move.get("sheer"):
                 fire(b, "on_user_hit", ctx, [f"item:{user.item}"])
+            if ctx.absorbed and not target.fainted:
+                target.take(forms.bust_cost(target), cause="disguise")
             if target.fainted:
                 break
         if ctx.effects.get("rising_power") or ctx.effects.get("beat_up"):

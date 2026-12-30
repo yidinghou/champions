@@ -4,6 +4,7 @@ as '?'. HP is a percentage everywhere, as the screen shows it. This is the serve
 engine makes of what I said."""
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import replace
 
@@ -19,13 +20,14 @@ from ..engine.turn import move_priority
 from ..solver.actions import refusal, slot_choices
 from . import api, cases, saved
 
-MASK = {"name": "?", "species": "?", "moves": [], "item": None, "ability": "", "types": [], "set": None, "effects": [],
+MASK = {"name": "?", "species": "?", "look": None, "form": None, "moves": [], "item": None, "ability": "", "types": [], "set": None, "effects": [],
         "boosts": {}, "status": None, "hp": 1, "max": 1}
 
 
 HP_TEXTS = ((re.compile(r"takes \d+ damage \((\d+)/(\d+)\)"), "is down to {}"),
             (re.compile(r"recovers \d+ \((\d+)/(\d+)\)"), "recovers to {}"),
             (re.compile(r"HP is (\d+)/(\d+)"), "HP is {}"))
+ILLUSION_OF = re.compile(r": it had looked like .*")           # whom it copied is the engine's guess (042)
 HP_LOSSES = re.compile(r"(is hurt by recoil|The substitute took \d+ damage for [^(!]*?)\s*(?:\(\d+(?: left)?\))")
 
 
@@ -36,6 +38,7 @@ def percent(hp, most):
 
 def in_percent(line):
     """A log line with no HP numbers."""
+    line = ILLUSION_OF.sub("", line)
     for pattern, words in HP_TEXTS:
         line = pattern.sub(lambda m: words.format(f"{percent(int(m[1]), int(m[2]))}%"), line)
     return HP_LOSSES.sub(lambda m: re.sub(r" took \d+ damage", " took the hit", m[1]), line)
@@ -53,8 +56,10 @@ def _came_in(battle, choices, rng):
 
 
 def masked(board, unseen):
-    """A board with each side's unseen Pokémon shown as '?': the engine's guess is never on the page."""
-    out = [list(side) for side in board]
+    """A board with each side's unseen Pokémon shown as '?': the engine's guess is never on the page. Nor is whom it has
+    an Illusion copy, which rests on that guess: I said it was Zoroark, so that is what stands there (042)."""
+    out = [[{**m, "look": m["species"], "form": None} if (m.get("form") or "").startswith("looks like") else m for m in side]
+           for side in board]
     for s, hidden in enumerate(unseen or ()):
         for i in hidden:
             if i < len(out[s]):
@@ -177,6 +182,51 @@ def _fixes(battle, said):
     return said
 
 
+def _max_hp(spec):
+    from .closed import _max_hp as max_hp
+    return max_hp(spec)
+
+
+def _was_illusion(turn, side, was, name, index, shown, ratio):
+    """One recorded turn, or the open one, with the stay of `was` renamed to the Zoroark it was: the choices and send-ins
+    by index, the told dice by name, and an HP I entered kept as the share I saw."""
+    real = turn.get("real") or {}
+    entered = real.get("entered") or {}
+    choices = [*turn.get("row", []), *turn.get("col", []), *(entered.get("said") or {}).values()]
+    for c in {id(c): c for c in choices}.values():
+        if c.get("side") == side:
+            for k in ("switch", "pivot_to"):
+                if c.get(k) is not None:
+                    c[k] = index(c[k])
+    ref, new = f"p{side + 1}:{was}", f"p{side + 1}:{name}"
+    done = set()
+    for body in (real, entered):
+        for key in ("told", "sends", "fixes"):
+            held = body.get(key)
+            if not isinstance(held, dict) or id(held) in done:
+                continue
+            done.add(id(held))
+            if key == "sends":
+                for k in held:
+                    if _spot(k)[0] == side and held[k] is not None:
+                        held[k] = index(held[k])
+            elif key == "told":
+                renamed = {}
+                for k, v in held.items():
+                    if k.startswith(f"switch|p{side + 1}:"):
+                        v = index(v)
+                    renamed["|".join(new if part == ref else part for part in k.split("|"))] = v
+                held.clear()
+                held.update(renamed)
+            else:
+                for fix in held.values():
+                    f = fix.pop(f"{side}:{shown}", None)
+                    if f is not None:
+                        if isinstance(f.get("hp"), int) and f["hp"]:
+                            f["hp"] = max(1, round(f["hp"] * ratio))
+                        fix[f"{side}:{index(shown)}"] = f
+
+
 def _can(card, mons):
     """Mark each Pokémon on a card with what this action can have done to it: `hurt` (its HP is worth asking about) and
     `can` {status [], stats {stat: stages}, confused, item}: the move's own effects on those it reached, and whatever did
@@ -227,6 +277,22 @@ def _stand_in(battle, options):
                 and move_priority(battle, battle.mon(c.side, c.slot), c.move) == 0:
             return c
     return (moves or options)[0]
+
+
+def _stand_in_again(battle, turn):
+    """A move I never said was the engine's filler. If who stands there now doesn't know it (it was an Illusion), another
+    fills in."""
+    said = ((turn.get("real") or {}).get("entered") or {}).get("said")
+    if said is None:
+        return
+    for c in [*turn["row"], *turn["col"]]:
+        mon = battle.mon(c["side"], c["slot"])
+        if "move" in c and mon is not None and f"{c['side']},{c['slot']}" not in said and c["move"] not in mon.moves:
+            options = slot_choices(battle, c["side"]).get(c["slot"])
+            if options:
+                filler = _stand_in(battle, options).to_dict()
+                c.clear()
+                c.update(filler)
 
 
 def _switches(move):
@@ -544,12 +610,28 @@ class RealMixin:
                          "was": {k: was[k] for k in CARD_FIELDS},
                          "engine": {k: engine[k] for k in CARD_FIELDS}})
         _can(card, mons)
+        draws += self._late_flinches(card, mons, draws, rng)
         draws = [self._comers(card, d) if d["kind"] == "switch" else _after(card, d) for d in _hit_counts(card, draws, rng)]
         lines = [in_percent(line) for line in card["lines"]]
         for name in hidden:
             lines = [line.replace(name, "?") for line in lines]
         return {"key": card["key"], "draws": draws, "lines": lines, "upto": card["upto"], "kinds": card["kinds"], "confused": labels.EFFECT_NAMES["confusion"],
                 "mons": sorted(mons, key=lambda m: (m["side"], m["slot"]))}
+
+    def _late_flinches(self, card, mons, draws, rng):
+        """One the engine had fainted never rolled the move's flinch: the roll is offered, so that a flinch I saw on one
+        that survived can be told (042)."""
+        user, move = next(((mon, move) for kind, mon, move in card["marks"] if kind == "move"), (None, None))
+        chance = next((x["chance"] for x in move_effects(move).get("secondary", []) if x.get("volatile") == "flinch"), 0) if move else 0
+        hit = {mon for kind, mon, _ in card["marks"] if kind == "hit"}
+        out = []
+        for m in mons:
+            ref = f"p{m['side'] + 1}:{card['after'][m['ref']]['species']}"
+            key = f"secondary:{move}|{user}|{ref}|0"
+            if chance and ref in hit and ref != user and m["engine"]["hp"] <= 0 and all(d["key"] != key for d in draws):
+                out.append({"key": key, "user": user, "target": ref, "kind": "chance", "text": "Extra effect", "late": True,
+                            "value": bool(rng.told.get(key, chance >= 50)), "told": key in rng.told, "pct": chance})
+        return out
 
     def _comers(self, card, draw):
         """A switch a move or item caused, as the page asks it: who left, and who could have come in, like a send-in."""
@@ -777,6 +859,82 @@ class RealMixin:
         self._rebuild()
         return {"game": self.view(0), "index": index}
 
+    # -- it was an Illusion (042)
+
+    def illusion(self, request):
+        """The Pokémon at {side, slot} was that side's Zoroark all along: its whole stay, from the lead or the switch that
+        brought it in, is recorded as Zoroark's and the game is played again. `record` is the open turn as entered so
+        far; the reply's `record` is that with its names changed."""
+        g = self.game
+        if g is None or not g.real or g.stage != "play" or g.entry is None:
+            raise api.ApiError("no turn of a real game is open")
+        side, slot, body = request.get("side"), request.get("slot"), copy.deepcopy(request.get("record") or {})
+        if side not in (0, 1) or slot not in (0, 1) or not isinstance(body, dict):
+            raise api.ApiError("say which side, and which of its two")
+        said = (body.get("said") or {}).get(f"{side},{slot}") or {}
+        board = g.nodes[-1]["board"][side]
+        now = next((i for i, m in enumerate(board) if m.get("active") and m.get("slot") == slot), None)
+        shown = said.get("switch", now)
+        if shown is None:
+            raise api.ApiError("nobody stands there")
+        fox = next((s for s in self._data(side)["team"] if s.get("ability") == "illusion"), None)
+        team = g.teams[side]
+        if fox is None:
+            raise api.ApiError("none of that side's six has Illusion")
+        was, name = team[shown]["species"], fox["species"]
+        if was == name:
+            raise api.ApiError("that is Zoroark already")
+        placed = next((i for i, s in enumerate(team) if s["species"] == name), None)
+        if placed is not None and (board[placed].get("active") or not board[placed].get("hp")):
+            raise api.ApiError("its Zoroark is somewhere else")
+        if placed is None and not g.unseen[side] - {shown}:
+            raise api.ApiError("all four of that side are known, and Zoroark isn't one")
+        kept = (copy.deepcopy(g.teams), copy.deepcopy(g.record["turns"]), copy.deepcopy(g.unseen),
+                [copy.deepcopy(n.get("unseen")) for n in g.nodes], g.nodes, g.snaps)
+        events = None
+        if placed is None:
+            placed = max(g.unseen[side] - {shown})
+            team[placed] = dict(fox)
+        since = len(g.nodes)                                     # the turn that brought it in: this one, one before, or 0
+        if "switch" not in said:
+            since -= 1
+            while since and g.nodes[since - 1]["board"][side][shown].get("active"):
+                since -= 1
+        seen_before = any(n["board"][side][shown].get("active") for n in g.nodes[:since])
+        ratio = _max_hp(fox) / _max_hp(team[shown])
+        if since:
+            index = lambda i: placed if i == shown else i
+        else:                                                    # it led: the two change places in the party
+            index = lambda i: i
+            team[shown], team[placed] = team[placed], team[shown]
+        hidden = shown if since else placed                      # where the one it looked like is now
+        turns = [t for t in g.record["turns"] if t["turn"] >= since]
+        for t in turns:
+            _was_illusion(t, side, was, name, index, shown, ratio)
+        _was_illusion({"real": {"entered": body}}, side, was, name, index, shown, ratio)
+        for held in [g.unseen, *(n["unseen"] for n in g.nodes[since:] if n.get("unseen"))]:
+            stay = set(held[side]) - {placed if since else shown}
+            stay |= set() if seen_before else {hidden}
+            held[side] = stay if held is g.unseen else sorted(stay)
+        try:
+            if getattr(g, "closed", False) and side == 1:
+                events = self.closed.was_illusion(was, name, since)
+                self._closed_apply()
+            else:
+                self._rebuild()
+            self._said(body)                                     # and the open turn must still be one it can have had
+        except (api.ApiError, ValueError, KeyError) as e:
+            g.teams, g.record["turns"], g.unseen, hidden_then, g.nodes, g.snaps = kept
+            for n, held in zip(g.nodes, hidden_then):
+                n["unseen"] = held
+            if events is not None:
+                self.closed.events = events
+                self.closed.restand()
+            self._rebuild()
+            why = re.sub(r"^\d,\d: that isn't one of its choices$", "its line this turn isn't one of Zoroark's moves", str(e))
+            raise api.ApiError(f"Zoroark can't have done what's logged for it: {why}") from None
+        return {"game": self.view(0), "record": body}
+
     def _rebuild(self):
         """Play the record again from the opening with the teams as they now are: the states change, what I thought and
         chose stays."""
@@ -794,6 +952,7 @@ class RealMixin:
         nodes = [first]
         battle = restore(snaps[0])
         for turn, old in zip(g.record["turns"], kept):
+            _stand_in_again(battle, turn)
             reply = play_recorded(battle, turn, turn["seed"])
             if reply.get("replace") is not None and "replace" in turn:
                 reply = api.replace(restore(reply["state"]), 0, turn["replace"])

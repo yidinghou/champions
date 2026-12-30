@@ -8,7 +8,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from ..engine import decisions, labels
+from ..engine import decisions, labels, mega
 from ..engine.actions import Switch
 from ..engine.recorder import mon_record
 from ..engine.steps import board_mon, move_view, species_name
@@ -30,12 +30,19 @@ def card_fields(mon):
                     "sp": "/".join(str(mon.sp.get(k, 0)) for k in SP_NAMES)}}
 
 
+def evolves(mon):
+    """The Mega form the stone it holds makes of it, as a preview shows it: {species, name, ability, types}, or None."""
+    form = mega.form_for(mon)
+    return form and {"species": form, "name": species_name(form), "ability": labels.ability_name(mega.form_ability(form)),
+                     "types": list(mega.form_types(form))}
+
+
 def board(battle):
     """A list per side, in team order."""
     out = []
     for side in battle.sides:
         slots = {i: n for n, i in enumerate(side.active) if i is not None}
-        out.append([{**board_mon(mon_record(m, slots.get(i))), **card_fields(m)} for i, m in enumerate(side.team)])
+        out.append([{**board_mon(mon_record(m, slots.get(i), side.team)), **card_fields(m)} for i, m in enumerate(side.team)])
     return out
 
 
@@ -118,6 +125,8 @@ class Sprites:
             for team in b or []:
                 for mon in team:
                     self.add(mon["species"])
+                    if mon.get("look"):
+                        self.add(mon["look"])                # a Mega or a stance (042)
 
     def mark(self):
         return len(self.cache)

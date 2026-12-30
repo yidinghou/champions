@@ -198,6 +198,21 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
       _spec("toxapex", "regenerator", "infestation", "toxicspikes", "protect"), _spec("kingambit", "defiant", "ironhead", "suckerpunch", "protect")],
      [_spec("glimmora", "toxicdebris", "mortalspin", "stealthrock", "spikes", "toxicspikes"), _spec("garchomp", "roughskin", "stealthrock", "earthquake", "spikes", "protect"),
       _spec("talonflame", "galewings", "bravebird", "uturn", "protect"), _spec("excadrill", "sandrush", "earthquake", "ironhead", "rockslide", "protect")]),
+    ("042: disguise, stance change, limber",
+     [_spec("mimikyu-disguised", "disguise", "shadowsneak", "playrough", "swordsdance", "protect", item="weaknesspolicy"), _spec("aegislash-shield", "stancechange", "shadowball", "kingsshield", "ironhead", "swordsdance", item="leftovers"),
+      _spec("lopunny", "limber", "fakeout", "closecombat", "encore", "protect"), _spec("aegislash-blade", "stancechange", "shadowsneak", "sacredsword", "kingsshield", "protect", nature="quiet", sp="32/0/2/32/0/0")],
+     [_spec("excadrill", "moldbreaker", "ironhead", "rockslide", "earthquake", "protect"), _spec("maushold-family-of-four", "technician", "populationbomb", "superfang", "confuseray", "protect"),
+      _spec("whimsicott", "prankster", "thunderwave", "confuseray", "moonblast", "encore"), _spec("garchomp", "roughskin", "earthquake", "dragontail", "rockslide", "protect")]),
+    ("042: ally switch, upper hand, psych up",
+     [_spec("gardevoir", "telepathy", "allyswitch", "healpulse", "psychup", "dazzlinggleam"), _spec("lucario", "innerfocus", "upperhand", "extremespeed", "swordsdance", "closecombat"),
+      _spec("indeedee-female", "psychicsurge", "allyswitch", "followme", "psychup", "psychic"), _spec("rillaboom", "grassysurge", "grassyglide", "fakeout", "uturn", "protect")],
+     [_spec("whimsicott", "prankster", "allyswitch", "leechseed", "encore", "moonblast"), _spec("kingambit", "defiant", "suckerpunch", "swordsdance", "ironhead", "protect"),
+      _spec("dragonite", "multiscale", "extremespeed", "dragondance", "dualwingbeat", "allyswitch"), _spec("scizor", "technician", "bulletpunch", "uturn", "upperhand", "protect", item="ejectbutton")]),
+    ("042: illusion, and the spread cut when one is spared",
+     [_spec("zoroark-hisui", "illusion", "bittermalice", "hypervoice", "uturn", "protect", item="focussash"), _spec("tyranitar", "sandstream", "rockslide", "earthquake", "protect", "knockoff"),
+      _spec("gengar", "cursedbody", "shadowball", "sludgebomb", "protect", "substitute"), _spec("zoroark", "illusion", "darkpulse", "uturn", "substitute", "protect")],
+     [_spec("sylveon", "pixilate", "hypervoice", "quickattack", "protect", "calmmind"), _spec("corviknight", "pressure", "bravebird", "uturn", "roost", "protect"),
+      _spec("zoroark", "illusion", "darkpulse", "nastyplot", "uturn", "protect", item="ejectbutton"), _spec("whimsicott", "prankster", "allyswitch", "tailwind", "partingshot", "protect")]),
 ]
 
 

@@ -6,7 +6,7 @@ A fix is {"SIDE:TEAM INDEX": {hp, status, boosts {stat: stage}, item (False: gon
 from __future__ import annotations
 
 from .actions import Move
-from .decisions import target_kind
+from .decisions import slot_now, target_kind
 from .effects_table import move_effects
 from .items import update_all
 from .status import SLEEP_LONG, try_set_status
@@ -46,7 +46,7 @@ def apply(battle, fix):
 
 def survived(battle, choice, engine, fix):
     """One the engine had fainted but I say survived still takes the move's likely effects: the engine never rolled them."""
-    user = battle.mon(choice.side, choice.slot)
+    user = battle.mon(choice.side, slot_now(battle, choice.side, choice.slot))
     effects = move_effects(choice.move).get("secondary", []) if isinstance(choice, Move) and user else []
     if not effects:
         return
@@ -57,8 +57,9 @@ def survived(battle, choice, engine, fix):
             continue
         apply(battle, {ref: {"hp": f["hp"]}})
         for effect in effects:
-            if effect["chance"] < 50 or effect.get("self"):
-                continue
+            told = getattr(battle.rng, "told", {}).get(f"secondary:{choice.move}|{user.ref}|{mon.ref}|0")
+            if effect.get("self") or not (effect["chance"] >= 50 if told is None else told):
+                continue                                    # the likely ones, and any I said happened (042)
             if effect.get("status"):
                 try_set_status(battle, mon, effect["status"], user, choice.move, announce=False)
             for stat, n in effect.get("boost", {}).items():

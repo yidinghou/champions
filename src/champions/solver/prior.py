@@ -26,7 +26,7 @@ def reach(battle, user, choice):
     move = decisions.move_used(battle, user, choice.move)
     aimed = decisions.targets(battle, user, choice.target, move).mons
     landed = decisions.landing(battle, user, move, aimed)
-    return move, landed, move["target"] in decisions.SPREAD and len(landed) > 1
+    return move, landed, move["target"] in decisions.SPREAD and len(aimed) > 1
 
 
 def pressure(battle, user, choice):

@@ -21,7 +21,7 @@ pub const ABILITIES: [&str; 78] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 56] = [
+pub const MORE_ABILITIES: [&str; 60] = [
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
     "rockhead", "mirrorarmor", "unburden", "flashfire",
     "watercompaction", "specialorder",
@@ -32,6 +32,7 @@ pub const MORE_ABILITIES: [&str; 56] = [
     "toxicdebris",
     "marvelscale", "magmaarmor", "leafguard", "illuminate", "telepathy", "synchronize", "analytic", "magician",
     "emergencyexit", "moody",
+    "limber", "disguise", "stancechange", "illusion",
 ];
 
 // ---- on_switch_in ----
@@ -83,7 +84,7 @@ pub fn on_switch_in(b: &mut Battle, mon: Who) {
             }
         }
         "trace" => {
-            let copyable = |a: &str| !["trace", "noability", "forecast", "multitype", "imposter"].contains(&a);
+            let copyable = |a: &str| !["trace", "noability", "forecast", "multitype", "imposter", "illusion", "disguise", "stancechange"].contains(&a);
             let foes: crate::few::Few<Who> = b.foes(mon.0).into_iter().filter(|f| copyable(b.mon(*f).ability)).collect();
             if foes.is_empty() {
                 return;
@@ -278,6 +279,16 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                     }
                 }
             }
+            "psych_up" => {
+                // the user's stages become the target's (042)
+                for stat in 0..7 {
+                    let change = b.mon(current).stages[stat] - b.mon(user).stages[stat];
+                    if change != 0 {
+                        b.boost(user, stat, change, vec![("cause", V::S("psychup"))]);
+                    }
+                }
+            }
+            "ally_switch" => ally_switch(b, user, id),
             "helping_hand" => {
                 let count = b.mon(current).vol("helpinghand").map_or(0, Volatile::int);
                 b.add_volatile(current, "helpinghand", Volatile::Int(count + 1));
@@ -401,6 +412,27 @@ fn protect(b: &mut Battle, kind: Id, user: Who, id: Id) {
     } else {
         b.add_volatile(user, "protect", Volatile::Name(kind));
     }
+}
+
+/// Ally Switch: the user and its ally trade places. Used again on the next turn it works 1 time in 3, then 1 in 9, on a
+/// count of its own (042).
+fn ally_switch(b: &mut Battle, user: Who, id: Id) {
+    let chain = b.mon(user).vol("switch_chain").map_or(0, Volatile::int);
+    if !b.chance(100.0 / 3f64.powi(chain as i32), "protect:allyswitch") {
+        fail(b, user, Some(id), "protect_chain");
+        b.mon_mut(user).set_vol("switch_chain", Volatile::Int(0));
+        return;
+    }
+    b.mon_mut(user).set_vol("switch_chain", Volatile::Int(chain + 1));
+    let Some((_, ally)) = b.alive_active(user.0).into_iter().find(|(_, w)| *w != user) else {
+        fail(b, user, Some(id), "no_ally");
+        return;
+    };
+    b.sides[user.0].active.reverse();
+    b.sides[user.0].order.swap(0, 1);
+    b.arena.swapped[user.0] = !b.arena.swapped[user.0];
+    let target = V::S(b.mon(ally).id);
+    b.log_mon("swap", user, [("target", target)]);
 }
 
 fn substitute(b: &mut Battle, user: Who, id: Id) {
@@ -609,7 +641,7 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
             }
         }
         Some("airballoon") => consume(b, target, "popped", None),
-        Some("weaknesspolicy") if !b.mon(target).fainted() => {
+        Some("weaknesspolicy") if !b.mon(target).fainted() && !ctx.absorbed => {
             let ignore = ignored_immunities(b.mon(user), &ctx.mv, b.mon(target));
             if move_effectiveness(&ctx.mv, &b.mon(target).types, ignore) > 1.0 {
                 consume(b, target, "policy", None);
@@ -625,6 +657,13 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
             // hit by a physical attack, it lays Toxic Spikes on its foes' side, even if it fainted (038)
             if ctx.mv.category == "Physical" {
                 lay_hazard(b, 1 - target.0, "toxicspikes", target, "toxicdebris");
+            }
+        }
+        "illusion" => {
+            // an attack that damages it shows who it is (042)
+            if let Some(Volatile::Int(i)) = b.mon_mut(target).pop_vol("illusion") {
+                let looked = V::S(b.mon((target.0, i as usize)).id);
+                b.log_mon("illusion", target, [("looked", looked)]);
             }
         }
         "roughskin" => {

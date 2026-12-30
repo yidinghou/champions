@@ -1,0 +1,89 @@
+{
+ "name": "Mechanics II, theirs",
+ "bring": [
+  "dragonite",
+  "kingambit",
+  "snorlax",
+  "tyranitar"
+ ],
+ "team": [
+  {
+   "species": "dragonite",
+   "ability": "multiscale",
+   "item": "leftovers",
+   "nature": "adamant",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "extremespeed",
+    "dragondance",
+    "dragonclaw",
+    "protect"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "blackglasses",
+   "nature": "adamant",
+   "sp": "32/0/32/0/2/0",
+   "moves": [
+    "suckerpunch",
+    "ironhead",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "snorlax",
+   "ability": "thickfat",
+   "item": "sitrusberry",
+   "nature": "careful",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "bodyslam",
+    "rest",
+    "highhorsepower",
+    "protect"
+   ]
+  },
+  {
+   "species": "tyranitar",
+   "ability": "sandstream",
+   "item": "rockyhelmet",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "rockslide",
+    "knockoff",
+    "icepunch",
+    "protect"
+   ]
+  },
+  {
+   "species": "farigiraf",
+   "ability": "armortail",
+   "item": "colburberry",
+   "nature": "bold",
+   "sp": "32/0/32/0/2/0",
+   "moves": [
+    "psychic",
+    "hypervoice",
+    "trickroom",
+    "protect"
+   ]
+  },
+  {
+   "species": "sylveon",
+   "ability": "pixilate",
+   "item": "fairyfeather",
+   "nature": "modest",
+   "sp": "32/0/0/32/2/0",
+   "moves": [
+    "hypervoice",
+    "moonblast",
+    "shadowball",
+    "protect"
+   ]
+  }
+ ]
+}

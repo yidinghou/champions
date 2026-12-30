@@ -76,8 +76,24 @@ check('8 their item or ability on the line', () => {
 });
 check('9 action words', () => {
   assert.equal(r('grimm flinched').kind, 'flinched');
-  assert.match(r('grimm confused').refused, /isn't in this engine yet/);
-  assert.match(r('grimm psychic fari failed').refused, /failing/);
+  assert.equal(r('grimm hititself').kind, 'stuck');
+  assert.deepEqual(t(r('grimm psychic fari -10 confused'), 'Farigiraf').extras.map(x => x.what), ['confused']);
+  assert.equal(r('grimm psychic fari failed').protect, 'failed');                      // Sucker Punch, Upper Hand (042)
+});
+check('042 a Mega whose stone nobody has seen, and which of two', () => {
+  const stones = [{id: 'charizarditex', form: 'charizard-mega-x'}, {id: 'charizarditey', form: 'charizard-mega-y'}];
+  const two = turn(); two.mons[0].stones = stones;
+  const ev = read('zard mega y overheat chomp ', two);
+  assert.equal(ev.mega, true); assert.equal(ev.stone.id, 'charizarditey'); assert.equal(ev.move.id, 'overheat');
+  assert.equal(read('zard mega ', two).stone, undefined);                               // which one is asked when it's logged
+  assert.deepEqual(read('zard me', two).offers.slice(0, 2).map(o => o.name), ['mega-x', 'mega-y']);
+});
+check('042 it was an Illusion, said of one that has already moved', () => {
+  const x = turn({left: [[0, 0]]}); x.mons[2].foxOk = true;
+  const ev = read('chomp illusion ', x);
+  assert.equal(ev.kind, 'illusion'); assert.equal(ev.who.name, 'Garchomp'); assert.equal(ready(ev), '');
+  assert.match(read('fari illusion ', x).refused, /no Zoroark/);
+  assert.match(read('illusion ', x).refused, /after a name/);
 });
 check('10 Protect worked or failed', () => {
   assert.equal(r('grimm protect worked').protect, 'worked');

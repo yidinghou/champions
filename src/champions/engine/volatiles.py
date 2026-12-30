@@ -7,7 +7,7 @@ The numbers are Showdown's; Champions may differ (flagged `verify` in the catalo
 from __future__ import annotations
 
 from ..calc.damage import damage
-from . import arena
+from . import arena, forms
 from .items import CHOICE_ITEMS, item_name
 
 CONFUSION_TURNS = (2, 5)
@@ -73,7 +73,12 @@ def trap(battle, target, user, move_id, turns, dmg):
 
 def self_hit(battle, mon):
     """Confusion's hit on its own user. Returns why the mon didn't act."""
-    mon.take(damage(mon, mon, SELF_HIT, crit=False, roll=battle.rng.randint(85, 100, "damage_roll")), cause="confusion")
+    roll = battle.rng.randint(85, 100, "damage_roll")
+    if forms.disguised(mon):                                  # a Disguise takes this hit too (042)
+        forms.bust(battle, mon)
+        mon.take(forms.bust_cost(mon), cause="disguise")
+    else:
+        mon.take(damage(mon, mon, SELF_HIT, crit=False, roll=roll), cause="confusion")
     return "confused"
 
 

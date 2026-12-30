@@ -4,6 +4,7 @@ use crate::calc::{self, berry_halves, breaks, effectiveness, move_effectiveness,
 use crate::data::{Effects, Id, ATK, SPA, SPE};
 use crate::effects;
 use crate::few::Few;
+use crate::forms;
 use crate::game;
 use crate::rules::*;
 use crate::state::{Battle, Mon, Volatile, Who, V};
@@ -30,6 +31,10 @@ pub struct Ctx {
     pub current: Who,
     /// Dragon Darts aimed at both foes, one hit each (037)
     pub smart: bool,
+    /// aimed at two or more: the cut stays if one is then protected, immune or missed (042)
+    pub spread: bool,
+    /// this hit went into a Disguise (042)
+    pub absorbed: bool,
     /// Beat Up: the party members that hit, in team order (037)
     pub hitters: Vec<Who>,
 }
@@ -65,6 +70,8 @@ impl Ctx {
             stopped: false,
             current: user,
             smart: false,
+            spread: false,
+            absorbed: false,
             hitters: Vec::new(),
         }
     }
@@ -147,6 +154,7 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
         }
         return ctx;
     }
+    forms::take_stance(b, user, &ctx.mv); // Aegislash (042)
     b.log_mon("move", user, [("move", V::S(id))]);
     b.mon_mut(user).last_move = Some(id);
     if b.mon(user).ability == "protean" && !b.mon(user).has_vol("protean") {
@@ -284,6 +292,7 @@ fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
         b.log_mon("redirect", mon, [("was", was), ("move", V::S(ctx.mv.id)), ("cause", V::S(cause))]);
     }
     ctx.targets = found.mons;
+    ctx.spread = SPREAD.contains(&ctx.mv.target) && ctx.targets.len() > 1;
     if ctx.fx.keys.contains(&"smart_target") && ctx.targets.len() == 1 {
         if let Some(partner) = smart_partner(b, ctx.user, ctx.targets[0]) {
             ctx.targets.push(partner); // Dragon Darts: one hit at each (037)
@@ -292,6 +301,9 @@ fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
     }
     if ctx.targets.is_empty() {
         fail(b, ctx.user, Some(ctx.mv.id), "no_target");
+        ctx.stop();
+    } else if ctx.fx.keys.contains(&"needs_priority") && !about_to_strike_first(b, ctx.targets[0]) {
+        fail(b, ctx.user, Some(ctx.mv.id), "target_not_attacking");
         ctx.stop();
     } else if ctx.fx.needs_attack && !about_to_attack(b, ctx.targets[0]) {
         fail(b, ctx.user, Some(ctx.mv.id), "target_not_attacking");
@@ -317,6 +329,12 @@ fn about_to_attack(b: &Battle, target: Who) -> bool {
     let mon = b.mon(target);
     let Some((_, chosen)) = b.arena.choices.iter().find(|(who, _)| *who == target) else { return false };
     !b.arena.moved.contains(&mon.id) && !checked(forced_move(mon, chosen)).is_status()
+}
+
+/// Upper Hand (042): is `target` still to use, this turn, an attack whose priority is above 0 now?
+fn about_to_strike_first(b: &Battle, target: Who) -> bool {
+    let Some((_, chosen)) = b.arena.choices.iter().find(|(who, _)| *who == target) else { return false };
+    about_to_attack(b, target) && game::move_priority(b, target, forced_move(b.mon(target), chosen)) > 0
 }
 
 /// What a Spiky Shield, Baneful Bunker or King's Shield does to a contact attacker.
@@ -614,7 +632,7 @@ fn hit_count(b: &mut Battle, ctx: &Ctx) -> i64 {
                 && ctx.mv.damaging()
                 && !ctx.mv.flag("noparentalbond")
                 && !ctx.mv.flag("charge")
-                && !(SPREAD.contains(&ctx.mv.target) && ctx.targets.len() > 1);
+                && !ctx.spread;
             if parental {
                 2
             } else {
@@ -646,7 +664,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
     let user = ctx.user;
     let id = ctx.mv.id;
     let damaging = ctx.mv.damaging();
-    let spread = SPREAD.contains(&ctx.mv.target) && ctx.targets.len() > 1;
+    let spread = ctx.spread;
     let beat_up = ctx.fx.keys.contains(&"beat_up");
     if beat_up {
         ctx.hitters = beat_up_hitters(b, user);
@@ -675,6 +693,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
             }
             hits += 1;
             log_move_event(b, "hit", target, id, vec![("n", V::I(n)), ("spread", V::B(spread))]);
+            ctx.absorbed = damaging && forms::absorbs(b.mon(user), b.mon(target)) && !behind(b, ctx, target);
             if damaging {
                 let mut dmg = if ctx.mv.half_hp {
                     // Super Fang: no crit, no roll (037)
@@ -686,7 +705,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                 let crit = !shell && {
                     let pct = crit_pct(b, ctx);
                     b.chance(pct, "crit")
-                };
+                } && !ctx.absorbed;
                 if crit {
                     log_move_event(b, "crit", target, id, vec![]);
                 }
@@ -708,7 +727,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                     friend_guard: b.alive_active(target.0).into_iter().any(|(_, w)| w != target && b.mon(w).ability == "friendguard"),
                 };
                 let dmg = calc::damage(b.mon(user), b.mon(target), &against(b.mon(user), b.mon(target), &ctx.mv), &hit);
-                if dmg != 0 && can_eat(b, target) {
+                if dmg != 0 && !ctx.absorbed && can_eat(b, target) {
                     let eff = move_effectiveness(&ctx.mv, &b.mon(target).types, ignore);
                     if berry_halves(b.mon(target).item, ctx.mv.kind, eff) {
                         consume(b, target, "weaken", Some(("move", V::S(id))));
@@ -736,6 +755,10 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                     ctx.current = target;
                     continue;
                 }
+                if ctx.absorbed {
+                    forms::bust(b, target); // the Disguise takes this hit whole (042)
+                    dealt = 0;
+                } else {
                 let m = b.mon(target);
                 if m.ability == "sturdy" && m.hp == m.max_hp && dmg >= m.hp && !breaks(b.mon(user), m) {
                     dmg = m.hp - 1;
@@ -759,10 +782,11 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                         change_stat(b, user, stat, 1, Some(user), Cause::Own);
                     }
                 }
+                }
             }
             ctx.current = target;
             effects::on_hit(b, ctx);
-            if damaging && dealt != 0 {
+            if damaging && (dealt != 0 || ctx.absorbed) {
                 if (ctx.mv.type_is("Fire") || ctx.fx.thaws) && b.mon(target).status == Some("frz") && !b.mon(target).fainted() {
                     b.cure_status(target); // a damaging Fire hit thaws its target
                 }
@@ -775,6 +799,10 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
             }
             if b.mon(user).item.is_some() && !ctx.mv.sheer {
                 effects::on_user_hit(b, ctx);
+            }
+            if ctx.absorbed && !b.mon(target).fainted() {
+                let cost = forms::bust_cost(b.mon(target));
+                b.take(target, cost, Some("disguise"));
             }
             if b.mon(target).fainted() {
                 break;

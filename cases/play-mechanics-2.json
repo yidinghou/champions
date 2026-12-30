@@ -1,0 +1,272 @@
+{
+  "mode": "play",
+  "title": "Mechanics II: Follow Me, Illusion, Psych Up, Upper Hand, Beat Up and a Mega's picture (042)",
+  "seed": 1,
+  "team_name": "Mechanics II",
+  "team": [
+    {
+      "species": "zoroark",
+      "ability": "illusion",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "darkpulse",
+        "nastyplot",
+        "uturn",
+        "protect"
+      ]
+    },
+    {
+      "species": "indeedee-female",
+      "ability": "owntempo",
+      "item": "sitrusberry",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "followme",
+        "psychup",
+        "psychic",
+        "protect"
+      ]
+    },
+    {
+      "species": "weavile",
+      "ability": "pressure",
+      "item": "leftovers",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "beatup",
+        "upperhand",
+        "iceshard",
+        "protect"
+      ]
+    },
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "32/0/0/32/0/2",
+      "moves": [
+        "heatwave",
+        "overheat",
+        "weatherball",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "lifeorb",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "dragonclaw",
+        "earthquake",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "primarina",
+      "ability": "liquidvoice",
+      "item": "mysticwater",
+      "nature": "modest",
+      "sp": "32/0/0/32/2/0",
+      "moves": [
+        "hypervoice",
+        "moonblast",
+        "icebeam",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/042-mechanics-2.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Charizard's tile shows the Mega its Charizardite Y makes, with Drought. Click Start: turns 1 to 5 are already in the turn log, and turn 5 plays on the board. Click an earlier turn's heading to unfold it; click a line to play just that step.",
+    "Turn 1. Zoroark stands there with Charizard's picture, and its plate says 'looks like Charizard'. Indeedee's Follow Me draws Kingambit's Iron Head.",
+    "Turn 2. Dragonite is at Atk +2 and Spe +2; Indeedee's Psych Up copies both.",
+    "Turn 3. Extreme Speed takes Zoroark to its Focus Sash: the illusion wears off and the picture is Zoroark's.",
+    "Turn 4. Weavile's Upper Hand beats Extreme Speed to it: Dragonite flinches.",
+    "Turn 5. Charizard Mega Evolves and its picture is Mega Charizard Y's, on the field and in the log. Beat Up hits Dragonite 4 times, once for each healthy party member. Heat Wave hits it for the lower, two-target damage, though Kingambit protected itself.",
+    "Then Restart, choose Closed sheet, click Clear, and put in Garchomp, Charizard, Zoroark and three more. Lead Garchomp and Charizard against any two of mine. Type 'char mega x protect': Charizardite X goes on its sheet and Mega Charizard X stands there. Type 'chomp illusion': the lead was Zoroark, and Garchomp is unseen again."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "nastyplot",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "followme",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "dragondance",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "ironhead",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "psychup",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "dragondance",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "nastyplot",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "switch": 2
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "extremespeed",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 3
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "upperhand",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "extremespeed",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "swordsdance",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "heatwave",
+          "target": null,
+          "mega": true
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "beatup",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "dragondance",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    }
+  ]
+}

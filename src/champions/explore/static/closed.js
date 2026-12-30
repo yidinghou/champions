@@ -1,7 +1,7 @@
 // A closed-sheet game (spec 027): of the opponent I know only the six species. The server keeps the guess about each and
 // the stand-in sets the engine plays; this module draws the guess where it is used: the move list, the card's "Item or
 // ability" step, and a note under a log line that taught something.
-import {D, esc, moveChip, sprite, typeColor, tyIcon, TYPE} from './chips.js';
+import {D, esc, megaMark, moveChip, sprite, typeColor, tyIcon, TYPE} from './chips.js';
 
 export const closed = {game: null, turn: null, noted: new Set()};
 export const on = () => !!(closed.game && closed.game.closed);
@@ -145,7 +145,7 @@ function foeTile(name, i) {
   const items = p.items.map(it => `<span class="citem" title="${esc(it.name)}"><img src="/itemicon/${encodeURIComponent(it.id)}.png" alt="" onerror="this.remove()"><span>${esc(it.name)}</span><i>${pc(it.p)}</i></span>`).join('');
   const ab = p.abilities[0], nat = p.natures[0];
   return `<div class="pvt foe copp-t">${x}
-    <div class="tl-head"><b>${esc(name)}</b><span class="tys">${(p.types || []).map(t => `<span class="tyd" style="background:${typeColor(t)}" title="${esc(t)}">${tyIcon(t)}</span>`).join('')}</span></div>
+    <div class="tl-head"><b>${esc(name)}</b>${(p.megas || []).map(megaMark).join('')}<span class="tys">${(p.types || []).map(t => `<span class="tyd" style="background:${typeColor(t)}" title="${esc(t)}">${tyIcon(t)}</span>`).join('')}</span></div>
     <div class="tl-sub">${ab ? `<span class="abil">${esc(ab.name)} ${pc(ab.p)}</span>` : ''}${nat ? `<span class="nat">${esc(nat.name)} ${pc(nat.p)}</span>` : ''}</div>
     <div class="tl-body"><div class="tl-moves c6">${moves}</div><div class="tl-pic">${sprite(p.species)}<div class="citems">${items || '<span class="tag">no item</span>'}</div></div></div></div>`;
 }

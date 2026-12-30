@@ -121,7 +121,8 @@ def resolve(form, learnsets):
     if form["name"] in ALIASES:
         return ALIASES[form["name"]]
     parts = form["name"].split("-")
-    candidates = [norm(form["name"])] + [norm("-".join(parts[:i])) for i in range(len(parts) - 1, 0, -1)]
+    female = [norm(parts[0]) + "f"] if "female" in parts else []       # Showdown's indeedeef, meowsticf, basculegionf
+    candidates = [norm(form["name"])] + female + [norm("-".join(parts[:i])) for i in range(len(parts) - 1, 0, -1)]
     candidates.append(norm(form["species"]))
     return next((c for c in candidates if learnsets.get(c)), None)
 

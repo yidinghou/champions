@@ -137,6 +137,8 @@ pub struct Mon {
     pub failed_last_turn: bool,
     /// hits taken from attacks this game, switching kept (Rage Fist, 037)
     pub times_attacked: i64,
+    /// "busted", "blade" or "shield" when it isn't the form its species names (042)
+    pub form: Option<Id>,
     pub nature: Id,
     /// stat points in LONG_STATS order
     pub sp: [i64; 6],
@@ -197,9 +199,20 @@ pub struct Side {
     pub active: Vec<Option<usize>>,
     pub conditions: Vec<(Id, i64)>,
     pub mega_used: bool,
+    /// the party's order now, the field's slots first (Illusion, 042)
+    pub order: [u8; 6],
 }
 
+/// The order a party starts in.
+pub const BROUGHT: [u8; 6] = [0, 1, 2, 3, 4, 5];
+
 impl Side {
+    /// `idx` takes the slot's place in the party, and whoever had it takes the place `idx` had.
+    pub fn came_in(&mut self, slot: usize, idx: usize) {
+        if let Some(at) = self.order.iter().position(|i| usize::from(*i) == idx) {
+            self.order.swap(slot, at);
+        }
+    }
     pub fn condition(&self, name: &str) -> i64 {
         self.conditions.iter().find(|(n, _)| *n == name).map_or(0, |(_, v)| *v)
     }
@@ -228,6 +241,8 @@ pub struct Arena {
     pub pending: Option<i64>,
     /// (who, move) of each Pokemon that chose a move this turn, while the turn runs (Sucker Punch)
     pub choices: Vec<(Who, Id)>,
+    /// the sides whose two places Ally Switch has traded this turn (042)
+    pub swapped: [bool; 2],
 }
 
 /// The game's dice: every draw is logged with its label.
@@ -372,7 +387,7 @@ impl Battle {
         let after = (before + n).clamp(-6, 6);
         m.stages[stat] = after;
         // for a foe's Mirror Herb, until the next update
-        if after > before && !extra.iter().any(|(k, v)| *k == "cause" && matches!(v, V::S("mirrorherb" | "haze" | "costar"))) {
+        if after > before && !extra.iter().any(|(k, v)| *k == "cause" && matches!(v, V::S("mirrorherb" | "haze" | "costar" | "psychup"))) {
             let name = RAISED[stat];
             let total = m.vol(name).map_or(0, Volatile::int) + after - before;
             m.set_vol(name, Volatile::Int(total));
@@ -446,6 +461,7 @@ impl Battle {
                             ),
                             ("failed_last_turn", Json::Bool(m.failed_last_turn)),
                             ("times_attacked", Json::Int(m.times_attacked)),
+                            ("form", maybe(m.form)),
                         ])
                     })
                     .collect();
@@ -456,6 +472,7 @@ impl Battle {
                         Json::Arr(conditions.iter().map(|(n, v)| Json::Arr(vec![text(n), Json::Int(*v)])).collect()),
                     ),
                     ("mega_used", Json::Bool(s.mega_used)),
+                    ("order", Json::Arr(s.order.iter().take(s.team.len()).map(|i| Json::Int(i64::from(*i))).collect())),
                     ("team", Json::Arr(team)),
                 ])
             })
@@ -495,7 +512,7 @@ mod tests {
     }"#;
 
     /// What engine/replay.digest gives for the same state.
-    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2},"sides":[{"active":[0],"conditions":[],"mega_used":false,"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]],"failed_last_turn":false,"times_attacked":0}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[],"failed_last_turn":false,"times_attacked":0}]}]}"#;
+    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2},"sides":[{"active":[0],"conditions":[],"mega_used":false,"order":[0],"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]],"failed_last_turn":false,"times_attacked":0,"form":null}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"order":[0],"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[],"failed_last_turn":false,"times_attacked":0,"form":null}]}]}"#;
 
     #[test]
     fn digests_a_fixed_state_as_python_does() {

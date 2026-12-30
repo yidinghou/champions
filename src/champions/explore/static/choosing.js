@@ -1,7 +1,7 @@
 // Choosing against the engine (041): my own choices typed as whole lines, read by the same reader as a watched game's
 // ("garg eq", "zard mega overheat chomp", "inc sw rilla"). Pure functions: the menu the server sent in, the line's data
 // and the option it names out. Every rule (what can be chosen, at whom, who can come in) is the menu's.
-const PROTECTS = /^(protect|detect|spikyshield|kingsshield|banefulbunker|silktrap|burningbulwark|obstruct|maxguard)$/;
+const PROTECTS = /^(protect|detect|spikyshield|kingsshield|banefulbunker|silktrap|burningbulwark|obstruct|maxguard|allyswitch)$/;
 const uniq = (list, key) => [...new Map(list.map(x => [key(x), x])).values()];
 const at = t => (t ? `${t[0]},${t[1]}` : '');
 const standing = (board, side) => board[side].filter(m => m.active && m.hp > 0);

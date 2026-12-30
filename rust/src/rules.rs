@@ -164,6 +164,11 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
             if chosen.is_some_and(|(side, _)| side == user.0) && target.is_none_or(|t| b.mon(t).fainted()) {
                 return plain(Few::new()); // a fainted ally isn't retargeted (Heal Pulse, 037)
             }
+            if target == Some(user) {
+                // aimed at its ally, and Ally Switch has since put it there itself (042)
+                let Some(ally) = ally.first() else { return plain(Few::new()) };
+                target = Some(*ally);
+            }
             if target.is_none_or(|t| b.mon(t).fainted()) {
                 target = foes.first().copied();
             }
@@ -565,6 +570,7 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
         "thermalexchange" | "waterveil" => &["brn"],
         "immunity" => &["psn", "tox"],
         "magmaarmor" => &["frz"],
+        "limber" => &["par"],
         _ => &[],
     };
     let leaf_guard = b.mon(target).ability == "leafguard" && weather_for(b, target) == Some("sun"); // 037
@@ -777,6 +783,13 @@ pub fn volatile_before_move(b: &mut Battle, who: Who, move_id: Id, status_move: 
             b.remove_volatile(who, "confusion");
         } else if b.chance(100.0 / 3.0, "confusion_hit") {
             let roll = b.randint(85, 100, "damage_roll");
+            if crate::forms::disguised(b.mon(who)) {
+                // a Disguise takes this hit too (042)
+                crate::forms::bust(b, who);
+                let cost = crate::forms::bust_cost(b.mon(who));
+                b.take(who, cost, Some("disguise"));
+                return Some("confused");
+            }
             let m = b.mon(who);
             let dmg = calc::damage(m, m, &Used::self_hit(), &Hit { roll, ..Hit::default() });
             b.take(who, dmg, Some("confusion"));
@@ -1304,6 +1317,7 @@ pub fn evolve(b: &mut Battle, who: Who) {
     m.types = form.types.clone();
     m.ability = ability;
     m.mega = true;
+    m.pop_vol("illusion");
     b.sides[who.0].mega_used = true;
     let types: Vec<String> = form.types.iter().map(|t| data().type_name(*t).to_lowercase()).collect();
     b.log_mon("mega", who, [("form", V::S(form_name)), ("ability", V::S(ability)), ("types", V::Owned(types.join("/")))]);

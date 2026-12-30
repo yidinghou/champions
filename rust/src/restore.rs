@@ -6,7 +6,7 @@ use crate::game;
 use crate::json::Json;
 use crate::rng::Random;
 use crate::rules;
-use crate::state::{Arena, Battle, Mon, Side, Volatile};
+use crate::state::{Arena, Battle, Mon, Side, Volatile, BROUGHT};
 
 const STATUSES: [&str; 6] = ["brn", "par", "psn", "tox", "slp", "frz"];
 const WEATHERS: [&str; 4] = ["sun", "rain", "sand", "snow"];
@@ -71,7 +71,7 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
         "protect" => Volatile::Name(known("protect", v, &SHIELDS)?),
         "choicelock" => Volatile::Name(move_id(v)?),
         "protect_chain" | "confusion" | "taunt" | "yawn" | "followme" | "ragepowder" | "helpinghand" | "throatchop" | "healblock"
-        | "slowstart" | "commanding" | "commanded" | "mustrecharge" | "perishsong" => Volatile::Int(number(v, name)?),
+        | "slowstart" | "switch_chain" | "illusion" | "commanding" | "commanded" | "mustrecharge" | "perishsong" => Volatile::Int(number(v, name)?),
         "endure" | "flinch" | "unburden" | "flashfire" | "bonded" | "imprison" => Volatile::True,
         "encore" | "disable" => Volatile::Timed { mv: move_id(field(v, "move")?)?, turns: int(v, "turns")? },
         "leechseed" => {
@@ -152,6 +152,10 @@ fn mon(v: &Json) -> Result<Mon, String> {
         move_failed: false,
         failed_last_turn: v.some("failed_last_turn").and_then(Json::as_bool).unwrap_or(false),
         times_attacked: v.some("times_attacked").and_then(Json::as_i64).unwrap_or(0),
+        form: match v.some("form") {
+            None | Some(Json::Null) => None,
+            Some(f) => Some(known("form", f, &["busted", "blade", "shield"])?),
+        },
         nature: word(field(v, "nature")?, "nature")?,
         sp,
     })
@@ -173,7 +177,13 @@ fn side(v: &Json) -> Result<Side, String> {
         }
         conditions.push((intern(name), number(value, name)?));
     }
-    Ok(Side { team, active, conditions, mega_used: field(v, "mega_used")?.as_bool().unwrap_or(false) })
+    let mut order = BROUGHT;
+    if let Some(told) = v.some("order") {
+        for (place, i) in order.iter_mut().zip(list(told, "order")?) {
+            *place = index(i, "order", team.len())? as u8;
+        }
+    }
+    Ok(Side { team, active, conditions, mega_used: field(v, "mega_used")?.as_bool().unwrap_or(false), order })
 }
 
 fn arena(v: &Json) -> Result<Arena, String> {

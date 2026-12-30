@@ -82,8 +82,29 @@ def preview(name):
     return {"species": slug, "types": list(R.species_table()[slug]["types"]),
             "moves": [_move_view(x, p, False) for x, p in top(F.inclusion_of(prior.moves), 6)],
             "items": [{"id": i, "name": _item_name(i), "p": round(p, 4)} for i, p in top(m["items"], 3) if i],
+            "megas": _likely_megas(m["items"], slug),
             "abilities": [{"name": _ability_name(a), "p": round(p, 4)} for a, p in _ranked_abilities(b, slug)[:1]],
             "natures": [{"name": n.title(), "p": round(p, 4)} for n, p in top(m["natures"], 1)]}
+
+
+def stones_of(slug):
+    """[(stone, the Mega form it makes of `slug`)] the engine can play, in name order."""
+    from types import SimpleNamespace
+    from ..engine import mega
+    out = []
+    for stone in sorted(mega._mega_stone_ids()):
+        form = mega.form_for(SimpleNamespace(item=stone, species=slug))
+        if form and S.item_ok(stone) and S.ability_ok(mega.form_ability(form)):
+            out.append((stone, form))
+    return out
+
+
+def _likely_megas(items, slug):
+    """What the preview shows of its Megas: each with a stone it holds often enough for the stand-in to have it."""
+    from types import SimpleNamespace
+    from .board import evolves
+    return [{**evolves(SimpleNamespace(item=stone, species=slug)), "p": round(items[stone], 4)}
+            for stone, _ in sorted(stones_of(slug), key=lambda t: -items.get(t[0], 0)) if items.get(stone, 0) >= STONE]
 
 
 def _ranked_abilities(b, slug):
@@ -239,6 +260,21 @@ class ClosedSheet:
         was = sh.spec
         sh.spec = self._steady(sh)
         return sh.spec != was
+
+    def was_illusion(self, looked, slug, since):
+        """What `looked` seemed to show from turn `since` on was `slug` behind an Illusion: it goes on that one's sheet,
+        where it can have it. Returns the events as they were."""
+        before = [dict(e) for e in self.events]
+        for e in self.events:
+            can = e["kind"] == "item" or e["kind"] == "move" and (R.can_learn(slug, e["value"]) or e["value"] in self.sheet(slug).listed)
+            if e["species"] == looked and e["turn"] >= since and can:
+                e["species"] = slug
+        self.restand()
+        return before
+
+    def restand(self):
+        for sh in self.sheets:
+            sh.spec = self._steady(sh)
 
     def drop_after(self, turn):
         """Going back to `turn`: what was seen in the turns after it goes."""
@@ -603,6 +639,7 @@ class ClosedSheet:
     def view(self, game):
         """Per species: the guess's moves (with every move it can learn, for the search), items, abilities, natures, its
         Speed range, the sheet so far, and a note for each thing that taught something."""
+        from ..engine.steps import species_name
         out = {"who": self.who, "species": {}}
         for sh in self.sheets:
             clues = self.clues_for(sh.slug)
@@ -624,6 +661,8 @@ class ClosedSheet:
                 "stats": self._stat_ranges(base, b),
                 "nature_ids": [k for k, _ in sorted(m["natures"].items(), key=lambda t: -t[1])[:2]],
                 "moves": moves, "items": top(m["items"], _item_name, 8), "abilities": top(_base_abilities(b, sh.slug), _ability_name, 3),
+                "stones": [{"id": s, "form": f, "name": species_name(f)} for s, f in stones_of(sh.slug)
+                           if self.seen_one(sh.slug, "item") in (None, s)],
                 "natures": top(m["natures"], str.title, 4), "speed": [min(live), max(live)] if live else None,
                 "seen": {"moves": seen, "item": self.seen_one(sh.slug, "item"), "ability": self.seen_one(sh.slug, "ability")},
                 "seen_names": {"item": _item_name(self.seen_one(sh.slug, "item")) if self.seen_one(sh.slug, "item") else None,
@@ -742,7 +781,8 @@ def _base_stats(mon):
     if mon.mega:
         from ..engine import mega
         return mega._forms()[mega.form_for(mon)]["stats"]
-    return R.species_table()[mon.species]["stats"]
+    from ..engine import forms
+    return R.species_table()[forms.look(mon)]["stats"]
 
 
 def _max_hp(spec):

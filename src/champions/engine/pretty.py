@@ -42,7 +42,7 @@ VOLATILE_WORDS = {"confusion": "confused", "flinch": "flinching", "taunt": "taun
                   "commanding": "inside its Dondozo (Commander)", "commanded": "commanded by its Tatsugiri",
                   "mustrecharge": "recharging", "imprison": "imprisoning the moves it knows",
                   "perishsong": "hearing Perish Song (it faints in 3 turns)"}
-HIDDEN_VOLATILES = {"protect_chain", "charging"}      # engine bookkeeping, not something a player sees
+HIDDEN_VOLATILES = {"protect_chain", "switch_chain", "charging", "illusion"}      # engine bookkeeping, not something a player sees
 from .arena import TERRAIN_WORDS, WEATHER_WORDS  # noqa: E402
 from .items import item_name  # noqa: E402
 from .screens import SIDE_WORDS  # noqa: E402
@@ -63,10 +63,17 @@ def move_name(move_id):
     return _move_names().get(move_id) or move_id.replace("_", " ").title()
 
 
+FORM_WORDS = {"mimikyu-disguised": "mimikyu", "aegislash-shield": "aegislash"}      # the form it always comes in goes unsaid
+
+
+def species_name(species):
+    return FORM_WORDS.get(species, species).replace("-", " ").title()
+
+
 def mon_name(ref):
     """'p1:incineroar' -> 'Incineroar (P1)'."""
     side, _, species = ref.partition(":")
-    return f"{species.replace('-', ' ').title()} ({side.upper()})"
+    return f"{species_name(species)} ({side.upper()})"
 
 
 def hp_bar(hp, max_hp, width=BAR_WIDTH):
@@ -111,6 +118,14 @@ def _describe(e):
         return f"{mon_name(d['mon'])} is hurt by {SIDE_WORDS[d['cause']]} ({d['amount']}, {d['hp']})"
     if k == "damage":
         return f"{mon_name(d['mon'])} takes {d['amount']} damage ({d['hp']})"
+    if k == "form" and d["ability"] == "disguise":                                   # forms (042)
+        return f"{mon_name(d['mon'])}'s Disguise took the hit and was busted!"
+    if k == "form":
+        return f"{mon_name(d['mon'])} changed to {'Blade' if d['form'].endswith('blade') else 'Shield'} Forme!"
+    if k == "swap":
+        return f"{mon_name(d['mon'])} and {mon_name(d['target'])} switched places!"
+    if k == "illusion":
+        return f"{mon_name(d['mon'])}'s illusion wore off: it had looked like {mon_name(d['looked'])}"
     if k == "recoil":
         return f"{mon_name(d['mon'])} is hurt by recoil ({d['amount']})"
     if k == "heal":
@@ -176,7 +191,7 @@ def _describe(e):
     if k == "skillswap":
         return f"{mon_name(d['mon'])} swapped abilities with {mon_name(d['target'])}: it has {d['got']} now, " \
                f"{mon_name(d['target'])} has {d['gave']}"
-    if k == "immune" and d.get("ability") in ("telepathy", "leafguard", "magmaarmor"):
+    if k == "immune" and d.get("ability") in ("telepathy", "leafguard", "magmaarmor", "limber"):
         return f"{mon_name(d['mon'])}'s {d['ability']} keeps {move_name(d['move'])} off it"
     if k == "ability" and "types" not in d:
         return f"{mon_name(d['mon'])} held on with {d['ability'].title()}!"

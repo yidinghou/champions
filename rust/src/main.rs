@@ -4,6 +4,7 @@
 mod calc;
 mod data;
 mod effects;
+mod forms;
 mod few;
 mod game;
 mod json;

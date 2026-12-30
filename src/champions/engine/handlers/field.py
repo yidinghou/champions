@@ -135,3 +135,36 @@ def hazard(battle, ctx):
     name = ctx.effects["hazard"]
     if hazards.lay(battle, 1 - ctx.user.side, name, ctx.user, ctx.move_id):
         battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason="max_layers")
+
+
+@on("on_hit", "effect:psych_up")
+def psych_up(battle, ctx):
+    """The user's stages become the target's (042)."""
+    user, t = ctx.user, ctx.current
+    for stat, stage in t.stages.items():
+        if stage != user.stages[stat]:
+            user.boost(stat, stage - user.stages[stat], cause="psychup")
+
+
+@on("on_hit", "effect:ally_switch")
+def ally_switch(battle, ctx):
+    """The user and its ally trade places; whatever is aimed at a place now meets the other one. Used again on the next
+    turn it works 1 time in 3, then 1 in 9, on a count of its own (042)."""
+    user = ctx.user
+    side = battle.sides[user.side]
+    chain = user.volatiles.get("switch_chain", 0)
+    battle.rng.aim(user)
+    if not battle.rng.chance(100 / 3 ** chain, "protect:allyswitch"):
+        battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="protect_chain")
+        user.volatiles["switch_chain"] = 0
+        return
+    user.volatiles["switch_chain"] = chain + 1
+    ally = next((m for _, m in side.alive_active() if m is not user), None)
+    if ally is None:
+        battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="no_ally")
+        return
+    side.active.reverse()
+    side.order[0], side.order[1] = side.order[1], side.order[0]
+    swapped = battle.arena.get("swapped", [])
+    battle.arena["swapped"] = [s for s in swapped if s != user.side] if user.side in swapped else [*swapped, user.side]
+    battle.log_event("swap", mon=user.ref, target=ally.ref)

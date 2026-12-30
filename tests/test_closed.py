@@ -235,16 +235,16 @@ class DrawnSetsTest(unittest.TestCase):
             self.assertEqual(x["set"]["item"], "sitrusberry")
 
     def test_their_columns_say_how_often_each_choice_was_in_the_set(self):
-        def thunderbolt():
+        def psychic():
             table = self.pl.post("/api/play/value", {})["table"]
             for c in table["cols"]:
                 for v, share in zip(c["view"], c["in_set"]):
-                    if v.get("move") == "Thunderbolt":
+                    if v.get("move") == "Psychic":
                         return share
             self.assertTrue(all("in_set" not in r for r in table["rows"]))
-        self.assertLess(thunderbolt(), 0.5)
-        self.pl.post("/api/play/seen", {"species": "farigiraf", "move": "thunderbolt"})
-        self.assertEqual(thunderbolt(), 1.0)
+        self.assertLess(psychic(), 0.95)
+        self.pl.post("/api/play/seen", {"species": "farigiraf", "move": "psychic"})
+        self.assertEqual(psychic(), 1.0)
 
     def test_a_game_not_closed_draws_nothing(self):
         pl = P.make_play(case="play-real")
@@ -337,9 +337,9 @@ class LeadSearchTest(unittest.TestCase):
         self.assertEqual(len(self.search(self.six[:4])["theirs"]), C.LEAD_THEIRS)
 
     def test_a_species_whose_abilities_the_engine_cant_play_gets_the_inert_one(self):
-        six = ["Lopunny", "Zoroark", "Ditto", "Garchomp"]       # Cute Charm, Illusion, Imposter: none of them played
+        six = ["Lopunny", "Ditto", "Zoroark", "Garchomp"]       # Cute Charm and Imposter aren't played; Illusion is (042)
         specs = C.ClosedSheet(six, "Them").specs()
-        self.assertEqual([s["ability"] for s in specs[:3]], [C.S.INERT_ABILITY] * 3)
+        self.assertEqual([s["ability"] for s in specs[:3]], [C.S.INERT_ABILITY] * 2 + ["illusion"])
         self.assertEqual(len(self.search(six)["mine"]), C.LEAD_MINE)
 
     def test_commander_beside_dondozo_keeps_it(self):                    # played with no ability until 036

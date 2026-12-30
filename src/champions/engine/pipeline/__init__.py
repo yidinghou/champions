@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .. import charge, decisions, pivot
+from .. import charge, decisions, forms, pivot
 from ..effects_table import move_effects
 from ..hooks import fire
 from ..items import CHOICE_ITEMS
@@ -30,7 +30,8 @@ class MoveContext:
     bounced: bool = False           # this move was reflected by Magic Bounce (it cannot be reflected again)
     failed: bool = False            # a handler reported that the move did nothing (so a pivot does not follow)
     targets: List[Any] = field(default_factory=list)
-    spread: bool = False   # hit.run sets it from the targets that are actually hit, for roll_damage
+    spread: bool = False   # aimed at two or more: the cut stays if one is then protected, immune or missed (042)
+    absorbed: bool = False                                   # this hit went into a Disguise (042)
     damage: Dict[str, int] = field(default_factory=dict)   # target ref -> total damage dealt
     sub_damage: Dict[str, int] = field(default_factory=dict)  # target ref -> damage a Substitute took
     shed_hp: int = 0                                          # Shed Tail: HP of the substitute the replacement gets
@@ -97,6 +98,7 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
         if locked:
             user.remove_volatile(decisions.CHARGING)         # a user that can't move loses its charge
         return ctx
+    forms.take_stance(battle, user, move_id, move)           # Aegislash (042)
     battle.log_event("move", mon=user.ref, move=move_id)
     user.last_move = move_id
     if user.ability == "protean" and "protean" not in user.volatiles and move["type"]:
