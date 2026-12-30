@@ -34,7 +34,7 @@
 
 .w-board { position: relative; }
 .w-row.foe { --sidec: var(--foe); } .w-row.me { --sidec: var(--me); }
-.w-row { position: relative; z-index: 1; grid-template-columns: 128px repeat(2, minmax(0, 250px)); }
+.w-row { position: relative; z-index: 1; grid-template-columns: 128px repeat(2, minmax(0, 290px)); column-gap: 48px; }
 .w-mon { position: relative; box-sizing: border-box; min-height: 78px; }      /* a place to fill is as tall as a Pokémon */
 .w-mon.empty > .w-spr, .w-mon.empty > .w-pl, .w-ask:empty { display: none; }
 .w-spr { position: relative; flex: none; }
