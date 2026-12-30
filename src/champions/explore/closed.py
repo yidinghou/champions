@@ -18,7 +18,7 @@ from ..belief import AbilitySeen, Belief, ItemSeen, MoveSeen, load_priors
 from ..belief import factors as F
 from ..belief import reference as R
 from ..belief import support as S
-from ..engine import turn as turn_rules
+from ..engine import decisions, turn as turn_rules
 from ..engine.errors import Unsupported
 from ..engine.pipeline.substitute import behind
 from ..engine.replay import restore
@@ -169,6 +169,7 @@ def _move_view(m, p, seen):
     d = moves_data().get(m, {})
     return {"id": m, "name": d.get("name", m), "type": (d.get("type") or "normal").lower(),
             "cat": CAT.get(d.get("category"), "status"), "bp": d.get("base_power") or 0, "p": round(p, 4),
+            "aim": "one" if d.get("target") in decisions.SINGLE_TARGET else {"allAdjacentFoes": "foes", "allAdjacent": "all"}.get(d.get("target")),
             "seen": seen, "engine": S.move_ok(m)}
 
 
@@ -658,6 +659,7 @@ class ClosedSheet:
                 spe[v] = spe.get(v, 0.0) + p
             live = [v for v, p in spe.items() if p > 0.01] or list(spe)
             out["species"][sh.slug] = {
+                "name": species_name(sh.slug),
                 "stats": self._stat_ranges(base, b),
                 "nature_ids": [k for k, _ in sorted(m["natures"].items(), key=lambda t: -t[1])[:2]],
                 "moves": moves, "items": top(m["items"], _item_name, 8), "abilities": top(_base_abilities(b, sh.slug), _ability_name, 3),
@@ -669,7 +671,10 @@ class ClosedSheet:
                                "ability": _ability_name(self.seen_one(sh.slug, "ability")) if self.seen_one(sh.slug, "ability") else None},
                 "playing": {"moves": [moves_data().get(x, {}).get("name", x) for x in sh.spec["moves"]],
                             "item": _item_name(sh.spec["item"]) if sh.spec["item"] else None, "ability": _ability_name(sh.spec["ability"])},
-                "notes": self._notes(sh)}
+                "notes": self._notes(sh),
+                "shown": [{"turn": e["turn"], "kind": e["kind"], "id": e["value"],
+                           "name": (_item_name if e["kind"] == "item" else _ability_name)(e["value"])}
+                          for e in self.seen(sh.slug) if e["kind"] != "move"]}
         return out
 
     @staticmethod
