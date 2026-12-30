@@ -1,6 +1,6 @@
 /* 041: how a played line looks. Two layers over the field that never take a click: .ambl is what stays while a weather or
    Trick Room lasts, .fxl what plays once. The middle line names what is up, in the terrain's colour. */
-.fd.rows > .ambl { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; border-radius: 11px; }
+.w-board > .ambl { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; border-radius: 11px; }
 .shower { position: absolute; inset: 0; opacity: 0; }
 .shower > i { position: absolute; font-style: normal; }
 .shower .ambglow { inset: 0; background: linear-gradient(to bottom, var(--tc), transparent 85%); opacity: .35; }
@@ -10,14 +10,14 @@
 .wxray { width: 46px; background: linear-gradient(to bottom, transparent, var(--tc) 30%, transparent 90%); transform-origin: top center; filter: blur(3px); }
 .ambframe { position: absolute; inset: 0; border: 3px dashed #d93d72; border-radius: 11px; opacity: 0; }
 
-.fd.rows .srow + .mid + .srow { border-top: 0; }
-.mid { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 28px; margin: 0 -14px; padding: 2px 14px;
-       border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; transition: background .5s; }
+.mid { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 10px; height: 24px; box-sizing: border-box; margin: 2px -14px;
+       border-top: 1px solid var(--w-line); border-bottom: 1px solid var(--w-line); font-size: 12px; font-weight: 700; transition: background .5s; }
 .mid.tinted { background: color-mix(in srgb, var(--terr) 32%, var(--panel)); }
 .mid .says:empty { display: none; }
-.mid .badges { position: static; flex-direction: row; gap: 8px; }
-.mid .badge-a { background: var(--panel); color: var(--ink); border-color: var(--line); }
-.mid .badge-a svg { color: var(--tc); }
+.mid .badges { display: flex; gap: 8px; pointer-events: none; }
+.badge-a { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px 0 5px; border-radius: 999px; background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+           font-size: 11px; font-weight: 700; white-space: nowrap; }
+.badge-a svg { width: 14px; height: 14px; color: var(--tc); }
 
 .fxl { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .fxl > div { position: absolute; }
@@ -32,23 +32,31 @@
 .fxcrumb { width: 6px; height: 6px; margin: -3px; border-radius: 2px; background: var(--warn); }
 .fxwash { background: var(--ty); border-radius: 8px; }
 
-.fx .fslot .ring { position: absolute; inset: -5px; opacity: 0; pointer-events: none; z-index: 1; }
-.fx .fslot .ring { border-radius: 50%; border: 3px solid var(--ink);
+.w-board { position: relative; }
+.w-row.foe { --sidec: var(--foe); } .w-row.me { --sidec: var(--me); }
+.w-row { position: relative; z-index: 1; grid-template-columns: 128px repeat(2, minmax(0, 250px)); }
+.w-mon { position: relative; box-sizing: border-box; min-height: 78px; }      /* a place to fill is as tall as a Pokémon */
+.w-mon.empty > .w-spr, .w-mon.empty > .w-pl, .w-ask:empty { display: none; }
+.w-spr { position: relative; flex: none; }
+.w-spr .ring { position: absolute; inset: -4px; opacity: 0; pointer-events: none; z-index: 1; border-radius: 50%; border: 3px solid var(--ink);
                background: color-mix(in srgb, var(--ink) calc(var(--rh, 0) * 45%), transparent); box-shadow: 0 0 calc(var(--rh, 0) * 22px) var(--ink); }
-.fx .fslot.vacant .ring { visibility: hidden; }
-.fx .fslot .spw .pop { z-index: 3; text-shadow: 0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 3px var(--panel); }
-.fx .fslot .plate { position: relative; }
-.fx .fslot .plate .used { color: var(--muted); font-weight: 600; font-size: 12px; }
+.w-spr .pop { position: absolute; left: 50%; top: 4px; z-index: 3; opacity: 0; pointer-events: none; white-space: nowrap; font-weight: 800; font-size: 13px;
+              text-shadow: 0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 3px var(--panel); }
+.pop.dmg { color: var(--bad); font-size: 16px; } .pop.out { color: var(--muted); } .pop.up { color: var(--good); } .pop.down { color: var(--bad); }
+.w-hpb { position: relative; } .w-row .w-hpb i { position: absolute; left: 0; top: 0; bottom: 0; }
+.w-row .w-hpb .lag { background: color-mix(in srgb, var(--sidec) 35%, transparent); }      /* what a hit just took, for a moment */
+.w-hpl[hidden] { display: none; }
+.w-tags { height: 15px; align-items: center; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }      /* one line, there before it is needed: the row never grows */
+.w-mon.aim { outline: 2.5px dashed var(--ink); outline-offset: -1px; cursor: pointer; }      /* a target the move being typed can have */
 
-/* a side's screens, Tailwind and hazards with their turns left, under its name */
-.fd.rows.fx .srow { grid-template-columns: 136px minmax(0, 1fr) auto; }
-.fd.rows.fx .slab { margin: -12px 0; line-height: 1.25; }        /* four tags fit without the row growing */
+/* a side's screens, Tailwind and hazards with their turns left, under its name: four fit without the row growing */
+.w-lab { margin: -8px 0; }
 .sidecs { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 2px; } .sidecs:empty { display: none; }
 .sidec { padding: 0 6px; border: 1px solid currentColor; border-radius: 5px; background: var(--panel); font-size: 11px; line-height: 14px; font-weight: 600; white-space: nowrap; }
-.w-row { grid-template-columns: 128px repeat(2, 250px); }
 .fxtint { width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; background: radial-gradient(circle, var(--ty) 20%, transparent 70%); mix-blend-mode: multiply; }
 [data-theme="dark"] .fxtint { mix-blend-mode: screen; }
 .fxbit { color: var(--ty); } .fxbit svg { width: 24px; height: 24px; display: block; fill: currentColor; stroke: #fff; stroke-width: 1.2; } .fxbit b { font-size: 26px; line-height: 1; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
 .fxbit.b-psn, .fxbit.b-tox { width: 13px; height: 13px; border-radius: 50%; background: var(--ty); border: 1.5px solid #fff; }
 .fxice { width: 78px; height: 78px; margin: -39px 0 0 -39px; overflow: hidden; border-radius: 10px; border: 2px solid #fff; background: color-mix(in srgb, var(--ty) 55%, transparent); box-sizing: border-box; }
 .fxice i { position: absolute; inset: 0 auto 0 0; width: 22px; background: rgba(255,255,255,.75); }
+.w-row .w-minis { flex-wrap: nowrap; max-width: 100%; } .w-row .w-mini { min-width: 0; } .w-mini img { flex: none; }      /* six in one line at most: the board keeps its height */

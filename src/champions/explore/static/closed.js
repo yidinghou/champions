@@ -1,6 +1,6 @@
 // A closed-sheet game (spec 027): of the opponent I know only the six species. The server keeps the guess about each and
 // the stand-in sets the engine plays; this module draws the guess where it is used: the move list, the card's "Item or
-// ability" step, a note under a log line that taught something, and the sheet so far on each bench icon.
+// ability" step, and a note under a log line that taught something.
 import {D, esc, moveChip, sprite, typeColor, tyIcon, TYPE} from './chips.js';
 
 export const closed = {game: null, turn: null, noted: new Set()};
@@ -58,55 +58,6 @@ export function shownHtml(card) {
 
 // an item as its icon, named on hover; an item with no icon keeps its name
 const itemIcon = (id, name) => `<img class="cicon" src="/itemicon/${encodeURIComponent(id)}.png" alt="${esc(name)}" onerror="this.replaceWith(this.alt)">`;
-// Nature and stats: shown, never clicked. They move only as turn order (and, later, damage) says (028).
-// As the game's training screen: a row a stat, its likely value, and a bar of its likeliest stat points (0-32). The
-// range still likely is the small grey text beside it. The likeliest nature's ▲ and ▼ mark their rows.
-const STATS = [['hp', 'HP'], ['attack', 'Attack'], ['defense', 'Defense'], ['special-attack', 'Sp. Atk'], ['special-defense', 'Sp. Def'], ['speed', 'Speed']];
-const MAX_SP = 32;
-function buildRows(sh, known) {                // known: my own, whose stats are fixed
-  if (!sh || !sh.stats) return '';
-  const ud = (D.catalog.natures || {})[sh.nature_ids[0]] || [];
-  const rows = STATS.map(([k, label], i) => {
-    const r = sh.stats[k];
-    if (!r) return '';
-    const sp = r.sp, w = v => `${v / MAX_SP * 100}%`;
-    const mark = ud[0] === i ? '<b class="up">▲</b>' : ud[1] === i ? '<b class="dn">▼</b>' : '';
-    const value = r.lo === r.hi ? `${r.likely}` : `${r.likely}<i>${r.lo}–${r.hi}</i>`;
-    return `<div class="csrow" title="${esc(label)}: ${r.lo === r.hi ? r.lo : `${r.lo} to ${r.hi}`} · ${sp.lo === sp.hi ? sp.lo : `${sp.lo} to ${sp.hi}`} points, likeliest ${sp.likely}">
-      <span class="csn">${esc(label)}</span><span class="csm">${mark}</span><span class="csv">${value}</span>
-      <span class="csbar"><span class="csfill" style="width:${w(sp.likely)}"></span></span>
-      <span class="csp">${sp.lo === sp.hi ? sp.likely : `${sp.likely}<i>${sp.lo}–${sp.hi}</i>`}</span></div>`;
-  }).join('');
-  const align = sh.natures.slice(0, 2).map((x, i) => `<span class="calign ${i ? 'second' : ''}">${esc(x.name)}${known ? '' : ` <i>${pc(x.p)}</i>`}</span>`).join('');
-  return `<div class="cstats"><div class="cshead"><span>Stat points</span><span>${known ? '' : 'likeliest set · range'}</span></div>${rows}
-    <div class="cshead"><span>Stat alignment</span></div><div class="caligns">${align}</div></div>
-    ${known ? '' : '<p class="tag chint">Item and ability: click what you saw, again to undo. Stats: the likeliest whole set, moved only by turn order.</p>'}`;
-}
-
-// ---- their Pokémon's plate on the field: what is confirmed shows on it; a click opens Item and Ability to confirm, any time ----
-export const plateOn = (species, side = 1) => (side === 1 ? !!sheet(species) : !!mineOf(species));
-const mineOf = species => {                    // my own, by species (a Mega form reads its base)
-  if (!on() || !species) return null;
-  const all = closed.game.closed.mine || {};
-  return all[species] || all[Object.keys(all).find(k => species.startsWith(k + '-'))] || null;
-};
-export function plateTags(species) {
-  const sh = sheet(species);
-  if (!sh) return '';
-  const n = sh.seen_names;
-  return (sh.seen.item ? `<span class="cseen cseenitem" title="${esc(n.item)} (seen)">${itemIcon(sh.seen.item, n.item)}</span>` : '')
-    + (n.ability ? `<span class="cseen">${esc(n.ability)}</span>` : '');
-}
-export function plateSheet(species, name, side = 1) {
-  if (side === 0) {
-    const m = mineOf(species);
-    return m ? `<div class="cwho"><b>${esc(name)}</b><button class="link" data-act="closedpopclose">close ✕</button></div>
-      <div class="crow"><span class="tag">Item</span>${m.item ? `<span class="cknown">${itemIcon(m.item, m.item_name)} ${esc(m.item_name)}</span>` : '<span class="tag">none</span>'}</div>
-      <div class="crow"><span class="tag">Ability</span><span class="cknown">${esc(m.ability || '')}</span></div><div class="cbuild">${buildRows(m, true)}</div>` : '';
-  }
-  return sheet(species) ? `<div class="cwho"><b>${esc(name)}</b><button class="link" data-act="closedpopclose">close ✕</button></div>${sheetRows(species)}
-<div class="cbuild">${buildRows(sheet(species), false)}</div>` : '';
-}
 export function shownSummary(card) {
   const said = foesOf(card).flatMap(m => { const s = sheet(m.species).seen_names; return [s.item && `${m.name} ${s.item}`, s.ability && `${m.name} ${s.ability}`].filter(Boolean); });
   return said.join(', ') || 'nothing';
@@ -129,19 +80,6 @@ export function hitNoteFor(moveName) {
   if (!on() || closed.turn == null) return '';
   return Object.values(closed.game.closed.species)
     .flatMap(sh => sh.notes.filter(n => n.turn === closed.turn && n.hit_by === moveName)).map(line).join('');
-}
-
-// ---- the sheet so far, on a bench icon ----
-export function benchText(species) {
-  const sh = sheet(species);
-  if (!sh) return '';
-  const s = sh.seen, name = id => (sh.moves.find(m => m.id === id) || {name: id}).name;
-  const likely = sh.moves.filter(m => !m.seen).slice(0, 4).map(m => `${m.name} ${pc(m.p)}`);
-  const item = s.item ? `${sh.seen_names.item} (seen)` : sh.items.slice(0, 2).map(x => `${x.name} ${pc(x.p)}?`).join(', ');
-  const ability = s.ability ? `${sh.seen_names.ability} (seen)` : sh.abilities.slice(0, 2).map(x => `${x.name} ${pc(x.p)}?`).join(', ');
-  return [`Moves seen: ${s.moves.map(name).join(', ') || 'none'}`, `Likely: ${likely.join(', ')}`, `Item: ${item}`, `Ability: ${ability}`,
-    `Nature: ${sh.natures.slice(0, 2).map(x => `${x.name} ${pc(x.p)}`).join(', ')}`, sh.speed ? `Speed ${sh.speed[0]}–${sh.speed[1]}` : '',
-    `Engine plays: ${sh.playing.moves.join(', ')}${sh.playing.item ? ` @ ${sh.playing.item}` : ''}`].filter(Boolean).join('\n');
 }
 
 // ---- the start screen (033): one search, by name or by the types I can see, fills their six in slot order ----

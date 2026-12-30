@@ -1,107 +1,40 @@
-// A turn player: the field and its controls, inside one box; the turn's lines are in the page's log. The animation speed
-// is the one thing the page saves.
-import {esc, clamp} from './chips.js';
-import {locate, seg, stepClass, prepTurn, pose} from './pose.js';
-import {Field} from './field.js';
-
-const SPEEDS = [.5, 1, 2], SAVED = 'exploreAnimSpeed';
-let speed = 1;
-try { const v = +localStorage.getItem(SAVED); if (SPEEDS.includes(v)) speed = v; } catch (e) { /* no storage: 1× */ }
-function setSpeed(v) {
-  speed = v;
-  try { localStorage.setItem(SAVED, v); } catch (e) { /* no storage */ }
-  document.querySelectorAll('.speeds button').forEach(b => b.classList.toggle('on', +b.dataset.v === v));
-}
+// What plays on the board: some of a turn's steps, once, at one speed, with no controls of its own (041). The page says
+// which steps, and what to do when they are over; a click on a line of the turn log plays that step again.
+import {locate, prepTurn, pose} from './pose.js';
 
 export class Player {
-  // turn: {before, arena_before, steps}; ends: the names of the states it starts from and leads to; onEnd: called once
-  // when the turn has been played to its end, by watching it or by skipping there (at once for a turn parked at its end);
-  // rows: finds the turn's lines in the page's log (041)
-  constructor(box, turn, ends, autoplay, onEnd, rows) {
-    const T = this.T = prepTurn(turn);
-    Object.assign(this, {box, ends, t: 0, playing: false, stopAt: null, last: 0, field: null, onEnd, rows, ended: false});
-    if (!T.steps.length) { box.innerHTML = '<p class="tag">Nothing happened this turn.</p>'; queueMicrotask(() => this.finish()); return; }
-    const short = name => esc(name.replace(/^State /, ''));
-    box.innerHTML = `<div class="anim"><div><div class="fieldbox"></div></div>
-      <div class="logcol"><div class="player">
-        <button class="ctl" data-a="first" title="${esc(ends[0])}">&#9198;</button>
-        <button class="ctl" data-a="back" title="previous step (&larr;)">&#9664;&#9664;</button>
-        <button class="ctl play" data-a="play" title="play / pause (space)">&#9654;</button>
-        <button class="ctl" data-a="fwd" title="play the next step (&rarr;)">&#9654;&#9654;</button>
-        <button class="ctl" data-a="last" title="${esc(ends[1])}">&#9197;</button>
-        <span class="ends">${short(ends[0])}</span><div class="scrub">${T.steps.map((st, i) =>
-          `<div class="sg ${stepClass(st)}" style="flex:${T.dur[i]}"><i></i><span>${i + 1}</span></div>`).join('')}</div><span class="ends">${short(ends[1])}</span>
-        <span class="pos"></span>
-        <span class="speeds">${SPEEDS.map(v => `<button data-v="${v}" class="${v === speed ? 'on' : ''}">${v}&times;</button>`).join('')}</span>
-      </div></div></div>`;
-    this.field = new Field(box.querySelector('.fieldbox'));
-    const act = {first: () => this.seek(0), back: () => this.back(), play: () => this.toggle(), fwd: () => this.forward(),
-                 last: () => this.seek(T.total)};
-    box.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => act[b.dataset.a]()));
-    box.querySelectorAll('.speeds button').forEach(b => b.addEventListener('click', () => setSpeed(+b.dataset.v)));
-    const scrub = box.querySelector('.scrub');
-    const at = e => { const r = scrub.getBoundingClientRect(); this.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * T.total); };
-    scrub.addEventListener('pointerdown', e => { scrub.setPointerCapture(e.pointerId); at(e); });
-    scrub.addEventListener('pointermove', e => { if (scrub.hasPointerCapture(e.pointerId)) at(e); });
-    this.onFrame = now => this.tick(now);
-    if (autoplay) this.play();
-    else { this.t = T.total; this.draw(); queueMicrotask(() => this.finish()); }   // show where the turn ended
-  }
-  finish() {
-    if (this.ended) return;
-    this.ended = true;
-    if (this.onEnd) this.onEnd();
+  constructor(field) { Object.assign(this, {field, run: null, frame: 0}); this.onFrame = now => this.tick(now); }
+  get playing() { return !!this.run; }
+  // turn: {before, arena_before, steps}; its steps from `from` up to `to` are played. v: what field.js draws beside them.
+  // hold: ms the last moment stays; rows(): the log's lines of that turn; done(): once, when it ends or is skipped
+  play({turn, from = 0, to = turn.steps.length, v, hold = 0, rows = () => [], done = () => {}}) {
+    this.stop();
+    if (from >= to) { done(); return; }
+    const T = prepTurn(turn);
+    T.open = true;                                   // a shield stays up between the turn's steps
+    this.run = {T, v, rows, done, t: T.start[from], end: T.start[to - 1] + T.dur[to - 1], hold, last: performance.now()};
+    this.draw();
+    this.frame = requestAnimationFrame(this.onFrame);
   }
   draw() {
-    if (!this.field) return;
-    const T = this.T, box = this.box, {k, p} = locate(T, this.t);
-    if (this.ended && !this.once && this.t < T.total) { this.ended = false; if (this.onReplay) this.onReplay(); }   // played again by hand
-    this.field.draw(T, k, p, pose(T, k, p), this.t, this.ends);
-    this.rows().forEach((e, i) => {
-      e.classList.toggle('cur', this.t > 0 && i === k);
-      e.classList.toggle('future', this.t === 0 || i > k);
-    });
-    box.querySelectorAll('.scrub .sg i').forEach((e, i) => { e.style.width = seg(this.t, T.start[i], T.start[i] + T.dur[i]) * 100 + '%'; });
-    const pos = this.t <= 0 ? this.ends[0] : this.t >= T.total ? this.ends[1] : `step ${k + 1} of ${T.steps.length}`;
-    const posEl = box.querySelector('.pos'), play = box.querySelector('[data-a="play"]'), icon = this.playing ? '❚❚' : '▶';
-    if (posEl.textContent !== pos) posEl.textContent = pos;
-    if (play.textContent !== icon) play.textContent = icon;
+    if (!this.run) return;
+    const {T, v, rows, t} = this.run, {k, p} = t <= 0 ? {k: 0, p: 0} : locate(T, t);
+    this.field.draw(v, pose(T, k, p), T, k);
+    rows().forEach((e, i) => { e.classList.toggle('cur', i === k); e.classList.toggle('future', i > k); });
   }
   tick(now) {
-    if (!this.playing) return;
-    this.t = Math.min(this.T.total, this.t + Math.max(0, Math.min(64, now - this.last)) * speed);
-    this.last = now;
-    if (this.stopAt != null && this.t >= this.stopAt) { this.t = this.stopAt; this.playing = false; this.stopAt = null; }
-    if (this.t >= this.T.total) this.playing = false;
-    this.draw();
-    if (this.playing) this.frame = requestAnimationFrame(this.onFrame);
-    else if (this.t >= this.T.total) this.finish();
-  }
-  play(until = null) {
-    if (!this.field) return;
-    this.stop();
-    if (this.t >= this.T.total && until == null) this.t = 0;
-    this.stopAt = until; this.playing = true; this.last = performance.now();
+    const r = this.run;
+    if (!r) return;
+    const dt = Math.max(0, Math.min(64, now - r.last));
+    r.last = now;
+    if (r.t < r.end) { r.t = Math.min(r.end, r.t + dt); this.draw(); }
+    else if ((r.hold -= dt) <= 0) return this.finish();
     this.frame = requestAnimationFrame(this.onFrame);
-    this.draw();
   }
-  stop() { this.playing = false; this.stopAt = null; cancelAnimationFrame(this.frame); }
-  toggle() { if (this.playing) { this.stop(); this.draw(); } else this.play(); }
-  seek(t) { if (!this.field) return; this.stop(); this.t = clamp(t, 0, this.T.total); this.draw(); if (this.t >= this.T.total) this.finish(); }
-  stepEnds() { return [0, ...this.T.start.map((s, i) => s + this.T.dur[i])]; }
-  back() { this.seek(Math.max(0, ...this.stepEnds().filter(b => b < this.t - 1))); }
-  forward() { const next = this.stepEnds().find(b => b > this.t + 1); if (next != null) this.play(next); }
-  only(n) { this.stop(); this.t = this.T.start[n]; this.play(this.T.start[n] + this.T.dur[n]); }
-  relayout() { if (this.field) { this.field.key = null; this.draw(); } }
-}
-
-// Space plays or pauses, ← steps back and → plays the next step.
-export function playerKey(player, e) {
-  if (!player || !player.field) return false;
-  if (e.key === ' ') player.toggle();
-  else if (e.key === 'ArrowLeft') player.back();
-  else if (e.key === 'ArrowRight') player.forward();
-  else return false;
-  e.preventDefault();
-  return true;
+  stop() {
+    cancelAnimationFrame(this.frame);
+    if (this.run) this.run.rows().forEach(e => e.classList.remove('cur', 'future'));
+    this.run = null;
+  }
+  finish() { const r = this.run; this.stop(); if (r) r.done(); }       // at once: to where it leads
 }

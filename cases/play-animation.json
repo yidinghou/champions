@@ -16,11 +16,11 @@
   "vs": "05-shaikhvgc786",
   "think_iterations": 20000,
   "look_for": [
-    "Open it at /open and click vs Engine. Garchomp, Rotom, Incineroar and Venusaur are brought. Start: turns 1 to 3 are pre-played, and turn 3 plays on the field. Click any line in the turn log to play just that step.",
-    "Turn 1. Farigiraf's Protect: a ring closes round it and stays. Raichu's Thunder at Garchomp: a short lunge that stays on its own side of the middle line, and 'Immune'. Swords Dance: blue arrows rise and Atk +2 appears. Rotom's Will-O-Wisp: 'Protected', and the ring flashes.",
-    "Turn 2. Garchomp's Rock Slide is one lunge, and both foes are hit at the same moment (Raichu 137 to 19, Farigiraf 222 to 158); their icons shake and never flash. Will-O-Wisp on Raichu: flames lick up it, then an orange BRN. Farigiraf's Rain Dance: a shower, then a faint one stays, and the middle line says Rain.",
-    "Turn 3. Rotom shrinks out and Incineroar drops in; Intimidate's arrows fall on both foes. Rock Slide takes Farigiraf to 84, its Sitrus Berry pops and bursts, and it heals to 139 ('Sitrus Berry · used'). Raichu faints: it greys out almost in place, still in its own row. Garchomp drops in for it.",
-    "Turn 4 is yours. Pause, step and drag along the bar under the field: every effect follows, forward and back."
+    "Open it at /open and click vs Engine. Garchomp, Rotom, Incineroar and Venusaur are brought. Start: turns 1 to 3 are pre-played, and turn 3 plays on the board; Enter skips to its end. Click any line in the turn log to play just that step.",
+    "Turn 1. Farigiraf's Protect: a ring closes round it and stays. Raichu's Thunder at Garchomp: a short lunge that stays on its own side, and 'Immune'. Swords Dance: blue arrows rise and Atk +2 appears. Rotom's Will-O-Wisp: 'Protected', and the ring flashes.",
+    "Turn 2. Garchomp's Rock Slide is one lunge, and both foes are hit at the same moment (Raichu 100% to 14%, Farigiraf 100% to 71%); their icons shake and never flash. Will-O-Wisp on Raichu: flames lick up it, then an orange BRN. Farigiraf's Rain Dance: a shower, then a faint one stays, and the middle line says Rain.",
+    "Turn 3. Rotom shrinks out and Incineroar drops in; Intimidate's arrows fall on both foes. Rock Slide takes Farigiraf to 38%, its Sitrus Berry pops and bursts, and it heals to 63% ('Sitrus Berry · used'). Raichu faints: it greys out almost in place, still in its own row. Garchomp drops in for it.",
+    "Turn 4 is yours: lock it in and it plays. Then Restart, choose Open sheet and Start, name four leads, and log 'raichu thunder rotom 60': that line plays on the same board while you go on typing."
   ],
   "bring": [0, 1, 2, 3],
   "preplay": [

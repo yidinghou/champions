@@ -3,10 +3,10 @@
 // come from the server.
 import {$, D, esc, num, sprite, spriteSrc, moveChip, tyIcon, typeColor, ICON, hpPercent} from './chips.js';
 import {monCard, DIE} from './board.js';
-import {Player, playerKey} from './player.js';
-import {prepTurn} from './pose.js';
+import {Player} from './player.js';
+import {prepTurn, pose, rest} from './pose.js';
 import {stepRow} from './steplist.js';
-import {roster, usedIn} from './field.js';
+import {Field, usedIn} from './field.js';
 import {fix, hitDraw, setDraw, flinchAt, critDraw, cardHtml, cardKey, edit, setHp, panes, results, switches, summary, extrasHtml} from './card.js';
 import {pickKey, paintPicks, clearTyped} from './pick.js';
 import {watchScreen as turnScreen} from './watch.js';
@@ -56,7 +56,7 @@ async function loadTeam(side, path) {
       const names = out.vs.cards.map(c => c.name).slice(0, 6);
       G.closedForm = {name: out.vs.name, species: [0, 1, 2, 3, 4, 5].map(i => names[i] || '')};
     }
-    G.game = null; drawn = null; forgetRecord(); resetTurn(); G.view = null; G.lead = null; clearInterval(poll);
+    G.game = null; forgetRecord(); resetTurn(); G.view = null; G.lead = null; clearInterval(poll);
     G.bring = [...D.team.bring]; G.four = [];
     G.note = `Loaded ${side ? out.vs.name : out.team.name} as ${side ? 'their' : 'my'} six.`;
   } catch (e) { G.error = e.message; }
@@ -285,9 +285,8 @@ async function begin() {
     G.lead = null;
   } catch (e) { G.error = e.message; G.busy = ''; }
   clearInterval(tick);
-  render();                                     // the battle screen first: the leads play on its field
-  if (G.game && nodes().length) playNode(nodes().length - 1, 'Leads', true);
-  syncLive();
+  if (G.game) shown = {nodes: 0, count: 0, sent: false};       // a new game: its leads are played
+  render(); syncLive();
 }
 
 // What the engine took the likely way on a card, because the line didn't say it (its TellingRng): a hit, no crit, no
@@ -311,14 +310,20 @@ function expectedOf(card) {
   if (unsaid.length) out.push(`${unsaid.map(m => m.name).join(', ')}'s damage: the usual roll`);
   return out.join(' · ');
 }
-// ---- 040: what the watched screen draws ----
+// ---- the turn screen: what its board and log show ----
 const endText = t => t.replace(/ \(P[12]\)/g, '');      // the engine's side tags: the band and the log say whose by colour
-function watchData() {
+const roster = {sides: [[], []], seen: [new Set(), new Set()]};       // the six of each side, and who has shown up so far
+let recorded = null;                            // the turn being logged as last drawn: kept while the engine works out a new line
+// -> {v: what field.js draws beside the board, P: the board at rest, cur: this turn's part of the log, count: its steps confirmed}
+function screenData() {
   const kind = now().kind, r = G.rec, cards = s => (s ? D.vs : D.team).cards;
-  let board, arena, cur = null, marks = {}, gold = null;
+  if (kind === 'record' && r && G.exp && G.expStale && recorded && recorded.turn === now().turn) return {...recorded, count: null};
+  let P, cur = null, marks = {}, gold = null, count = null;
   if (kind === 'record' && r && G.exp && !G.expStale) {
-    const count = confirmed(), T = prepTurn({before: G.exp.before, arena_before: G.exp.arena_before, steps: G.exp.steps.slice(0, count)});
-    board = T.boards[T.boards.length - 1]; arena = T.arenas[T.arenas.length - 1];
+    count = confirmed();
+    const T = prepTurn({before: G.exp.before, arena_before: G.exp.arena_before, steps: G.exp.steps.slice(0, count)});
+    T.open = !r.ended;
+    P = count ? pose(T, count - 1, 1) : rest(G.exp.before, G.exp.arena_before);
     Closed.setTurn(now().turn);
     const rows = T.steps.map((st, i) => stepRow(T, st, i)), lead = Math.min(leading(), count);
     for (const o of [...r.order.slice(0, r.done), ...(r.ended ? ['end'] : [])]) {      // what I didn't say: the expected way
@@ -329,65 +334,93 @@ function watchData() {
     // on the end of the turn's step, its part of the log is outlined and shows what the engine has happen, to confirm
     const endStep = !r.ended && recStep().ask === 'card' && !recStep().o, endCard = endStep ? cardOf('end') : null;
     const coming = endCard ? (endCard.lines || []).map(t => `<div class="w-line w-coming">${esc(endText(t))}</div>`) : [];
-    cur = {turn: now().turn, count: r.done + (r.ended ? 1 : 0), before: rows.slice(0, lead), moves: rows.slice(lead, mid), end: [...rows.slice(mid), ...coming], endNow: endStep};
+    cur = {turn: now().turn, count: r.done + (r.ended ? 1 : 0), parts: [['Before anyone moved', rows.slice(0, lead)], ['Moves', rows.slice(lead, mid)], ['End of turn', [...rows.slice(mid), ...coming], endStep]]};
     r.order.slice(0, r.done).forEach(o => { marks[keyOf(o)] = 'went'; });
     const step = recStep();
     if (step.o) marks[keyOf(step.o)] = 'moving';
   } else if (kind === 'leads') {                  // the leads: mine as picked, theirs still to name
-    board = [0, 1].map(s => G.leads[s].map((i, k) => ({species: cards(s)[i].species, name: cards(s)[i].name, hp: 1, max: 1, slot: k, nohp: true})));
+    P = rest([0, 1].map(s => G.leads[s].map((i, k) => ({species: cards(s)[i].species, name: cards(s)[i].name, hp: 1, max: 1, slot: k, nohp: true}))));
     gold = {};
     for (const s of [0, 1]) for (let k = G.leads[s].length; k < 2; k++) gold[`${s},${k}`] = `who led? (${s ? 'their' : 'my'} ${k ? 'right' : 'left'})`;
-    cur = {turn: 0, count: 0, before: [], moves: [], end: []};
+    cur = {turn: 0, count: 0, parts: [['Before anyone moved', []], ['Moves', []], ['End of turn', []]]};
   } else {
-    const n = last();
-    board = n.board || (n.steps.length ? n.steps[n.steps.length - 1].board : n.before);
-    arena = n.steps.length ? n.steps[n.steps.length - 1].arena : n.arena_before;
+    const n = last(), end = part => part.steps[part.steps.length - 1];
+    const at = n.replaced && n.replaced.steps.length ? end(n.replaced) : n.steps.length ? end(n) : {board: n.before, arena: n.arena_before};
+    P = rest(n.board || at.board, at.arena);
+    if (kind === 'choose') { const mine = menu().map((_, s) => (G.picks[s] == null ? '' : choiceLine(s, G.picks[s]))).filter(Boolean); cur = {turn: n.turn + 1, count: mine.length, parts: [['My choices', mine]]}; }
   }
-  const back = [0, 1].map(s => {
+  const mine = !watching() ? P.board[0].map(m => m.species) : G.four.length ? G.four.map(i => cards(0)[i].species) : roster.sides[0];
+  const back = board => [0, 1].map(s => {
     const team = board[s] || [], on = new Set(team.filter(m => m.slot != null).map(m => m.species));
-    const brought = s === 0 && G.four.length ? G.four.map(i => cards(0)[i].species) : roster.sides[s];
-    return brought.filter(sp => !on.has(sp)).map(sp => {
+    return (s ? roster.sides[1] : mine).filter(sp => !on.has(sp)).map(sp => {
       const m = team.find(x => x.species === sp), seen = s === 0 || roster.seen[1].has(sp);
       if (!seen && roster.seen[1].size >= 4) return null;          // four have shown: the rest stayed home
       return {species: sp, down: !!m && m.hp <= 0, unseen: !seen, label: (m || cards(s).find(c => c.species === sp) || {}).name || sp};
     }).filter(Boolean);
   });
-  const past = turns().filter(n => n.turn >= 1 && n.steps && n.steps.length).map(n => {
-    const T = prepTurn({before: n.before, arena_before: n.arena_before, steps: n.steps});
+  const v = {marks, gold, back, unseen: Math.max(0, 4 - roster.seen[1].size), editing: kind === 'record', used: usedBefore(nodes().length)};
+  const out = {turn: now().turn, v, P, cur, count};
+  recorded = count == null ? null : out;
+  return out;
+}
+const usedBefore = i => usedIn(nodes().slice(0, i).flatMap(n => [...(n.steps || []), ...(n.replaced ? n.replaced.steps : [])]));
+function pastTurns() {                          // every finished turn's lines; a click on one plays it again
+  const at = played().filter(n => n.steps && n.steps.length).map(n => nodes().indexOf(n));
+  const rows = part => { const T = prepTurn(part); return T.steps.map((st, i) => stepRow(T, st, i)); };
+  const past = at.map((i, j) => {
+    const n = nodes()[i];
     Closed.setTurn(n.turn);
-    const sprites = [1, 0].flatMap(s => n.before[s].filter(m => m.slot != null).map(m => m.species));
-    return {turn: n.turn, sprites, lines: T.steps.map((st, i) => stepRow(T, st, i))};
+    const main = rows(n), then = n.replaced ? rows(n.replaced) : [];
+    return {turn: n.turn, open: !watching() && j === at.length - 1, count: main.length + then.length, sprites: [1, 0].flatMap(s => n.before[s].filter(m => m.slot != null).map(m => m.species)),
+      lines: [`<div data-at="${i}" data-part="main">${main.join('')}</div>`, then.length ? `<div data-at="${i}" data-part="in">${then.join('')}</div>` : '']};
   });
-  if (G.game) Closed.setTurn(now().turn ?? 0);
-  return {board, arena, marks, gold, back, unseen: Math.max(0, 4 - roster.seen[1].size), editing: kind === 'record',
-    past, cur, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : ''};
+  Closed.setTurn(now().turn ?? 0);
+  return past;
 }
-// ---- the field ----
-const nameOf = n => `Turn ${n}`;
-let player = null, boxOf = null;
-function playNode(i, from, autoplay, onlyReplaced) {
-  const n = nodes()[i], field = $('#field');
-  if (!field) return;
-  if (player) player.stop();
-  G.parked = false;
-  roster.used = usedIn(nodes().slice(0, onlyReplaced ? i + 1 : i).flatMap(x => x.steps || []));
-  const arm = (p, once, part = 'main') => { p.once = once; p.part = part; p.onReplay = () => { G.parked = false; paintChoose(); }; paintChoose(); return p; };   // played again by hand: the choices go away again
-  const chain = n.replaced ? () => { player = arm(new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done, logRows(i, 'in')), false, 'in') } : null;
-  const done = () => { G.parked = true; render(); };
-  if (onlyReplaced && n.replaced) {               // the turn is already on the field: only the one coming in plays
-    player = arm(new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done, logRows(i, 'in')), false, 'in');
-    boxOf = i;
-    return;
+
+// ---- what plays on the board ----
+const field = new Field(), player = new Player(field);
+let screen = null, shown = null, queue = [], turnPlays = false;      // shown: how much of the game the board has played; null: take it as it stands
+const partOf = (i, part) => { const n = nodes()[i], x = part === 'in' ? n.replaced : n; return {before: x.before, arena_before: x.arena_before, steps: x.steps}; };
+const viewOf = i => ({...screen.v, marks: {}, gold: null, editing: false, used: usedBefore(i)});
+const rowsOf = (i, part) => () => document.querySelectorAll(`.w-log [data-at="${i}"][data-part="${part}"] .step`);
+const waiting4turn = () => turnPlays && !watching();         // against the engine my choices wait for the turn; a watched game's logger never does
+function drawBoard() { if (player.playing) player.draw(); else if (screen) field.draw(screen.v, screen.P); }
+function nextPlay() {
+  const x = queue.shift();
+  if (x) return player.play({...x, done: nextPlay});
+  const waited = waiting4turn();
+  turnPlays = false;
+  if (waited) render(); else drawBoard();
+}
+function skipPlay() { queue = []; player.finish(); }
+// The steps the board hasn't played yet: a turn that came back, who came in after a faint, or the lines I just logged.
+function playNew() {
+  const L = nodes().length, n = last(), sent = !!(n && n.replaced), count = screen.count;
+  if (!shown || L < shown.nodes) { shown = {nodes: L, sent, count}; return; }        // the page was opened, or a turn is redone
+  const add = [];
+  if (L > shown.nodes) {
+    add.push({turn: partOf(L - 1, 'main'), from: watching() ? shown.count || 0 : 0, v: viewOf(L - 1), rows: rowsOf(L - 1, 'main')});
+    if (sent) add.push({turn: partOf(L - 1, 'in'), v: viewOf(L), rows: rowsOf(L - 1, 'in')});
+    shown = {nodes: L, sent, count: 0};
+  } else if (sent && !shown.sent) { shown.sent = true; add.push({turn: partOf(L - 1, 'in'), v: viewOf(L), rows: rowsOf(L - 1, 'in')}); }
+  if (count != null) {
+    if (shown.count != null && count > shown.count) add.push({turn: {before: G.exp.before, arena_before: G.exp.arena_before, steps: G.exp.steps.slice(0, count)}, from: shown.count, v: screen.v,
+      rows: () => document.querySelectorAll('.w-log .w-cur .step[data-n]')});
+    shown.count = count;
   }
-  Closed.setTurn(n.turn);
-  player = arm(new Player(field, {before: n.before, arena_before: n.arena_before, steps: n.steps}, [from, nameOf(n.turn)], autoplay, chain || done, logRows(i, 'main')), !!chain);
-  boxOf = i;
+  const some = add.filter(x => (x.from || 0) < x.turn.steps.length);
+  if (!some.length) return;
+  player.stop(); queue = some; turnPlays = true;
+  nextPlay();
 }
-function replayMark(i) {                        // a click on the arc also puts the field back at that turn and replays it
-  const n = turns()[i] || last(), at = nodes().indexOf(n);
-  if (at < 0 || !$('#field')) return;
-  playNode(at, n.turn > 1 ? nameOf(n.turn - 1) : 'Leads', true);
+function replay(i, part, n) {                    // a line of the log, or a whole turn: played again, then the board as it stands
+  if (!nodes()[i]) return;
+  player.stop(); turnPlays = false;
+  queue = [{turn: partOf(i, part), from: n || 0, to: n == null ? undefined : n + 1, v: viewOf(part === 'in' ? i + 1 : i), rows: rowsOf(i, part), hold: 700}];
+  nextPlay();
 }
+function replayMark(i) { const n = turns()[i]; if (n) replay(nodes().indexOf(n), 'main'); }     // a click on the arc plays that turn again
 function resetTurn() { Object.assign(G, {picks: [], said: [], chosen: null, box: null, error: ''}); }
 
 // ---- the bar, the arc and the thinking line ----
@@ -434,13 +467,8 @@ function thinkText() {
   if (!G.live) return 'MCTS thinking…';
   return `MCTS thinking · ${Math.round(G.live.seconds)} s · ${G.live.iterations.toLocaleString('en-US')} iterations · reads ${num(G.live.value)}`;
 }
-function evalBar() {
-  const v = valueNow(), h = v == null ? 50 : Math.round((v + 1) * 50);
-  return `<div class="evalbar" data-rate="evaluation bar" title="MCTS's value from ${watching() ? esc(short(0)) + "'s" : 'your'} side"><i style="height:${h}%"></i><b></b><span>${v == null ? '…' : num(v)}</span></div>`;
-}
 function paintLive() {
   const t = $('#think'); if (t) t.textContent = thinkText();
-  const bar = $('.evalbar'); if (bar) bar.outerHTML = evalBar();
   const mx = $('#mxbody'); if (mx && G.view == null) mx.innerHTML = matrixBody();
   const arc = $('#top .arc'); if (arc) arc.outerHTML = `<span class="arc" data-rate="arc">${topBar().match(/<span class="arc"[^>]*>([\s\S]*?)<\/span><span class="think"/)[1]}</span>`;
 }
@@ -512,10 +540,10 @@ function chooseBack(s) {                          // the last line opens again a
   render();
 }
 function showAim() {                             // at whom? The ones it can hit are outlined on the field: a click names one
-  const box = $('#field'), ev = G.entryOn && choosing() && G.box && G.box.ev;
+  const box = $('.w-board'), ev = G.entryOn && choosing() && G.box && G.box.ev;
   if (!box) return;
   const on = new Set(ev && ev.want === 'whom?' ? ev.offers.filter(o => o.what === 'target').map(o => `${o.m.side},${o.m.slot}`) : []);
-  box.querySelectorAll('.fslot').forEach(e => e.classList.toggle('aim', on.has(`${e.dataset.s},${e.dataset.n}`)));
+  box.querySelectorAll('.w-mon').forEach(e => e.classList.toggle('aim', on.has(`${e.dataset.s},${e.dataset.n}`)));
 }
 async function comesIn(to) {
   const chosen = G.chosen || (G.chosen = []), n = now();
@@ -527,10 +555,8 @@ async function comesIn(to) {
 async function sendReplace(index) {
   G.busy = 'Sending in…'; G.error = ''; render();
   try {
-    const before = nodes().length - 1;
     apply(await api('/api/play/replace', {pick: index}));
     G.chosen = null; G.busy = '';
-    playNode(before, nameOf(last().turn), true, true);
     resetTurn(); G.view = null;
   } catch (e) { G.busy = ''; G.error = e.message; G.chosen = null; G.said = []; G.box = null; }
   render(); syncLive();
@@ -562,7 +588,6 @@ async function begin2() {
   try {
     apply(await api('/api/play/leads', {leads: G.leads}));
     G.busy = ''; G.leads = [[], []];
-    playNode(nodes().length - 1, 'Leads', true);
   } catch (e) { G.error = e.message; G.busy = ''; }
   render(); syncLive();
 }
@@ -693,7 +718,7 @@ async function reopen() {
     r.hand = e.order.map(keyOf).filter(k => !r.switched.includes(k));
     r.done = r.order.length;
     for (const o of r.order) r.asked[keyOf(o)] = true;
-    G.parked = true; G.view = null;
+    G.view = null; shown = null;                  // the turn as I entered it: nothing plays again
   } catch (e) { G.error = e.message; }
   render(); syncLive();
 }
@@ -743,7 +768,7 @@ function endAsk() {
 async function finish(body) {
   try {
     apply(await api('/api/play/finish', body));
-    G.ending = false; G.rec = null; G.exp = null; G.error = ''; G.parked = true;
+    G.ending = false; G.rec = null; G.exp = null; G.error = '';
   } catch (e) { G.error = e.message; }
   render(); syncLive();
 }
@@ -1154,35 +1179,8 @@ async function closedShown(species, kind, value) {
     const sh = G.game.closed.species[species];
     await closedSeen({species, [kind]: value, remove: sh && sh.seen[kind] === value});
     if (G.rec && now().kind === 'record') recChanged(); else render();
-    paintPop();
   } catch (e) { G.error = e.message; render(); }
 }
-// their plate on the field opens Item and Ability, to confirm any time
-let pop = null;                                 // {species, name, plate}
-function paintPop() {
-  let box = document.getElementById('cpop');
-  if (!pop) { if (box) box.remove(); return; }
-  if (!box) { box = Object.assign(document.createElement('div'), {id: 'cpop', className: 'cpop'}); document.body.appendChild(box); }
-  box.className = `cpop ${pop.side ? '' : 'mine'}`;
-  box.innerHTML = Closed.plateSheet(pop.species, pop.name, pop.side);
-  const plate = document.querySelector(`.plate.cplate[data-side="${pop.side}"][data-species="${pop.species}"]`) || pop.plate, r = plate.getBoundingClientRect();
-  const fd = (document.querySelector('#field .fd') || plate).getBoundingClientRect();   // it stays on the field: mine open up, theirs down
-  box.style.maxHeight = `${fd.height - 12}px`;
-  box.style.left = `${Math.max(fd.left + 6, Math.min(fd.right - box.offsetWidth - 6, r.left)) + scrollX}px`;
-  const h = box.offsetHeight;
-  const top = pop.side ? Math.min(r.bottom + 6, fd.bottom - h - 6) : Math.max(fd.top + 6, r.top - h - 6);
-  box.style.top = `${top + scrollY}px`;
-}
-document.addEventListener('click', e => {
-  const plate = e.target.closest('.plate.cplate');
-  if (plate) {
-    const side = +plate.dataset.side, same = pop && pop.species === plate.dataset.species && pop.side === side;
-    pop = same ? null : {species: plate.dataset.species, name: plate.dataset.name, side, plate};
-    paintPop(); return;
-  }
-  if (pop && !e.target.closest('#cpop')) { pop = null; paintPop(); }
-});
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { pop = null; paintPop(); e.stopPropagation(); } }, true);
 // the closed sheet's start screen: one search fills their six (033)
 document.addEventListener('input', e => { if (e.target.matches('[data-closed-search]')) closedPicked(Closed.pickerInput(e.target.value)); });
 document.addEventListener('keydown', e => {
@@ -1761,7 +1759,7 @@ async function recDone() {
   G.busy = 'Playing'; G.error = ''; render();
   try {
     apply(await api('/api/play/record', recBody()));
-    G.busy = ''; G.rec = null; G.exp = null; G.view = null; G.parked = true;
+    G.busy = ''; G.rec = null; G.exp = null; G.view = null;
     resetTurn();
   } catch (e) { G.busy = ''; G.error = e.message; }
   render(); syncLive();
@@ -1770,7 +1768,7 @@ async function recDone() {
 function choosePanel() {
   G.entryOn = false;
   if (!G.game) return '';
-  if (G.parked === false) return '<p class="tag">Playing the turn: Space pauses, ← and → go a step at a time.</p>';     // the choices wait until it has ended
+  if (waiting4turn()) return '<p class="tag">Playing the turn · type, or press Enter, to skip to its end</p>';
   const n = now();
   if (n.kind === 'leads') return leadsPanel();
   if (n.kind === 'record') return recordPanel();
@@ -1789,12 +1787,9 @@ function choosePanel() {
 async function lock() {
   G.busy = 'Locking in'; G.error = ''; render();
   try {
-    const from = last().turn;
     apply(await api('/api/play/lock', {picks: G.picks}));
     G.busy = ''; G.view = null;
     resetTurn();
-    render();                                    // the turn's lines are in the log before it plays
-    playNode(nodes().length - 1, nameOf(from), true);
   } catch (e) { G.busy = ''; G.error = e.message; }
   render(); syncLive();
 }
@@ -1841,25 +1836,6 @@ function thoughtLine(t) {
 }
 
 // ---- drawing ----
-// Against the engine: the same screen (040), with the field that plays each turn as its board, and every turn's lines in the log (041).
-function engineData() {
-  const at = played().filter(n => n.steps && n.steps.length).map(n => nodes().indexOf(n));
-  const rows = (n, part) => { const T = prepTurn(part); return T.steps.map((st, i) => stepRow(T, st, i)); };
-  const past = at.map((i, j) => {
-    const n = nodes()[i], main = rows(n, n), then = n.replaced ? rows(n, n.replaced) : [];
-    Closed.setTurn(n.turn);
-    return {turn: n.turn, open: j === at.length - 1, count: main.length + then.length, sprites: [1, 0].flatMap(s => n.before[s].filter(m => m.slot != null).map(m => m.species)),
-      lines: [`<div data-at="${i}" data-part="main">${main.join('')}</div>`, then.length ? `<div data-at="${i}" data-part="in">${then.join('')}</div>` : '']};
-  });
-  const kind = now().kind, mine = kind === 'choose' ? menu().map((_, s) => (G.picks[s] == null ? '' : choiceLine(s, G.picks[s]))).filter(Boolean) : [];
-  return {field: `<div class="stage" data-rate="field">${evalBar()}<div id="field"></div></div>`, past, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : '',
-    cur: kind === 'choose' ? {turn: last().turn + 1, count: mine.length, parts: [['My choices', mine]]} : null};
-}
-const logRows = (i, part) => () => document.querySelectorAll(`.w-log [data-at="${i}"][data-part="${part}"] .step`);
-function replayStep(i, part, n) {                // a click on a line of the log plays it on the field
-  if (boxOf !== i || !player || player.part !== part) playNode(i, nodes()[i].turn > 1 ? nameOf(nodes()[i].turn - 1) : 'Leads', false, part === 'in');
-  if (player && player.field) player.only(n);
-}
 function setRoster() {                         // the six of each side, and who has shown up so far
   roster.sides = [D.team.sets.map(s => s.species), D.vs.sets.map(s => s.species)];
   D.pct = !!G.game.real;                         // a real game shows HP as percentages, and the players by name
@@ -1876,31 +1852,19 @@ function paintChoose() {                       // the logger, under the board
   if (watching()) paintPicks();
   paintRatings();
 }
-let drawn = null;
 function render() {
   $('#top').innerHTML = topBar();
   if (G.game) setRoster();
-  document.body.classList.toggle('wv', !!G.game);             // 040: a game has its own screen (watch.css), none of the old styles
+  document.body.classList.toggle('wv', !!G.game);             // 040: a game has its own screen (watch.css)
   $('#view').classList.toggle('mxon', !!G.game && !!G.mx);            // the Matrix behind ⌃M (040)
-  if (!G.game) { drawn = null; player = null; $('#view').innerHTML = teamScreen(); paintRatings(); return; }
-  if (watching()) {                              // 040: a watched game has its own screen, drawn fresh each time
-    if (player) { player.stop(); player = null; }
-    $('#view').innerHTML = turnScreen(watchData());
-    drawn = 'watch'; G.parked = true;
-    paintChoose();
-    $('#view').querySelectorAll('.w-cur .step[data-n]').forEach(e => e.addEventListener('click', () => openAction(+e.dataset.n)));
-    return;
-  }
-  if (drawn !== 'battle') {
-    $('#view').innerHTML = turnScreen(engineData());
-    drawn = 'battle';
-    if (nodes().length) playNode(nodes().length - 1, last().turn > 1 ? nameOf(last().turn - 1) : 'Leads', false);
-    G.parked = true;
-  } else {
-    $('#view').innerHTML = turnScreen(engineData());
-    if (player && nodes().length) { $('#field').replaceWith(player.box); player.box.id = 'field'; player.draw(); }
-  }
+  if (!G.game) { player.stop(); queue = []; turnPlays = false; screen = shown = recorded = null; $('#view').innerHTML = teamScreen(); paintRatings(); return; }
+  screen = screenData();
+  $('#view').innerHTML = turnScreen({past: pastTurns(), cur: screen.cur, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : ''});
+  $('#board').replaceWith(field.el);
+  playNew();
+  drawBoard();
   paintChoose();
+  if (watching()) $('#view').querySelectorAll('.w-cur .step[data-n]').forEach(e => e.addEventListener('click', () => openAction(+e.dataset.n)));
   showAim();
 }
 function renderCase() {
@@ -1912,13 +1876,13 @@ async function again() {
   G.seed += SEED_NEXT;
   newGameLog();
   await api('/api/play/new', {});
-  G.game = null; drawn = null; resetTurn(); forgetRecord(); G.view = null; clearInterval(poll);
+  G.game = null; resetTurn(); forgetRecord(); G.view = null; clearInterval(poll);
   render(); searchBring().then(render);
 }
 async function toTeams() {
   newGameLog();                                 // a game's log ends with it: the next starts at its team screen
   await api('/api/play/new', {});
-  G.game = null; drawn = null; forgetRecord(); clearInterval(poll); render(); searchBring().then(render);
+  G.game = null; forgetRecord(); clearInterval(poll); render(); searchBring().then(render);
 }
 
 // ---- ratings: 👍 or 👎 and a why on any part ----
@@ -1999,7 +1963,7 @@ const act = {
   leadsearch: () => leadSearch(),
   leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; G.four = G.lead.use == null ? [] : G.lead.result.mine[G.lead.use].bring.slice(); render(); } },
   start: begin, again, teams: toTeams, lock, begin: begin2,
-  closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value), closedpopclose() { pop = null; paintPop(); },
+  closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value),
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i);
     if (G.leads[0].length === 2 && G.leads[1].length === 2 && !G.busy) return begin2();       // 040: the last lead named starts turn 1
     render(); },
@@ -2024,14 +1988,14 @@ const act = {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (b) { if (!b.disabled && act[b.dataset.act]) act[b.dataset.act]({...b.dataset}); return; }
-  const slot = e.target.closest('.fslot.aim');       // at whom? a click on the field names it, as its tile does
+  const slot = e.target.closest('.w-mon.aim');       // at whom? a click on the field names it, as its tile does
   if (slot && choosing()) {
     const o = G.box.ev.offers.find(x => x.m && x.m.side === +slot.dataset.s && x.m.slot === +slot.dataset.n);
     if (o) { G.box.clicks = (G.box.clicks || 0) + 1; entryComplete(o, 'click'); }
     return;
   }
-  const row = e.target.closest('.w-log .step[data-n]');
-  if (row && G.game && !watching()) return replayStep(+row.closest('[data-at]').dataset.at, row.closest('[data-at]').dataset.part, +row.dataset.n);
+  const row = e.target.closest('.w-log [data-at] .step[data-n]');
+  if (row && G.game) return replay(+row.closest('[data-at]').dataset.at, row.closest('[data-at]').dataset.part, +row.dataset.n);
   if (G.game) return;
   const bring = e.target.closest('[data-bring]');
   if (bring) return toggleBring(+bring.dataset.bring);
@@ -2046,6 +2010,10 @@ addEventListener('keydown', e => {                     // ⌃M: the Matrix in th
   G.mx = flip ? !G.mx : false; render();
 }, true);
 addEventListener('keydown', e => {
+  if (G.game && waiting4turn() && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && (e.key.length === 1 || e.key === 'Enter' || e.key === 'Escape')) {
+    skipPlay();                                  // a key while the turn plays: to its end, and a letter starts my line
+    if (e.key.length > 1 || e.key === ' ') { e.preventDefault(); return; }
+  }
   // the whole-line box first: it takes ^U and ⌥⏎ too
   if (G.game && G.entryOn && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && (choosing() || watching() && now().kind === 'record') && entryKey(e)) { e.preventDefault(); return; }
   if ((/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== 'range') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -2065,7 +2033,6 @@ addEventListener('keydown', e => {
   if ((choosing() || watching() && now().kind === 'record') && entryKey(e)) { e.preventDefault(); return; }
   if (watching() && pickKey(e)) { e.preventDefault(); return; }
   if (recKey(e)) return;                       // while I record, the arrows and letters belong to the card
-  if (player && playerKey(player, e)) return;
   const k = e.key.toLowerCase();
   if (now().kind === 'over') {
     if (G.redo) { if (e.key === 'Enter' && !watching()) reopen(); else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); G.redo = null; render(); } return; }
@@ -2099,7 +2066,7 @@ document.addEventListener('input', e => {             // and while it is dragged
   const el = e.target.closest('input.hpr');
   if (el) el.nextElementSibling.textContent = `${el.value}%`;
 });
-addEventListener('resize', () => { if (player && player.relayout) player.relayout(); });
+addEventListener('resize', () => { if (G.game && field.el.isConnected) { field.fx.reset(); drawBoard(); } });
 
 renderCase();
 (async () => {

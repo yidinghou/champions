@@ -19,7 +19,6 @@ body.wv main, body.wv #view { padding: 0; margin: 0; max-width: none; }
 .w-board.edit { border-color: color-mix(in srgb, var(--foe) 75%, transparent); }
 .w-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 8px 0; }
 .w-lab { font-weight: 800; font-size: 11px; } .w-row.foe .w-lab { color: var(--foe); } .w-row.me .w-lab { color: var(--me); }
-.w-arena { text-align: center; font-size: 10px; font-weight: 800; color: var(--muted); min-height: 12px; }
 .w-mon { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border-radius: 6px; border: 1.5px solid transparent; min-height: 52px; }
 .w-mon.moving { border-color: color-mix(in srgb, var(--w-gold) 60%, transparent); background: color-mix(in srgb, var(--w-gold) 12%, transparent); }
 .w-mon.down { opacity: .45; } .w-mon.down img { filter: grayscale(1); }
@@ -127,7 +126,6 @@ body.wv main, body.wv #view { padding: 0; margin: 0; max-width: none; }
 .w-nm b { font-size: 14px; } .w-flag { font-size: 10px; }
 .w-hpb { height: 7px; } .w-hp { font-size: 12.5px; }
 .w-tags { font-size: 10.5px; }
-.w-arena { font-size: 11px; }
 
 .w #choose .sentence { font-size: 14.5px; min-height: 36px; gap: 8px; }
 .w #choose .sentence .mchip img { width: 32px; height: 32px; }
@@ -314,14 +312,7 @@ body .pmid .cty img { width: 14px; height: 14px; }
 .w-log .w-part.now .w-ph { color: var(--gold, #d9b45a); }
 .w-log .w-line.w-coming { opacity: .75; font-style: italic; }
 
-/* against the engine (041): the board is the field that plays each turn, its controls in a line under it */
-.w-board.played { width: auto; align-self: stretch; padding: 8px 10px; }
-.w .stage { margin: 0; }
-.w .anim { display: block; margin: 0; }
-.w .fd.rows { border: 0; padding: 0 14px; }
-.w .choosehost { display: none; }
-.w .logcol { background: none; border: 0; padding: 4px 0 0; } .w .logcol::before { display: none; }
-.w .logcol .player { margin: 0; }
+/* 041: the log line that is playing, and choosing against the engine */
 .w-log .step.cur { box-shadow: 0 0 0 1.5px var(--w-gold); }
 .w-log .mychoice .arr, .w #choose .mychoice .arr { color: var(--muted); margin: 0 2px; }
 .w #choose .mychoice { display: inline-flex; align-items: center; gap: 4px; margin-right: 14px; } .w #choose .mychoice img { width: 26px; height: 26px; margin: -4px 0; }

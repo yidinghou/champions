@@ -23,7 +23,7 @@ function twist(x, back) {
 const DASH = 70, EDGE = 30;                                // px: how far a lunge goes at most, and from a sprite's middle to its edge
 export class Fx {
   constructor(fd, field) { Object.assign(this, {fd, field, layer: fd.querySelector('.fxl'), T: null, k: null, parts: []}); }
-  reset() { this.k = null; const s = this.fd.querySelector('.shower'); s.dataset.id = '-'; }        // a new size: laid out again
+  reset() { this.T = this.k = null; const s = this.fd.querySelector('.shower'); s.dataset.id = '-'; }        // a new size: laid out again
   // the middle of a Pokémon's sprite, in the field's own pixels: the page is zoomed, so the screen's are scaled
   centre(mon, T, k) {
     const e = this.field.slotOf(mon, {slots: T.slots[k]}) || this.field.slotOf(mon, {slots: T.slots[k + 1]});
@@ -42,7 +42,7 @@ export class Fx {
     this.fd.style.transform = '';                            // measured flat, not mid-twist
     this.layer.innerHTML = '';
     this.at = {};
-    this.parts = T.plans[k].cues.map(c => {
+    this.parts = !T ? [] : T.plans[k].cues.map(c => {
       const at = c.mon && this.centre(c.mon, T, k);
       for (const to of c.kind === 'lunge' ? c.to : []) this.at[key(to)] = this.centre(to, T, k);      // a lunge may go for more than one
       if (at) this.at[key(c.mon)] = at;
@@ -54,7 +54,7 @@ export class Fx {
   draw(T, k, P) {
     if (!this.fd.offsetWidth) return;                        // not on screen: under the Matrix, or its window closing
     if (this.T !== T || this.k !== k) this.build(T, k);
-    const live = P.cues.length > 0, st = T.steps[k];
+    const live = P.cues.length > 0, st = T ? T.steps[k] : {};
     for (const {c, set} of this.parts) set(live && P.ms >= c.at && P.ms <= c.at + c.len ? seg(P.ms, c.at, c.at + c.len) : null);
     let air = STAYS, frame = P.arena.room ? 1 : 0, shown = (P.arena.weather || {}).id || '', says = live && st.eot ? 'End of turn' : '', turn = '';
     for (const c of P.cues) {
@@ -68,18 +68,18 @@ export class Fx {
     }
     this.fd.style.transform = turn;
     drawArena(this.fd, P.arena, {air, frame, says, shown});
-    // a lunge: a short dash toward its target (or between several), never over the middle line
-    this.fd.querySelectorAll('.srow').forEach(r => { r.style.zIndex = ''; });
+    // a lunge: a short dash toward its target (or between several), never past halfway
+    this.fd.querySelectorAll('.w-row').forEach(r => { r.style.zIndex = ''; });
     for (const id in this.at) {
       const m = P[id], l = m && m.lunge, a = this.at[id], ends = l ? l.to.map(to => this.at[key(to)]).filter(Boolean) : [];
       if (!l || !a || !ends.length || still()) continue;
       const b = [0, 1].map(i => ends.reduce((n, e) => n + e[i], 0) / ends.length), mid = this.fd.querySelector('.mid');
       const dx = b[0] - a[0], dy = b[1] - a[1], far = Math.hypot(dx, dy) || 1;
-      const room = Math.max(0, dy > 0 ? mid.offsetTop - a[1] : a[1] - mid.offsetTop - mid.offsetHeight) - EDGE;      // up to the line, by the sprite's edge
+      const room = Math.abs(mid.offsetTop + mid.offsetHeight / 2 - a[1]) - EDGE;      // up to halfway, by the sprite's edge
       const go = Math.min(DASH / far, .4, Math.abs(dy) > 20 ? Math.max(8, room) / Math.abs(dy) : 1) * l.reach;
       m.x = dx * go; m.y = dy * go;
       const slot = this.field.slotOf(id.split(',').map(Number), P);
-      if (slot) slot.closest('.srow').style.zIndex = 2;
+      if (slot) slot.closest('.w-row').style.zIndex = 2;
     }
   }
   // ---- one maker a kind: it adds its elements and returns set(x), x from 0 to 1, or null when it isn't playing ----
@@ -115,7 +115,7 @@ export class Fx {
   wash(c) {
     const col = c.field ? FIELD_COL[c.field] : typeColor(c.type);
     let css = 'inset:0';
-    if (c.where !== 'field') { const r = this.fd.querySelector(`.srow.${c.where ? 'foe' : 'me'}`); css = `left:0;right:0;top:${r.offsetTop}px;height:${r.offsetHeight}px`; }
+    if (c.where !== 'field') { const r = this.fd.querySelector(`.w-row.${c.where ? 'foe' : 'me'}`); css = `left:0;right:0;top:${r.offsetTop}px;height:${r.offsetHeight}px`; }
     const e = this.add('fxwash', '', `${css};--ty:${col}`);
     return q => { e.style.opacity = q == null ? 0 : fades(q, .3, .5) * .5; if (!still()) e.style.clipPath = `inset(0 ${100 * (1 - Math.min(1, (q || 0) / .35))}% 0 0)`; };
   }

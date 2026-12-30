@@ -6,7 +6,6 @@ import {planStep} from './fxplan.js';
 export const seg = (p, a, b) => clamp((p - a) / (b - a), 0, 1);
 const ease = x => (x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
 const lerp = (a, b, x) => a + (b - a) * x;
-export const hpColor = f => (f > .5 ? 'var(--good)' : f > .2 ? 'var(--warn)' : 'var(--bad)');
 export const OUT = {protected: 'Protected', immune: 'Immune', missed: 'Missed', blocked: 'Blocked', failed: 'Failed'};
 export const boostText = (stat, c) => `${D.stats[stat] || stat} ${c > 0 ? '+' : '−'}${Math.abs(c)}`;
 export const key = ([s, i]) => s + ',' + i;
@@ -40,16 +39,24 @@ export function locate(T, t) {
   return {k: T.steps.length - 1, p: 1};
 }
 
+// a board at rest: nothing moving, and no turn behind it
+export function rest(board, arena) {
+  const P = {board, slots: slotsOf(board), arena: arena || NO_ARENA, ms: 0, cues: []};
+  board.forEach((team, s) => team.forEach((m, i) => { P[s + ',' + i] = {m, hp: m.hp, lag: m.hp, fade: m.hp <= 0 ? 1 : 0, glow: 0, hop: 0, shake: 0, flash: 0, pop: null, leave: 0, enter: 1,
+    x: 0, y: 0, ring: 0, ringhit: 0, status: m.status, boosts: m.boosts}; }));
+  return P;
+}
+
 // what every Pokémon looks like at (k, p), the arena of that moment, and the clock its effects run on
 export function pose(T, k, p) {
   const st = T.steps[k], S = T.boards[k], N = T.boards[k + 1], plan = T.plans[k], ms = p * plan.dur;
-  const P = {slots: p < .5 ? T.slots[k] : T.slots[k + 1], arena: (ms < plan.arenaAt || !p ? T.arenas[k] : T.arenas[k + 1]) || NO_ARENA, ms,
+  const P = {board: p < .5 ? S : N, slots: p < .5 ? T.slots[k] : T.slots[k + 1], arena: (ms < plan.arenaAt || !p ? T.arenas[k] : T.arenas[k + 1]) || NO_ARENA, ms,
              cues: p > 0 && p < 1 ? plan.cues : []};
   S.forEach((team, s) => team.forEach((m, i) => {
     const id = s + ',' + i, n = N[s][i], d = T.downAt[id], g = T.guards[id];
     const q = P[id] = {m: p < .5 ? m : n, hp: m.hp, lag: m.hp, fade: d != null && d <= k ? 1 : 0, glow: 0, hop: 0, shake: 0, flash: 0,
       pop: null, leave: 0, enter: 1, x: 0, y: 0,
-      ring: g != null && (g < k || (g === k && p === 1)) && k < T.eot && !(k === T.steps.length - 1 && p === 1) ? 1 : 0, ringhit: 0,
+      ring: g != null && (g < k || (g === k && p === 1)) && k < T.eot && (T.open || !(k === T.steps.length - 1 && p === 1)) ? 1 : 0, ringhit: 0,
       status: ms >= (plan.statusAt[id] ?? .5 * plan.dur) ? n.status : m.status,
       boosts: ms >= (plan.boostsAt[id] ?? .5 * plan.dur) ? n.boosts : m.boosts};
     for (const {at, len, to, late} of plan.hp[id] || []) {
@@ -58,8 +65,7 @@ export function pose(T, k, p) {
     }
     if (p >= 1) q.hp = q.lag = n.hp;
   }));
-  if (st.k === 'switch') P[st.side + ',' + st.in].coming = true;
-  const amount = (mon, v) => (D.pct ? `${hpPercent(v, N[mon[0]][mon[1]].max)}%` : v);       // a real game shows no HP numbers
+  const amount = (mon, v) => (mon[0] ? `${hpPercent(v, N[mon[0]][mon[1]].max)}%` : v);       // theirs in percent, as on the board
   const words = c => (c.change != null ? `${c.change < 0 ? '−' : '+'}${amount(c.mon, Math.abs(c.change))}${c.crit ? ' crit' : ''}${c.why ? ' ' + c.why : ''}`
     : c.text || OUT[c.out] || c.out);
   for (const c of P.cues) {
