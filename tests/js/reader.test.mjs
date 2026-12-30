@@ -1,5 +1,5 @@
 // The turn reader (040): one typed line per row of the owner's gap table. Run: node tests/js/reader.test.mjs
-import {read, ready, score} from '../../src/champions/explore/static/reader.js';
+import {read, ready, score, staged, unread} from '../../src/champions/explore/static/reader.js';
 import assert from 'node:assert/strict';
 
 const mv = (id, name, x = {}) => ({id, name, single: true, ...x});
@@ -238,5 +238,58 @@ check('the menu follows the word being typed', () => {
   const ev = read('zard ov', turn());
   assert.equal(ev.offers[0].name, 'Overheat');
   assert.equal(ev.want, 'did what?');
+});
+check('a move it hardly runs stands behind a likely one: ps = Psychic, not Power Swap', () => {
+  const rare = turn(); rare.mons[3].more = [mv('powerswap', 'Power Swap', {rare: true}), mv('psyshock', 'Psyshock', {rare: true}), mv('protect', 'Protect')];
+  assert.equal(read('fari ps', rare).offers[0].name, 'Psychic');
+  assert.equal(read('fari ps ', rare).move.id, 'psychic');
+  assert.equal(read('fari power swap ', rare).move.id, 'powerswap');
+  assert.equal(read('fari psys ', rare).move.id, 'psyshock');              // its start, before a likely move with a slip
+  rare.habits = {ps: {'Power Swap': 2}};
+  assert.equal(read('fari ps ', rare).move.id, 'powerswap');               // the word I use for it
+});
+// a line in parts, as Enter stages them (new.js stage): what each part becomes, then the whole line
+const inParts = (...parts) => parts.reduce((said, p) => { const all = `${said} ${p}`.trim(); return `${said} ${staged(r(all), p)}`.trim(); }, '');
+check('staged: a number before its one target, then the target', () => {
+  const some = r('zard overheat -10');
+  assert.equal(some.want, 'whom?');                   // the target is still asked for
+  assert.equal(some.loose[0].tok, '-10');
+  const ev = r(inParts('zard overheat', '-10', 'fari'));
+  assert.equal(t(ev, 'Farigiraf').hp.v, 10);
+  assert.equal(ev.loose.length, 0);
+  const crit = r(inParts('zard overheat', '-10', 'crit', 'fari'));
+  assert.equal(t(crit, 'Farigiraf').hp.v, 10);
+  assert.deepEqual(t(crit, 'Farigiraf').extras.map(x => x.what), ['crit']);
+  assert.equal(crit.loose.length, 0);
+  assert.deepEqual(t(r('zard overheat miss fari'), 'Farigiraf').extras.map(x => x.what), ['miss']);
+});
+check('staged: a spread move, a number keeps the slot it filled', () => {
+  const line = inParts('zard he', '-10', 'fari -20'), ev = r(line);
+  assert.equal(line, 'zard he garchomp: -10 fari -20');
+  assert.deepEqual(ev.stubs.map(x => x.hp.v), [10, 20]);
+  assert.deepEqual(r(inParts('zard he', 'fari -20', '-10')).stubs.map(x => x.hp.v), [10, 20]);
+  assert.deepEqual(r(inParts('zard he', 'm', '-30 crit')).stubs.map(x => x.extras.map(e => e.what).join()), ['miss', 'crit']);
+});
+check('staged: a crit goes with the number before it', () => {
+  assert.deepEqual(r('zard he -10 -30 crit').stubs.map(x => x.extras.length), [0, 1]);
+  assert.deepEqual(r('zard he -10 crit -30').stubs.map(x => [x.hp.v, x.extras.length]), [[10, 1], [30, 0]]);
+});
+check('staged: the same Pokémon on both sides, and a word nothing matches', () => {
+  const tn = turn(); tn.mons[2] = {...tn.mons[2], name: 'Mega Charizard Y', species: 'charizardmegay'};
+  const ev = read('zard he ', {...tn, mons: tn.mons.map(m => ({...m}))});
+  assert.ok(ev.refused);                               // which Charizard?
+  const all = read('my zard he -10 ', tn), line = `my zard he ${staged(all, '-10')}`;
+  assert.equal(line, 'my zard he opp charizardy: -10');
+  assert.deepEqual(read(line + ' fari -20 ', tn).stubs.map(x => x.hp.v), [10, 20]);
+  assert.equal(unread(r('zard overheat zzz'), 'zzz')[0].word, 'zzz');
+});
+check('staged: ko and ko, miss and miss: one each', () => {
+  const each = (...parts) => r(inParts('zard he', ...parts)).stubs.map(x => [x.hp ? x.hp.v : null, x.extras.map(e => e.what).join()]);
+  assert.deepEqual(each('ko', 'ko'), [[null, 'ko'], [null, 'ko']]);
+  assert.deepEqual(each('m', 'immune'), [[null, 'miss'], [null, 'immune']]);
+  assert.deepEqual(each('-10', 'ko'), [[10, ''], [null, 'ko']]);
+  assert.deepEqual(each('fari ko', 'ko'), [[null, 'ko'], [null, 'ko']]);
+  assert.deepEqual(each('ko', '-20 crit'), [[null, 'ko'], [20, 'crit']]);
+  assert.deepEqual(each('fari -30 ko'), [[null, ''], [30, 'ko']]);          // named by me: all of it is Farigiraf's
 });
 console.log(`reader: ${n} checks passed`);

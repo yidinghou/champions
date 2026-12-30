@@ -14,7 +14,7 @@ export const usedIn = steps => {
   return out;
 };
 const boostNotes = b => Object.entries(b || {}).filter(([, v]) => v).map(([s, v]) => `<span class="w-note">${esc(boostText(s, v))}</span>`).join('');
-const FLAGS = {went: '<span class="w-flag">✓ went already</span>', moving: '<span class="w-flag on">• moving</span>', fainted: '<span class="w-flag">fainted</span>', '': ''};
+const FLAGS = {went: '<span class="w-flag">✓ moved</span>', moving: '<span class="w-flag on">• moving</span>', fainted: '<span class="w-flag">fainted</span>', '': ''};
 function setHtml(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
 
 const place = (s, n) => `<div class="w-mon" data-s="${s}" data-n="${n}" data-rate="${s ? 'their' : 'my'} Pokémon on the board"><span class="w-ask"></span>

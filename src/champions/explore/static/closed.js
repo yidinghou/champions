@@ -1,7 +1,7 @@
 // A closed-sheet game (spec 027): of the opponent I know only the six species. The server keeps the guess about each and
 // the stand-in sets the engine plays; this module draws the guess where it is used: the move list, the card's "Item or
 // ability" step, and a note under a log line that taught something.
-import {D, esc, megaMark, moveChip, sprite, typeColor, tyIcon, TYPE} from './chips.js';
+import {D, esc, moveChip, monTile, sprite, typeColor, tyIcon, TYPE} from './chips.js';
 
 export const closed = {game: null, turn: null, noted: new Set()};
 export const on = () => !!(closed.game && closed.game.closed);
@@ -57,10 +57,42 @@ export function shownHtml(card) {
 }
 
 // an item as its icon, named on hover; an item with no icon keeps its name
-const itemIcon = (id, name) => `<img class="cicon" src="/itemicon/${encodeURIComponent(id)}.png" alt="${esc(name)}" onerror="this.replaceWith(this.alt)">`;
+export const itemIcon = (id, name) => `<img class="cicon" src="/itemicon/${encodeURIComponent(id)}.png" alt="${esc(name)}" onerror="this.replaceWith(this.alt)">`;
 export function shownSummary(card) {
   const said = foesOf(card).flatMap(m => { const s = sheet(m.species).seen_names; return [s.item && `${m.name} ${s.item}`, s.ability && `${m.name} ${s.ability}`].filter(Boolean); });
   return said.join(', ') || 'nothing';
+}
+
+// an ability is a star and its name, the one thing on the page with a star (the owner, 2026-12-30)
+export const abilityTag = (name, cls = '') => `<span class="abl ${cls}"><i>✦</i>${esc(name)}</span>`;
+// "rough skin", as an effect's cause is written, back to its name when it is an ability someone here has
+export function abilityCalled(text) {
+  const names = [...(on() ? Object.values(closed.game.closed.species).flatMap(s => [...s.abilities.map(a => a.name), s.seen_names.ability]) : []), ...[D.team, D.vs].flatMap(t => ((t || {}).cards || []).map(c => c.ability))];
+  const plain = t => String(t || '').toLowerCase().replace(/[^a-z]/g, '');
+  return names.find(n => n && plain(n) === plain(text)) || null;
+}
+// what theirs showed in a turn that none of its lines says ("inc sit", typed on its own): a line each. A Mega Stone shows as the Mega
+export function shownRows(turn, lines) {
+  if (!on()) return [];
+  const told = lines.join(' ').replace(/title="[^"]*"/g, '').toLowerCase();
+  return Object.entries(closed.game.closed.species).flatMap(([sp, sh]) => (sh.shown || []).filter(x => x.turn === turn && !told.includes(x.name.toLowerCase()) && !sh.stones.some(s => s.id === x.id))
+    .map(x => `<div class="s-shown"><span class="ent side1">${sprite(sp)}<span class="foename">${esc(sh.name)}</span></span> showed ${x.kind === 'item' ? `${itemIcon(x.id, x.name)}<b>${esc(x.name)}</b>` : abilityTag(x.name)}</div>`));
+}
+// what one of theirs has beside its name in the turn entry: what it showed (✓), else its likely items and ability. pick: the one being typed
+export function gearOf(species, pick) {
+  const sh = sheet(species);
+  if (!sh) return '';
+  const is = (kind, x) => pick && pick.kind === kind && pick.id === x.id, faint = kind => (pick && pick.kind === kind ? 'no' : '');
+  let items, seen = sh.seen;
+  if (seen.item && !(pick && pick.kind === 'item' && pick.id !== seen.item)) items = `<span class="kn">${itemIcon(seen.item, sh.seen_names.item)}${esc(sh.seen_names.item)}<em>✓</em></span>`;
+  else {
+    const list = sh.items.filter(x => x.id).slice(0, 3);
+    if (pick && pick.kind === 'item' && !list.some(x => x.id === pick.id)) list.splice(2, 1, pick);
+    items = list.map(x => (is('item', x) ? `<span class="hit">${itemIcon(x.id, x.name)}${esc(x.name)}</span>` : `<span class="${faint('item')}" title="${esc(x.name)}">${itemIcon(x.id, x.name)}${faint('item') ? '' : pc(x.p)}</span>`)).join('');
+  }
+  const a = pick && pick.kind === 'ability' ? pick : sh.abilities.find(x => x.id);
+  const ability = seen.ability && !(pick && pick.kind === 'ability') ? `${abilityTag(sh.seen_names.ability, 'kn')}<em>✓</em>` : a ? abilityTag(a.name, is('ability', a) ? 'hit' : 'guess') + (a.p < .95 && a !== pick ? `<span>${pc(a.p)}</span>` : '') : '';
+  return items + `<span>${ability}</span>`;
 }
 
 // ---- a note under a log line: what that move, or that turn, taught ----
@@ -71,15 +103,14 @@ export function noteFor(species, moveName) {
   const mine = notes.filter(n => n.move_name === moveName);
   const rest = closed.noted.has(species) ? [] : notes.filter(n => !n.move_name && !n.hit_by);
   closed.noted.add(species);
-  return [...mine, ...rest].map(line).join('');
+  return mark([...mine, ...rest]);
 }
-const line = n => `<div class="cnoteline">↳ ${esc(n.text)}</div>`;
+const mark = notes => (notes.length ? `<i class="s-why" title="${esc(notes.map(n => n.text).join('\n'))}">?</i>` : '');      // what a line taught: hover it
 
 // ---- under my move's line: what the hit taught about the one of theirs it struck (028) ----
 export function hitNoteFor(moveName) {
   if (!on() || closed.turn == null) return '';
-  return Object.values(closed.game.closed.species)
-    .flatMap(sh => sh.notes.filter(n => n.turn === closed.turn && n.hit_by === moveName)).map(line).join('');
+  return mark(Object.values(closed.game.closed.species).flatMap(sh => sh.notes.filter(n => n.turn === closed.turn && n.hit_by === moveName)));
 }
 
 // ---- the start screen (033): one search, by name or by the types I can see, fills their six in slot order ----
@@ -134,33 +165,24 @@ function matchRow(six, list) {
     <span class="tys">${s.types.map(t => `<span class="tyd" style="background:${typeColor(t)}">${tyIcon(t)}</span>`).join('')}</span><i>${share(s.use)}</i></button>`).join('');
 }
 function foeTile(name, i) {
-  if (!name) {
-    const next = i === pick.next;
-    return `<div class="cslot ${next ? 'next' : ''}" data-closed-slot="${i}">${next ? '+ adding here · find one in the middle' : '+ empty · click to add here'}</div>`;
-  }
+  if (!name) return `<div class="t-mon foe empty ${i === pick.next ? 'next' : ''}" data-closed-slot="${i}" title="Add one here"><div class="t-pic">+</div></div>`;
   const p = previews[name], ok = p && p !== 'loading' && !p.error;
-  const x = `<button class="cx" data-closed-remove="${i}" title="take it out" tabindex="-1">✕</button>`;
-  if (!ok) return `<div class="pvt foe copp-t">${x}<div class="tl-head"><b>${esc(name)}</b></div>${p && p.error ? `<p class="err">${esc(p.error)}</p>` : '<p class="tag">…</p>'}</div>`;
-  const moves = p.moves.map(m => `<span class="tm" style="--ty:${typeColor(m.type)}" title="${esc(m.type)} · ${esc(m.cat)}${m.bp ? ' ' + m.bp : ''}"><span class="ti">${tyIcon(m.type) || ''}</span><span class="tmn">${esc(m.name)}</span><i>${pc(m.p)}</i></span>`).join('');
-  const items = p.items.map(it => `<span class="citem" title="${esc(it.name)}"><img src="/itemicon/${encodeURIComponent(it.id)}.png" alt="" onerror="this.remove()"><span>${esc(it.name)}</span><i>${pc(it.p)}</i></span>`).join('');
-  const ab = p.abilities[0], nat = p.natures[0];
-  return `<div class="pvt foe copp-t">${x}
-    <div class="tl-head"><b>${esc(name)}</b>${(p.megas || []).map(megaMark).join('')}<span class="tys">${(p.types || []).map(t => `<span class="tyd" style="background:${typeColor(t)}" title="${esc(t)}">${tyIcon(t)}</span>`).join('')}</span></div>
-    <div class="tl-sub">${ab ? `<span class="abil">${esc(ab.name)} ${pc(ab.p)}</span>` : ''}${nat ? `<span class="nat">${esc(nat.name)} ${pc(nat.p)}</span>` : ''}</div>
-    <div class="tl-body"><div class="tl-moves c6">${moves}</div><div class="tl-pic">${sprite(p.species)}<div class="citems">${items || '<span class="tag">no item</span>'}</div></div></div></div>`;
+  const badge = `<button class="t-x" data-closed-remove="${i}" title="take it out" tabindex="-1">✕</button>`;
+  if (!ok) return `<div class="t-mon foe">${badge}<div class="t-pic"></div><div class="t-nm"><b>${esc(name)}</b></div>${p && p.error ? `<p class="err">${esc(p.error)}</p>` : '<p class="tag">…</p>'}</div>`;
+  const ab = p.abilities[0], nat = p.natures[0], likely = x => (x ? `<span>${esc(x.name)}</span><i>${pc(x.p)}</i>` : '');
+  return monTile({name, species: p.species, types: p.types || [], ability: likely(ab), nature: likely(nat), megas: p.megas || [], items: p.items, moves: p.moves}, {badge, cls: 'foe'});
 }
 // the closed sheet's start screen in parts (040): their name, the picker (in the middle column), and their six
 export function nameBar(form) {
-  return `<div class="cnamebar"><label class="tag cnamerow">Name <input class="cname" data-closed-name value="${esc(form.name || '')}" placeholder="Opponent"></label>
-      <button class="btn ghost cclear" data-closed-clear title="Take out their name and all six, for the next opponent" ${form.name || form.species.some(Boolean) ? '' : 'disabled'}>Clear</button></div>`;
+  return `<input class="cname" data-closed-name value="${esc(form.name || '')}" placeholder="Their name" aria-label="Their name">
+      <button class="btn ghost sm" data-closed-clear title="Take out their name and all six, for the next opponent" ${form.name || form.species.some(Boolean) ? '' : 'disabled'}>Clear</button>`;
 }
 export function picker(form, list) {
   if (form.species[pick.next]) pick.next = nextEmpty(form.species);
   const n = pick.next >= 0 ? pick.next + 1 : null;
-  return `<div class="cbar"><label class="cfind"><b>Find</b>
+  return `<div class="cbar"><label class="cfind"><span class="gt">&gt;</span>
       <input class="csearch" data-closed-search value="${esc(pick.q)}" autocomplete="off" spellcheck="false"
-        placeholder="${n ? 'a name or a type' : 'All six are in · ✕ takes one out'}" ${n ? '' : 'disabled'}></label>
-      <p class="tag chelp">${n ? `Type a name, or click a type to keep it as a filter · ↑↓ · Enter adds Pokémon ${n} · Esc clears` : ''}</p>
+        placeholder="their Pokémon ${n}: a name"></label>
       <div class="ctys">${typeRow(form.species, list)}</div>
       <div class="cmatches">${matchRow(form.species, list)}</div>
     </div>`;
@@ -168,7 +190,7 @@ export function picker(form, list) {
 export const filled = form => form.species.filter(Boolean).length;
 export function sixTiles(form) {
   if (form.species[pick.next]) pick.next = nextEmpty(form.species);
-  return `<div class="csix">${[0, 1, 2, 3, 4, 5].map(i => foeTile(form.species[i], i)).join('')}</div>`;
+  return [0, 1, 2, 3, 4, 5].map(i => foeTile(form.species[i], i)).join('');
 }
 // redraw only the types and the matches, so the box keeps its focus while typing
 export function paintPicker(form, list) {

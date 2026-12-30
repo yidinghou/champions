@@ -38,6 +38,11 @@ class ClosedSheetTest(unittest.TestCase):
         self.assertEqual(len(g["playing"]["moves"]), 4)
         self.assertIsNone(g["seen"]["item"])
 
+    def test_every_move_says_whom_it_aims_at(self):
+        # Enter stages a move and asks for its target, also when the move is off its likely four
+        aim = {m["id"]: m["aim"] for m in self.sheet(self.game, "charizard")["moves"]}
+        self.assertEqual((aim["flareblitz"], aim["heatwave"], aim["earthquake"], aim["protect"]), ("one", "foes", "all", None))
+
     def test_a_move_the_data_never_lists_is_played_and_keeps_the_guess(self):
         out = self.pl.post("/api/play/seen", {"species": "garchomp", "move": "dragontail"})
         g = self.sheet(out["game"])
