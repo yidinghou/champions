@@ -11,7 +11,9 @@ function newId() {
 export function startLog(context) { where = context; }
 export function newGameLog() { flush(); log = newId(); }
 
-function push(event) { queue.push({t: Date.now(), ...where(), ...event}); if (queue.length >= 200) flush(); }
+let quiet = false;                                // a case playing itself: its keys aren't mine
+export function hush(on) { quiet = on; }
+function push(event) { if (quiet) return; queue.push({t: Date.now(), ...where(), ...event}); if (queue.length >= 200) flush(); }
 function flush(beacon) {
   if (!queue.length) return;
   const body = JSON.stringify({log, events: queue.splice(0)});

@@ -11,8 +11,9 @@ import {fix, hitDraw, setDraw, flinchAt, critDraw, cardHtml, cardKey, edit, setH
 import {pickKey, paintPicks, clearTyped} from './pick.js';
 import {watchScreen as turnScreen} from './watch.js';
 import * as Closed from './closed.js';
-import {startLog, newGameLog, logLine} from './keylog.js';
-import {read as readLine, ready as lineReady, hpText, hpOf} from './reader.js';
+import {startLog, newGameLog, logLine, hush} from './keylog.js';
+import {startWalk} from './walk.js';
+import {read as readLine, ready as lineReady, hpText, hpOf, stoneName} from './reader.js';
 import {chooseTurn, optionOf, replaceTurn, replaceIndex} from './choosing.js';
 
 const SEED_NEXT = 1;
@@ -322,9 +323,12 @@ function screenData() {
   let P, cur = null, marks = {}, gold = null, count = null;
   if (kind === 'record' && r && G.exp && !G.expStale) {
     count = confirmed();
+    const ask = openTrace(), guess = ask && !ask.past ? G.exp.steps.findIndex(st => (st.text || '').startsWith(`${ask.name} `) && / traced /.test(st.text)) : -1;
+    if (guess >= 0) count = Math.min(count, guess);              // from the Trace on it's the engine's guess, until I say whose it was
     const T = prepTurn({before: G.exp.before, arena_before: G.exp.arena_before, steps: G.exp.steps.slice(0, count)});
     T.open = !r.ended;
     P = count ? pose(T, count - 1, 1) : rest(G.exp.before, G.exp.arena_before);
+    if (nodes().length === 1 && now().traces.length) P = rest(last().board.map(side => side.map(m => ({...m, boosts: {}}))), last().arena_before);      // what the leads' abilities did waits for my answer
     Closed.setTurn(now().turn);
     const rows = T.steps.map((st, i) => stepRow(T, st, i)), lead = Math.min(leading(), count);
     for (const o of [...r.order.slice(0, r.done), ...(r.ended ? ['end'] : [])]) {      // what I didn't say: the expected way
@@ -395,9 +399,11 @@ function nextPlay() {
   if (waited) render(); else drawBoard();
 }
 function skipPlay() { queue = []; player.finish(); }
+function standStill() { player.stop(); queue = []; turnPlays = false; shown = null; }      // gone back: the board as it stands, nothing plays again
 // The steps the board hasn't played yet: a turn that came back, who came in after a faint, or the lines I just logged.
 function playNew() {
   const L = nodes().length, n = last(), sent = !!(n && n.replaced), count = screen.count;
+  if (watching() && now().kind === 'record' && openTrace()) { player.stop(); queue = []; return; }       // it plays once I've said whose ability it was
   if (!shown || L < shown.nodes) { shown = {nodes: L, sent, count}; return; }        // the page was opened, or a turn is redone
   const add = [];
   if (L > shown.nodes) {
@@ -457,7 +463,7 @@ function topBar() {
   const marks = G.game && watching() ? [] : arcMarks();          // a watched game: no engine arc (the owner's rating)
   const arc = marks.map((m, i) => `<button class="${m.v > .05 ? 'pos' : m.v < -.05 ? 'neg' : ''} ${G.view === i ? 'sel' : ''}" data-act="mark" data-i="${i}"
     style="height:${Math.max(3, Math.round(Math.abs(m.v) * 24) + 4)}px" title="${m.wait ? 'waiting for the search' : `turn ${i + 1}: ${num(m.v)} for ${watching() ? esc(short(0)) : 'you'}`}"></button>`).join('');
-  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm ask ${G.mx ? 'on' : ''}" data-act="ask" title="Ask the engine: its Matrix in the board's place. Esc puts the board back">Ask the engine<span class="kb">⌃M</span></button>${entry}<span class="looks">${lookSwitch()}</span>${watching() && ['record', 'sends'].includes(now().kind) && turns().length ? '<button class="btn ghost sm" data-act="endgame" title="A forfeit, or you stopped watching: save what is logged">End game</button>' : ''}<button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
+  return `<span class="title" data-rate="top bar">${title}</span><span class="arc" data-rate="arc">${arc}</span><span class="think" data-rate="thinking line" id="think">${thinkText()}</span><button class="btn ghost sm ask ${G.mx ? 'on' : ''}" data-act="ask" title="Ask the engine: its Matrix in the board's place. Esc puts the board back">Ask the engine<span class="kb">⌃M</span></button>${entry}<span class="looks">${lookSwitch()}</span>${watching() && ['record', 'sends'].includes(now().kind) && turns().length ? '<button class="btn ghost sm" data-act="endgame" title="A forfeit, or you stopped watching: save what is logged">End game</button>' : ''}${played().length ? '<button class="btn ghost sm" data-act="download" title="Download the game so far as a file, with both teams in full">⤓ Game</button>' : ''}<button class="btn ghost sm restart" data-act="teams" title="Back to the team screen to start a new game">Restart</button>${fb}`;
 }
 function thinkText() {
   if (!G.game) return '';
@@ -570,8 +576,9 @@ function leadsPanel() {
   keyN = 0;
   const side = G.leads[1].length < 2 ? 1 : 0, sets = side ? D.vs : D.team;       // player 2 picks first, as in the game
   const picked = [0, 1].map(s => G.leads[s].map(i => (s ? D.vs : D.team).cards[i].name).join(' + '));
-  const done = G.leads[0].length === 2;
-  const named = G.leads[side].map(i => `<span class="mchip">${sprite(sets.cards[i].species)}${sideSpan(side, sets.cards[i].name)}</span>`).join('');
+  const done = G.leads[0].length === 2 && G.leads[1].length === 2;
+  const chip = (s, i) => { const m = (s ? D.vs : D.team).cards[i]; return `<span class="mchip">${sprite(m.species)}${sideSpan(s, m.name)}</span>`; };
+  const named = G.leads[side].map(i => chip(side, i)).join('');
   const left = 2 - G.leads[side].length, src = `<span class="ph-src" hidden data-line="leads|${side}|${G.leads[side].length}" data-ph="name ${side ? 'their' : 'my'} leads: a name, or part of"></span>`;
   return `<div class="sentence" data-rate="logger line"><span class="tn">Turn 0</span><span class="q">${side ? 'their' : 'my'} leads came in:</span>${named}${Array.from({length: left}, () => blank(`${side ? 'their' : 'my'} lead?`)).join('')}<span class="q">${left} to name</span></div>
     <div class="rbody"><div class="promptcol" data-rate="prompt">${src}</div><div class="optcol" data-rate="logger tiles"><p class="opthead">${side ? 'Their' : 'My'} six · who led?</p>
@@ -580,7 +587,7 @@ function leadsPanel() {
       {act: 'begin', label: 'Begin', off: !done || G.busy})}${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
 }
 function leadBack() {                            // the last one named: theirs while theirs are asked
-  const side = G.leads[1].length && (G.leads[1].length < 2 || G.leads[0].length === 2) ? 1 : 0;
+  const side = G.leads[1].length && (G.leads[1].length < 2 || !G.leads[0].length) ? 1 : 0;
   G.leads[side].pop();
   render();
 }
@@ -698,7 +705,73 @@ function openAction(i) {                          // a click on a move in the li
   const at = r.order.slice(0, r.done).findIndex(o => i < uptoOf(keyOf(o)));
   if (at >= 0) recAct('recopen', {i: at}); else if (r.ended) recAct('recopen', {i: 'end'});
 }
+// ---- one step back from a turn with nothing logged (043): what came just before it, as the server says ----
+async function stepBack() {
+  const b = now().back;
+  if (!b || G.busy) return;
+  if (b.kind === 'turn') return reopen(b.turn);           // it comes back as I entered it, so there is nothing to ask
+  try {
+    G.error = '';
+    const out = await api(...(b.kind === 'trace' ? ['/api/play/trace', {key: b.key, slot: null}] : [b.kind === 'send' ? '/api/play/unsend' : '/api/play/relead', {}]));
+    apply(out);
+    Object.assign(G, {rec: null, exp: null, box: null, view: null, sends: {}});
+    if (out.leads) { G.leads = out.leads; G.leads[0].pop(); }       // the last one I named is asked again; Esc once more, the one before it
+    standStill();
+    logLine('undone', b.label);
+  } catch (e) { G.error = e.message; }
+  render(); syncLive();
+}
+// ---- whose ability Trace copied, when either foe could have given it (043) ----
+// As the turn opens: the leads' or a send-in's. During it: once the line that brought the holder in, or its Mega, is logged.
+function openTrace() {
+  const r = G.rec, before = (now().traces || [])[0];
+  if (before) return {...before, past: true};
+  if (!r || !G.exp || G.expStale || r.coming != null) return null;
+  const done = [...r.order.slice(0, r.done).map(keyOf), ...(r.ended ? ['end'] : [])];
+  return (G.exp.traces || []).find(t => !t.told && (done.some(k => (cardOf(k) || {draws: []}).draws.some(d => d.key === t.key))
+    || actors().some(a => r.mega[`${a.side},${a.slot}`] && refOf(a) === t.user))) || null;
+}
+function tracePanel(t) {
+  const known = o => t.side || !Closed.on() || ((G.game.closed.species[o.species] || {}).seen || {}).ability;      // theirs on a closed sheet is a guess
+  const src = `<span class="ph-src" hidden data-line="trace|${esc(t.key)}|${G.undone || 0}" data-ph="whose: a name, or part of"></span>`;
+  const back = t.past ? now().back && {act: 'stepback', label: now().back.label} : {act: 'traceback', label: lastLabel(G.rec)};
+  return `<div class="sentence" data-rate="logger line"><span class="tn">Turn ${now().turn}</span><span class="mchip">${sprite(t.species)}${sideSpan(t.side, t.name)}</span><span class="q">traced the ability of</span>${blank('whose?')}</div>
+    <div class="rbody"><div class="promptcol" data-rate="prompt">${src}</div><div class="optcol" data-rate="logger tiles"><p class="opthead">Whose ability did ${sideSpan(t.side, t.name)} trace?</p><div class="cmd">${t.options.map(o =>
+      `<button class="opt side${1 - t.side}" data-act="tracepick" data-key="${esc(t.key)}" data-slot="${o.slot}">${sprite(o.species)}<b>${esc(o.name)}</b>${known(o) ? `<span class="sub2">${esc(o.ability)}</span>` : ''}</button>`).join('')}</div></div></div>
+    ${stepsBar(back)}${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
+}
+async function tracePick({key, slot}) {
+  const t = openTrace();
+  if (!t || t.key !== key || G.busy) return;
+  const who = t.options.find(o => o.slot === +slot).name;
+  logLine('logged', `${t.name} traced ${who}`);
+  if (!t.past) { (G.rec.lines ||= []).push({snap: snapOf(G.rec), text: '', label: `whose ability ${t.name} traced`}); G.rec.told[key] = +slot; G.rec.logged = `${t.name} traced ${who}`; recChanged(); return; }
+  try {
+    G.error = '';
+    apply(await api('/api/play/trace', {key, slot: +slot}));
+    G.exp = null;
+  } catch (e) { G.error = e.message; }
+  render(); syncLive();
+}
+// ---- the game so far, as a file ----
+async function download() {
+  try {
+    const out = await api('/api/play/download', {}), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out.data)], {type: 'application/json'}));
+    a.download = out.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (e) { G.error = e.message; render(); }
+}
 // ---- going back a turn ----
+// The lines I typed for each turn, kept in this tab: a turn that comes back has them again, to step back through.
+const sorted = x => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+const TURN_LINES = 'turnLines', turnLines = () => { try { return JSON.parse(sessionStorage.getItem(TURN_LINES)) || {}; } catch { return {}; } };
+function keepLines(turn, r) {
+  const all = turnLines();
+  all[turn] = {is: sorted([r.said, r.order, r.mega]), lines: r.lines || []};
+  try { sessionStorage.setItem(TURN_LINES, JSON.stringify(all)); } catch { /* full: Esc then goes back by steps */ }
+}
+const linesOf = (turn, e) => { const x = turnLines()[turn]; return x && x.is === sorted([e.said, e.order, e.mega]) ? x.lines : []; };
 const redoRow = () => {
   const done = turns().length;
   return done ? `<span class="redo">Redo ${Array.from({length: done}, (_, i) => `<button class="mini" data-act="redo" data-turn="${i + 1}">turn ${i + 1}</button>`).join('')}</span>` : '';
@@ -708,9 +781,9 @@ function redoAsk() {
   return `<p class="tag">Redo turn ${k}? It comes back as you entered it${done > k ? `; turn${done > k + 1 ? 's' : ''} ${k + 1}${done > k + 1 ? ` to ${done}` : ''} will be dropped` : ''}.</p>
     ${stepsBar({act: 'redono', label: 'keep logging'}, {act: 'redoyes', label: `Redo turn ${k}`})}${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
 }
-async function reopen() {
+async function reopen(turn = G.redo) {
   try {
-    const out = await api('/api/play/reopen', {turn: G.redo});
+    const out = await api('/api/play/reopen', {turn});
     G.redo = null; G.error = ''; apply(out); G.sends = {};
     recStart();
     const r = G.rec, e = out.record;
@@ -719,11 +792,17 @@ async function reopen() {
     r.hand = e.order.map(keyOf).filter(k => !r.switched.includes(k));
     r.done = r.order.length;
     for (const o of r.order) r.asked[keyOf(o)] = true;
+    r.lines = linesOf(turn, e);                   // Esc goes on back through them, as while the turn was open
+    standStill(); logLine('undone', `turn ${turn}`);
     G.view = null; shown = null;                  // the turn as I entered it: nothing plays again
   } catch (e) { G.error = e.message; }
   render(); syncLive();
 }
 // ---- who came in for the fainted: the next turn opens with it ----
+const sendBack = async () => {                    // Esc here: the one just named (of two), else the turn before
+  const key = Object.keys(G.sends).pop();
+  if (key) { delete G.sends[key]; await release(); } else await reopen(turns().length);
+};
 const sendKey = q => `${q.side},${q.slot}`;
 const comers = q => q.options.filter(x => x.to == null || !Object.entries(G.sends).some(([k, i]) => k !== sendKey(q) && +k[0] === q.side && i === x.to));
 function sendsPanel() {
@@ -734,13 +813,13 @@ function sendsPanel() {
   const open = n.sends.filter(q => G.sends[sendKey(q)] == null);
   const q0 = open[0] || n.sends[0], at0 = n.sends.indexOf(q0);          // 040: one at a time, as a line: "Who came in for Kingambit? [who came in?]"
   const forSp = (last().board[q0.side].find(m => m.name === q0.for) || {}).species;
-  const head = `<div class="sentence" data-rate="logger line"><span class="tn">Turn ${n.turn}</span><span class="q">Who came in for</span><span class="mchip">${forSp ? sprite(forSp) : ''}${sideSpan(q0.side, q0.for)}</span>${blank('who came in?')}<span class="q">${open.length} to answer · then turn ${n.turn + 1} opens</span></div>`;
+  const head = `<div class="sentence" data-rate="logger line"><span class="tn">Turn ${n.turn}</span><span class="q">Who came in for</span><span class="mchip">${forSp ? sprite(forSp) : ''}${sideSpan(q0.side, q0.for)}</span>${blank('who came in?')}<span class="q">${open.length} to answer · then turn ${n.turn} opens</span></div>`;
   const tiles = `<div class="cmd">${comers(q0).map(x =>
     keyed(`<button class="opt side${q0.side} ${x.to != null && G.sends[sendKey(q0)] === x.to ? 'picked' : ''}" data-act="sendin" data-q="${at0}" data-i="${q0.options.indexOf(x)}"><!--k-->${sprite(x.species || x.reveal)}<b>${esc(x.name)}</b>${x.reveal ? '<span class="sub2">first time out</span>' : ''}</button>`)).join('')}</div>`;
   const only = n.sends.findIndex(q => G.sends[sendKey(q)] == null && comers(q).length === 1);
   if (only >= 0 && !G.busy && !G.error) setTimeout(() => sendIn(only, n.sends[only].options.indexOf(comers(n.sends[only])[0])), 0);
   const src = `<span class="ph-src" hidden data-line="send|${n.turn}|${at0}" data-ph="who came in: a name, or part of"></span>`;
-  return `${head}<div class="rbody"><div class="promptcol" data-rate="prompt">${src}</div><div class="optcol" data-rate="logger tiles"><p class="opthead">Who came in for ${sideSpan(q0.side, q0.for)}:</p>${tiles}</div></div>${stepsBar(turns().length && {act: 'redo', attrs: `data-turn="${turns().length}"`, label: `back to turn ${turns().length}`})}${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
+  return `${head}<div class="rbody"><div class="promptcol" data-rate="prompt">${src}</div><div class="optcol" data-rate="logger tiles"><p class="opthead">Who came in for ${sideSpan(q0.side, q0.for)}:</p>${tiles}</div></div>${stepsBar(turns().length && {act: 'sendback', label: Object.keys(G.sends).length ? 'who came in first' : `turn ${turns().length}`})}${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
 }
 async function sendIn(at, i) {
   if (!G.game || now().kind !== 'sends' || G.busy) return;
@@ -981,6 +1060,8 @@ function recordPanel() {
   if (G.ending) return endAsk();
   if (G.redo) return `<h3>Turn ${n.turn} ${redoRow()}</h3>` + redoAsk();
   if (G.applying && G.lastEntry) return G.lastEntry;             // a line being logged: nothing answers on its own meanwhile
+  const traced = openTrace();
+  if (traced) { G.entryOn = false; return tracePanel(traced); }
   const step = recStep();
   answerSoon(step);
   G.entryOn = !G.redo && !G.ending && (step.ask === 'who' || (step.ask === 'card' && !step.o));
@@ -1081,13 +1162,14 @@ const besideList = (step, body) => { const c = checklist(step); return c ? `<div
 // what going back would do now, in words; it follows recUndo
 function backLabel() {
   if (G.rec.megaLine) return 'not a Mega';
-  const r = G.rec, redo = turns().length ? `turn ${turns().length}` : null;
+  const r = G.rec, redo = (now().back || {}).label;
   if (r.coming != null) return r.told[recStep().draw?.key] != null ? 'choose again' : 'what the move did';
   if (r.using) return 'which move';
   if (r.more) return 'close "something else"';
   if (r.draft) return r.draft.old ? 'discard this entry' : r.draft.kind === 'switch' ? 'who came in' : 'who Mega Evolved';
   if (r.entering) return 'who switched out';
   if (r.stage !== 'moves') return entered(r.stage) ? 'reopen last entry' : r.stage === 'mega' && hasTab('pre') ? 'Pre-move' : redo;
+  if (r.ended && (r.lines || []).length) return lastLabel(r);
   if (r.ended && cardOf('end')) return 'end of turn';
   const o = r.order[r.done], moving = o && !r.switched.includes(keyOf(o));
   if (moving && r.said[keyOf(o)]) return 'which move';
@@ -1124,10 +1206,11 @@ function recUndo() {                             // one step back: the end, then
     const last_ = entered(r.stage);
     if (last_) r.draft = last_;
     else if (r.stage === 'mega' && hasTab('pre')) toTab('pre');
-    else if (turns().length) G.redo = turns().length;          // nothing left to take back
+    else stepBack();                             // nothing left to take back
     return;
   }
   r.pane = 0; r.cardAt = null;                                // 040: the card opens on the HP; back goes to what it used
+  if (r.ended && (r.lines || []).length) { entryBack(); return; }       // the last thing I submitted, in the box again
   if (r.ended) { r.ended = false; if (cardOf('end')) return; }
   const o = r.order[r.done], moving = o && !r.switched.includes(keyOf(o));
   if (moving && r.asked[keyOf(o)] && !r.said[keyOf(o)]) { delete r.asked[keyOf(o)]; return; }
@@ -1140,7 +1223,7 @@ function recUndo() {                             // one step back: the end, then
   if (megaKey) { r.megaLine = megaKey.split(',').map(Number); recChanged(); return; }       // the Mega's line opens again, to fix or take back
   const key = r.switched.pop();
   if (key) { delete r.said[key]; r.order = r.order.filter(x => keyOf(x) !== key); reopened(); release(); return; }
-  if (turns().length) G.redo = turns().length;
+  stepBack();
 }
 // a species shows itself: the server puts it in a guess's place and starts the turn's search again; what I said stays
 async function showSpecies(side, species, index) {
@@ -1230,7 +1313,7 @@ async function say(o, option) {
 // A question with only one answer answers itself. Going back (Esc, a click on a move) turns this off until I go on.
 function onlyAnswer(step) {
   const r = G.rec;
-  if (!step || r.stay || G.expStale || G.redo || G.busy) return null;
+  if (!step || r.stay || G.expStale || G.redo || G.busy || openTrace()) return null;
   const one = list => (list.length === 1 ? list[0] : null);
   if (step.ask === 'pre' || step.ask === 'mega') return stillOpen[step.ask]().length || Object.keys(r.mega).length || r.switched.length ? null : () => recAct('recstage', {v: after(step.ask)});
   if (step.ask === 'comesin') { const x = one(comersFor(step.o)); return x && (() => recAct('recsay', {k: x[1]})); }
@@ -1417,7 +1500,7 @@ function turnData(step) {
 function lineHtml(ev, step) {                     // the line above the box: what it reads as so far, then a gold blank
   const arrow = '<span class="arr">→</span>', res = t => `<span class="res">${esc(t)}</span>`;
   let out = '';                                   // the end of the turn has its band above
-  if (ev.who) out += (ev.choose ? `<span class="mchip ent side0">${sprite(ev.who.species)}${sideSpan(0, ev.who.name)}</span>` : monChip([ev.who.side, ev.who.slot])) + (ev.guess ? '<span class="res dim">guess · ⌥⏎ the other</span>' : '');
+  if (ev.who) out += (ev.choose ? `<span class="mchip ent side0">${sprite(ev.who.species)}${sideSpan(0, ev.tag(ev.who))}</span>` : `<span class="mchip ent side${ev.who.side}">${sprite(ev.who.species)}${sideSpan(ev.who.side, ev.tag(ev.who))}</span>`) + (ev.guess ? '<span class="res dim">guess · ⌥⏎ the other</span>' : '');
   if (ev.mega) out += `<span class="act mega">${ICON.mega} Mega</span>`;
   if (ev.kind === 'switch') out += `<span class="act">${ICON.switch} switch</span>` + (ev.comer ? `<span class="ent side${ev.who.side}">${sprite(((last().board[ev.who.side] || []).find(m => m.name === ev.comer.name) || {}).species || '')}${esc(ev.comer.name)}</span>` : '');
   if (ev.kind === 'illusion') out += '<span class="act">was Zoroark</span>';
@@ -1427,17 +1510,17 @@ function lineHtml(ev, step) {                     // the line above the box: wha
   if (ev.move) out += moveChip({move: ev.move.name, type: ev.move.type, cat: ev.move.cat, bp: ev.move.bp}, 'act');
   const tag = x => `<span class="fxt ${x.status ? `st-${x.status}` : x.stat ? 'st-stat' : `st-${x.what}`}">${esc(x.status || (x.stat ? x.what : x.what))}</span>`;
   if (ev.stubs && ev.stubs.length) {               // a slot for each target, filled one at a time
-    out += arrow + ev.stubs.map((t, i) => `<span class="stub ent side${t.side} ${i === ev.stubAt ? 'now' : ''} ${t.hp || t.extras.length ? 'filled' : ''}">${sprite(t.species)}<span class="nm">${esc(t.name)}</span>${
+    out += arrow + ev.stubs.map((t, i) => `<span class="stub ent side${t.side} ${i === ev.stubAt ? 'now' : ''} ${t.hp || t.extras.length ? 'filled' : ''}">${sprite(t.species)}<span class="nm">${esc(ev.tag(t))}</span>${
       t.hp ? `<b class="hpv">${esc(hpText(t.hp))}</b>` : i === ev.stubAt ? '<b class="hpv ask">−?</b>' : ''}${t.extras.map(tag).join('')}</span>`).join('');
   } else {
-    const each = ev.targets.map(t => res(`${t.name}${t.hp ? ' ' + hpText(t.hp) : ''}${(t.extras || []).map(x => ' · ' + x.what).join('')}`));
+    const each = ev.targets.map(t => res(`${ev.tag(t)}${t.hp ? ' ' + hpText(t.hp) : ''}${(t.extras || []).map(x => ' · ' + x.what).join('')}`));
     const loose = ev.loose.map(l => res(l.tok || (l.x && l.x.what)));
     if (each.length || loose.length) out += arrow + each.join('') + loose.join('');
   }
   if (ev.choose && ev.kind !== 'switch' && ev.comer) out += `${arrow}<span class="ent side0">${sprite(ev.comer.species)}${esc(ev.comer.name)}</span>`;
   out += ev.reveals.map(x => `<span class="fxt st-item">${esc(x.name)}</span>`).join('');
   const pick = ev.word && ev.offers[0];
-  if (pick) out += `<span class="blank ghost">${pick.mv && pick.mv.type ? `<span class="tico" style="--ty:${typeColor(pick.mv.type)}">${tyIcon(pick.mv.type)}</span>` : pick.m ? sprite(pick.m.species) : ''}${esc(pick.name)}${pick.sub ? ` · ${esc(pick.sub)}` : ''} · Tab</span>`;
+  if (pick) out += `<span class="blank ghost">${pick.mv && pick.mv.type ? `<span class="tico" style="--ty:${typeColor(pick.mv.type)}">${tyIcon(pick.mv.type)}</span>` : pick.m ? sprite(pick.m.species) : ''}${esc(pick.label || pick.name)}${pick.sub ? ` · ${esc(pick.sub)}` : ''} · Tab</span>`;
   else if (ev.want && (!(ev.stubs && ev.stubs.length) || ev.want === 'whom?')) out += blank(ev.want);
   return out;
 }
@@ -1448,15 +1531,15 @@ const entryLines = () => (choosing() ? G.said : G.rec.lines) || [];
 function offerSub(o, ev) {                        // a move I can choose: how hard it hits each of theirs, and its PP
   if (!ev.choose || o.what !== 'move') return o.sub ? `<span class="sub2">${esc(o.sub)}</span>` : '';
   const m = o.m || ev.who;
-  return `<span class="sub2 ${o.m ? '' : 'mvinfo'}">${o.m ? esc(m.name) : `<span class="effs">${effChip(m.pick, o.mv.id)}</span><span>PP ${esc(ppOf(menu(m.pick)[0].view.user, o.mv.id))}</span>`}</span>`;
+  return `<span class="sub2 ${o.m ? '' : 'mvinfo'}">${o.m ? esc(ev.tag(m)) : `<span class="effs">${effChip(m.pick, o.mv.id)}</span><span>PP ${esc(ppOf(menu(m.pick)[0].view.user, o.mv.id))}</span>`}</span>`;
 }
 function entryPanel(step) {
   const mine = choosing(), r = mine ? {} : G.rec, n = now(), line = step.line || `${n.turn}|${r.done}|${r.ended}|${r.coming}`, turnNo = n.turn ?? last().turn + (n.kind === 'choose' ? 1 : 0);
-  if (!G.box || G.box.line !== line) G.box = {text: G.box && G.box.next ? G.box.next : step.start ?? (step.only ? `${step.left[0].name.toLowerCase()} ` : ''), line, msg: G.box && G.box.keep || ''};
+  if (!G.box || G.box.line !== line) G.box = {text: G.box && G.box.next ? G.box.next : step.start ?? (step.only ? `${step.left[0].name.toLowerCase()} ` : ''), only: (G.box && G.box.next) || (step.only ? `${step.left[0].name.toLowerCase()} ` : null), line, msg: G.box && G.box.keep || ''};
   const ev = G.box.ev = readLine(fullText(), entryData(step));
   const tiles = ev.offers.slice(0, 8).map((o, i) => `<button class="opt ${o.m ? `side${o.m.side}` : ''} ${i === 0 && ev.word ? 'cursor' : ''}" data-act="entrypick" data-i="${i}">${
     o.what === 'move' ? `${o.mv && o.mv.type ? `<span class="tico" style="--ty:${typeColor(o.mv.type)}">${tyIcon(o.mv.type)}</span>` : ''}<span class="mvn">${esc(o.name)}</span>`
-      : `${o.m ? sprite(o.m.species) : o.c && o.c.species ? sprite(o.c.species) : ''}<b>${esc(o.name)}</b>`}${offerSub(o, ev)}</button>`).join('')
+      : `${o.m ? sprite(o.m.species) : o.c && o.c.species ? sprite(o.c.species) : ''}<b>${esc(o.label || o.name)}</b>`}${offerSub(o, ev)}</button>`).join('')
     + (mine && ev.who && ev.want === 'does what?' ? (ev.who.cant || []).map(c => `<button class="opt no" disabled title="${esc(c.why)}"><span class="mvn">${esc(c.name)}</span><span class="sub2">${esc(c.why)}</span></button>`).join('') : '')
     + (mine && (step.ask === 'lock' || !lineReady(ev)) ? `<button class="opt logit" data-act="entryenter"><span class="lb">${step.ask === 'lock' ? 'Lock in' : step.ask === 'send' ? 'send in' : 'keep it'}</span><span class="sub2">↵</span></button>` : '');
   const more = ev.offers.length > 8 ? `<p class="moretiles">+${ev.offers.length - 8} more · type on to narrow</p>` : '';
@@ -1484,7 +1567,13 @@ function entryPanel(step) {
   return `${band}<div class="sentence" data-rate="logger line"><span class="tn">Turn ${turnNo}</span>${step.ask === 'lock' ? menu().map((_, s) => choiceLine(s, G.picks[s]).replace('class="step mychoice"', 'class="mychoice"')).join('') : lineHtml(ev, step)}</div>
     <div class="rbody"><div class="promptcol entry" data-rate="prompt"><div class="typebar"><div class="prompt"><span class="gt">&gt;</span><span class="typed">${(G.box.locked || []).map(l => l.how === 'space' ? `<span class="lk sp">${esc(l.typed)}</span>` : `<span class="lk" title="typed “${esc(l.typed)}”">${esc(l.meant)}</span>`).join('')}${esc(G.box.text)}<i></i></span>${
       fullText() ? '' : `<span class="ph">${esc(ph)}</span>`}</div><div class="reads">${skipped}${msg}</div></div>${tracker}${G.applying ? '<p class="tag">Logging…</p>' : logged}${fb}</div>
-    <div class="optcol" data-what="entry" data-rate="logger tiles"><p class="opthead">${head}</p><div class="cmd">${tiles}</div>${more}</div></div>`;
+    <div class="optcol" data-what="entry" data-rate="logger tiles"><p class="opthead">${head}</p><div class="cmd">${tiles}</div>${more}</div></div>${mine || G.applying ? '' : lineBack(r)}`;
+}
+// one step back from the typed line, as Esc on the empty box does it: the last line, else what came before the turn (043)
+const lastLabel = r => { const l = (r.lines || []).slice(-1)[0]; return l ? l.label || (l.text ? `“${l.text}”` : 'the end of turn') : 'the last line'; };
+function lineBack(r) {
+  const label = (r.lines || []).length ? lastLabel(r) : backLabel();
+  return stepsBar(label && {act: 'lineback', label}) + (G.error ? `<p class="err">${esc(G.error)}</p>` : '');
 }
 // an entry note: the line it's about, what the reader made of it word by word, the keys it took, and what I want
 async function saveEntryNote() {
@@ -1515,7 +1604,7 @@ function entryComplete(o, how = 'tab') {
   const b = G.box, t = b.text, cut = t.endsWith(' ') ? t : t.slice(0, t.lastIndexOf(' ') + 1), typed = t.slice(cut.length);
   b.locked ||= [];
   if (cut.trim()) b.locked.push({typed: cut.trim(), how: 'space'});
-  b.locked.push({typed: typed || '', meant: o.name, how, what: o.what, ...(b.redo ? {was: b.redo.meant} : {})});
+  b.locked.push({typed: typed || '', meant: o.say || o.name, how, what: o.what, ...(b.redo ? {was: b.redo.meant} : {})});
   b.redo = null; b.text = ''; b.msg = '';
   render();
 }
@@ -1544,7 +1633,7 @@ function entryKey(e) {
     logLine('unlock', l.typed, l.typed, l.meant || ''); b.msg = ''; render(); return true;
   }
   if (e.key === 'Escape' || (e.key === 'Backspace' && !b.text)) {
-    if (b.text || (b.locked || []).length) return true;                                       // Esc with text typed does nothing: an extra Esc undoes no line
+    if ((b.text && b.text !== b.only) || (b.locked || []).length) return true;        // a line I've begun stays; one that just came back, untouched, goes, and Esc takes back the one before it (043)
     entryBack(); return true;
   }
   if (e.key === 'Backspace') { b.text = b.text.slice(0, -1); b.msg = ''; render(); return true; }
@@ -1554,8 +1643,8 @@ function entryKey(e) {
 function entryBack() {                            // the last line opens again, as it was typed
   if (choosing()) return chooseBack();
   const r = G.rec, last = (r.lines || []).pop();
-  if (!last) { const back = $('#choose [data-back]'); if (back && !back.disabled) back.click(); return; }
-  Object.assign(r, JSON.parse(last.snap));
+  if (!last) { recUndo(); render(); return; }
+  Object.assign(r, JSON.parse(last.snap)); G.undone = (G.undone || 0) + 1;
   r.logged = ''; logLine('undone', last.text);
   G.box = {next: last.text};
   recChanged();
@@ -1570,7 +1659,7 @@ function entryEnter(alt) {
   // 040: a line in parts. With a target's slot still open, Enter keeps what was typed (as typed) and asks for the next
   // one. Every target is said: nothing is logged with a slot left open (the owner: "always be explicit")
   if (ev.stubs && ev.stubAt >= 0) {
-    const next = ev.stubs[ev.stubAt].name;
+    const next = ev.tag(ev.stubs[ev.stubAt]);
     if (b.text.trim()) { (b.locked ||= []).push({typed: b.text.trim(), how: 'space'}); b.text = ''; }
     b.msg = `↵ next: ${next} −? · a number, -0 if it took nothing, or m for a miss`;
     logLine('part', all, all, next); render(); return;
@@ -1588,9 +1677,10 @@ function tookHp(card, m, h) {                     // a number said about one tar
     fix(r, card, m.ref, 'hp', Math.max(0, hp));
   }
 }
-async function applyLine(ev, text, step) {
-  const r = G.rec, snap = JSON.stringify({said: r.said, mega: r.mega, order: r.order, hand: r.hand, told: r.told, fixes: r.fixes, done: r.done,
+const snapOf = r => JSON.stringify({said: r.said, mega: r.mega, order: r.order, hand: r.hand, told: r.told, fixes: r.fixes, done: r.done,
     ended: r.ended, switched: r.switched, asked: r.asked, stage: r.stage, coming: r.coming, sends: r.sends});
+async function applyLine(ev, text, step) {
+  const r = G.rec, snap = snapOf(r);
   G.applying = true; G.lastEntry = null; render();
   const stop = async why => { Object.assign(r, JSON.parse(snap)); G.applying = false; G.box.msg = `✕ ${why}`; await recExpect(); };
   try {
@@ -1609,7 +1699,7 @@ async function applyLine(ev, text, step) {
       }
       if (ev.mega && ev.who.stones) {                   // its stone goes on its sheet, and it evolves with it
         const stone = ev.stone || (ev.who.stones.length === 1 ? ev.who.stones[0] : null);
-        if (!stone) return stop(`which Mega? say mega ${ev.who.stones.map(s => s.form.slice(-1)).join(' or mega ')}`);
+        if (!stone) return stop(`which Mega? say ${ev.who.stones.map(s => stoneName(s).replace('-', ' ')).join(' or ')}`);
         await closedSeen({species: ev.who.species, item: stone.id}); await recExpect();
       }
       for (const x of ev.reveals) if (Closed.on() && x.side === 1) await closedSeen({species: x.species, [x.kind]: x.id});
@@ -1722,14 +1812,14 @@ function keptLine(ev, text) {                     // a line logged: into the key
   const b = G.box || {}, keys = {keys: b.keys || 0, tabs: b.tabs || 0, dels: b.dels || 0, clicks: b.clicks || 0}, words = wordsOf(b, ev);
   logLine('logged', text, text, JSON.stringify(ev.parts.map(p => [p.word, p.as, p.what])), keys);
   logLine('words', text, text, JSON.stringify(words));
-  fetch('/api/typed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({line: {t: Date.now(), turn: now().turn ?? last().turn + 1, text, words}})}).catch(() => {});
-  learn(ev);
+  if (!G.walking) fetch('/api/typed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({line: {t: Date.now(), turn: now().turn ?? last().turn + 1, text, words}})}).catch(() => {});
+  if (!G.walking) learn(ev);
   return {text, ...keys, read: ev.parts.filter(p => p.what !== 'skipped').map(p => `${p.word}→${p.as}`).join(', '), skipped: ev.skipped.map(x => `${x.word} (${x.why})`).join(', ')};
 }
 function lineDone(ev, text, snap) {
   const r = G.rec;
   (r.lines ||= []).push({snap, ...keptLine(ev, text)});
-  r.logged = ev.kind === 'mega' ? `${ev.who.name}’s Mega Evolution` : ev.kind === 'end' ? 'the end of turn' : ev.kind === 'reveal' ? `${ev.who.name}: ${ev.reveals.map(x => x.name).join(', ')}` : `${ev.who.name}’s line`;
+  r.logged = ev.kind === 'mega' ? `${ev.tag(ev.who)}’s Mega Evolution` : ev.kind === 'end' ? 'the end of turn' : ev.kind === 'reveal' ? `${ev.tag(ev.who)}: ${ev.reveals.map(x => x.name).join(', ')}` : `${ev.tag(ev.who)}’s line`;
   if ((ev.autoFlinch || []).length) r.logged += ` · ${ev.autoFlinch.join(', ')} flinched`;
   G.applying = false; G.box = {next: ''};
   recChanged();
@@ -1788,8 +1878,10 @@ function dmgKey(step, e) {
 }
 async function recDone() {
   G.busy = 'Playing'; G.error = ''; render();
+  const turn = now().turn, was = G.rec;
   try {
     apply(await api('/api/play/record', recBody()));
+    keepLines(turn, was);
     G.busy = ''; G.rec = null; G.exp = null; G.view = null;
     resetTurn();
   } catch (e) { G.busy = ''; G.error = e.message; }
@@ -1993,13 +2085,14 @@ const act = {
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
   leadsearch: () => leadSearch(),
   leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; G.four = G.lead.use == null ? [] : G.lead.result.mine[G.lead.use].bring.slice(); render(); } },
-  start: begin, again, teams: toTeams, lock, begin: begin2,
+  start: begin, again, teams: toTeams, lock, begin: begin2, download, stepback: stepBack, sendback: sendBack, tracepick: tracePick, traceback: () => entryBack(), lineback: () => entryBack(),
   closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value),
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i);
     if (G.leads[0].length === 2 && G.leads[1].length === 2 && !G.busy) return begin2();       // 040: the last lead named starts turn 1
     render(); },
   clearturn() { G.rec = null; G.exp = null; G.error = ''; recStart(); recChanged(); },
   nextturn() {                                    // 040: only once every line is in
+    if (openTrace()) { G.error = '✕ Say whose ability was traced first'; render(); return; }
     const step = recStep();
     if (step.ask === 'done') return recDone();
     const r = G.rec, open = actors().filter(a => !r.order.slice(0, r.done).some(o => same(a, o))).map(a => a.name);
@@ -2007,7 +2100,7 @@ const act = {
     G.error = open.length ? `✕ Not the end of the turn: ${and(open)} ${open.length > 1 ? 'have' : 'has'} no line yet` : '✕ Not the end of the turn: the end of turn is still open';
     render();
   },
-  recsw: d => recAct('recsw', d), recmg: d => recAct('recmg', d), reccomer: d => recAct('reccomer', d), recmega: d => recAct('recmega', d), recstage: d => recAct('recstage', d), rectab: d => recAct('rectab', d), recconfirm: d => recAct('recconfirm', d), leadback: () => leadBack(), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: reopen, redono() { G.redo = null; render(); }, endgame() { G.ending = true; G.error = ''; render(); }, endno() { G.ending = false; render(); },
+  recsw: d => recAct('recsw', d), recmg: d => recAct('recmg', d), reccomer: d => recAct('reccomer', d), recmega: d => recAct('recmega', d), recstage: d => recAct('recstage', d), rectab: d => recAct('rectab', d), recconfirm: d => recAct('recconfirm', d), leadback: () => leadBack(), redo: ({turn}) => { G.redo = +turn; render(); }, redoyes: () => reopen(), redono() { G.redo = null; render(); }, endgame() { G.ending = true; G.error = ''; render(); }, endno() { G.ending = false; render(); },
   endwith: ({w}) => finish({winner: w === '' ? null : +w}), resume: () => finish({resume: true}), recswap: d => recAct('recswap', d), recorder: d => recAct('recorder', d), recsay: d => recAct('recsay', d),
   recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), recmglog: d => recAct('recmglog', d), recfollow: d => recAct('recfollow', d), entrypick: d => { G.box.clicks = (G.box.clicks || 0) + 1; entryComplete(G.box.ev.offers[+d.i], 'click'); }, entrynote: () => saveEntryNote(), notestoggle() { G.notesOn = !G.notesOn; try { localStorage.setItem('entryNotesOn', G.notesOn ? '1' : '0'); } catch (e) { /* no storage */ } render(); }, recwhomove: d => recAct('recwhomove', d), reclog: d => recAct('reclog', d), rechits: d => recAct('rechits', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), sendin: ({q, i}) => sendIn(+q, +i),
   recreveal: d => recAct('recreveal', d), recdone: recDone, recnext: d => recAct('recnext', d), recopen: d => recAct('recopen', d), recredo: d => recAct('recredo', d),
@@ -2071,7 +2164,9 @@ addEventListener('keydown', e => {
     return;
   }
   if (now().kind === 'sends' || now().kind === 'leads') {      // only a watched game: names and Shift with an arrow
-    if (e.key === 'Escape' && (G.redo || G.ending)) { G.redo = null; G.ending = false; render(); }
+    if (e.key === 'Escape' && (G.redo || G.ending)) { G.redo = null; G.ending = false; render(); return; }
+    const b = G.redo && $(e.key === 'Enter' ? '#choose [data-forward]' : ['Escape', 'Backspace'].includes(e.key) ? '#choose [data-back]' : '#none');
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
     return;
   }
 });
@@ -2106,5 +2201,12 @@ renderCase();
     if (fb) G.ratings = fb.state || [];          // the saved file is the truth: I clear what is done
   } catch (e) { /* nothing saved */ }
   render();
+  if (new URLSearchParams(location.search).has('walk') && D.case && D.case.walk.length) {      // 043: the case plays itself, from its start
+    G.walking = true; hush(true);
+    if (G.game) await toTeams(); else searchBring().then(render);
+    const idle = () => !G.busy && !G.applying && !G.expStale && !G.expBusy && !expTimer && !answering && !player.run && !queue.length;
+    startWalk(D.case.walk, {idle, over() { G.walking = false; hush(false); }});
+    return;
+  }
   if (G.game) syncLive(); else searchBring().then(render);
 })();

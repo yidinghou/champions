@@ -1,0 +1,422 @@
+{
+  "mode": "play",
+  "title": "Going back: a wrong lead, a wrong send-in, whose ability Trace copied, me and op, and the game as a file (043)",
+  "seed": 1,
+  "team_name": "Going back",
+  "team": [
+    {
+      "species": "gardevoir",
+      "ability": "trace",
+      "item": "sitrusberry",
+      "nature": "modest",
+      "sp": "32/0/0/32/0/2",
+      "moves": [
+        "psychic",
+        "moonblast",
+        "hypervoice",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "lifeorb",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "dragonclaw",
+        "earthquake",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "alakazam",
+      "ability": "magicguard",
+      "item": "alakazite",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "psychic",
+        "shadowball",
+        "dazzlinggleam",
+        "protect"
+      ]
+    },
+    {
+      "species": "incineroar",
+      "ability": "intimidate",
+      "item": "leftovers",
+      "nature": "careful",
+      "sp": "32/2/0/0/32/0",
+      "moves": [
+        "fakeout",
+        "flareblitz",
+        "knockoff",
+        "partingshot"
+      ]
+    },
+    {
+      "species": "kingambit",
+      "ability": "defiant",
+      "item": "blackglasses",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "suckerpunch",
+        "ironhead",
+        "swordsdance",
+        "protect"
+      ]
+    },
+    {
+      "species": "primarina",
+      "ability": "liquidvoice",
+      "item": "mysticwater",
+      "nature": "modest",
+      "sp": "32/0/0/32/2/0",
+      "moves": [
+        "hypervoice",
+        "moonblast",
+        "icebeam",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/043-going-back.json",
+  "think_iterations": 2000,
+  "look_for": [
+    "It opens on the closed sheet with both sixes in. Click Start. (Run it with --walk and it does all of this itself.)",
+    "A wrong lead. Name their leads Incineroar and Dragonite, and mine Gardevoir and Garchomp. Press Esc three times: each takes back the last one you named, and it asks for their second lead again. Type garch, then garde, then garch.",
+    "Trace. It asks whose ability Gardevoir traced, and nothing plays until you say. Type incin and Enter: Intimidate plays, and both of theirs drop to Atk -1. Press Esc, then answer garch: no drop.",
+    "Trace in a turn. Press Esc three times, until it asks for both of my leads. Lead my Alakazam and Garchomp instead, and type alak mega protect. It asks whose ability right after that line. Answer garch.",
+    "Me and op. Before logging anything else, type garch and Enter: it asks which side, My Garchomp or Opp Garchomp. Press Ctrl U to clear the box and type op: only their two are offered.",
+    "A wrong send-in. Type me garch dragon claw incin ko, then op garch protect, then Enter. The turn log calls them My Garchomp and Opp Garchomp. Say Dragonite came in. Press Esc: it asks again, and Dragonite is unseen again. Say Sylveon.",
+    "All the way back. On turn 2, keep pressing Esc: who came in, then turn 1 again, then each line you typed as you typed it, then the Trace answer, then the leads. Name them again to go on.",
+    "The file. Click ⤓ Game at the top: the browser downloads the game so far, and the game goes on."
+  ],
+  "walk": [
+    {
+      "click": "start",
+      "note": "Start a watched game"
+    },
+    {
+      "type": "incin",
+      "note": "A wrong lead: I say Dragonite, and it was Garchomp"
+    },
+    {
+      "type": "drag"
+    },
+    {
+      "type": "garde"
+    },
+    {
+      "type": "garch"
+    },
+    {
+      "check": "It asks whose ability Gardevoir traced, and nothing has played yet",
+      "see": {
+        "line": "traced the ability of",
+        "tiles": [
+          "Incineroar",
+          "Dragonite"
+        ]
+      },
+      "not": {
+        "theirs": "Atk −1"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 3,
+      "note": "Esc three times: the last three leads come back off"
+    },
+    {
+      "check": "It asks for their second lead again",
+      "see": {
+        "line": [
+          "their leads came in",
+          "Incineroar",
+          "1 to name"
+        ]
+      }
+    },
+    {
+      "type": "garch",
+      "note": "Name them again, with Garchomp"
+    },
+    {
+      "type": "garde"
+    },
+    {
+      "type": "garch"
+    },
+    {
+      "type": "incin",
+      "note": "Gardevoir traced Incineroar's Intimidate"
+    },
+    {
+      "check": "Both of theirs drop to Atk −1",
+      "see": {
+        "theirs": "Atk −1",
+        "back": "whose ability Gardevoir traced"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 1,
+      "note": "Esc takes the answer back"
+    },
+    {
+      "check": "It asks again, and the drop is gone",
+      "see": {
+        "line": "traced the ability of"
+      },
+      "not": {
+        "theirs": "Atk −1"
+      }
+    },
+    {
+      "type": "garch",
+      "note": "This time it traced Garchomp"
+    },
+    {
+      "check": "No drop on their side",
+      "see": {
+        "line": "who moved?"
+      },
+      "not": {
+        "theirs": "Atk −1"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 3,
+      "note": "Back to my leads: Alakazam instead"
+    },
+    {
+      "check": "It asks for both of my leads",
+      "see": {
+        "line": [
+          "my leads came in",
+          "2 to name"
+        ]
+      }
+    },
+    {
+      "type": "alak"
+    },
+    {
+      "type": "garch"
+    },
+    {
+      "type": "garch",
+      "note": "My and Opp: Garchomp is out on both sides"
+    },
+    {
+      "check": "A bare garch asks which side",
+      "see": {
+        "box": "My Garchomp or Opp Garchomp"
+      }
+    },
+    {
+      "press": "u",
+      "ctrl": true,
+      "note": "Ctrl U clears the box, then op"
+    },
+    {
+      "draft": "op"
+    },
+    {
+      "check": "Only their two are offered",
+      "see": {
+        "tiles": [
+          "Opp Garchomp",
+          "Incineroar"
+        ]
+      },
+      "not": {
+        "tiles": [
+          "Alakazam",
+          "My Garchomp"
+        ]
+      }
+    },
+    {
+      "press": "u",
+      "ctrl": true
+    },
+    {
+      "type": "alak mega protect",
+      "note": "Mega Alakazam has Trace, so it asks in the middle of the turn"
+    },
+    {
+      "check": "It asks whose ability Alakazam traced",
+      "see": {
+        "line": [
+          "Alakazam",
+          "traced the ability of"
+        ]
+      }
+    },
+    {
+      "type": "garch"
+    },
+    {
+      "type": "me garch dragon claw incin ko",
+      "note": "Log the rest of the turn"
+    },
+    {
+      "type": "op garch protect"
+    },
+    {
+      "check": "The turn log names them by side",
+      "see": {
+        "log": [
+          "My Garchomp",
+          "Opp Garchomp",
+          "Incineroar fainted"
+        ],
+        "line": "That’s the turn"
+      }
+    },
+    {
+      "press": "Enter",
+      "note": "Next turn"
+    },
+    {
+      "type": "dragonite",
+      "note": "A wrong send-in: I say Dragonite, and it was Sylveon"
+    },
+    {
+      "check": "Dragonite is in",
+      "see": {
+        "theirs": "Dragonite 100%",
+        "line": "who moved?"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 1,
+      "note": "Esc takes the send-in back"
+    },
+    {
+      "check": "It asks who came in again",
+      "see": {
+        "line": "Who came in for",
+        "tiles": [
+          "Dragonite",
+          "Sylveon"
+        ]
+      }
+    },
+    {
+      "type": "sylv"
+    },
+    {
+      "check": "Sylveon is in instead",
+      "see": {
+        "theirs": "Sylveon 100%"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 2,
+      "note": "All the way back, one Esc at a time"
+    },
+    {
+      "check": "Turn 1 is open again, as I entered it",
+      "see": {
+        "line": "That’s the turn"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 1
+    },
+    {
+      "check": "The last line is back as I typed it",
+      "see": {
+        "box": "op garch protect"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 1
+    },
+    {
+      "check": "Then the one before",
+      "see": {
+        "box": "me garch dragon claw incin ko"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 1
+    },
+    {
+      "check": "Then the Trace answer",
+      "see": {
+        "line": "traced the ability of"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 1
+    },
+    {
+      "check": "Then the first line",
+      "see": {
+        "box": "alak mega protect"
+      }
+    },
+    {
+      "press": "Escape",
+      "times": 1
+    },
+    {
+      "check": "Then my last lead",
+      "see": {
+        "line": [
+          "my leads came in",
+          "1 to name"
+        ]
+      }
+    },
+    {
+      "type": "garch",
+      "note": "Play the turn once more, for the file"
+    },
+    {
+      "type": "alak protect"
+    },
+    {
+      "type": "me garch dragon claw incin ko"
+    },
+    {
+      "type": "op garch protect"
+    },
+    {
+      "press": "Enter"
+    },
+    {
+      "type": "sylv"
+    },
+    {
+      "check": "⤓ Game is in the top bar",
+      "see": {
+        "top": "⤓ Game"
+      }
+    },
+    {
+      "click": "download",
+      "note": "⤓ Game downloads the game so far"
+    },
+    {
+      "check": "The game goes on. The file is in your Downloads folder",
+      "see": {
+        "line": "who moved?"
+      }
+    }
+  ]
+}

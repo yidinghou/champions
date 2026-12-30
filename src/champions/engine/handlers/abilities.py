@@ -33,10 +33,11 @@ def spicy_spray(battle, ctx):
 def trace(battle, mon):
     """Copy a random foe's ability (not Trace itself), and start it as if it had just entered."""
     from ..game import send_in_ability
-    foes = [f for _, f in battle.sides[1 - mon.side].alive_active() if copyable(f.ability)]
+    foes = [(slot, f) for slot, f in battle.sides[1 - mon.side].alive_active() if copyable(f.ability)]
     if not foes:
         return
-    foe = battle.rng.choice(foes, "trace")
+    ask = getattr(battle.rng, "traced", None)               # a watched game: I saw whose it was (043)
+    foe = ask(mon, foes) if ask and len(foes) > 1 else battle.rng.choice([f for _, f in foes], "trace")
     mon.ability = foe.ability
     battle.log_event("ability", mon=mon.ref, ability=mon.ability, copied_from=foe.ref)
     send_in_ability(battle, mon)

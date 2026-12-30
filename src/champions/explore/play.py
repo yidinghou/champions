@@ -337,7 +337,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
                 "players": list(PLAYERS), "arenas": {**ARENA_NAMES, "side": labels.SIDE_WORDS},
                 "saved": saved_teams(),
                 "closed": self.closed.who if self.closed else None,
-                "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"], "blank": bool(self.case.get("blank"))} if self.case else None,
+                "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"], "blank": bool(self.case.get("blank")), "walk": self.case.get("walk") or []} if self.case else None,
                 "think": {"floor": self.floor, "cap_mb": self.cap_mb, "iterations": self.iterations}}
 
     # -- the engine's bring
@@ -801,6 +801,8 @@ class Play(real.RealMixin, closed.ClosedMixin):
         name = path[len("/api/play/"):] if path.startswith("/api/play/") else None
         if name == "new":
             return self.new_game(request)
+        if name == "download":                   # the game so far, as a file (043)
+            return saved.download(self)
         if name == "species":                    # the closed sheet's start screen: a typed species' usual set (027)
             if not isinstance(request.get("name"), str):
                 raise api.ApiError("send a species name")
@@ -809,9 +811,9 @@ class Play(real.RealMixin, closed.ClosedMixin):
             return self.load_team(request)
         if name == "lead-search":                # the closed sheet's start screen: my best bring against their six (035)
             return self.lead_search(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen", "illusion"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen", "illusion", "trace", "relead", "unsend"):
             reply = getattr(self, name)(request)
-            if name in ("record", "send", "reopen") and self.is_closed:
+            if name in ("record", "send", "reopen", "trace", "unsend") and self.is_closed:
                 reply = self._closed_after(name, request, reply)
             return reply
         return None
@@ -821,7 +823,6 @@ def replay(record, search=native.solve_slot):
     """A finished game's record played again. record: {seed, teams: [my sets, theirs] in bring order, turns: [{row, col,
     iterations}]}. Yields (the turn's step reply, the search's result) for each turn: the same turns, and each search
     rerun at the iterations it reached gives the same mix."""
-    from ..engine.recorder import record_start
     thought = record.get("preview")
     if thought:                                  # the engine's bring, searched again at its count, must be the same four
         again = previewing.solve_preview(*thought["teams"], iterations=thought["iterations"], seed=thought["seed"])
@@ -829,7 +830,7 @@ def replay(record, search=native.solve_slot):
         six = thought["teams"][1]
         if [six[i]["species"] for i in again.cols[k].bring] != thought["played"]["bring"]:
             raise ValueError("the engine's bring has drifted: searched again, it brings other Pokémon")
-    opening = cases.build(record["teams"], turn_seed(record["seed"], 0), "the record", record_start)
+    opening, _ = real.open_recorded(record["teams"], turn_seed(record["seed"], 0), record.get("told"), "the record")
     battle = opening.battle
     for turn in record["turns"]:
         result = None if turn.get("preplayed") else search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED)

@@ -9,7 +9,11 @@
 
 const letters = s => s.toLowerCase().replace(/^mega /, '').replace(/[^a-z0-9]/g, '');
 const initials = s => s.toLowerCase().replace(/^mega /, '').split(/[\s-]+/).map(w => w[0] || '').join('');
-const SIDE_WORDS = {my: 0, me: 0, mine: 0, their: 1, theirs: 1, opp: 1, foe: 1};
+const SIDE_WORDS = {my: 0, me: 0, mine: 0, their: 1, theirs: 1, op: 1, opp: 1, opps: 1, opponent: 1, foe: 1};
+export const baseName = s => (/^mega /i.test(s) ? letters(s).replace(/[xyz]$/, '') : letters(s));      // Mega Charizard Y is still a Charizard
+
+// a stone's Mega by its letter: "mega-x", or "mega" for one without (Garchompite beside Garchompite Z)
+export const stoneName = s => (/-[xyz]$/.test(s.form) ? `mega-${s.form.slice(-1)}` : 'mega');
 
 // Damerau-Levenshtein (a swap is one slip)
 function slips(a, b) {
@@ -92,12 +96,15 @@ export function read(text, turn) {
     scored.sort((a, b) => a[1] - b[1] || habit(word, b[0].name) - habit(word, a[0].name) || a[2] - b[2]);
     return scored;
   };
+  // the same Pokémon on both sides: each is called by its side, "My Charizard" and "Opp Charizard"
+  const twins = (a, b) => a.side !== b.side && baseName(a.name) === baseName(b.name);
+  const tag = out.tag = m => (field.some(x => twins(x, m)) ? `${m.side ? 'Opp' : 'My'} ${m.name}` : m.name);
   const sideOk = m => st.side == null || m.side === st.side;
   const leftMons = () => fox ? field.filter(m => m.hp !== 0) : (turn.left || []).map(([s, l]) => field.find(m => m.side === s && m.slot === l)).filter(Boolean);
   const target = m => { let t = out.targets.find(x => x.side === m.side && x.slot === m.slot); if (!t) out.targets.push(t = {side: m.side, slot: m.slot, name: m.name, mine: m.side === 0}); return t; };
 
   // what can come next, as [{name, what, ...}], for the menu and for reading
-  const megas = w => (w.stones || []).length > 1 ? w.stones.map(s => ({name: `mega-${s.form.slice(-1)}`, what: 'mega', stone: s})) : [{name: 'mega', what: 'mega'}];
+  const megas = w => (w.stones || []).length > 1 ? w.stones.map(s => ({name: stoneName(s), what: 'mega', stone: s})) : [{name: 'mega', what: 'mega'}];
   function offers() {
     if (turn.end) return field.filter(sideOk).map(m => ({name: m.name, what: 'target', m}));
     if (!out.who) {
@@ -105,7 +112,7 @@ export function read(text, turn) {
       const seen = new Set(), moves = [];
       for (const m of leftMons().filter(sideOk)) for (const mv of [...m.moves, ...(m.more || [])]) {
         if (seen.has(`${m.side},${m.slot}|${mv.id}`)) continue;
-        seen.add(`${m.side},${m.slot}|${mv.id}`); moves.push({name: mv.name, what: 'move', mv, m, sub: m.name});
+        seen.add(`${m.side},${m.slot}|${mv.id}`); moves.push({name: mv.name, what: 'move', mv, m, sub: tag(m)});
       }
       return [...mons, ...moves];
     }
@@ -143,11 +150,18 @@ export function read(text, turn) {
     if (out.kind === 'switch' && !out.comer) return 'who came in?';
     if (!out.move && !out.kind) return 'did what?';
     if (out.move && out.move.single && !out.targets.length) return 'whom?';
-    if (out.stubs && out.stubAt >= 0) return `${out.stubs[out.stubAt].name} −?`;
+    if (out.stubs && out.stubAt >= 0) return `${tag(out.stubs[out.stubAt])} −?`;
     return out.move ? 'Enter logs it' : '';
   }
 
-  function take(word, span) {                        // read one word (or a few, for a name in words); returns words used
+  // "me" is Mega after a name ("bl me"). After a move it's my side when one of mine follows ("op char fake out me char")
+  const meIsSide = next => {
+    if (!out.who) return true;
+    if (!out.move) return false;
+    if (!out.who.megaOk || out.mega) return true;
+    return !!next && field.some(m => m.side === 0 && !(m.side === out.who.side && m.slot === out.who.slot) && (score(next, m.name) ?? 9) <= 1);
+  };
+  function take(word, span, next) {                        // read one word (or a few, for a name in words); returns words used
     const raw = span.join(' '), one = span[0];
     if (span.length === 2 && EXTRA[one] === 'mega' && out.who && out.who.megaOk && !out.mega) {       // two stones: "zard mega x"
       const stone = (out.who.stones || []).length > 1 && out.who.stones.find(s => s.form.endsWith(`-${span[1]}`));
@@ -155,7 +169,7 @@ export function read(text, turn) {
     }
     if (span.length > 1 && EXTRA[one] === 'mega' && out.who && out.who.megaOk && !out.mega) return 0;       // “mega flash …”: mega is a word of its own
     if (span.length === 1) {
-      if (one in SIDE_WORDS && (one !== 'me' || !out.who)) { st.side = SIDE_WORDS[one]; out.parts.push({word: one, as: st.side ? 'their' : 'my', what: 'side'}); return 1; }
+      if (one in SIDE_WORDS && (one !== 'me' || meIsSide(next))) { st.side = SIDE_WORDS[one]; out.parts.push({word: one, as: st.side ? 'Opp' : 'My', what: 'side'}); return 1; }
       if (/^(l|r)$/.test(one) && st.current) { return 1; }
       if (FOX.test(one) && !mine) {
         if (!out.who || out.move || out.kind) { out.refused = '“illusion” goes after a name: “chomp illusion”, on a line of its own'; return 1; }
@@ -174,7 +188,7 @@ export function read(text, turn) {
     }
     if (span.length === 1) {
       const k = one.replace(/['’]/g, ''), ex = EXTRA[k], stat = one.match(STAT), status = STATUS[k];
-      if (ex === 'mega' && out.who && out.who.megaOk && !out.mega) { out.mega = true; out.parts.push({word: one, as: 'Mega', what: 'mega'}); return 1; }
+      if (ex === 'mega' && out.who && out.who.megaOk && !out.mega) { out.mega = true; out.stone = (out.who.stones || []).find(s => stoneName(s) === 'mega'); out.parts.push({word: one, as: 'Mega', what: 'mega'}); return 1; }
       if (ex === 'switch' && out.who && !out.move && !out.kind) {
         if (!out.who.comers.length) return skip(one, 'no one to switch in');
         out.kind = 'switch'; out.parts.push({word: one, as: 'switch', what: 'switch'}); return 1;
@@ -202,12 +216,17 @@ export function read(text, turn) {
     const list = offers().filter(o => !['extra'].includes(o.what) || span.length === 1);
     const hits = best(raw, list);
     if (!hits.length) return 0;
-    const [o, sc] = hits[0];
+    let [o, sc] = hits[0];
+    if (span.length > 1 && one in SIDE_WORDS && sc > 1) return 0;           // "me garchomp" is a side and a name
+    const both = st.side == null && ['who', 'target'].includes(o.what) ? hits.filter(([x, s]) => x === hits[0][0] || (x.what === hits[0][0].what && (s === sc || s <= 1) && twins(x.m, hits[0][0].m))) : [];
+    if (both.length > 1) {                          // the same name on both sides, and no side said
+      if (!out.who) { out.refused = `“${raw}”: which side? ${both.map(([x]) => x.m).sort((a, b) => a.side - b.side).map(tag).join(' or ')}`; return span.length; }
+      const rank = ([x]) => (x.m.hp === 0 ? 4 : 0) + (out.targets.some(t => t.side === x.m.side && t.slot === x.m.slot) ? 2 : 0) + (x.m.side === out.who.side ? 1 : 0);
+      [o, sc] = both.sort((a, b) => rank(a) - rank(b))[0];                  // a target: the one facing who moved, then the other
+    }
     if (span.length > 1 && sc > 4) return 0;          // a name in words: one slip at most,
     if (span.length > 1 && sc >= 3 && span.some(x => letters(x).length < 3)) return 0;      // and only over whole words: "ga rs" is two
     if (o.what === 'who') {
-      const twin = hits.find(([x, s]) => x !== o && x.what === 'who' && s === sc && letters(x.name) === letters(o.name) && x.m.side !== o.m.side);
-      if (twin && st.side == null) { out.refused = `“${raw}”: which side? my ${o.name} or their ${o.name}`; return span.length; }
       out.who = o.m; out.parts.push({word: raw, as: o.name, what: 'who'});
     } else if (o.what === 'move' && !out.who) {           // a move alone names who: the one I log it with most, then the fastest
       const users = hits.filter(([x, s]) => x.what === 'move' && s === sc && x.mv.id === o.mv.id).map(([x]) => x.m);
@@ -235,6 +254,17 @@ export function read(text, turn) {
     st.side = null;
     return span.length;
   }
+  // the menu for the word being typed. A side word alone ("op") shows that side's; each twin goes in with its side
+  function menuNow() {
+    const list = offers();
+    let hits = typing ? best(typing, list).map(([o]) => o) : list;
+    const sided = st.side != null;
+    if (typing in SIDE_WORDS && (typing !== 'me' || !out.who || out.move)) {
+      st.side = SIDE_WORDS[typing];
+      hits = [...hits, ...offers().filter(o => ['who', 'target'].includes(o.what) && !hits.some(h => h.m === o.m && h.what === o.what))];
+    }
+    return hits.map(o => (['who', 'target'].includes(o.what) && tag(o.m) !== o.name ? {...o, label: tag(o.m), say: sided ? o.name : tag(o.m)} : o));
+  }
   function skip(word, why) { out.skipped.push({word, why}); out.parts.push({word, as: '', what: 'skipped', why}); return 1; }
 
   for (let i = 0; i < done.length;) {
@@ -242,7 +272,7 @@ export function read(text, turn) {
     let used = 0;
     for (const n of [3, 2, 1]) {                     // a name in words first: "brave bird", "rough skin"
       if (i + n > done.length) continue;
-      used = take(done[i], done.slice(i, i + n));
+      used = take(done[i], done.slice(i, i + n), done[i + 1] ?? typing);
       if (used) break;
     }
     if (!used) {
@@ -255,7 +285,7 @@ export function read(text, turn) {
   if (st.pending) out.loose.push(st.pending);
   if (!mine && out.who && out.mega && !out.move && !out.kind) out.kind = 'mega';     // "bl me" alone: the Mega Evolution, a line of its own
   // dead targets named: refused (062)
-  for (const t of out.targets) if ((field.find(m => m.side === t.side && m.slot === t.slot) || {}).hp === 0) out.refused ||= `${t.name} has fainted`;
+  for (const t of out.targets) if ((field.find(m => m.side === t.side && m.slot === t.slot) || {}).hp === 0) out.refused ||= `${tag(t)} has fainted`;
   for (const d of turn.down || []) if (done.some(w => score(w, d.name) != null && score(w, d.name) <= 1) && !field.some(m => m.name === d.name && m.hp > 0)) out.refused ||= `${d.name} has fainted`;
   // the targets as slots, in screen order (their row first, left to right), each filled in turn: a number typed loose
   // goes to the first slot still open; a named target fills its own
@@ -272,7 +302,7 @@ export function read(text, turn) {
       // a protected one took nothing: its slot is filled already, and a loose number passes it by
       if (m.protected && !(t && t.hp)) return {name: m.name, side: m.side, slot: m.slot, species: m.species, mine: m.side === 0, named: true, auto: true, hp: {kind: 'dmg', v: 0}, extras: [{what: 'protected'}]};
       return {name: m.name, side: m.side, slot: m.slot, species: m.species, mine: m.side === 0, named: !!t && !t.implicit, hp: (t && t.hp) || null, extras: t ? [...(t.extras || [])] : []}; });
-    if (offered) { out.stubs = stubs; out.stubAt = -1; out.want = 'whom?'; out.word = typing; const list2 = offers(); out.offers = typing ? best(typing, list2).map(([o]) => o) : list2; return out; }
+    if (offered) { out.stubs = stubs; out.stubAt = -1; out.want = 'whom?'; out.word = typing; out.offers = menuNow(); return out; }
     let last = null;
     for (const l of out.loose) {
       const withLast = l.x && last && (['crit', 'flinch', 'confused', 'snapped'].includes(l.x.what) || l.x.status || l.x.stat);
@@ -288,8 +318,7 @@ export function read(text, turn) {
   }
   out.want = wantNow();
   out.word = typing;
-  const list = offers();
-  out.offers = typing ? best(typing, list).map(([o]) => o) : list;
+  out.offers = menuNow();
   return out;
 }
 
@@ -306,7 +335,7 @@ export function ready(ev) {
   if (ev.kind === 'end') return '';
   if (ev.choose) {
     if (!ev.who) return 'say who, and what it does';
-    if (ev.want) return ev.want === 'whom?' ? `whom? ${ev.offers.map(o => o.name).join(' or ')}` : ev.want === 'does what?' ? `say what ${ev.who.name} does` : 'say who comes in';
+    if (ev.want) return ev.want === 'whom?' ? `whom? ${ev.offers.map(o => o.label || o.name).join(' or ')}` : ev.want === 'does what?' ? `say what ${ev.who.name} does` : 'say who comes in';
     return '';
   }
   if (!ev.who) return 'say who moved';

@@ -567,3 +567,21 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - **In a watched game the page never says whom Zoroark copies.** That rests on the engine's guess at their back two.
 - **An Illusion is told after the fact, and the whole stay is replayed.** The moves go to Zoroark's sheet if it can learn
   them, an HP I entered stays the share I saw, and it is refused, with nothing changed, if Zoroark can't have done it.
+
+## 063 · Going back is one step that the server names, and Trace is asked, not rolled (043)
+
+- **`now.back` says what came just before the open turn:** a Trace I answered, who came in, my last lead, or the turn before.
+  The page only shows its label and calls it, so the button and Esc can't disagree with what the server would do.
+- **A send-in is undone by playing the last turn again without it.** Nothing is kept to restore, so a rebuild in between
+  (a set that changed) can't make it stale. It is offered only when there was a choice of who came in.
+- **Esc takes back the last thing submitted, one at a time, always on the typed line** (the owner, 2026-12-30): a lead, a
+  Trace answer, a send-in, a line, or Next turn. Lines come back as typed; a second Esc on one left untouched takes back
+  the one before it. This replaces a screen that listed the four leads to click the wrong one.
+- **The last turn reopens without asking,** as nothing is lost. Redoing an earlier one still asks before it drops turns.
+- **Trace's answer is the foe's slot, told like an aim,** and kept with the turn it happened in. The leads' is kept in
+  `record.told`. Until it is told, the dice pick as they always did, so every older saved game replays the same.
+- **The board waits for the answer.** From the Trace on, what the engine has is a guess, so neither the board nor the
+  log shows it.
+- **A case can play itself** (`--walk`): its steps are in the case file, typed through the page's own key handling, and each
+  check reads the page, so a wrong one stops it with ✕. What it types is not logged: the logs are for how I type.
+- **The file is the saved game's own format,** made in the browser from the reply. The server writes nothing.

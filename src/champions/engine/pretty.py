@@ -181,7 +181,8 @@ def _describe(e):
         who = mon_name(d["mon"])
         return f"The substitute took {d['amount']} damage for {who}" + (" and faded!" if d["broke"] else f" ({d['left']} left)")
     if k == "ability" and d.get("copied_from"):
-        return f"{mon_name(d['mon'])} traced {mon_name(d['copied_from'])}'s {d['ability']}"
+        from .labels import ability_name
+        return f"{mon_name(d['mon'])} traced {mon_name(d['copied_from'])}'s {ability_name(d['ability'])}"
     if k == "ability" and d.get("ability") == "emergencyexit":
         return f"{mon_name(d['mon'])}'s Emergency Exit: it retreats!"
     if k == "ability" and d.get("ability") == "synchronize":

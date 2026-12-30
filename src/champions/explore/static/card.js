@@ -36,7 +36,7 @@ const targetOf = (card, d) => card.mons.find(m => d.target === refOf(m));
 export const switches = card => (card ? card.draws.filter(d => d.kind === 'switch') : []);
 // Did it happen: grouped by the Pokémon each is about (a spread move rolls to hit each target), in the order they come up.
 function beforeDraws(card) {
-  const all = card.draws.filter(d => !d.after && d.kind !== 'switch' && !['able', 'crit', 'secondary', 'damage_roll'].includes(baseOf(d)));
+  const all = card.draws.filter(d => !d.after && !['switch', 'trace'].includes(d.kind) && !['able', 'crit', 'secondary', 'damage_roll'].includes(baseOf(d)));
   const order = [...new Set(all.map(d => d.target || ''))];
   return order.flatMap(t => all.filter(d => (d.target || '') === t));
 }

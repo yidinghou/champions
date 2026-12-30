@@ -16,7 +16,7 @@ FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/jav
          "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
          "new.js": "text/javascript", "new.css": "text/css", "card.js": "text/javascript", "pick.js": "text/javascript",
          "closed.js": "text/javascript", "keylog.js": "text/javascript", "reader.js": "text/javascript", "choosing.js": "text/javascript",
-         "watch.js": "text/javascript", "watch.css": "text/css"}
+         "watch.js": "text/javascript", "walk.js": "text/javascript", "watch.css": "text/css"}
 BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
 MAX_BODY = 20_000_000               # a request can carry a rating's markdown
 ICON = re.compile(r"^/icon/([a-z0-9-]+)\.png$")
