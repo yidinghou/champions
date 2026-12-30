@@ -6,17 +6,18 @@ import {monCard, DIE} from './board.js';
 import {Player, playerKey} from './player.js';
 import {prepTurn} from './pose.js';
 import {stepRow} from './steplist.js';
-import {roster} from './field.js';
+import {roster, usedIn} from './field.js';
 import {fix, hitDraw, setDraw, flinchAt, critDraw, cardHtml, cardKey, edit, setHp, panes, results, switches, summary, extrasHtml} from './card.js';
 import {pickKey, paintPicks, clearTyped} from './pick.js';
 import {watchScreen as turnScreen} from './watch.js';
 import * as Closed from './closed.js';
 import {startLog, newGameLog, logLine} from './keylog.js';
 import {read as readLine, ready as lineReady, hpText, hpOf} from './reader.js';
+import {chooseTurn, optionOf, replaceTurn, replaceIndex} from './choosing.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
-  picks: [], mega: [], tab: [], step: null, hint: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, onField: null, ending: false, sends: {}, holding: null};
+  picks: [], said: [], chosen: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, ending: false, sends: {}};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
 if (D.closed_page) G.real = true;              // /closed-sheet: a closed-sheet game (027), always a real one
 // their six start empty at /closed-sheet; a case fills them from its opponent file unless it says blank (033)
@@ -369,16 +370,17 @@ function playNode(i, from, autoplay, onlyReplaced) {
   if (!field) return;
   if (player) player.stop();
   G.parked = false;
-  const arm = (p, once) => { p.once = once; p.onReplay = () => { G.parked = false; paintChoose(); }; paintChoose(); return p; };   // played again by hand: the choices go away again
-  const chain = n.replaced ? () => { player = arm(new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done)) } : null;
+  roster.used = usedIn(nodes().slice(0, onlyReplaced ? i + 1 : i).flatMap(x => x.steps || []));
+  const arm = (p, once, part = 'main') => { p.once = once; p.part = part; p.onReplay = () => { G.parked = false; paintChoose(); }; paintChoose(); return p; };   // played again by hand: the choices go away again
+  const chain = n.replaced ? () => { player = arm(new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done, logRows(i, 'in')), false, 'in') } : null;
   const done = () => { G.parked = true; render(); };
   if (onlyReplaced && n.replaced) {               // the turn is already on the field: only the one coming in plays
-    player = arm(new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done));
+    player = arm(new Player(field, {before: n.replaced.before, arena_before: n.replaced.arena_before, steps: n.replaced.steps}, [nameOf(n.turn), nameOf(n.turn)], autoplay, done, logRows(i, 'in')), false, 'in');
     boxOf = i;
     return;
   }
   Closed.setTurn(n.turn);
-  player = arm(new Player(field, {before: n.before, arena_before: n.arena_before, steps: n.steps}, [from, nameOf(n.turn)], autoplay, chain || done), !!chain);
+  player = arm(new Player(field, {before: n.before, arena_before: n.arena_before, steps: n.steps}, [from, nameOf(n.turn)], autoplay, chain || done, logRows(i, 'main')), !!chain);
   boxOf = i;
 }
 function replayMark(i) {                        // a click on the arc also puts the field back at that turn and replays it
@@ -386,13 +388,7 @@ function replayMark(i) {                        // a click on the arc also puts 
   if (at < 0 || !$('#field')) return;
   playNode(at, n.turn > 1 ? nameOf(n.turn - 1) : 'Leads', true);
 }
-function resetTurn() { Object.assign(G, {picks: [], mega: [], tab: [], step: null, hint: null, error: '', cur: null}); }
-function otherSlot() {                          // Tab: the other Pokémon, if it has not chosen yet
-  const s = current();
-  if (s == null || slots() < 2) return;
-  const o = [...Array(slots()).keys()].find(i => i !== s && G.picks[i] == null);
-  if (o != null) { G.cur = o; G.step = null; render(); }
-}
+function resetTurn() { Object.assign(G, {picks: [], said: [], chosen: null, box: null, error: ''}); }
 
 // ---- the bar, the arc and the thinking line ----
 let poll = null;
@@ -450,148 +446,82 @@ function paintLive() {
 }
 
 // ---- choosing ----
-const menu = s => now().menu[s];
-const slots = () => now().menu.length;
-const current = () => {
-  if (G.cur != null && G.picks[G.cur] == null && G.cur < slots()) return G.cur;
-  for (let s = 0; s < slots(); s++) if (G.picks[s] == null) return s;
-  return null;
-};
-const canMega = s => menu(s).some(o => o.view.mega);
-const ppOf = (user, id) => { const m = last().board[0][user].moves.find(x => x.id === id); return m ? `${m.pp}/${m.max}` : ''; };
-function groups(s) {
-  const out = [];
-  menu(s).forEach((o, k) => {
-    if (o.choice.switch != null) return;
-    let g = out.find(x => x.id === o.choice.move);
-    if (!g) out.push(g = {id: o.choice.move, view: o.view, opts: []});
-    g.opts.push(k);
-  });
-  // a move the engine won't let me choose still shows, greyed, with its reason
-  const user = menu(s)[0].view.user, card = last().board[0][user];
-  for (const m of card.moves) if (!out.some(g => g.id === m.id) && now().unusable[s][m.id]) out.push({id: m.id, view: {move: m.move, type: m.type, cat: m.cat, bp: m.bp}, opts: [], why: now().unusable[s][m.id]});
-  return out;
-}
-const liveOpts = (s, g) => {
-  const want = !!G.mega[s] && canMega(s), live = g.opts.filter(k => !!menu(s)[k].view.mega === want);
-  return live.length ? live : g.opts;
-};
-const distinct = (s, ks, key) => [...new Map(ks.map(k => [key(menu(s)[k]), k])).values()];
-const targetKey = o => JSON.stringify(o.choice.target);
-const pivotKey = o => String(o.choice.pivot_to);
+const menu = s => (s == null ? now().menu : now().menu[s]);
 const X = {0: '×0', .25: '×¼', .5: '×½', 1: '×1', 2: '×2', 4: '×4'};
 const xText = x => X[x] ?? `×${x}`;
+const ppOf = (user, id) => { const m = last().board[0][user].moves.find(x => x.id === id); return m ? `${m.pp}/${m.max}` : ''; };
 function effChip(s, id) {
   const eff = now().eff[s][id];
   if (!eff) return '';
   const cls = x => (x === 0 ? 'zero' : x > 1 ? 'up' : x < 1 ? 'down' : '');
   return eff.map(e => {
     const f = last().board[1][e.i] || {};
-    return `<span class="eff ${cls(e.x)}" title="${esc(f.name || '')}: ${xText(e.x)} damage">${f.species ? sprite(f.species) : ''}${esc(f.name || '')} ${xText(e.x)}</span>`;
+    return `<span class="eff ${cls(e.x)}" title="${esc(f.name || '')}: ${xText(e.x)} damage">${f.species ? sprite(f.species) : esc(f.name || '')}${xText(e.x)}</span>`;
   }).join(' ');
 }
-const foeName = i => (last().board[1][i] || {}).name || '';
-function pickMove(s, gi) {
-  const grp = groups(s)[gi];
-  if (!grp.opts.length) return;
-  G.step = {s, live: liveOpts(s, grp), stage: null};
-  advance();
-}
-function advance() {
-  const {s, live} = G.step, first = menu(s)[live[0]];
-  const targets = distinct(s, live, targetKey);
-  if (targets.length > 1 && first.view.target) G.step.stage = 'target';
-  else if (distinct(s, live, pivotKey).length > 1 || (first.view.pivot_default && first.choice.pivot_to == null)) G.step.stage = 'pivot';
-  else return pick(s, live[0]);
-  render();
-}
-function aimAt(key) { const {s, live} = G.step; G.step.live = live.filter(k => targetKey(menu(s)[k]) === key); G.step.stage = null; advance(); }
-function aim(n) {
-  if (!G.step || G.step.stage !== 'target') return;
-  const {s, live} = G.step, hit = live.find(k => menu(s)[k].choice.target && menu(s)[k].choice.target[1] === n);
-  if (hit != null) aimAt(targetKey(menu(s)[hit]));
-}
-function pick(s, k) { G.picks[s] = k; G.step = null; G.cur = null; render(); }
-function change(s) { G.mega[s] = !!menu(s)[G.picks[s]].view.mega; G.picks[s] = null; G.cur = s; G.step = null; render(); }
-function back() {
-  if (G.step) { G.step = null; render(); return; }
-  const filled = G.picks.map((k, i) => (k == null ? -1 : i)).filter(i => i >= 0).pop();
-  if (filled != null) change(filled);
-}
-function showAim() {
-  const box = $('#field'); if (!box) return;
-  box.querySelectorAll('.fslot.aim').forEach(e => e.classList.remove('aim'));
-  if (!G.step || G.step.stage !== 'target') return;
-  const {s, live} = G.step;
-  for (const k of distinct(s, live, targetKey)) {
-    const t = menu(s)[k].choice.target, el = t && box.querySelector(`.fslot[data-s="${t[0]}"][data-n="${t[1]}"]`);
-    if (el) el.classList.add('aim');
-  }
-}
-
 let keyN = 0;
 const keyed = html => { keyN++; return html.replace('<!--k-->', watching() ? '' : `<kbd class="key">${keyN}</kbd>`); };     // a watched game picks by name
-function slotPanel(s) {
-  keyN = 0;
-  const who = menu(s)[0].view.mon, user = menu(s)[0].view.user, tab = G.tab[s] || 'fight';
-  const mega = canMega(s) ? `<label class="megat ${G.mega[s] ? 'on' : ''}" data-act="mega" data-s="${s}" title="Mega Evolve this Pokémon as it moves (M)">${G.mega[s] ? '✔' : '○'} Mega Evolve</label>` : '';
-  let body;
-  if (G.step && G.step.stage === 'target') {
-    body = `<p class="tag">Click a foe on the field, or pick here</p><div class="cmd">${distinct(s, G.step.live, targetKey).map(k => {
-      const o = menu(s)[k];
-      return keyed(`<button class="opt" data-act="aimat" data-key='${esc(targetKey(o))}'><!--k-->${sprite(o.view.target_species)}<b>${esc(o.view.target)}</b></button>`);
-    }).join('')}</div>`;
-  } else if (G.step && G.step.stage === 'pivot') {
-    body = `<p class="tag">Then send in:</p><div class="cmd">${distinct(s, G.step.live, pivotKey).map(k => {
-      const o = menu(s)[k];
-      const card = o.choice.pivot_to != null ? last().board[0][o.choice.pivot_to] : last().board[0].find(c => c.name === o.view.pivot_default);
-      return keyed(`<button class="opt" data-act="pivotto" data-k="${k}"><!--k-->${sprite(card.species)}<b>${esc(card.name)}</b><span class="sub2">${card.hp}/${card.max} HP</span></button>`);
-    }).join('')}</div>`;
-  } else if (tab === 'switch') {
-    const sw = menu(s).map((o, k) => [o, k]).filter(([o]) => o.choice.switch != null);
-    body = `<div class="cmd">${sw.map(([o, k]) => {
-      const card = last().board[0][o.choice.switch];
-      return keyed(`<button class="opt" data-act="pick" data-k="${k}"><!--k-->${sprite(card.species)}<b>${esc(card.name)}</b><span class="sub2">${card.hp}/${card.max} HP</span></button>`);
-    }).join('') || '<span class="tag">Nobody to switch to.</span>'}</div>`;
-  } else {
-    body = `<div class="cmd">${groups(s).map((gr, gi) => {
-      const v = gr.view;
-      if (gr.why) return `<button class="opt no" disabled title="${esc(gr.why)}">${moveChip({move: v.move, type: v.type, cat: v.cat, bp: v.bp})}<span class="why">${esc(gr.why)}</span></button>`;
-      return keyed(`<button class="opt" data-act="move" data-gi="${gi}"><!--k-->${moveChip({move: v.move, type: v.type, cat: v.cat, bp: v.bp})}
-        <span class="sub2">PP ${esc(ppOf(user, gr.id))} ${effChip(s, gr.id)}</span></button>`);
-    }).join('')}</div>`;
-  }
-  const tabs = G.step ? `<button class="btn ghost sm" data-act="cancel">&larr; back</button>`
-    : `<span class="tabs"><button class="${tab === 'fight' ? 'on' : ''}" data-act="tab" data-s="${s}" data-v="fight">Fight</button><button class="${tab === 'switch' ? 'on' : ''}" data-act="tab" data-s="${s}" data-v="switch">Switch</button></span>`;
-  const other = slots() > 1 ? `<button class="btn ghost sm" data-act="other" title="the other Pokémon (Tab)">Tab: other</button>` : '';
-  return `<h3>What will ${esc(who)} do?</h3><div class="cmdbar">${tabs}${G.step ? '' : mega}${other}</div>${body}`;
+// ---- choosing against the engine: the same typed line as a watched game's (041, choosing.js) ----
+// I type a line for each of mine, "garg eq" or "zard mega overheat chomp"; Enter keeps it, and once both are in, Enter
+// locks them in. After a faint the box asks who comes in. Esc on an empty box opens the last line again, as it was typed.
+const choosing = () => !!G.game && !watching() && ['choose', 'replace'].includes(now().kind);
+function chooseStep() {
+  if (now().kind === 'replace') return {ask: 'send', line: `in|${last().turn}|${(G.chosen || []).length}`};
+  const left = menu().filter((_, s) => G.picks[s] == null).length;
+  return {ask: left ? 'choose' : 'lock', line: `my|${last().turn}|${(G.said || []).length}`};
 }
-function picksLine() {
-  return G.picks.map((k, s) => (k == null ? '' : `<div class="pk"><span>${esc(slotText(menu(s)[k].view))}</span><button data-act="change" data-s="${s}">change</button></div>`)).join('') + summaryLine();
+const chooseData = () => (now().kind === 'replace' ? replaceTurn(now(), last().board, G.chosen || [], habits())
+  : chooseTurn(now(), last().board, menu().map((_, s) => s).filter(s => G.picks[s] != null), habits()));
+function choicePanel() {
+  const step = chooseStep(), data = chooseData();
+  if (!data || G.busy) return `<p class="tag">${esc(G.busy === 'Locking in' ? 'Locked in. MCTS is choosing…' : 'Sending in…')}</p>`;
+  G.entryOn = true;
+  const only = data.sending ? (data.sending.comers.length === 1 ? data.sending.comers[0] : null) : data.left.length === 1 ? data.mons.find(m => m.slot === data.left[0][1]) : null;
+  step.start = only ? `${only.name.toLowerCase()} ` : '';                    // the last one left: put in the box, logged on Enter
+  return entryPanel(step) + (G.error ? `<p class="err">${esc(G.error)}</p>` : '');
 }
-function summaryLine() {
-  if (!G.hint || G.picks.length < slots() || G.picks.some(k => k == null)) return '';
-  const row = G.hint.options.find(r => r.picks.join(',') === G.picks.join(','));
-  return `<div class="pk sum"><b>${esc(comboText(G.picks.map((k, s) => menu(s)[k].view)))}</b>${row ? ` &middot; ${share(row.p)} &middot; ${num(row.score)}` : ' &middot; not among its top six'}</div>`;
+// my choices so far, as lines of the log
+const choiceLine = (s, k) => { const v = menu(s)[k].view, ally = v.target_side === 0;
+  const pill = (side, name, species) => `<span class="ent side${side}">${species ? sprite(species) : ''}${esc(name)}</span>`;
+  return `<div class="step mychoice" data-act="unsay" data-s="${s}" title="Click to change it">${pill(0, v.mon, last().board[0][v.user].species)}${v.mega ? `<span class="act mega">${ICON.mega} Mega</span>` : ''}${
+    v.switch ? `<span class="act">${ICON.switch} switch</span>${pill(0, v.switch, v.to)}` : `<span class="act cmv" style="--ty:${typeColor(v.type)}">${esc(v.move)}</span>`}${
+    v.target ? `<span class="arr">→</span>${v.target_species ? pill(ally ? 0 : 1, v.target, v.target_species) : `<span>${esc(v.target)}</span>`}` : ''}${v.pivot ? `<span class="arr">then</span>${pill(0, v.pivot, last().board[0][v.pivot_to].species)}` : ''}</div>`; };
+function chooseEnter() {
+  const b = G.box, step = chooseStep(), all = fullText().trim();
+  if (step.ask === 'lock') return lock();
+  const ev = readLine(all + ' ', chooseData()), why = lineReady(ev);
+  if (why) { b.msg = `✕ ${why}`; render(); return; }
+  if (step.ask === 'send') { const line = keptLine(ev, all); (G.said ||= []).push(line); return comesIn(ev.comer.i); }
+  const s = ev.who.pick, k = optionOf(ev, menu());
+  if (k == null) { b.msg = `✕ ${ev.who.name} can’t do that now`; render(); return; }
+  const picks = G.picks.slice(); picks[s] = k;
+  const all_in = menu().every((_, i) => picks[i] != null), key = picks.join(',');
+  if (all_in && !now().pairs.some(p => p.join(',') === key)) { b.msg = `✕ ${now().refused[key] || 'those two can’t be played together'}`; render(); return; }
+  G.picks = picks;
+  (G.said ||= []).push({s, ...keptLine(ev, all)});
+  G.box = {next: ''};
+  render();
 }
-function replacePanel() {
-  const n = now(), chosen = G.chosen || (G.chosen = []), k = chosen.length;
-  if (k >= n.options[0].pick.length) return '<p class="tag">Sending in…</p>';
-  const left = n.options.map((o, i) => [o, i]).filter(([o]) => chosen.every((c, i) => o.pick[i].switch === c));
-  const seen = new Map(left.map(([o, i]) => [o.pick[k].switch, [o, i]]));
-  const who = left[0][0].view[k].mon;
-  const done = chosen.map((c, i) => `<div class="pk"><span>${esc(left[0][0].view[i].switch)} comes in for ${esc(left[0][0].view[i].mon)}</span></div>`).join('');
-  keyN = 0;
-  return `<h3>Who comes in for ${esc(who)}?</h3><div class="cmd">${[...seen.values()].map(([o]) => {
-    const card = last().board[0][o.pick[k].switch];
-    return keyed(`<button class="opt" data-act="comesin" data-to="${o.pick[k].switch}"><!--k-->${sprite(card.species)}<b>${esc(card.name)}</b><span class="sub2">${card.hp}/${card.max} HP</span><span class="sub2">comes in</span></button>`);
-  }).join('')}</div>${done ? `<div class="picks">${done}</div>` : ''}${G.error ? `<p class="err">${esc(G.error)}</p>` : ''}`;
+function chooseBack(s) {                          // the last line opens again as it was typed (or the one of Pokémon s)
+  const said = G.said || [], at = s == null ? said.length - 1 : said.findIndex(x => x.s === s);
+  if (at < 0) return;
+  const [line] = said.splice(at, 1);
+  if (now().kind === 'replace') (G.chosen || []).pop(); else G.picks[line.s] = null;
+  logLine('undone', line.text);
+  G.error = ''; G.box = {next: line.text};
+  render();
+}
+function showAim() {                             // at whom? The ones it can hit are outlined on the field: a click names one
+  const box = $('#field'), ev = G.entryOn && choosing() && G.box && G.box.ev;
+  if (!box) return;
+  const on = new Set(ev && ev.want === 'whom?' ? ev.offers.filter(o => o.what === 'target').map(o => `${o.m.side},${o.m.slot}`) : []);
+  box.querySelectorAll('.fslot').forEach(e => e.classList.toggle('aim', on.has(`${e.dataset.s},${e.dataset.n}`)));
 }
 async function comesIn(to) {
-  const chosen = G.chosen || (G.chosen = []);
-  chosen.push(+to);
-  const n = now(), left = n.options.map((o, i) => [o, i]).filter(([o]) => chosen.every((c, i) => o.pick[i].switch === c));
-  if (left.length === 1 && chosen.length === left[0][0].pick.length) return sendReplace(left[0][1]);
+  const chosen = G.chosen || (G.chosen = []), n = now();
+  chosen.push(+to); G.box = {next: ''};
+  const k = replaceIndex(n, chosen);
+  if (k >= 0) return sendReplace(k);
   render();
 }
 async function sendReplace(index) {
@@ -602,7 +532,7 @@ async function sendReplace(index) {
     G.chosen = null; G.busy = '';
     playNode(before, nameOf(last().turn), true, true);
     resetTurn(); G.view = null;
-  } catch (e) { G.busy = ''; G.error = e.message; G.chosen = null; }
+  } catch (e) { G.busy = ''; G.error = e.message; G.chosen = null; G.said = []; G.box = null; }
   render(); syncLive();
 }
 // ---- a real game: who each side led with, then each turn as it happened ----
@@ -735,39 +665,6 @@ function leading() {                             // the engine's steps before an
   const i = G.exp.steps.findIndex(st => !['switch', 'ability', 'note'].includes(st.k));
   return i < 0 ? G.exp.steps.length : i;
 }
-function showTurn() {
-  if (!G.game || now().kind !== 'record' || G.parked === false || !G.rec || !G.exp || G.expStale || !$('#field')) return;
-  if (G.holding && G.holding === player && player.playing) return;       // let those coming in finish arriving
-  const turn = now().turn, count = confirmed();
-  const start = {k: 'note', text: `Turn ${turn}`, board: G.exp.before, arena: G.exp.arena_before};
-  const steps = [start, ...G.exp.steps.slice(0, count)], sig = JSON.stringify([turn, steps]);
-  const was = G.onField;
-  if (was && was.sig === sig && player && player.box === $('#field') && was.player === player) return;
-  if (player) player.stop();
-  Closed.setTurn(turn);
-  player = new Player($('#field'), {before: G.exp.before, arena_before: G.exp.arena_before, steps}, [turn > 1 ? nameOf(turn - 1) : 'Leads', nameOf(turn)], false);
-  G.onField = {sig, turn, count, player};
-  pastLog(turn);
-  player.box.querySelectorAll('.steplist > .step').forEach((e, i) => {        // the first step only holds the turn's start
-    if (!i) e.hidden = true;
-    else { e.querySelector('.num').textContent = i; e.addEventListener('click', () => openAction(i - 1)); }
-  });
-  player.box.querySelectorAll('.scrub .sg').forEach((e, i) => { if (!i) e.hidden = true; else e.querySelector('span').textContent = i; });
-  if (was && was.turn === turn && count > was.count) { player.t = player.T.start[was.count + 1]; player.play(); }       // only what's new
-  paintChoose();
-}
-function pastLog(turn) {                          // the turns already played stay above the one being entered, notes and all
-  const list = player.box.querySelector('.steplist'), done = nodes().filter(n => n.turn >= 1 && n.turn < turn && n.steps && n.steps.length);
-  if (!list || !done.length) return;
-  const html = done.map(n => {
-    const T = prepTurn({before: n.before, arena_before: n.arena_before, steps: n.steps});
-    Closed.setTurn(n.turn);
-    return `<div class="pastturn"><div class="turnhead">Turn ${n.turn}</div>${T.steps.map((st, i) => stepRow(T, st, i)).join('')}</div>`;
-  }).join('');
-  Closed.setTurn(turn);
-  list.insertAdjacentHTML('afterbegin', `<div class="pastlog">${html}<div class="turnhead now">Turn ${turn}</div></div>`);
-  list.scrollTop = list.scrollHeight;
-}
 function openAction(i) {                          // a click on a move in the list: go back to its card
   const r = G.rec;
   if (!r) return;
@@ -788,7 +685,7 @@ function redoAsk() {
 async function reopen() {
   try {
     const out = await api('/api/play/reopen', {turn: G.redo});
-    G.redo = null; G.error = ''; apply(out); G.sends = {}; G.holding = null;
+    G.redo = null; G.error = ''; apply(out); G.sends = {};
     recStart();
     const r = G.rec, e = out.record;
     Object.assign(r, {said: e.said, mega: e.mega, order: e.order, told: e.told, fixes: e.fixes, sends: e.sends, stage: 'moves', ended: true});
@@ -796,7 +693,7 @@ async function reopen() {
     r.hand = e.order.map(keyOf).filter(k => !r.switched.includes(k));
     r.done = r.order.length;
     for (const o of r.order) r.asked[keyOf(o)] = true;
-    G.parked = true; G.view = null; G.onField = null;
+    G.parked = true; G.view = null;
   } catch (e) { G.error = e.message; }
   render(); syncLive();
 }
@@ -830,22 +727,10 @@ async function sendIn(at, i) {
     G.busy = '';
     if (now().sends.every(s => G.sends[sendKey(s)] != null)) {
       apply(await api('/api/play/send', {sends: G.sends}));
-      G.sends = {}; G.onField = null;
-      arrive();
+      G.sends = {};
     }
   } catch (e) { G.busy = ''; G.sends = {}; G.error = e.message; }
   render(); syncLive();
-}
-function arrive() {                              // play just those coming in, at the end of the turn they replaced in
-  const n = last(), from = n.steps.findIndex(st => st.k === 'switch' && st.replace);
-  if (from < 0 || !$('#field')) return;
-  if (player) player.stop();
-  Closed.setTurn(n.turn);
-  player = new Player($('#field'), {before: n.before, arena_before: n.arena_before, steps: n.steps}, [nameOf(n.turn - 1), nameOf(n.turn)], false);
-  player.t = player.T.start[from];
-  player.play();
-  G.holding = player;
-  setTimeout(() => { G.holding = null; render(); }, (player.T.total - player.t) * 2 + 100);
 }
 // ---- ending a game that stopped before the last faint ----
 function endAsk() {
@@ -858,7 +743,7 @@ function endAsk() {
 async function finish(body) {
   try {
     apply(await api('/api/play/finish', body));
-    G.ending = false; G.rec = null; G.exp = null; G.error = ''; G.onField = null; G.parked = true;
+    G.ending = false; G.rec = null; G.exp = null; G.error = ''; G.parked = true;
   } catch (e) { G.error = e.message; }
   render(); syncLive();
 }
@@ -932,30 +817,6 @@ function entered(stage) {
 }
 function toTab(stage) { G.rec.stage = stage; G.rec.draft = entered(stage); }
 // The entry being written, at the foot of the game log.
-function draftEntry() {
-  const r = G.rec, step = recStep(), name = o => sideSpan(o[0], actorOf(o).name);
-  if (r.draft) {
-    const {kind, o, option} = r.draft;
-    return kind === 'switch' ? `<div>${ICON.switch} ${name(o)} switched out, ${option ? sideSpan(o[0], option.view.switch) : 'another'} came in</div>`
-      : `<div>${ICON.mega} ${name(o)} Mega Evolved</div>`;
-  }
-  if (step.ask === 'comesin') return `<div>${ICON.switch} ${name(step.o)} switched out, …</div>`;
-  if (r.stage !== 'moves' || !['able', 'move', 'card', 'comer'].includes(step.ask) || !step.o || r.switched.includes(keyOf(step.o))) return '';
-  const said = r.said[keyOf(step.o)];
-  const used = said && (usable(step.o).find(([x]) => x.choice.move === said.move && String(x.choice.target) === String(said.target)) || [])[0];
-  const lines = ['card', 'comer'].includes(step.ask) && step.card ? results(r, step.card) : [];
-  const came = step.ask === 'comer' ? `<div class="tag">${switchLine(step.draw)}</div>` : '';
-  return `<div>${name(step.o)} ${used ? `used <b>${esc(used.view.move)}</b>${used.view.target ? ` → ${esc(used.view.target)}` : ''}` : '…'}</div>${lines.map(t => `<div class="tag">${esc(t)}</div>`).join('')}${came}`;
-}
-function paintDraft() {
-  document.querySelectorAll('.draftstep').forEach(e => e.remove());
-  const list = $('#field .steplist');
-  if (!list || !G.game || now().kind !== 'record' || !G.rec || G.redo || G.ending || (G.rec.stage === 'moves' && !G.exp)) return;
-  const html = draftEntry();
-  if (!html) return;
-  list.insertAdjacentHTML('beforeend', `<div class="draftstep">${html}</div>`);
-  if (G.rec.draft) list.lastElementChild.scrollIntoView({block: 'nearest'});
-}
 async function confirmDraft() {
   const r = G.rec, {kind, o, option, old} = r.draft, stage = r.stage;
   r.draft = null;
@@ -1546,7 +1407,7 @@ function turnData(step) {
 function lineHtml(ev, step) {                     // the line above the box: what it reads as so far, then a gold blank
   const arrow = '<span class="arr">→</span>', res = t => `<span class="res">${esc(t)}</span>`;
   let out = '';                                   // the end of the turn has its band above
-  if (ev.who) out += monChip([ev.who.side, ev.who.slot]) + (ev.guess ? '<span class="res dim">guess · ⌥⏎ the other</span>' : '');
+  if (ev.who) out += (ev.choose ? `<span class="mchip ent side0">${sprite(ev.who.species)}${sideSpan(0, ev.who.name)}</span>` : monChip([ev.who.side, ev.who.slot])) + (ev.guess ? '<span class="res dim">guess · ⌥⏎ the other</span>' : '');
   if (ev.mega) out += `<span class="act mega">${ICON.mega} Mega</span>`;
   if (ev.kind === 'switch') out += `<span class="act">${ICON.switch} switch</span>` + (ev.comer ? `<span class="ent side${ev.who.side}">${sprite(((last().board[ev.who.side] || []).find(m => m.name === ev.comer.name) || {}).species || '')}${esc(ev.comer.name)}</span>` : '');
   if (ev.kind === 'mega') out += '<span class="act mega">Mega Evolves</span>';
@@ -1562,28 +1423,40 @@ function lineHtml(ev, step) {                     // the line above the box: wha
     const loose = ev.loose.map(l => res(l.tok || (l.x && l.x.what)));
     if (each.length || loose.length) out += arrow + each.join('') + loose.join('');
   }
+  if (ev.choose && ev.kind !== 'switch' && ev.comer) out += `${arrow}<span class="ent side0">${sprite(ev.comer.species)}${esc(ev.comer.name)}</span>`;
   out += ev.reveals.map(x => `<span class="fxt st-item">${esc(x.name)}</span>`).join('');
   const pick = ev.word && ev.offers[0];
   if (pick) out += `<span class="blank ghost">${pick.mv && pick.mv.type ? `<span class="tico" style="--ty:${typeColor(pick.mv.type)}">${tyIcon(pick.mv.type)}</span>` : pick.m ? sprite(pick.m.species) : ''}${esc(pick.name)}${pick.sub ? ` · ${esc(pick.sub)}` : ''} · Tab</span>`;
   else if (ev.want && (!(ev.stubs && ev.stubs.length) || ev.want === 'whom?')) out += blank(ev.want);
   return out;
 }
+// the open question, what can be said to it and the lines logged so far: a watched game's record, or my choices (041)
+const entryStep = () => (choosing() ? chooseStep() : recStep());
+const entryData = step => (choosing() ? chooseData() : turnData(step));
+const entryLines = () => (choosing() ? G.said : G.rec.lines) || [];
+function offerSub(o, ev) {                        // a move I can choose: how hard it hits each of theirs, and its PP
+  if (!ev.choose || o.what !== 'move') return o.sub ? `<span class="sub2">${esc(o.sub)}</span>` : '';
+  const m = o.m || ev.who;
+  return `<span class="sub2 ${o.m ? '' : 'mvinfo'}">${o.m ? esc(m.name) : `<span class="effs">${effChip(m.pick, o.mv.id)}</span><span>PP ${esc(ppOf(menu(m.pick)[0].view.user, o.mv.id))}</span>`}</span>`;
+}
 function entryPanel(step) {
-  const r = G.rec, n = now(), line = `${n.turn}|${r.done}|${r.ended}|${r.coming}`;
-  if (!G.box || G.box.line !== line) G.box = {text: G.box && G.box.next ? G.box.next : step.only ? `${step.left[0].name.toLowerCase()} ` : '', line, msg: G.box && G.box.keep || ''};
-  const ev = G.box.ev = readLine(fullText(), turnData(step));
+  const mine = choosing(), r = mine ? {} : G.rec, n = now(), line = step.line || `${n.turn}|${r.done}|${r.ended}|${r.coming}`, turnNo = n.turn ?? last().turn + (n.kind === 'choose' ? 1 : 0);
+  if (!G.box || G.box.line !== line) G.box = {text: G.box && G.box.next ? G.box.next : step.start ?? (step.only ? `${step.left[0].name.toLowerCase()} ` : ''), line, msg: G.box && G.box.keep || ''};
+  const ev = G.box.ev = readLine(fullText(), entryData(step));
   const tiles = ev.offers.slice(0, 8).map((o, i) => `<button class="opt ${o.m ? `side${o.m.side}` : ''} ${i === 0 && ev.word ? 'cursor' : ''}" data-act="entrypick" data-i="${i}">${
     o.what === 'move' ? `${o.mv && o.mv.type ? `<span class="tico" style="--ty:${typeColor(o.mv.type)}">${tyIcon(o.mv.type)}</span>` : ''}<span class="mvn">${esc(o.name)}</span>`
-      : `${o.m ? sprite(o.m.species) : o.c && o.c.species ? sprite(o.c.species) : ''}<b>${esc(o.name)}</b>`}${o.sub ? `<span class="sub2">${esc(o.sub)}</span>` : ''}</button>`).join('');
+      : `${o.m ? sprite(o.m.species) : o.c && o.c.species ? sprite(o.c.species) : ''}<b>${esc(o.name)}</b>`}${offerSub(o, ev)}</button>`).join('')
+    + (mine && ev.who && ev.want === 'does what?' ? (ev.who.cant || []).map(c => `<button class="opt no" disabled title="${esc(c.why)}"><span class="mvn">${esc(c.name)}</span><span class="sub2">${esc(c.why)}</span></button>`).join('') : '')
+    + (mine && (step.ask === 'lock' || !lineReady(ev)) ? `<button class="opt logit" data-act="entryenter"><span class="lb">${step.ask === 'lock' ? 'Lock in' : step.ask === 'send' ? 'send in' : 'keep it'}</span><span class="sub2">↵</span></button>` : '');
   const more = ev.offers.length > 8 ? `<p class="moretiles">+${ev.offers.length - 8} more · type on to narrow</p>` : '';
   const skipped = ev.skipped.map(x => `<span class="nomatchmsg">skipped “${esc(x.word)}” · ${esc(x.why)}</span>`).join('');
   const msg = G.box.msg ? `<span class="nomatchmsg">${esc(G.box.msg)}</span>` : '';
   // the end of the turn: nothing is left to enter. Enter logs it as shown; an HP is typed only if one was different
   const quiet = step.ask === 'card' && !((step.card || {}).lines || []).length;
-  const ph = step.ask === 'card' ? (quiet ? 'nothing happened at the end of the turn · Enter logs it' : 'Enter logs it as shown · a name and its HP only if one was different') : 'the whole line: who, the move, then each target and what it took · Enter logs it';
+  const ph = step.ask === 'lock' ? 'Enter locks both in · Esc opens the last line again' : step.ask === 'send' ? 'who comes in: a name, or part of' : mine ? 'who, its move, and at whom · or “switch” and who comes in · Enter keeps it' : step.ask === 'card' ? (quiet ? 'nothing happened at the end of the turn · Enter logs it' : 'Enter logs it as shown · a name and its HP only if one was different') : 'the whole line: who, the move, then each target and what it took · Enter logs it';
   const logged = r.logged ? `<p class="tag logged">Logged ${esc(r.logged)}</p>` : '';
   // the keystroke tracker: this line so far, and the turn's logged lines
-  const b = G.box, lines = r.lines || [], sum = k => lines.reduce((n, l) => n + (l[k] || 0), 0);
+  const b = G.box, lines = entryLines(), sum = k => lines.reduce((n, l) => n + (l[k] || 0), 0);
   const per = lines.length ? Math.round(sum('keys') / lines.length) : 0;
   // the counts are kept in the key log and each entry note; on screen only while entry notes are on
   const tracker = !G.notesOn ? '' : `<p class="keytrack" data-rate="keystroke tracker">⌨ this line <b>${b.keys || 0}</b> keys${b.tabs ? ` · ${b.tabs} Tab` : ''}${b.dels ? ` · ${b.dels} ⌫` : ''}${b.clicks ? ` · ${b.clicks} click${b.clicks > 1 ? 's' : ''}` : ''}${
@@ -1593,11 +1466,11 @@ function entryPanel(step) {
   const fb = `<div class="entrynotes"><button class="btn ghost sm ${G.notesOn ? 'on' : ''}" data-act="notestoggle">✎ Entry notes${G.notesOn ? ': on' : ''}</button>${
     G.notesOn ? `<div class="notebox"><input id="entrynote" placeholder="What should ${fullText().trim() ? 'this line' : 'the last line'} do? e.g. “ki should read as Kingambit”" value="${esc(G.noteDraft || '')}"><button class="btn sm" data-act="entrynote">Save · ⌘↵</button></div>${
       G.noteMsg ? `<p class="tag">${esc(G.noteMsg)}</p>` : ''}` : ''}</div>`;
-  const head = step.ask === 'card' ? (quiet ? 'Nothing left to enter' : 'Nothing left to enter · if an HP was different:') : ev.want === 'who moved?' ? 'Who moved? Yet to act, fastest first:' : `Next: ${esc(ev.want || 'Enter logs it')}`;
+  const head = step.ask === 'lock' ? 'Both are in:' : step.ask === 'send' ? `Who comes in for ${esc(ev.who.name)}?` : mine ? { 'who?': 'Who, or a move:', 'does what?': `${esc((ev.who || {}).name)} can:`, 'whom?': 'At whom? Or click one on the field:' }[ev.want] || esc(ev.want || 'Enter keeps it') : step.ask === 'card' ? (quiet ? 'Nothing left to enter' : 'Nothing left to enter · if an HP was different:') : ev.want === 'who moved?' ? 'Who moved? Yet to act, fastest first:' : `Next: ${esc(ev.want || 'Enter logs it')}`;
   const endLines = step.ask === 'card' ? ((step.card || {}).lines || []) : [];
   const band = step.ask !== 'card' ? '' : `<div class="endband" data-rate="end of turn band"><b>End of turn ${n.turn}</b><span class="endwhat">${
     endLines.length ? endLines.map(t => `<span>${esc(endText(t))}</span>`).join('') : '<span class="dim">nothing happens</span>'}</span><span class="endkey">Enter logs it</span></div>`;
-  return `${band}<div class="sentence" data-rate="logger line"><span class="tn">Turn ${n.turn}</span>${lineHtml(ev, step)}</div>
+  return `${band}<div class="sentence" data-rate="logger line"><span class="tn">Turn ${turnNo}</span>${step.ask === 'lock' ? menu().map((_, s) => choiceLine(s, G.picks[s]).replace('class="step mychoice"', 'class="mychoice"')).join('') : lineHtml(ev, step)}</div>
     <div class="rbody"><div class="promptcol entry" data-rate="prompt"><div class="typebar"><div class="prompt"><span class="gt">&gt;</span><span class="typed">${(G.box.locked || []).map(l => l.how === 'space' ? `<span class="lk sp">${esc(l.typed)}</span>` : `<span class="lk" title="typed “${esc(l.typed)}”">${esc(l.meant)}</span>`).join('')}${esc(G.box.text)}<i></i></span>${
       fullText() ? '' : `<span class="ph">${esc(ph)}</span>`}</div><div class="reads">${skipped}${msg}</div></div>${tracker}${G.applying ? '<p class="tag">Logging…</p>' : logged}${fb}</div>
     <div class="optcol" data-what="entry" data-rate="logger tiles"><p class="opthead">${head}</p><div class="cmd">${tiles}</div>${more}</div></div>`;
@@ -1606,9 +1479,9 @@ function entryPanel(step) {
 async function saveEntryNote() {
   const el = $('#entrynote'), want = el && el.value.trim();
   if (!want) { G.noteMsg = 'Say what it should do first'; render(); return; }
-  const b = G.box, last = (G.rec.lines || []).slice(-1)[0], typed = fullText().trim() || (last ? last.text : '');
+  const b = G.box, last = entryLines().slice(-1)[0], typed = fullText().trim() || (last ? last.text : '');
   const typing = !!fullText().trim(), from = typing ? b : last || {};
-  const ev = typing ? readLine(typed + ' ', turnData(recStep())) : null;      // the last line: as it was read when logged
+  const ev = typing ? readLine(typed + ' ', entryData(entryStep())) : null;      // the last line: as it was read when logged
   const note = {t: Date.now(), turn: now().turn, typed, last: !typing && !!last, want,
     read: ev ? ev.parts.filter(p => p.what !== 'skipped').map(p => `${p.word}→${p.as}`).join(', ') : from.read || '',
     skipped: ev ? ev.skipped.map(x => `${x.word} (${x.why})`).join(', ') : from.skipped || '', refused: (ev && (ev.refused || lineReady(ev))) || '',
@@ -1647,8 +1520,9 @@ function wordsOf(b, ev) {                         // each word of the line: type
   return out;
 }
 function entryKey(e) {
-  if (!G.entryOn || G.applying) return false;
+  if (!G.entryOn || G.applying || G.busy) return false;
   const b = G.box;
+  if (choosing() && e.key === ' ' && !fullText()) return false;               // nothing typed: Space plays and pauses the field
   if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key)) { b.keys = (b.keys || 0) + 1; if (e.key === 'Tab') b.tabs = (b.tabs || 0) + 1; if (e.key === 'Backspace') b.dels = (b.dels || 0) + 1; }
   if (e.ctrlKey && e.key.toLowerCase() === 'u') { b.text = ''; b.locked = []; b.redo = null; b.msg = ''; render(); return true; }     // ^U: the box
   if (e.metaKey || e.ctrlKey) return false;
@@ -1667,6 +1541,7 @@ function entryKey(e) {
   return false;
 }
 function entryBack() {                            // the last line opens again, as it was typed
+  if (choosing()) return chooseBack();
   const r = G.rec, last = (r.lines || []).pop();
   if (!last) { const back = $('#choose [data-back]'); if (back && !back.disabled) back.click(); return; }
   Object.assign(r, JSON.parse(last.snap));
@@ -1675,6 +1550,7 @@ function entryBack() {                            // the last line opens again, 
   recChanged();
 }
 function entryEnter(alt) {
+  if (choosing()) return chooseEnter();
   const b = G.box, step = recStep(), all = fullText().trim(), ev = readLine(all + ' ', turnData(step));      // the last word too
   if (!all && step.ask === 'who') { b.msg = '✕ type who moved, or a move'; render(); return; }
   if (alt && ev.alt) ev.who = ev.alt;
@@ -1813,19 +1689,19 @@ async function applyLine(ev, text, step) {
     lineDone(ev, text, snap);
   } catch (e) { console.error(e); await stop(e.message); }
 }
+function keptLine(ev, text) {                     // a line logged: into the key log and the words I use; as it was read then, for an entry note later
+  const b = G.box || {}, keys = {keys: b.keys || 0, tabs: b.tabs || 0, dels: b.dels || 0, clicks: b.clicks || 0}, words = wordsOf(b, ev);
+  logLine('logged', text, text, JSON.stringify(ev.parts.map(p => [p.word, p.as, p.what])), keys);
+  logLine('words', text, text, JSON.stringify(words));
+  fetch('/api/typed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({line: {t: Date.now(), turn: now().turn ?? last().turn + 1, text, words}})}).catch(() => {});
+  learn(ev);
+  return {text, ...keys, read: ev.parts.filter(p => p.what !== 'skipped').map(p => `${p.word}→${p.as}`).join(', '), skipped: ev.skipped.map(x => `${x.word} (${x.why})`).join(', ')};
+}
 function lineDone(ev, text, snap) {
   const r = G.rec;
-  const b = G.box || {}, keys = {keys: b.keys || 0, tabs: b.tabs || 0, dels: b.dels || 0, clicks: b.clicks || 0};
-  const readAs = {read: ev.parts.filter(p => p.what !== 'skipped').map(p => `${p.word}→${p.as}`).join(', '),
-    skipped: ev.skipped.map(x => `${x.word} (${x.why})`).join(', ')};
-  (r.lines ||= []).push({snap, text, ...keys, ...readAs});      // as it was read when logged, for an entry note later
+  (r.lines ||= []).push({snap, ...keptLine(ev, text)});
   r.logged = ev.kind === 'mega' ? `${ev.who.name}’s Mega Evolution` : ev.kind === 'end' ? 'the end of turn' : ev.kind === 'reveal' ? `${ev.who.name}: ${ev.reveals.map(x => x.name).join(', ')}` : `${ev.who.name}’s line`;
   if ((ev.autoFlinch || []).length) r.logged += ` · ${ev.autoFlinch.join(', ')} flinched`;
-  logLine('logged', text, text, JSON.stringify(ev.parts.map(p => [p.word, p.as, p.what])), keys);
-  const words = wordsOf(b, ev);
-  logLine('words', text, text, JSON.stringify(words));
-  fetch('/api/typed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({line: {t: Date.now(), turn: now().turn, text, words}})}).catch(() => {});
-  learn(ev);
   G.applying = false; G.box = {next: ''};
   recChanged();
 }
@@ -1892,8 +1768,9 @@ async function recDone() {
 }
 
 function choosePanel() {
+  G.entryOn = false;
   if (!G.game) return '';
-  if (G.parked === false) return '';           // the choices wait until the animation has ended
+  if (G.parked === false) return '<p class="tag">Playing the turn: Space pauses, ← and → go a step at a time.</p>';     // the choices wait until it has ended
   const n = now();
   if (n.kind === 'leads') return leadsPanel();
   if (n.kind === 'record') return recordPanel();
@@ -1907,43 +1784,20 @@ function choosePanel() {
       ${G.game.saved ? `<p class="tag" data-rate="saved line">${G.game.saved.at ? `Saved to ${esc(G.game.saved.at)}` : esc(G.game.saved.error)}</p>` : ''}
       <div class="explore-bar"><button data-act="again">Play again</button><span class="tag">the same teams, the next seed (${G.seed + SEED_NEXT})</span></div>`;
   }
-  if (n.kind === 'replace') return replacePanel();
-  const s = current();
-  let h = s == null ? '<h3>Ready?</h3>' : slotPanel(s);
-  if (G.picks.some(k => k != null)) h += `<div class="picks">${picksLine()}</div>`;
-  if (s == null) {
-    const key = G.picks.join(','), legal = n.pairs.some(p => p.join(',') === key);
-    h += `<div class="lockbar"><button class="btn" data-act="lock" ${legal && !G.busy ? '' : 'disabled'}>Lock in</button>
-      <span class="${legal ? 'tag' : 'err'}">${G.busy ? 'Locked in.' : legal ? 'Enter locks in' : esc(n.refused[key] || "Those picks can't be played together.")}</span></div>`;
-  }
-  return h + (G.error ? `<p class="err">${esc(G.error)}</p>` : '');
+  return choicePanel();
 }
 async function lock() {
   G.busy = 'Locking in'; G.error = ''; render();
   try {
     const from = last().turn;
     apply(await api('/api/play/lock', {picks: G.picks}));
-    G.busy = ''; G.chosen = null; G.view = null;
+    G.busy = ''; G.view = null;
     resetTurn();
+    render();                                    // the turn's lines are in the log before it plays
     playNode(nodes().length - 1, nameOf(from), true);
   } catch (e) { G.busy = ''; G.error = e.message; }
   render(); syncLive();
 }
-async function hint() {
-  G.error = ''; render();
-  try { G.hint = await api('/api/play/hint', {}); } catch (e) { G.error = e.message; }
-  render();
-}
-function usePair(key) {
-  const row = G.hint.options.find(r => r.picks.join(',') === key);
-  if (!row) return;
-  G.picks = row.picks.slice();
-  G.mega = row.picks.map((k, s) => !!menu(s)[k].view.mega);
-  G.step = null;
-  render();
-}
-
-// ---- the side column ----
 const rowText = r => comboText(r.view);
 const mini = sp => `<img class="mini" src="${spriteSrc(sp)}" alt="">`;
 function slotPic(v) {
@@ -1987,12 +1841,24 @@ function thoughtLine(t) {
 }
 
 // ---- drawing ----
-function battleScreen() {
-  const caseBox = '';
-  const keys = (watching() ? 'type a name, Enter picks it (arrows or Tab move between matches) · Shift Enter goes on · Shift ← goes back one step · Backspace and Esc edit what you typed' : 'a number presses what shows it · Esc or Backspace goes back · Tab, the other Pokémon · Enter locks in · F, S and M press Fight, Switch and Mega') + ' · ⌃M the Matrix, Esc back to the board';
-  return `${caseBox}<div class="stagewrap"><div class="stagegrid"><div><div class="stage" data-rate="field">${evalBar()}<div id="field"></div></div>
-    <p class="keys">Keys: ${keys}</p></div>
-    </div>${matrixCard()}</div>`;
+// Against the engine: the same screen (040), with the field that plays each turn as its board, and every turn's lines in the log (041).
+function engineData() {
+  const at = played().filter(n => n.steps && n.steps.length).map(n => nodes().indexOf(n));
+  const rows = (n, part) => { const T = prepTurn(part); return T.steps.map((st, i) => stepRow(T, st, i)); };
+  const past = at.map((i, j) => {
+    const n = nodes()[i], main = rows(n, n), then = n.replaced ? rows(n, n.replaced) : [];
+    Closed.setTurn(n.turn);
+    return {turn: n.turn, open: j === at.length - 1, count: main.length + then.length, sprites: [1, 0].flatMap(s => n.before[s].filter(m => m.slot != null).map(m => m.species)),
+      lines: [`<div data-at="${i}" data-part="main">${main.join('')}</div>`, then.length ? `<div data-at="${i}" data-part="in">${then.join('')}</div>` : '']};
+  });
+  const kind = now().kind, mine = kind === 'choose' ? menu().map((_, s) => (G.picks[s] == null ? '' : choiceLine(s, G.picks[s]))).filter(Boolean) : [];
+  return {field: `<div class="stage" data-rate="field">${evalBar()}<div id="field"></div></div>`, past, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : '',
+    cur: kind === 'choose' ? {turn: last().turn + 1, count: mine.length, parts: [['My choices', mine]]} : null};
+}
+const logRows = (i, part) => () => document.querySelectorAll(`.w-log [data-at="${i}"][data-part="${part}"] .step`);
+function replayStep(i, part, n) {                // a click on a line of the log plays it on the field
+  if (boxOf !== i || !player || player.part !== part) playNode(i, nodes()[i].turn > 1 ? nameOf(nodes()[i].turn - 1) : 'Leads', false, part === 'in');
+  if (player && player.field) player.only(n);
 }
 function setRoster() {                         // the six of each side, and who has shown up so far
   roster.sides = [D.team.sets.map(s => s.species), D.vs.sets.map(s => s.species)];
@@ -2001,13 +1867,9 @@ function setRoster() {                         // the six of each side, and who 
   roster.seen = [new Set(), new Set()];
   for (const n of nodes()) for (const b of [n.before, ...n.steps.map(st => st.board)]) [0, 1].forEach(s => b[s].forEach(m => { if (m.active) roster.seen[s].add(m.species); }));
 }
-function paintChoose() {                       // the choose window lives under the field, in the player's own box
-  let box = $('#choose');
-  if (!box) {
-    const host = $('.choosehost') || $('#field').insertAdjacentElement('beforeend', Object.assign(document.createElement('div'), {className: 'choosehost'}));
-    host.innerHTML = '<div class="choosebox" data-rate="choose window" id="choose"></div>';
-    box = $('#choose');
-  }
+function paintChoose() {                       // the logger, under the board
+  const box = $('#choose');
+  if (!box) return;
   const typing = document.activeElement && document.activeElement.id === 'entrynote';      // a redraw keeps my note
   box.innerHTML = G.game ? choosePanel() : '';
   if (typing && $('#entrynote')) { const el = $('#entrynote'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
@@ -2018,7 +1880,7 @@ let drawn = null;
 function render() {
   $('#top').innerHTML = topBar();
   if (G.game) setRoster();
-  document.body.classList.toggle('wv', !!G.game && watching());             // 040: a watched game: its own screen (watch.css), none of the old styles
+  document.body.classList.toggle('wv', !!G.game);             // 040: a game has its own screen (watch.css), none of the old styles
   $('#view').classList.toggle('mxon', !!G.game && !!G.mx);            // the Matrix behind ⌃M (040)
   if (!G.game) { drawn = null; player = null; $('#view').innerHTML = teamScreen(); paintRatings(); return; }
   if (watching()) {                              // 040: a watched game has its own screen, drawn fresh each time
@@ -2030,24 +1892,22 @@ function render() {
     return;
   }
   if (drawn !== 'battle') {
-    $('#view').innerHTML = battleScreen();
+    $('#view').innerHTML = turnScreen(engineData());
     drawn = 'battle';
-    if (nodes().length) playNode(nodes().length - 1, nodes().length > 1 ? nameOf(last().turn) : 'Leads', false);
+    if (nodes().length) playNode(nodes().length - 1, last().turn > 1 ? nameOf(last().turn - 1) : 'Leads', false);
     G.parked = true;
   } else {
-    $('#view').querySelector('.stagewrap').outerHTML = battleScreen();
-    if (player && nodes().length) { $('#field').replaceWith(player.box); player.box.id = 'field'; }
+    $('#view').innerHTML = turnScreen(engineData());
+    if (player && nodes().length) { $('#field').replaceWith(player.box); player.box.id = 'field'; player.draw(); }
   }
   paintChoose();
   showAim();
-  showTurn();
-  paintDraft();
 }
 function renderCase() {
   if (!D.case) return;
   $('#case').innerHTML = `<div class="card casebox"><details><summary>${esc(D.case.title)}</summary><ol>${D.case.look_for.map(l => `<li>${esc(l)}</li>`).join('')}</ol></details></div>`;
 }
-const forgetRecord = () => Object.assign(G, {mx: false, rec: null, exp: null, redo: null, ending: false, onField: null, leads: [[], []], sends: {}, holding: null});
+const forgetRecord = () => Object.assign(G, {mx: false, rec: null, exp: null, redo: null, ending: false, leads: [[], []], sends: {}});
 async function again() {
   G.seed += SEED_NEXT;
   newGameLog();
@@ -2138,7 +1998,7 @@ const act = {
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
   leadsearch: () => leadSearch(),
   leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; G.four = G.lead.use == null ? [] : G.lead.result.mine[G.lead.use].bring.slice(); render(); } },
-  start: begin, again, teams: toTeams, lock, hint, begin: begin2,
+  start: begin, again, teams: toTeams, lock, begin: begin2,
   closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value), closedpopclose() { pop = null; paintPop(); },
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i);
     if (G.leads[0].length === 2 && G.leads[1].length === 2 && !G.busy) return begin2();       // 040: the last lead named starts turn 1
@@ -2157,25 +2017,21 @@ const act = {
   recundo: d => recAct('recundo', d), recflip: d => recAct('recflip', d), recmglog: d => recAct('recmglog', d), recfollow: d => recAct('recfollow', d), entrypick: d => { G.box.clicks = (G.box.clicks || 0) + 1; entryComplete(G.box.ev.offers[+d.i], 'click'); }, entrynote: () => saveEntryNote(), notestoggle() { G.notesOn = !G.notesOn; try { localStorage.setItem('entryNotesOn', G.notesOn ? '1' : '0'); } catch (e) { /* no storage */ } render(); }, recwhomove: d => recAct('recwhomove', d), reclog: d => recAct('reclog', d), rechits: d => recAct('rechits', d), receffect: d => recAct('receffect', d), recmore: d => recAct('recmore', d), sendin: ({q, i}) => sendIn(+q, +i),
   recreveal: d => recAct('recreveal', d), recdone: recDone, recnext: d => recAct('recnext', d), recopen: d => recAct('recopen', d), recredo: d => recAct('recredo', d),
   recsel: d => recAct('recsel', d), recable: d => recAct('recable', d), recuse: d => recAct('recuse', d), recstatus: d => recAct('recstatus', d), recconfused: d => recAct('recconfused', d), recitem: d => recAct('recitem', d), recboost: d => recAct('recboost', d), mark: ({i}) => { G.view = +i === turns().length ? null : +i; render(); replayMark(+i); },
-  mega({s}) { G.mega[+s] = !G.mega[+s]; render(); },
-  tab({s, v}) { G.tab[+s] = v; render(); },
-  move({gi}) { pickMove(current(), +gi); },
-  aimat: ({key}) => aimAt(key),
-  pivotto({k}) { pick(G.step.s, +k); },
-  pick({k}) { pick(current(), +k); },
-  cancel() { G.step = null; render(); },
-  usepair: ({pair}) => usePair(pair),
-  comesin: ({to}) => comesIn(to),
-  change: ({s}) => change(+s),
-  other() { otherSlot(); },
+  entryenter: () => entryEnter(false), unsay: ({s}) => chooseBack(+s),
   async clearrate() { closeRate(); await saveRatings({clear: true}); note('✓ Cleared · 0 feedback points'); },
   copy: async () => { try { await navigator.clipboard.writeText(markdown()); } catch (e) { /* clipboard blocked */ } },
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (b) { if (!b.disabled && act[b.dataset.act]) act[b.dataset.act]({...b.dataset}); return; }
-  const slot = e.target.closest('.fslot.aim');
-  if (slot && G.step) return aim(+slot.dataset.n);
+  const slot = e.target.closest('.fslot.aim');       // at whom? a click on the field names it, as its tile does
+  if (slot && choosing()) {
+    const o = G.box.ev.offers.find(x => x.m && x.m.side === +slot.dataset.s && x.m.slot === +slot.dataset.n);
+    if (o) { G.box.clicks = (G.box.clicks || 0) + 1; entryComplete(o, 'click'); }
+    return;
+  }
+  const row = e.target.closest('.w-log .step[data-n]');
+  if (row && G.game && !watching()) return replayStep(+row.closest('[data-at]').dataset.at, row.closest('[data-at]').dataset.part, +row.dataset.n);
   if (G.game) return;
   const bring = e.target.closest('[data-bring]');
   if (bring) return toggleBring(+bring.dataset.bring);
@@ -2191,7 +2047,7 @@ addEventListener('keydown', e => {                     // ⌃M: the Matrix in th
 }, true);
 addEventListener('keydown', e => {
   // the whole-line box first: it takes ^U and ⌥⏎ too
-  if (G.game && G.entryOn && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && watching() && now().kind === 'record' && entryKey(e)) { e.preventDefault(); return; }
+  if (G.game && G.entryOn && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && (choosing() || watching() && now().kind === 'record') && entryKey(e)) { e.preventDefault(); return; }
   if ((/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== 'range') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!G.game) {
     if (G.real) { if (e.key === 'Enter' && !G.busy) begin(); else if (/^[1-6]$/.test(e.key) && +e.key <= D.team.cards.length) toggleFour(+e.key - 1); return; }
@@ -2206,7 +2062,7 @@ addEventListener('keydown', e => {
     if (b && !b.disabled) b.click();
     return;
   }
-  if (watching() && now().kind === 'record' && entryKey(e)) { e.preventDefault(); return; }
+  if ((choosing() || watching() && now().kind === 'record') && entryKey(e)) { e.preventDefault(); return; }
   if (watching() && pickKey(e)) { e.preventDefault(); return; }
   if (recKey(e)) return;                       // while I record, the arrows and letters belong to the card
   if (player && playerKey(player, e)) return;
@@ -2220,13 +2076,6 @@ addEventListener('keydown', e => {
     if (e.key === 'Escape' && (G.redo || G.ending)) { G.redo = null; G.ending = false; render(); }
     return;
   }
-  if (/^[1-9]$/.test(e.key)) { const b = [...document.querySelectorAll('#choose .opt:not(.no)')][+e.key - 1]; if (b) b.click(); }
-  else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); back(); }
-  else if (e.key === 'Enter') { const l = $('[data-act="lock"]'); if (l && !l.disabled) lock(); }
-  else if (e.key === 'Tab') { e.preventDefault(); otherSlot(); }
-  else if (k === 'f') { const s = current(); if (s != null) { G.tab[s] = 'fight'; G.step = null; render(); } }
-  else if (k === 's') { const s = current(); if (s != null) { G.tab[s] = 'switch'; G.step = null; render(); } }
-  else if (k === 'm') { const s = current(); if (s != null && canMega(s)) { G.mega[s] = !G.mega[s]; render(); } }
 });
 document.addEventListener('input', e => { if (e.target.id === 'entrynote') { G.noteDraft = e.target.value; G.noteMsg = ''; } });
 document.addEventListener('keydown', e => {              // ⌘↵ saves an entry note; Esc leaves the box

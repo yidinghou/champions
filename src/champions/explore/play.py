@@ -17,12 +17,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .. import rustbin
-from ..engine import decisions, game, volatiles
+from ..engine import decisions, game, labels, volatiles
 from ..engine.actions import Move, Switch, from_dict
 from ..engine.effects_table import move_effects
 from ..engine.errors import Unsupported
 from ..engine.replay import restore
-from ..engine.steps import board_mon, species_name
+from ..engine.steps import ARENA_NAMES, board_mon, species_name
 from ..engine.recorder import mon_record
 from ..engine.teams import build_mon, moves_data
 from ..solver import native, slot
@@ -334,7 +334,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
                 "vs": {"name": vs.get("name") or "MCTS", "sets": vs["team"],
                        "bring": [] if self.searching else brought(vs), "hidden": self.searching,
                        "cards": cards_for(vs["team"], 1)},
-                "players": list(PLAYERS),
+                "players": list(PLAYERS), "arenas": {**ARENA_NAMES, "side": labels.SIDE_WORDS},
                 "saved": saved_teams(),
                 "closed": self.closed.who if self.closed else None,
                 "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"], "blank": bool(self.case.get("blank"))} if self.case else None,

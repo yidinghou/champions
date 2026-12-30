@@ -1,9 +1,8 @@
-// A turn player: the field, its controls and the step list, inside one box. The page has one ("How we got here") and
-// the preview window another. The animation speed is the one thing the page saves.
+// A turn player: the field and its controls, inside one box; the turn's lines are in the page's log. The animation speed
+// is the one thing the page saves.
 import {esc, clamp} from './chips.js';
-import {prepTurn, locate, pose, seg, stepClass} from './pose.js';
+import {locate, seg, stepClass, prepTurn, pose} from './pose.js';
 import {Field} from './field.js';
-import {stepRow} from './steplist.js';
 
 const SPEEDS = [.5, 1, 2], SAVED = 'exploreAnimSpeed';
 let speed = 1;
@@ -16,13 +15,14 @@ function setSpeed(v) {
 
 export class Player {
   // turn: {before, arena_before, steps}; ends: the names of the states it starts from and leads to; onEnd: called once
-  // when the turn has been played to its end, by watching it or by skipping there (at once for a turn parked at its end)
-  constructor(box, turn, ends, autoplay, onEnd = null) {
+  // when the turn has been played to its end, by watching it or by skipping there (at once for a turn parked at its end);
+  // rows: finds the turn's lines in the page's log (041)
+  constructor(box, turn, ends, autoplay, onEnd, rows) {
     const T = this.T = prepTurn(turn);
-    Object.assign(this, {box, ends, t: 0, playing: false, stopAt: null, last: 0, field: null, onEnd, ended: false});
+    Object.assign(this, {box, ends, t: 0, playing: false, stopAt: null, last: 0, field: null, onEnd, rows, ended: false});
     if (!T.steps.length) { box.innerHTML = '<p class="tag">Nothing happened this turn.</p>'; queueMicrotask(() => this.finish()); return; }
     const short = name => esc(name.replace(/^State /, ''));
-    box.innerHTML = `<div class="anim"><div><div class="fieldbox"></div><div class="choosehost"></div></div>
+    box.innerHTML = `<div class="anim"><div><div class="fieldbox"></div></div>
       <div class="logcol"><div class="player">
         <button class="ctl" data-a="first" title="${esc(ends[0])}">&#9198;</button>
         <button class="ctl" data-a="back" title="previous step (&larr;)">&#9664;&#9664;</button>
@@ -33,14 +33,12 @@ export class Player {
           `<div class="sg ${stepClass(st)}" style="flex:${T.dur[i]}"><i></i><span>${i + 1}</span></div>`).join('')}</div><span class="ends">${short(ends[1])}</span>
         <span class="pos"></span>
         <span class="speeds">${SPEEDS.map(v => `<button data-v="${v}" class="${v === speed ? 'on' : ''}">${v}&times;</button>`).join('')}</span>
-      </div>
-      <div class="steplist" data-rate="turn log">${T.steps.map((st, i) => stepRow(T, st, i)).join('')}</div></div></div>`;
+      </div></div></div>`;
     this.field = new Field(box.querySelector('.fieldbox'));
     const act = {first: () => this.seek(0), back: () => this.back(), play: () => this.toggle(), fwd: () => this.forward(),
                  last: () => this.seek(T.total)};
     box.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => act[b.dataset.a]()));
     box.querySelectorAll('.speeds button').forEach(b => b.addEventListener('click', () => setSpeed(+b.dataset.v)));
-    box.querySelectorAll('.steplist > .step').forEach(e => e.addEventListener('click', () => this.only(+e.dataset.n)));
     const scrub = box.querySelector('.scrub');
     const at = e => { const r = scrub.getBoundingClientRect(); this.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * T.total); };
     scrub.addEventListener('pointerdown', e => { scrub.setPointerCapture(e.pointerId); at(e); });
@@ -59,7 +57,7 @@ export class Player {
     const T = this.T, box = this.box, {k, p} = locate(T, this.t);
     if (this.ended && !this.once && this.t < T.total) { this.ended = false; if (this.onReplay) this.onReplay(); }   // played again by hand
     this.field.draw(T, k, p, pose(T, k, p), this.t, this.ends);
-    box.querySelectorAll('.steplist > .step').forEach((e, i) => {
+    this.rows().forEach((e, i) => {
       e.classList.toggle('cur', this.t > 0 && i === k);
       e.classList.toggle('future', this.t === 0 || i > k);
     });

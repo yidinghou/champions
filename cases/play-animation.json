@@ -1,0 +1,40 @@
+{
+  "mode": "play",
+  "title": "How a turn plays: lunges, Protect, statuses, stat arrows, a berry, a switch and a faint (041)",
+  "seed": 1,
+  "team_name": "Animation",
+  "team": [
+    {"species": "garchomp", "ability": "roughskin", "item": "leftovers", "nature": "jolly", "sp": "2/32/0/0/0/32",
+     "moves": ["rockslide", "dragonclaw", "swordsdance", "protect"]},
+    {"species": "rotom", "ability": "levitate", "item": "sitrusberry", "nature": "timid", "sp": "32/0/0/2/0/32",
+     "moves": ["willowisp", "thunderwave", "thunderbolt", "protect"]},
+    {"species": "incineroar", "ability": "intimidate", "item": "assaultvest", "nature": "careful", "sp": "32/2/0/0/32/0",
+     "moves": ["fakeout", "flareblitz", "knockoff", "uturn"]},
+    {"species": "venusaur", "ability": "overgrow", "item": "focussash", "nature": "modest", "sp": "2/0/0/32/0/32",
+     "moves": ["sleeppowder", "gigadrain", "sludgebomb", "protect"]}
+  ],
+  "vs": "05-shaikhvgc786",
+  "think_iterations": 20000,
+  "look_for": [
+    "Open it at /open and click vs Engine. Garchomp, Rotom, Incineroar and Venusaur are brought. Start: turns 1 to 3 are pre-played, and turn 3 plays on the field. Click any line in the turn log to play just that step.",
+    "Turn 1. Farigiraf's Protect: a ring closes round it and stays. Raichu's Thunder at Garchomp: a short lunge that stays on its own side of the middle line, and 'Immune'. Swords Dance: blue arrows rise and Atk +2 appears. Rotom's Will-O-Wisp: 'Protected', and the ring flashes.",
+    "Turn 2. Garchomp's Rock Slide is one lunge, and both foes are hit at the same moment (Raichu 137 to 19, Farigiraf 222 to 158); their icons shake and never flash. Will-O-Wisp on Raichu: flames lick up it, then an orange BRN. Farigiraf's Rain Dance: a shower, then a faint one stays, and the middle line says Rain.",
+    "Turn 3. Rotom shrinks out and Incineroar drops in; Intimidate's arrows fall on both foes. Rock Slide takes Farigiraf to 84, its Sitrus Berry pops and bursts, and it heals to 139 ('Sitrus Berry · used'). Raichu faints: it greys out almost in place, still in its own row. Garchomp drops in for it.",
+    "Turn 4 is yours. Pause, step and drag along the bar under the field: every effect follows, forward and back."
+  ],
+  "bring": [0, 1, 2, 3],
+  "preplay": [
+    {"row": [{"side": 0, "slot": 0, "move": "swordsdance", "target": null},
+             {"side": 0, "slot": 1, "move": "willowisp", "target": [1, 1]}],
+     "col": [{"side": 1, "slot": 0, "move": "thunder", "target": [0, 0]},
+             {"side": 1, "slot": 1, "move": "protect", "target": null}]},
+    {"row": [{"side": 0, "slot": 0, "move": "rockslide", "target": null},
+             {"side": 0, "slot": 1, "move": "willowisp", "target": [1, 0]}],
+     "col": [{"side": 1, "slot": 0, "move": "thunder", "target": [0, 1]},
+             {"side": 1, "slot": 1, "move": "raindance", "target": null}]},
+    {"row": [{"side": 0, "slot": 0, "move": "rockslide", "target": null},
+             {"side": 0, "slot": 1, "switch": 2}],
+     "col": [{"side": 1, "slot": 0, "move": "thunder", "target": [0, 1]},
+             {"side": 1, "slot": 1, "move": "thunderbolt", "target": [0, 1]}]}
+  ]
+}

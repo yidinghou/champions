@@ -1,0 +1,54 @@
+/* 041: how a played line looks. Two layers over the field that never take a click: .ambl is what stays while a weather or
+   Trick Room lasts, .fxl what plays once. The middle line names what is up, in the terrain's colour. */
+.fd.rows > .ambl { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; border-radius: 11px; }
+.shower { position: absolute; inset: 0; opacity: 0; }
+.shower > i { position: absolute; font-style: normal; }
+.shower .ambglow { inset: 0; background: linear-gradient(to bottom, var(--tc), transparent 85%); opacity: .35; }
+.wxrain { width: 2px; height: 16px; border-radius: 1px; background: var(--tc); }
+.wxgrain { border-radius: 50%; background: var(--tc); }
+.wxflake { line-height: 1; color: var(--tc); }
+.wxray { width: 46px; background: linear-gradient(to bottom, transparent, var(--tc) 30%, transparent 90%); transform-origin: top center; filter: blur(3px); }
+.ambframe { position: absolute; inset: 0; border: 3px dashed #d93d72; border-radius: 11px; opacity: 0; }
+
+.fd.rows .srow + .mid + .srow { border-top: 0; }
+.mid { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 28px; margin: 0 -14px; padding: 2px 14px;
+       border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; transition: background .5s; }
+.mid.tinted { background: color-mix(in srgb, var(--terr) 32%, var(--panel)); }
+.mid .says:empty { display: none; }
+.mid .badges { position: static; flex-direction: row; gap: 8px; }
+.mid .badge-a { background: var(--panel); color: var(--ink); border-color: var(--line); }
+.mid .badge-a svg { color: var(--tc); }
+
+.fxl { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.fxl > div { position: absolute; }
+.fxtag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 3px; border-radius: 6px; background: var(--panel); color: var(--ink);
+         border: 1.5px solid var(--ty); font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.fxtag .ico { width: 22px; height: 22px; border-radius: 4px; background: var(--ty); display: inline-flex; align-items: center; justify-content: center; }
+.fxtag .ico img { width: 16px; height: 16px; }
+.fxtag.abil { border-style: dashed; padding-left: 8px; } .fxtag small { color: var(--muted); font-weight: 600; }
+.fxarrow { font-size: 26px; line-height: 1; text-shadow: 0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 5px var(--panel); } .fxarrow.me { color: var(--me); } .fxarrow.foe { color: var(--foe); }
+.fxitem { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1.5px dashed var(--ink); background: var(--panel); color: var(--ink); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.fxitem img { width: 24px; height: 24px; }
+.fxcrumb { width: 6px; height: 6px; margin: -3px; border-radius: 2px; background: var(--warn); }
+.fxwash { background: var(--ty); border-radius: 8px; }
+
+.fx .fslot .ring { position: absolute; inset: -5px; opacity: 0; pointer-events: none; z-index: 1; }
+.fx .fslot .ring { border-radius: 50%; border: 3px solid var(--ink);
+               background: color-mix(in srgb, var(--ink) calc(var(--rh, 0) * 45%), transparent); box-shadow: 0 0 calc(var(--rh, 0) * 22px) var(--ink); }
+.fx .fslot.vacant .ring { visibility: hidden; }
+.fx .fslot .spw .pop { z-index: 3; text-shadow: 0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 3px var(--panel); }
+.fx .fslot .plate { position: relative; }
+.fx .fslot .plate .used { color: var(--muted); font-weight: 600; font-size: 12px; }
+
+/* a side's screens, Tailwind and hazards with their turns left, under its name */
+.fd.rows.fx .srow { grid-template-columns: 136px minmax(0, 1fr) auto; }
+.fd.rows.fx .slab { margin: -12px 0; line-height: 1.25; }        /* four tags fit without the row growing */
+.sidecs { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 2px; } .sidecs:empty { display: none; }
+.sidec { padding: 0 6px; border: 1px solid currentColor; border-radius: 5px; background: var(--panel); font-size: 11px; line-height: 14px; font-weight: 600; white-space: nowrap; }
+.w-row { grid-template-columns: 128px repeat(2, 250px); }
+.fxtint { width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; background: radial-gradient(circle, var(--ty) 20%, transparent 70%); mix-blend-mode: multiply; }
+[data-theme="dark"] .fxtint { mix-blend-mode: screen; }
+.fxbit { color: var(--ty); } .fxbit svg { width: 24px; height: 24px; display: block; fill: currentColor; stroke: #fff; stroke-width: 1.2; } .fxbit b { font-size: 26px; line-height: 1; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+.fxbit.b-psn, .fxbit.b-tox { width: 13px; height: 13px; border-radius: 50%; background: var(--ty); border: 1.5px solid #fff; }
+.fxice { width: 78px; height: 78px; margin: -39px 0 0 -39px; overflow: hidden; border-radius: 10px; border: 2px solid #fff; background: color-mix(in srgb, var(--ty) 55%, transparent); box-sizing: border-box; }
+.fxice i { position: absolute; inset: 0 auto 0 0; width: 22px; background: rgba(255,255,255,.75); }

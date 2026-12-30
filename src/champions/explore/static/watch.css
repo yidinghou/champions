@@ -182,7 +182,7 @@ body.wv main, body.wv #view { padding: 0; margin: 0; max-width: none; }
 .w .ent.side0, .w #choose .sentence .mchip.side0 { border-color: #7e95e8; } .w .ent.side1, .w #choose .sentence .mchip.side1 { border-color: #e47fa0; }
 .w-log .ent img { width: 22px; height: 22px; margin: -3px 0; }
 .w .act, .w-log .cmv, .w #choose .sentence .mv { border-radius: 3px !important; }
-.w .act { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1.5px solid #c9a94a; color: #e8cf7a; font-weight: 700; font-size: .92em; }
+.w .act { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1.5px solid #c9a94a; color: color-mix(in srgb, #d9b45a 45%, var(--ink)); font-weight: 700; font-size: .92em; }
 .w .fxt { display: inline-block; margin-left: 4px; padding: 1px 11px; font-size: .86em; font-weight: 600; vertical-align: middle;
   clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%); background: #4a4a52; color: #eee; }
 .w .fxt.st-brn { background: #c4622d; } .w .fxt.st-par { background: #c9a72a; color: #222; } .w .fxt.st-psn, .w .fxt.st-tox { background: #8e4fb0; }
@@ -203,7 +203,7 @@ body.wv main, body.wv #view { padding: 0; margin: 0; max-width: none; }
 .w .tico img { width: 13px !important; height: 13px !important; margin: 0 !important; }
 .w #choose .blank.ghost img { width: 24px; height: 24px; margin: -5px 2px -5px -2px; vertical-align: middle; }
 /* a word locked with Tab or a click: a chip in the box; words passed over stay as typed */
-.w #choose .prompt .typed .lk { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 4px; background: rgba(228,180,90,.16); border: 1px solid rgba(228,180,90,.55); color: #f0d48a; }
+.w #choose .prompt .typed .lk { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 4px; background: rgba(228,180,90,.16); border: 1px solid rgba(228,180,90,.55); color: color-mix(in srgb, #e4b45a 45%, var(--ink)); }
 .w #choose .prompt .typed .lk.sp { background: none; border-color: transparent; color: inherit; padding: 0; margin-right: .6em; }
 
 /* team screen (owner, 2026-12-29): narrower cards, a roomier picker with no scrollbar, icons in proportion */
@@ -313,3 +313,19 @@ body .pmid .cty img { width: 14px; height: 14px; }
 .w-log .w-part.now { outline: 1.5px solid var(--gold, #d9b45a); outline-offset: 2px; border-radius: 6px; }
 .w-log .w-part.now .w-ph { color: var(--gold, #d9b45a); }
 .w-log .w-line.w-coming { opacity: .75; font-style: italic; }
+
+/* against the engine (041): the board is the field that plays each turn, its controls in a line under it */
+.w-board.played { width: auto; align-self: stretch; padding: 8px 10px; }
+.w .stage { margin: 0; }
+.w .anim { display: block; margin: 0; }
+.w .fd.rows { border: 0; padding: 0 14px; }
+.w .choosehost { display: none; }
+.w .logcol { background: none; border: 0; padding: 4px 0 0; } .w .logcol::before { display: none; }
+.w .logcol .player { margin: 0; }
+.w-log .step.cur { box-shadow: 0 0 0 1.5px var(--w-gold); }
+.w-log .mychoice .arr, .w #choose .mychoice .arr { color: var(--muted); margin: 0 2px; }
+.w #choose .mychoice { display: inline-flex; align-items: center; gap: 4px; margin-right: 14px; } .w #choose .mychoice img { width: 26px; height: 26px; margin: -4px 0; }
+.w #choose .opt.no { cursor: default; } .w #choose .opt .eff { white-space: nowrap; font-weight: 700; } .w #choose .opt .eff img { width: 18px; height: 18px; margin: -3px 0; }
+.w #choose .opt .eff.up { color: var(--good); } .w #choose .opt .eff.down, .w #choose .opt .eff.zero { color: var(--red); }
+.w #choose .opt .mvinfo { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; white-space: nowrap; line-height: 1.25; } .w #choose .opt .effs { display: flex; gap: 4px; }
+.w #choose .opt .eff { padding: 0 5px; } .w #choose .opt .mvn { white-space: nowrap; }

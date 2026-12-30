@@ -48,8 +48,8 @@ their screenshots (1.13.49 and 1.14.06) in this merge too, for every game, with 
   - The logger sits under the board. The **Turn log** runs down the right: the turns before as one line each, opening to
     their lines, then this turn's lines under **Before anyone moved**, **Moves** and **End of turn**. A click on a
     line opens it again.
-  - Against the engine, the turn screen is today's (the field that plays each step), until vs Engine moves to this
-    screen (a later merge).
+  - Against the engine it is the same screen since 041: the field that plays each turn is its board, my two choices are
+    typed as lines ("heat fl zard"), and Enter locks them in once both are there.
 - **The turn entry: one line per action, typed as it reads.** "staraptor brave bird farigiraf 34" is Staraptor used
   Brave Bird on Farigiraf, which has 34 HP left.
   - The top of the logger is the line so far, with a gold blank for what's asked: **who moved?**, **did what?**,

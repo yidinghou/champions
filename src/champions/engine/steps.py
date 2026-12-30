@@ -12,6 +12,8 @@ from .pretty import HIDDEN_VOLATILES
 from .teams import moves_data
 
 ENTRY_BOOSTS = ("intimidate",)                  # switch-in abilities whose stat changes make an ability step
+AIMS = {"allySide": "side", "allyTeam": "side", "foeSide": "foe", "all": "field"}     # a move aimed at no Pokemon, by its data
+SWAPPED = ("trick", "trick_gave", "knockoff", "magician", "magician_got", "told")      # an item that moved, not one used up
 REACTIONS = ("defiant", "competitive")          # a boost these answer with belongs to the same ability step
 
 
@@ -39,11 +41,27 @@ def board_view(state):
     return [[board_mon(record) for record in side["team"]] for side in state["sides"]]
 
 
+ARENA_NAMES = {"weather": labels.WEATHER_NAMES, "terrain": labels.TERRAIN_WORDS, "room": {"trickroom": labels.TRICK_ROOM_NAME}}
+
+
 def arena_view(arena):
-    """The recorder's arena with the engine's names."""
-    names = {"weather": labels.WEATHER_NAMES, "terrain": labels.TERRAIN_WORDS}
-    return {kind: {"id": c["id"], "name": names[kind][c["id"]], "left": c["left"]} if (c := arena[kind]) else None
-            for kind in names}
+    """The recorder's arena with the engine's names. sides: each side's screens, Tailwind and hazards, as {id, name, left};
+    a hazard lasts, so its `left` is None and its name counts its layers."""
+    names = ARENA_NAMES
+    side = lambda k, v: {"id": k, "name": labels.SIDE_WORDS[k] + (f" ×{v}" if k in labels.HAZARDS and v > 1 else ""),
+                         "left": None if k in labels.HAZARDS else v}
+    out = {kind: {"id": c["id"], "name": names[kind][c["id"]], "left": c["left"]} if (c := arena.get(kind)) else None
+           for kind in names}
+    return {**out, "sides": [[side(k, v) for k, v in conditions.items()] for conditions in arena.get("sides") or ({}, {})]}
+
+
+def _used_up(frame, state, at):
+    """The item an event used up, as {id, name}; None if it was swapped, taken or is still held."""
+    data = frame["data"]
+    if frame["kind"] != "item" or data.get("cause") in SWAPPED or data.get("mon") not in at:
+        return None
+    side, i = at[data["mon"]]
+    return None if state["sides"][side]["team"][i]["item"] else {"id": data["item"], "name": labels.item_name(data["item"])}
 
 
 def _why(frame):
@@ -86,6 +104,8 @@ class _Turn:
 
     def add(self, step, state):
         step["_state"] = state
+        if self.groups.get(self.group) == "residual":
+            step["eot"] = True                                      # the end of the turn, after every move
         self.steps.append(step)
         return step
 
@@ -108,6 +128,8 @@ class _Turn:
             info = move_view(data["move"], None)
             step = self.add({"k": "move", "user": mon, "move": {k: info[k] for k in ("move", "type", "cat", "bp")},
                              "hits": [], "self": [], "notes": [], "effects": []}, state)
+            if aim := AIMS.get(moves_data()[data["move"]]["target"]):
+                step["aim"] = aim                               # the user's side, the foes' side or the whole field
             if move_effects(data["move"]).get("protect") in decisions.SELF_SHIELDS:
                 step["guard"] = True                            # the page draws a shield
             self.move = {"step": step, "frame": frame, "faints": []}
@@ -150,7 +172,14 @@ class _Turn:
         elif not (kind == "volatile" and data.get("add") in HIDDEN_VOLATILES):
             self.ability = None
             self.cause = data.get("item") if kind == "item" else data.get("ability") if kind == "ability" else None
-            self.add({"k": "note", "mon": mon, "text": frame["text"]}, state)
+            note = self.add({"k": "note", "mon": mon, "text": frame["text"]}, state)
+            if used := _used_up(frame, state, self.at):
+                note["used"] = used
+            if kind == "field" and data["effect"] != "side":        # weather, terrain or Trick Room
+                if data.get("end"):
+                    note["over"] = True
+                elif mon and data.get("cause") == state["sides"][mon[0]]["team"][mon[1]]["ability"]:
+                    note["ability"] = labels.ability_name(data["cause"])
         if self.move:
             self.move["step"]["_state"] = state                      # the move's board is after all it caused
         self.prev = state
@@ -171,8 +200,15 @@ class _Turn:
         if kind in ("item", "ability"):
             self.cause = data.get(kind)
             if mon is not None:                                 # a held item or ability going off after the hit
-                step["effects"].append({"mon": mon, "text": frame["text"]})
+                effect = {"mon": mon, "text": frame["text"]}
+                if used := _used_up(frame, frame["state"], self.at):
+                    landed = next((len(h.get("each", ())) for h in step["hits"] if h["mon"] == mon), 0)
+                    # how many of its hits had landed; a Focus Sash is logged just before the hit it survives
+                    effect.update(used=used, after=landed + (data.get("cause") == "survive"))
+                step["effects"].append(effect)
                 return
+        if kind == "fail" and mon == step["user"]:
+            step["failed"] = True
         step["notes"].append(frame["text"])
 
     def entry_boost(self, frame, mon):
@@ -198,6 +234,7 @@ class _Turn:
                     hit.pop("ko", None)
             if hit:
                 hit["dmg"] = max(0, hit["dmg"] + (data["amount"] if key == "dmg" else -data["amount"]))
+                hit["each"] = [hit["dmg"]]
                 self.move["step"]["_state"] = state
                 return
         if self.move:
@@ -213,6 +250,8 @@ class _Turn:
                 else:
                     h = self.hit(mon)
                     h[key] = h.get(key, 0) + data["amount"]
+                    if key == "dmg":
+                        h.setdefault("each", []).append(data["amount"])
             return
         self.ability = None
         if not cause:

@@ -82,6 +82,10 @@ export function read(text, turn) {
   const out = {who: null, guess: false, alt: null, move: null, mega: false, comer: null, kind: turn.end ? 'end' : null, targets: [], loose: [], extras: [],
     reveals: [], protect: null, skipped: [], refused: null, parts: [], want: turn.end ? 'Enter logs it' : 'who moved?'};
   const st = {side: null, current: null, pending: null};
+  // 041: choosing against the engine (choosing.js): only what I do is said, never what comes of it. sending: who fainted
+  const mine = !!turn.choose;
+  if (mine) { out.choose = true; out.want = 'who?'; }
+  if (turn.sending) { out.who = turn.sending; out.kind = 'switch'; out.want = 'who comes in?'; }
   const field = turn.mons;
   const habit = (word, name) => ((turn.habits || {})[letters(word)] || {})[name] || 0;
   const best = (word, list) => {                     // [entry, score] best first: score, then habit, then the list's order
@@ -110,10 +114,17 @@ export function read(text, turn) {
       const acts = [...w.moves.map(mv => ({name: mv.name, what: 'move', mv})), ...(w.more || []).map(mv => ({name: mv.name, what: 'move', mv, sub: 'off its four'}))];
       if (w.comers.length) acts.push({name: 'switch', what: 'switch'});
       if (w.megaOk && !out.mega) acts.push({name: 'mega', what: 'mega'});
+      if (mine) return acts;
       return [...acts, ...w.items.map(x => ({name: x.name, what: 'item', x})), ...w.abilities.map(x => ({name: x.name, what: 'ability', x})),
         {name: 'flinched', what: 'flinch'}, {name: 'stuck', what: 'stuck', sub: "couldn't move"}];
     }
     if (out.kind === 'switch' && !out.comer) return w.comers.map(c => ({name: c.name, what: 'comer', c}));
+    if (out.move && mine) {
+      const mv = out.move;
+      if (mv.single && !out.targets.length) return field.filter(sideOk).filter(m => mv.at.includes(`${m.side},${m.slot}`)).sort((a, b) => b.side - a.side || a.slot - b.slot).map(m => ({name: m.name, what: 'target', m}));
+      if (mv.comers.length && !out.comer) return mv.comers.map(c => ({name: c.name, what: 'comer', c}));
+      return w.megaOk && !out.mega ? [{name: 'mega', what: 'mega'}] : [];
+    }
     if (out.move) {
       const tg = field.filter(sideOk).filter(m => !(m.side === w.side && m.slot === w.slot) || out.move.self).map(m => ({name: m.name, what: 'target', m}));
       const cur = st.current || out.targets[out.targets.length - 1];
@@ -126,6 +137,8 @@ export function read(text, turn) {
 
   function wantNow() {
     if (turn.end) return 'Enter logs it';
+    if (mine) return !out.who ? 'who?' : out.kind === 'switch' ? (out.comer ? '' : 'who comes in?') : !out.move ? 'does what?'
+      : out.move.single && !out.targets.length ? 'whom?' : out.move.comers.length && !out.comer ? 'then who comes in?' : '';
     if (!out.who) return 'who moved?';
     if (out.kind === 'switch' && !out.comer) return 'who came in?';
     if (!out.move && !out.kind) return 'did what?';
@@ -136,6 +149,7 @@ export function read(text, turn) {
 
   function take(word, span) {                        // read one word (or a few, for a name in words); returns words used
     const raw = span.join(' '), one = span[0];
+    if (span.length > 1 && EXTRA[one] === 'mega' && out.who && out.who.megaOk && !out.mega) return 0;       // “mega flash …”: mega is a word of its own
     if (span.length === 1) {
       if (one in SIDE_WORDS && (one !== 'me' || !out.who)) { st.side = SIDE_WORDS[one]; out.parts.push({word: one, as: st.side ? 'their' : 'my', what: 'side'}); return 1; }
       if (/^(l|r)$/.test(one) && st.current) { return 1; }
@@ -143,7 +157,7 @@ export function read(text, turn) {
       if (nb in NOT_YET) { out.refused = `“${one}”: ${NOT_YET[nb]} isn't in this engine yet`; out.parts.push({word: one, as: one, what: 'refused'}); return 1; }
     }
     // numbers and HP words, once there's something to say them about
-    if (span.length === 1 && isNumberish(one) && (out.move || turn.end)) {
+    if (span.length === 1 && isNumberish(one) && !mine && (out.move || turn.end)) {
       const cur = st.current;
       if (cur && !cur.hp) { const h = hpOf(one, cur.mine); if (!h) return skip(one, 'not a number I read'); cur.hp = h; st.current = null; out.parts.push({word: one, as: hpText(h), what: 'hp', on: cur.name}); return 1; }
       if (st.pending) out.loose.push(st.pending);
@@ -158,10 +172,11 @@ export function read(text, turn) {
         if (!out.who.comers.length) return skip(one, 'no one to switch in');
         out.kind = 'switch'; out.parts.push({word: one, as: 'switch', what: 'switch'}); return 1;
       }
-      if (out.who && !out.move && !out.kind && (ex === 'flinch' || ex === 'stuck')) { out.kind = ex === 'flinch' ? 'flinched' : 'stuck'; out.parts.push({word: one, as: ex === 'flinch' ? 'flinched' : "couldn't move", what: 'action'}); return 1; }
-      if (out.move && (ex === 'worked' || ex === 'failed') && out.move.protect) { out.protect = ex; out.parts.push({word: one, as: ex, what: 'extra'}); return 1; }
-      if (out.move && ex === 'failed') { out.refused = '“failed”: a move failing isn’t in this engine yet'; return 1; }
-      if ((out.move || turn.end) && (['miss', 'crit', 'immune', 'ko', 'flinch'].includes(ex) || stat || status)) {
+      if (mine && (ex || stat || status) && !['mega', 'switch'].includes(ex) && !best(one, offers()).length) return skip(one, 'the engine plays what comes of it');
+      if (!mine && out.who && !out.move && !out.kind && (ex === 'flinch' || ex === 'stuck')) { out.kind = ex === 'flinch' ? 'flinched' : 'stuck'; out.parts.push({word: one, as: ex === 'flinch' ? 'flinched' : "couldn't move", what: 'action'}); return 1; }
+      if (!mine && out.move && (ex === 'worked' || ex === 'failed') && out.move.protect) { out.protect = ex; out.parts.push({word: one, as: ex, what: 'extra'}); return 1; }
+      if (!mine && out.move && ex === 'failed') { out.refused = '“failed”: a move failing isn’t in this engine yet'; return 1; }
+      if (!mine && (out.move || turn.end) && (['miss', 'crit', 'immune', 'ko', 'flinch'].includes(ex) || stat || status)) {
         const tgt = st.current || out.targets[out.targets.length - 1] || null;
         const what = ex || (stat ? `${stat[1]}${stat[2]}` : status);
         const x = {what, stat: stat ? [stat[1], +stat[2]] : null, status: status || null};
@@ -172,7 +187,8 @@ export function read(text, turn) {
       }
     }
     // the mover's own name again ("ga" with Garchomp already in the box) says nothing new: not its Mega Stone
-    if (span.length === 1 && out.who && !out.move && !out.kind && score(one, out.who.name) != null && score(one, out.who.name) <= 1) {
+    if (span.length === 1 && out.who && !out.move && !out.kind && score(one, out.who.name) != null && score(one, out.who.name) <= 1
+      && !out.who.moves.some(m => (score(one, m.name) ?? 9) <= 1)) {                              // “heatran heat”: Heat Wave, though
       out.parts.push({word: one, as: out.who.name, what: 'who'}); return 1;
     }
     // names: the best on offer for where the line is
@@ -223,19 +239,20 @@ export function read(text, turn) {
       if (used) break;
     }
     if (!used) {
-      const why = !out.who ? 'not one yet to move' : !out.move && !out.kind ? `not something ${out.who.name} can do` : out.move ? 'not a target, a number or an extra' : 'not read here';
+      const cant = mine && out.who && !out.move && (out.who.cant || []).find(c => (score(done[i], c.name) ?? 9) <= 2);
+      const why = cant ? `${cant.name}: ${cant.why}` : mine ? (!out.who ? 'not one of mine still to choose' : !out.move && !out.kind ? `not something ${out.who.name} can do` : 'nothing more to say here') : !out.who ? 'not one yet to move' : !out.move && !out.kind ? `not something ${out.who.name} can do` : out.move ? 'not a target, a number or an extra' : 'not read here';
       used = skip(done[i], why);
     }
     i += used;
   }
   if (st.pending) out.loose.push(st.pending);
-  if (out.who && out.mega && !out.move && !out.kind) out.kind = 'mega';     // "bl me" alone: the Mega Evolution, a line of its own
+  if (!mine && out.who && out.mega && !out.move && !out.kind) out.kind = 'mega';     // "bl me" alone: the Mega Evolution, a line of its own
   // dead targets named: refused (062)
   for (const t of out.targets) if ((field.find(m => m.side === t.side && m.slot === t.slot) || {}).hp === 0) out.refused ||= `${t.name} has fainted`;
   for (const d of turn.down || []) if (done.some(w => score(w, d.name) != null && score(w, d.name) <= 1) && !field.some(m => m.name === d.name && m.hp > 0)) out.refused ||= `${d.name} has fainted`;
   // the targets as slots, in screen order (their row first, left to right), each filled in turn: a number typed loose
   // goes to the first slot still open; a named target fills its own
-  if (out.move && !out.kind) {
+  if (out.move && !out.kind && !mine) {
     const w = out.who, same = (a, b) => a.side === b.side && a.slot === b.slot;
     const others = field.filter(m => m.hp !== 0 && !same(m, w)), foes = others.filter(m => m.side !== w.side);
     // one target, none named: with one foe standing it's that one; with two, both are offered (dashed) to name
@@ -280,6 +297,11 @@ export function hpText(h) {
 export function ready(ev) {
   if (ev.refused) return ev.refused;
   if (ev.kind === 'end') return '';
+  if (ev.choose) {
+    if (!ev.who) return 'say who, and what it does';
+    if (ev.want) return ev.want === 'whom?' ? `whom? ${ev.offers.map(o => o.name).join(' or ')}` : ev.want === 'does what?' ? `say what ${ev.who.name} does` : 'say who comes in';
+    return '';
+  }
   if (!ev.who) return 'say who moved';
   if (ev.kind === 'switch' && !ev.comer) return `say who came in for ${ev.who.name}`;
   if (['flinched', 'stuck', 'reveal', 'mega'].includes(ev.kind)) return '';

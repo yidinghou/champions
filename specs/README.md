@@ -94,6 +94,7 @@ place, and 019 removes the explorer.
 | [037](037-backlog-moves.md) | The M-D moves and abilities left: Emergency Exit to Super Fang | 034, 036 |
 | [038](038-entry-hazards.md) | Entry hazards: Toxic Debris, Toxic Spikes, Stealth Rock, Spikes and Mortal Spin | 037 |
 | [040](040-look-sheets-keylog.md) | Looks (Dusk default), the sheet switch, saved teams, the key log, the new team preview and turn screen | 033, 035 |
+| [041](041-play-animation.md) | How a played turn looks: attacks, Protect, statuses, weather and screens with their turns left; choosing by typing | 040 |
 
 ## Template
 
