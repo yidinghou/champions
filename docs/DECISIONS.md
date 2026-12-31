@@ -585,3 +585,10 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 - **A case can play itself** (`--walk`): its steps are in the case file, typed through the page's own key handling, and each
   check reads the page, so a wrong one stops it with ✕. What it types is not logged: the logs are for how I type.
 - **The file is the saved game's own format,** made in the browser from the reply. The server writes nothing.
+
+## 064 · Lines stay as typed unless priority says otherwise, and a reorder plays them again (044)
+
+- **As entered, then dragged** (the owner, 2026-12-31). The page places a line only across ranks, where the rules leave no
+  doubt, and never guesses who was faster: on a closed sheet that guess would come back as a Speed clue.
+- **The priority comes from the engine,** as each action began, so Prankster and Gale Wings need no rule in the page.
+- **A new order plays the lines again** from the turn's start. An order that can't be is refused by the same checks as a line.

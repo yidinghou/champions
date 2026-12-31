@@ -42,9 +42,9 @@ their screenshots (1.13.49 and 1.14.06) in this merge too, for every game, with 
 - **The turn screen.** A watched game (closed or open sheet) has its own screen, drawn fresh as in the owner's
   recordings of 2026-12-29: flat panels and small type, nothing of the old field.
   - The board is a row a side ("Their side", "My side"). Each active shows its sprite, name, HP bar (mine as HP,
-    theirs as a percentage), status, boosts and item. A flag says "• moving" or "✓ went already". The field
+    theirs as a percentage), status, boosts and item. A flag says "• moving" or "✓ moved". The field
     conditions sit between the rows ("Sandstorm 5 · Trick Room 3"). Each row ends with its back ("Back · 2 unseen,
-    could be"). While a turn is being written, the board has a dashed pink edge.
+    could be"). (The board had a dashed pink edge while a turn was written; 045 took it off: that is Trick Room's.)
   - The logger sits under the board. The **Turn log** runs down the right: the turns before as one line each, opening to
     their lines, then this turn's lines under **Before anyone moved**, **Moves** and **End of turn**. A click on a
     line opens it again.

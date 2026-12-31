@@ -4,12 +4,14 @@
 //
 // A step: {type: "incin"} (then Enter) · {press: "Escape", times: 3} · {press: "u", ctrl: true} · {draft: "op"} (no Enter)
 //   · {click: "start"} (a button's data-act) · {check: "what should be there", see: {line: "…"}, not: {theirs: "…"}}
+//   · {press: "ArrowUp", alt: true} · {drag: "rock slide", onto: "flare blitz"} (lines of the turn log, by their words)
 //   any of them can carry note: "…", the caption from there on
 const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
 
-const AREAS = {line: '#choose .sentence', box: '#choose .typebar', tiles: '#choose .optcol', back: '#choose .steps', log: '.w-log', top: '#top'};
+const AREAS = {line: '#choose .sentence', box: '#choose .typebar', tiles: '#choose .optcol', back: '#choose .steps', logged: '#choose .logged', log: '.w-log', top: '#top'};
 const flat = t => String(t).replace(/\s+/g, ' ').trim().toLowerCase();
 const textOf = area => {
+  if (area === 'moves') return flat([...document.querySelectorAll('.w-act')].map((e, i) => `${i + 1} ${e.innerText.replace('⠿', '')}`).join(' '));      // the lines, numbered
   const rows = document.querySelectorAll('.w-row');
   const els = area === 'theirs' ? [rows[0]] : area === 'mine' ? [rows[1]] : [...document.querySelectorAll(AREAS[area])];
   return flat(els.filter(Boolean).map(e => e.innerText).join(' '));
@@ -36,7 +38,7 @@ export function startWalk(steps, {idle, over}) {
   const say = (text, s = '') => { note = text; state = s; paint(); };
   const nap = async kind => { for (let ms = 0; !stopped && (paused || ms < SPEED[speed][kind]); ms += 30) await new Promise(r => setTimeout(r, 30)); };
   const settle = async (ok, most) => { const from = Date.now(); while (!stopped && !ok() && Date.now() - from < most) await new Promise(r => setTimeout(r, 60)); };
-  const press = (key, ctrlKey = false) => document.body.dispatchEvent(new KeyboardEvent('keydown', {key, ctrlKey, bubbles: true, cancelable: true}));
+  const press = (key, ctrlKey = false, altKey = false) => document.body.dispatchEvent(new KeyboardEvent('keydown', {key, ctrlKey, altKey, bubbles: true, cancelable: true}));
   const stop = (text, s) => { stopped = true; removeEventListener('keydown', mine, true); over(); say(text, s); };
   const act = {pause() { paused = !paused; paint(); }, stop() { stop('Stopped. The page is yours from here.', 'end'); }, again() { location.reload(); }};
   const mine = e => {                              // my own keys would land in the middle of a line: only Space, to pause
@@ -61,6 +63,18 @@ export function startWalk(steps, {idle, over}) {
         await nap('check');
         continue;
       }
+      if (step.drag) {                             // slowly enough to see the line it would land on
+        const row = words => [...document.querySelectorAll('.w-act')].find(e => flat(e.innerText).includes(flat(words)));
+        const a = row(step.drag), b = row(step.onto);
+        if (!a || !b) return stop(`There is no line “${a ? step.onto : step.drag}” to drag. Stopped here.`, 'bad');
+        const A = a.getBoundingClientRect(), B = b.getBoundingClientRect(), from = A.top + 8, to = B.top > A.top ? B.bottom - 3 : B.top + 3;
+        const at = (el, type, y) => el.dispatchEvent(new PointerEvent(type, {clientX: A.left + 20, clientY: y, button: 0, bubbles: true, cancelable: true}));
+        at(a, 'pointerdown', from);
+        for (let i = 1; i <= 10; i++) { at(document.body, 'pointermove', from + (to - from) * i / 10); await nap('key'); }
+        await nap('go');
+        at(document.body, 'pointerup', to);
+        await nap('go'); continue;
+      }
       if (step.click) {
         const button = () => document.querySelector(`[data-act="${step.click}"]:not(:disabled)`);
         await settle(button, 15000);
@@ -71,7 +85,7 @@ export function startWalk(steps, {idle, over}) {
       }
       for (const k of step.type || step.draft || '') { if (stopped) return; press(k); await nap('key'); }
       if (step.type) { await nap('go'); if (stopped) return; press('Enter'); }
-      for (let i = 0; step.press && i < (step.times || 1); i++) { await nap('go'); await settle(idle, 15000); if (stopped) return; press(step.press, !!step.ctrl); }
+      for (let i = 0; step.press && i < (step.times || 1); i++) { await nap('go'); await settle(idle, 15000); if (stopped) return; press(step.press, !!step.ctrl, !!step.alt); }
       await nap('go');
     }
     if (!stopped) stop(`Done: all ${total} checks were as expected. The page is yours from here.`, 'ok');

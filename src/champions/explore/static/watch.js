@@ -9,11 +9,14 @@ const some = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const pastRow = p => `<div class="s-past ${p.open ? 'open' : ''}" data-rate="turn log: a past turn"><div class="s-ph"><button class="s-tn" data-act="turnopen" data-i="${p.i}" title="${p.open ? 'Close' : 'Show'} its lines"><i>${p.open ? '▾' : '▸'}</i>Turn ${p.turn}</button><span class="s-sps">${p.sprites.map(sprite).join('')}</span><span class="s-k">${
   p.turn ? some(p.count, 'line') : 'leads'}</span>${p.count ? `<button class="s-b" data-act="playturn" data-i="${p.i}" title="Play the whole turn again on the field">▶ Replay</button>` : ''}${
   p.mx != null ? `<button class="s-b ${p.mxOn ? 'on' : ''}" data-act="turnmx" data-i="${p.mx}" title="What MCTS thought in this position">▦ Matrix</button>` : ''}</div>${p.open ? `<div class="w-lines">${p.lines.join('')}</div>` : ''}</div>`;
-const part = ([name, lines, on]) => `<div class="s-part ${on ? 'now' : ''}" data-rate="turn log: ${esc(name.toLowerCase())}"><h4>${name}</h4>${lines.length ? lines.join('') : '<p class="s-none">–</p>'}</div>`;
+// a turn's three parts, always all three: Pre-move (switches, Megas and what they set off), Moves, Post-move (burn, recovery, send-ins)
+export const PARTS = ['Pre-move', 'Moves', 'Post-move'];
+export const part = (name, lines, on, none = '–') => `<div class="s-part ${on ? 'now' : ''}" data-rate="turn log: ${esc(name.toLowerCase())}"><h4>${name}${
+  lines.some(l => l && !/^<div class="step[^>]* hidden>/.test(l)) ? '' : ` <span class="s-none">${none}</span>`}</h4>${lines.join('')}</div>`;
 function turnLog(v) {
   const c = v.cur;
   return `<aside class="w-log s-log" data-rate="turn log"><h3>Turn log</h3>${v.past.map(pastRow).join('')}${c ? `<div class="w-cur"><div class="s-ph"><b>Turn ${c.turn}</b><span class="s-k">open · ${some(c.count, 'line')}</span>${
-    c.count && v.canPlay ? '<button class="s-b" data-act="playopen" title="Play this turn so far again on the field">▶ Replay</button>' : ''}</div>${c.parts.map(part).join('')}</div>` : ''}</aside>`;
+    c.count && v.canPlay ? '<button class="s-b" data-act="playopen" title="Play this turn so far again on the field">▶ Replay</button>' : ''}</div>${c.parts.map(p => part(...p)).join('')}</div>` : ''}</aside>`;
 }
 export function watchScreen(v) {
   return `<div class="w s gm ${v.mx ? 'open' : ''} ${v.log ? '' : 'nolog'}"><div class="s-board"><div id="board"></div></div>

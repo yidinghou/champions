@@ -97,6 +97,8 @@ place, and 019 removes the explorer.
 | [041](041-play-animation.md) | How a played turn looks: attacks, Protect, statuses, weather and screens with their turns left; choosing by typing | 040 |
 | [042](042-mechanics.md) | Mechanics I and II: Disguise, Aegislash, Ally Switch, Limber, Upper Hand, Psych Up, Illusion, the spread cut, a Mega's picture | 037, 038, 041 |
 | [043](043-going-back.md) | Going back: a wrong lead, a wrong send-in, whose ability Trace copied; the game so far as a file | 024, 040, 042 |
+| [044](044-line-order.md) | Lines in the order they happened: a late line finds its place, and I drag the rest | 024, 040, 043 |
+| [045](045-simpler-turn-log.md) | A simpler turn log: who, the move, each target in a box of its side's colour | 041, 044 |
 
 ## Template
 

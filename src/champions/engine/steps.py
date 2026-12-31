@@ -69,7 +69,7 @@ def _why(frame):
     if data.get("reason") == "vanished":
         return "vanished"                           # Phantom Force's first turn (037)
     if data.get("reason"):
-        return data["reason"].replace("_", " ")
+        return labels.ability_or_words(data["reason"])
     if frame["kind"] == "protected":
         by = data.get("by")
         return None if by in (None, "protect") else labels.move_name(by)

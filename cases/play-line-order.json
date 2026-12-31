@@ -1,0 +1,259 @@
+{
+ "mode": "play",
+ "title": "Lines in the order they happened: late lines find their place, and I drag the rest (044)",
+ "seed": 1,
+ "team_name": "Line order",
+ "team": [
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "lifeorb",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragonclaw",
+    "earthquake",
+    "rockslide",
+    "protect"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "leftovers",
+   "nature": "careful",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  },
+  {
+   "species": "whimsicott",
+   "ability": "prankster",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "tailwind",
+    "moonblast",
+    "encore",
+    "protect"
+   ]
+  },
+  {
+   "species": "dragapult",
+   "ability": "clearbody",
+   "item": "choiceband",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragondarts",
+    "uturn",
+    "suckerpunch",
+    "phantomforce"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "blackglasses",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "suckerpunch",
+    "ironhead",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "primarina",
+   "ability": "liquidvoice",
+   "item": "mysticwater",
+   "nature": "modest",
+   "sp": "32/0/0/32/2/0",
+   "moves": [
+    "hypervoice",
+    "moonblast",
+    "icebeam",
+    "protect"
+   ]
+  }
+ ],
+ "vs": "teams/cases/043-going-back.json",
+ "think_iterations": 2000,
+ "look_for": [
+  "It opens on the closed sheet with both sixes in. Click Start and lead garch, drago, then garch, incin. (Run it with --walk and it does all of this itself.)",
+  "As entered. Type op garch dragon claw incin ko, then me garch rock slide -20 -20. Both are priority 0, so they stay in the order you typed them, and each shows a handle (⠿) when you point at it.",
+  "A late line. Incineroar is down, but it had moved first: clear the box with Ctrl U and type incin fake out drago -5. Fake Out goes to the top by itself, and has no handle: nothing shares its priority.",
+  "Drag. Drag My Garchomp's Rock Slide above Opp Garchomp's Dragon Claw. The turn plays again in that order. Drag it above Fake Out: it won't go there.",
+  "Esc puts the order back, and Esc again takes back Fake Out, as you typed it. ⌥↑ and ⌥↓ move a line too.",
+  "An order that can't be. Type incin fake out op garch -5: it says Garchomp would have flinched before its Dragon Claw, and changes nothing.",
+  "The box. Ctrl U clears it and Esc right after brings it back; Ctrl W takes one word; ↑ and ↓ pick a tile, Enter takes it. l and r aim at the left or right one, and hit is a word."
+ ],
+ "walk": [
+  {
+   "click": "start",
+   "note": "Start a watched game"
+  },
+  {
+   "type": "garch"
+  },
+  {
+   "type": "drago"
+  },
+  {
+   "type": "garch"
+  },
+  {
+   "type": "incin"
+  },
+  {
+   "type": "op garch dragon claw incin ko",
+   "note": "Two lines of the same priority stay in the order I type them"
+  },
+  {
+   "type": "me garch rock slide -20 -20"
+  },
+  {
+   "check": "Dragon Claw, then Rock Slide",
+   "see": {
+    "moves": [
+     "1 opp garchomp dragon claw",
+     "2 my garchomp rock slide"
+    ]
+   }
+  },
+  {
+   "press": "u",
+   "ctrl": true,
+   "note": "Incineroar is down, but it had moved first: a late line"
+  },
+  {
+   "type": "incin fake out drago -5"
+  },
+  {
+   "check": "Fake Out went to the top by itself",
+   "see": {
+    "moves": [
+     "1 incineroar fake out",
+     "2 opp garchomp dragon claw",
+     "3 my garchomp rock slide"
+    ],
+    "logged": "put in its place"
+   }
+  },
+  {
+   "drag": "my garchomp rock slide",
+   "onto": "opp garchomp dragon claw",
+   "note": "I drag Rock Slide above Dragon Claw"
+  },
+  {
+   "check": "Rock Slide is second now, and the turn was played again that way",
+   "see": {
+    "moves": [
+     "1 incineroar fake out",
+     "2 my garchomp rock slide",
+     "3 opp garchomp dragon claw"
+    ],
+    "back": "the move of My Garchomp"
+   }
+  },
+  {
+   "drag": "my garchomp rock slide",
+   "onto": "incineroar fake out",
+   "note": "Above Fake Out it can't go: that has a higher priority"
+  },
+  {
+   "check": "It stayed where it was",
+   "see": {
+    "moves": [
+     "1 incineroar fake out",
+     "2 my garchomp rock slide"
+    ]
+   }
+  },
+  {
+   "press": "Escape",
+   "note": "Esc takes the drag back"
+  },
+  {
+   "check": "Dragon Claw is second again",
+   "see": {
+    "moves": [
+     "2 opp garchomp dragon claw",
+     "3 my garchomp rock slide"
+    ]
+   }
+  },
+  {
+   "press": "ArrowUp",
+   "alt": true,
+   "note": "⌥↑ moves the same line from the keyboard"
+  },
+  {
+   "check": "Rock Slide is second again",
+   "see": {
+    "moves": [
+     "2 my garchomp rock slide"
+    ]
+   }
+  },
+  {
+   "press": "Escape",
+   "times": 2,
+   "note": "Esc twice: the order, then Fake Out as I typed it"
+  },
+  {
+   "check": "Fake Out is back in the box",
+   "see": {
+    "box": "incin fake out drago -5"
+   },
+   "not": {
+    "moves": "fake out"
+   }
+  },
+  {
+   "press": "u",
+   "ctrl": true,
+   "note": "An order that can't be: Fake Out on the Garchomp that moved"
+  },
+  {
+   "type": "incin fake out op garch -5"
+  },
+  {
+   "check": "It says why, and nothing changed",
+   "see": {
+    "box": "flinched before",
+    "moves": [
+     "1 opp garchomp dragon claw",
+     "2 my garchomp rock slide"
+    ]
+   }
+  },
+  {
+   "press": "u",
+   "ctrl": true,
+   "note": "Ctrl U clears the box ..."
+  },
+  {
+   "check": "The box is empty",
+   "not": {
+    "box": "incin fake out"
+   }
+  },
+  {
+   "press": "Escape",
+   "note": "... and Esc right after brings it back"
+  },
+  {
+   "check": "The line is back",
+   "see": {
+    "box": "incin fake out op garch -5"
+   }
+  }
+ ]
+}

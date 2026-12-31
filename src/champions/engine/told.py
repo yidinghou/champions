@@ -10,6 +10,7 @@ from .decisions import slot_now, target_kind
 from .effects_table import move_effects
 from .items import update_all
 from .status import SLEEP_LONG, try_set_status
+from .turn import move_priority
 from .volatiles import TIMED
 
 CONFUSED_TURNS = 3
@@ -77,6 +78,12 @@ def aim_kinds(battle):
             for s, side in enumerate(battle.sides) for slot, m in side.alive_active()}
 
 
+def priorities(battle):
+    """{"SIDE,SLOT": {move: its priority now}} for each Pokemon on the field: a line typed late is placed by it (044)."""
+    return {f"{s},{slot}": {mv: move_priority(battle, m, mv) for mv in m.moves}
+            for s, side in enumerate(battle.sides) for slot, m in side.alive_active()}
+
+
 def snapshot(battle):
     """{"SIDE:TEAM INDEX": the facts a card shows and lets me change}, for every Pokémon."""
     out = {}
@@ -97,6 +104,10 @@ class Cards:
         self.fixes, self.cards = fixes or {}, []
         self.group = lambda: 0                          # the recorder's frame group now, so a card knows its steps
         self.last, self.draws, self.events = snapshot(battle), 0, len(battle.log)
+        self.priority = {}                              # each move's priority as the action now playing began
+
+    def begins(self, battle):
+        self.priority = priorities(battle)
 
     def __call__(self, battle, choice):
         """choice: the action that just resolved, or None for the end of the turn."""
@@ -112,6 +123,6 @@ class Cards:
         now = snapshot(battle)
         draws = getattr(battle.rng, "draws", [])
         self.cards.append({"key": key, "choice": choice, "group": self.group(), "before": self.last, "engine": engine, "after": now,
-                           "draws": [d["key"] for d in draws[self.draws:]], "kinds": aim_kinds(battle), "events": (self.events, len(battle.log)),
+                           "draws": [d["key"] for d in draws[self.draws:]], "kinds": aim_kinds(battle), "priority": self.priority, "events": (self.events, len(battle.log)),
                            "marks": [(e.kind, e.data.get("mon"), e.data.get("move")) for e in battle.log[self.events:]]})
         self.last, self.draws, self.events = now, len(draws), len(battle.log)

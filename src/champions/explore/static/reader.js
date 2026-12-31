@@ -50,7 +50,7 @@ export function score(typed, name) {
 const STATUS = {brn: 'brn', burn: 'brn', burned: 'brn', par: 'par', para: 'par', paralyzed: 'par', slp: 'slp', sleep: 'slp', asleep: 'slp',
   frz: 'frz', frozen: 'frz', psn: 'psn', poison: 'psn', poisoned: 'psn', tox: 'tox', toxic: 'tox'};
 const HPWORD = {full: 100, half: 50, green: 75, yellow: 35, red: 12};
-const EXTRA = {m: 'miss', miss: 'miss', missed: 'miss', immune: 'immune', crit: 'crit', crits: 'crit', critical: 'crit', ko: 'ko', ko_d: 'ko',
+const EXTRA = {hit: 'hit', m: 'miss', miss: 'miss', missed: 'miss', immune: 'immune', crit: 'crit', crits: 'crit', critical: 'crit', ko: 'ko', ko_d: 'ko',
   fainted: 'ko', faint: 'ko', fnt: 'ko', flinch: 'flinch', flinched: 'flinch', worked: 'worked', failed: 'failed', fail: 'failed',
   confused: 'confused', confusion: 'confused', snapped: 'snapped', snappedout: 'snapped', hititself: 'stuck',
   me: 'mega', mega: 'mega', sw: 'switch', switch: 'switch', switched: 'switch', stuck: 'stuck', cantmove: 'stuck', couldntmove: 'stuck'};
@@ -78,6 +78,18 @@ const isNumberish = tok => /^[-~]?\d/.test(tok) || tok in HPWORD;
 //   habits: {word: {name: n}}, users: {moveId: {"side,slot": n}}}
 // What it returns: {who, move, mega, comer, kind, targets, loose, extras, skipped, refused, parts, want, word, offers}
 export function read(text, turn) {
+  const ev = readOnce(text, turn), missed = (turn.missed || []).length ? turn.missed : null;
+  if (!missed || !text.trim()) return ev;
+  const at = ([s, l]) => turn.mons.find(m => m.side === s && m.slot === l), words = text.toLowerCase().trim().split(/\s+/), side = SIDE_WORDS[words[0]];
+  const first = side == null ? words[0] : words[1] || '';
+  const named = list => first.length > 1 && list.map(at).some(m => m && (side == null || m.side === side) && (score(first, m.name) ?? 9) <= 1);
+  const standing = turn.end ? turn.mons.filter(m => m.hp !== 0).map(m => [m.side, m.slot]) : turn.left;
+  if (!(named(missed) && !named(standing)) && (turn.end ? ev.targets.length : ev.who || ev.offers.length)) return ev;
+  // 044: nobody left answers to it, but one knocked out before I said what it did does
+  const late = readOnce(text, {...turn, end: false, left: missed});
+  return late.who || (!turn.end && late.offers.length) ? Object.assign(late, {late: true}) : ev;
+}
+function readOnce(text, turn) {
   const toks = text.toLowerCase().replace(/\s+/g, ' ').trimStart().split(' ');
   let typing = toks[toks.length - 1];             // the word being typed ('' after a space)
   const done = toks.slice(0, -1).filter(Boolean);
@@ -167,6 +179,16 @@ export function read(text, turn) {
   const said = t => (t.extras || []).some(x => ['miss', 'ko', 'immune'].includes(x.what));
   const waiting = () => !!(out.move && out.move.spread) && field.some(m => m.hp !== 0 && !m.protected && !(m.side === out.who.side && m.slot === out.who.slot)
     && (out.move.spread === 'all' || m.side !== out.who.side) && !out.targets.some(t => t.side === m.side && t.slot === m.slot && (t.hp || said(t))));
+  function aimAt(m) {                                // a target named: a number waiting is its own, else the next one is
+    const t = target(m);
+    if (st.pending && !t.hp) { const h = hpOf(st.pending.tok, t.mine); if (h) t.hp = h; st.pending = null; st.current = null; }
+    else st.current = t;
+    if (out.move && out.move.single) {               // what I said before naming its one target is about it: "bl fl -10 crit char"
+      for (const l of out.loose) if (l.x) (t.extras ||= []).push(l.x);
+      out.loose = out.loose.filter(l => !l.x);
+    }
+    return t;
+  }
   function take(word, span, next) {                        // read one word (or a few, for a name in words); returns words used
     const raw = span.join(' '), one = span[0];
     if (span.length === 2 && EXTRA[one] === 'mega' && out.who && out.who.megaOk && !out.mega) {       // two stones: "zard mega x"
@@ -176,7 +198,17 @@ export function read(text, turn) {
     if (span.length > 1 && EXTRA[one] === 'mega' && out.who && out.who.megaOk && !out.mega) return 0;       // “mega flash …”: mega is a word of its own
     if (span.length === 1) {
       if (one in SIDE_WORDS && (one !== 'me' || meIsSide(next))) { st.side = SIDE_WORDS[one]; out.parts.push({word: one, as: st.side ? 'Opp' : 'My', what: 'side'}); return 1; }
-      if (/^(l|r)$/.test(one) && st.current) { return 1; }
+      if (/^(l|r)$/.test(one) && !turn.end && (out.move || !out.who)) {      // the left or right one, as the screen shows them
+        if (st.current && !st.bySlot && st.side == null) return 1;              // "chomp l": it's named already
+        const side = st.side ?? (out.who ? 1 - out.who.side : null), slot = one === 'l' ? 0 : 1;
+        if (side == null) return skip(one, 'left or right of which side? say my or opp');
+        const m = (out.who ? field : leftMons()).find(x => x.side === side && x.slot === slot);
+        const word = `${side ? 'opp' : 'my'} ${slot ? 'right' : 'left'}`;
+        if (!m) return skip(one, out.who ? `nobody is on the ${word}` : `the ${word} one isn't one yet to move`);
+        if (!out.who) { out.who = m; out.parts.push({word: one, as: m.name, what: 'who'}); st.side = null; return 1; }
+        if (mine && (!out.move.single || out.targets.length || !out.move.at.includes(`${side},${slot}`))) return skip(one, `not one ${out.move.name} can be aimed at`);
+        aimAt(m); st.bySlot = true; out.parts.push({word: one, as: m.name, what: 'target'}); st.side = null; return 1;
+      }
       if (FOX.test(one) && !mine) {
         if (!out.who || out.move || out.kind) { out.refused = '“illusion” goes after a name: “chomp illusion”, on a line of its own'; return 1; }
         if (!out.who.foxOk) { out.refused = `no Zoroark on ${out.who.side ? 'their' : 'my'} side`; return 1; }
@@ -203,13 +235,14 @@ export function read(text, turn) {
       if (!mine && out.who && !out.move && !out.kind && (ex === 'flinch' || ex === 'stuck')) { out.kind = ex === 'flinch' ? 'flinched' : 'stuck'; out.parts.push({word: one, as: ex === 'flinch' ? 'flinched' : "couldn't move", what: 'action'}); return 1; }
       if (!mine && out.move && (ex === 'worked' || ex === 'failed') && out.move.protect) { out.protect = ex; out.parts.push({word: one, as: ex, what: 'extra'}); return 1; }
       if (!mine && out.move && (ex === 'worked' || ex === 'failed')) { out.protect = ex; out.parts.push({word: one, as: ex, what: 'extra'}); return 1; }      // Sucker Punch, Upper Hand
-      if (!mine && (out.move || turn.end) && (['miss', 'crit', 'immune', 'ko', 'flinch', 'confused', 'snapped'].includes(ex) || stat || status)) {
+      if (!mine && (out.move || turn.end) && (['hit', 'miss', 'crit', 'immune', 'ko', 'flinch', 'confused', 'snapped'].includes(ex) || stat || status)) {
         // about the last one named, unless a number typed since waits for its slot ("chomp -10 -30 crit"), or that one has its
         // outcome and another still waits: "ko", "ko" is one each
         const over = ['miss', 'ko', 'immune'].includes(ex), named = st.current || out.targets[out.targets.length - 1] || null;
         const tgt = !named || (st.pending && !st.current) || (over && (said(named) || (named.slotted && named.hp)) && waiting()) ? null : named;
         const what = ex || (stat ? `${stat[1]}${stat[2]}` : status);
         const x = {what, stat: stat ? [stat[1], +stat[2]] : null, status: status || null};
+        if (ex === 'hit' && !tgt) { out.parts.push({word: one, as: 'hit', what: 'extra'}); return 1; }      // of nobody named: what the engine expects anyway
         if (tgt) { (tgt.extras ||= []).push(x); if (ex === 'ko' || ex === 'miss' || ex === 'immune') st.current = null; }
         const part = {word: one, as: what, what: 'extra', on: tgt && tgt.name};
         if (!tgt) { if (st.pending && (!out.move || !out.move.single || ex === 'ko')) { out.loose.push(st.pending); st.pending = null; } out.loose.push({x, part}); }
@@ -256,14 +289,9 @@ export function read(text, turn) {
       if (!out.move && !out.kind) out.kind = 'reveal';
       out.parts.push({word: raw, as: `${on.name}'s ${o.x.name}`, what: o.what});
     } else if (o.what === 'target') {
-      const t = target(o.m);
+      const t = aimAt(o.m);
+      st.bySlot = false;
       if (raw.endsWith(':')) t.slotted = true;
-      if (st.pending && !t.hp) { const h = hpOf(st.pending.tok, t.mine); if (h) t.hp = h; st.pending = null; st.current = null; }
-      else st.current = t;
-      if (out.move && out.move.single) {               // what I said before naming its one target is about it: "bl fl -10 crit char"
-        for (const l of out.loose) if (l.x) (t.extras ||= []).push(l.x);
-        out.loose = out.loose.filter(l => !l.x);
-      }
       out.parts.push({word: raw, as: o.name, what: 'target'});
     } else if (o.what === 'extra') return 0;
     st.side = null;
@@ -300,7 +328,7 @@ export function read(text, turn) {
   if (st.pending) out.loose.push(st.pending);
   if (!mine && out.who && out.mega && !out.move && !out.kind) out.kind = 'mega';     // "bl me" alone: the Mega Evolution, a line of its own
   // dead targets named: refused (062)
-  for (const t of out.targets) if ((field.find(m => m.side === t.side && m.slot === t.slot) || {}).hp === 0) out.refused ||= `${tag(t)} has fainted`;
+  for (const t of out.targets) if ((field.find(m => m.side === t.side && m.slot === t.slot) || {}).hp === 0) { if (turn.late && !mine) out.fell ||= tag(t); else out.refused ||= `${tag(t)} has fainted`; }      // 044: this turn: the line may go before it did
   for (const d of turn.down || []) if (done.some(w => score(w, d.name) != null && score(w, d.name) <= 1) && !field.some(m => m.name === d.name && m.hp > 0)) out.refused ||= `${d.name} has fainted`;
   // the targets as slots, in screen order (their row first, left to right), each filled in turn: a number typed loose
   // goes to the first slot still open; a named target fills its own
