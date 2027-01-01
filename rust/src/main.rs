@@ -179,13 +179,8 @@ fn load_data() -> Result<(), String> {
 fn peek() {
     let id = mcts::PEEKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let started = search::STARTED.get().copied().unwrap_or_else(Instant::now);
-    let text = if slot::ACTIVE.load(std::sync::atomic::Ordering::SeqCst) {
-        let Some(found) = slot::peek(id) else { return };
-        slot::line(&found, started.elapsed().as_secs_f64(), Some("peek")).text()
-    } else {
-        let Some(found) = mcts::peek(id) else { return };
-        search::line(&found, started.elapsed().as_secs_f64(), Some("peek")).text()
-    };
+    let Some(found) = slot::peek(id) else { return };
+    let text = slot::line(&found, started.elapsed().as_secs_f64(), Some("peek")).text();
     let _guard = mcts::OUT.lock();
     if !mcts::ENDED.load(std::sync::atomic::Ordering::SeqCst) {
         let stdout = std::io::stdout();
@@ -210,9 +205,6 @@ fn read_input(file: &str, search: bool) -> Result<String, String> {
         let parsed = json::parse(&first).ok();
         let items = parsed.as_ref().and_then(Json::as_arr);
         let stops = items.is_some_and(|items| items.iter().any(|i| i.some("until_stopped").and_then(Json::as_bool) == Some(true)));
-        if items.is_some_and(|items| items.iter().any(|i| search::is_slot(i))) {
-            slot::ACTIVE.store(true, std::sync::atomic::Ordering::SeqCst);
-        }
         if stops {
             std::thread::spawn(|| {
                 for line in std::io::stdin().lock().lines() {

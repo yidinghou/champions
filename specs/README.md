@@ -100,6 +100,7 @@ place, and 019 removes the explorer.
 | [044](044-line-order.md) | Lines in the order they happened: a late line finds its place, and I drag the rest | 024, 040, 043 |
 | [045](045-simpler-turn-log.md) | A simpler turn log: who, the move, each target in a box of its side's colour | 041, 044 |
 | [046](046-matrix-overlay.md) | The matrix over the whole screen | 040, 045 |
+| [047](047-alphazero.md) | AlphaZero: a net trained by self-play guides the search | 016, 029 |
 
 ## Template
 

@@ -25,7 +25,6 @@ from .search import Result, get_pool
 
 MAX_PLAYOUT_TURNS = 60
 ROOT = dict(moves=2, status=4, switches=2, protect=1)     # every status move (a set has four moves) and every switch (at most 2 on the bench)
-TOURNAMENT_ROOT = dict(ROOT, status=1)                    # the tournament keeps one status move per slot
 
 
 def _pick_slots(battle, side, rnd, choose):
