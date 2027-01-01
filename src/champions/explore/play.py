@@ -661,13 +661,30 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         mix = [{"view": [_view(battle, c) for c in result.cols[j].choices], "p": shares[j], "odds": shares[j] / total, "drawn": 0} for j in among]
         return self._settle({"entry": entry, "result": result, "running": running, "mine": mine, "among": among, "mix": mix}, k)
 
-    def _settle(self, locked, k):
-        """Play the turn that was locked in, the engine's pick being its column `k`."""
+    @staticmethod
+    def _tally(steps, rolls):
+        """Count this play of the turn into `rolls`: {user, target: [side, index], species, move, hit, missed} for each
+        move that rolled for accuracy, against each of its targets."""
+        for step in steps:
+            for h in step.get("hits", ()):
+                if not h.get("rolled"):
+                    continue
+                key = {"user": step["user"], "target": h["mon"], "move": step["move"]["move"]}
+                row = next((r for r in rolls if all(r[x] == v for x, v in key.items())), None)
+                if row is None:
+                    looks = [step["board"][s][i]["species"] for s, i in (step["user"], h["mon"])]
+                    row = {**key, "species": looks, "hit": 0, "missed": 0}
+                    rolls.append(row)
+                row["hit" if h["out"] == "hit" else "missed"] += 1
+
+    def _settle(self, locked, k, seed=None):
+        """Play the turn that was locked in, the engine's pick being its column `k`. seed: a reroll's dice, else the turn's own."""
         g = self.game
         entry, result, running, mine, among, mix = (locked[x] for x in ("entry", "result", "running", "mine", "among", "mix"))
-        battle, seed, contending = entry["battle"], turn_seed(g.seed, entry["turn"]), len(among)
+        battle, seed, contending = entry["battle"], seed or turn_seed(g.seed, entry["turn"]), len(among)
         theirs = result.cols[k].choices
         mix[among.index(k)]["drawn"] += 1               # one list for the turn, however often it is drawn again
+        rolls = locked.setdefault("rolls", [])         # and one of how its moves that could miss came out (075)
         reply = api.play(battle, mine + list(theirs), seed, hold=0)
         stopped = {"stop": "you", "nodes": "cap", "budget": "cap", "fixed": "fixed"}[running.stopped_by]
         reveal = self._reveal(battle, result, entry, mine, k)
@@ -677,7 +694,8 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
                           thought={"seconds": running.seconds, "iterations": result.iterations, "tree_mb": running.tree_mb,
                                    "stopped_by": stopped},
                           reveal=reveal, analysis={"value": reveal["value"], "best": reveal["best"], "table": reveal["table"]},
-                          hinted=list(entry["hinted"]), turn_no=entry["turn"], mix={"options": mix, "played": among.index(k)})
+                          hinted=list(entry["hinted"]), turn_no=entry["turn"], mix={"options": mix, "played": among.index(k), "rolls": rolls})
+        self._tally(node["steps"], rolls)
         g.record["turns"].append({"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
                                   "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
                                   "hints": list(entry["hinted"]), "search_seed": entry["search_seed"]})
@@ -936,7 +954,7 @@ def replay(record, search=native.solve_slot):
     battle = opening.battle
     for turn in record["turns"]:
         result = None if turn.get("preplayed") else search(battle, iterations=turn["iterations"], seed=turn.get("search_seed", api.SEARCH_SEED))
-        reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
+        reply = real.play_recorded(battle, turn, turn["seed"])          # a rerolled turn has dice of its own (075)
         if reply.get("replace") is not None:
             if "replace" not in turn:
                 raise ValueError(f"turn {battle.turn + 1} waited on a replacement pick that the record doesn't have")

@@ -1,9 +1,13 @@
-"""Going back in a game vs Engine (050): a past turn opens again, or the engine draws its choice for it again, and the line I
+"""Going back in a game vs Engine (050): a past turn opens again, or it is rerolled, and the line I
 leave is set aside, not lost."""
 from __future__ import annotations
 
+import random
+
 from ..solver import slot
 from . import api
+
+MOST_SEED = 2 ** 31 - 1
 
 
 class Line:
@@ -24,8 +28,8 @@ class Line:
 
 
 def shared(a, b):
-    """How many turns two lines have in common from the start: the same choices, which the same luck makes the same turns."""
-    said = lambda turn: (turn["row"], turn["col"], turn.get("replace"))
+    """How many turns two lines have in common from the start: the same choices on the same dice."""
+    said = lambda turn: (turn["row"], turn["col"], turn.get("replace"), turn["seed"])
     n = 0
     while n < min(len(a), len(b)) and said(a[n]) == said(b[n]):
         n += 1
@@ -46,19 +50,26 @@ class LinesMixin:
         turns = g.record["turns"]
         if not any(shared(turns, line.turns) == len(turns) for line in g.lines):
             g.lines.append(Line(g))
-        if g.entry:
-            g.entry["search"].kill()
-        g.entry = g.waiting = None
+        self._end_search()
 
-    def _leave(self, request):
-        """Set the line aside, and stand where turn `turn` began."""
+    def _end_search(self):
+        if self.game.entry:
+            self.game.entry["search"].kill()
+        self.game.entry = self.game.waiting = None
+
+    def _leave(self, request, reroll=False):
+        """Set the line aside, and stand where turn `turn` began. A reroll of the last turn leaves nothing worth keeping,
+        unless the game ended there."""
         g, turn = self._engine_game(), request.get("turn")
         turns = g.record["turns"]
         if isinstance(turn, bool) or not isinstance(turn, int) or not 1 <= turn <= len(turns):
             raise api.ApiError("that turn hasn't been played")
         if turns[turn - 1].get("preplayed"):
             raise api.ApiError("the case plays that turn")
-        self._set_aside()
+        if reroll and turn == len(turns) and g.nodes[-1]["winner"] is None:
+            self._end_search()
+        else:
+            self._set_aside()
         g.record["turns"] = turns[:turn - 1]
         g.nodes, g.snaps = g.nodes[:turn], g.snaps[:turn]
         g.analysis = [a for a in g.analysis if a["turn"] < turn]
@@ -73,27 +84,15 @@ class LinesMixin:
         return {"game": self.view(0)}
 
     def reroll(self, request):
-        """Turn `turn` again with what I chose, the same search and the same dice, the engine drawing its choice from its mix
-        once more. It may well draw the same."""
+        """Turn `turn` again with what I chose and the same search: the engine draws its choice from its mix once more, and
+        the dice are new (075). Either may well come out the same."""
         g, turn = self._engine_game(), request.get("turn")
         known = isinstance(turn, int) and not isinstance(turn, bool) and 1 <= turn <= len(g.locked)
         locked = g.locked[turn - 1] if known else None
-        if locked and len(locked["among"]) == 1:
-            raise api.ApiError("MCTS always plays this here: no other choice has half its share")
-        self._leave(request)
-        draws = sum(o["drawn"] for o in locked["mix"])
-        k, _ = slot.plays([c.p for c in locked["result"].cols], f"reroll {g.seed} {turn} {draws}")
-        self._settle(locked, k)
-        turns = g.record["turns"]
-        for line in g.lines:
-            if len(line.turns) == len(turns) == shared(turns, line.turns):      # a line I have: that one, not its double
-                if g.entry:
-                    g.entry["search"].kill()
-                g.entry = g.waiting = None
-                g.lines.remove(line)
-                line.onto(g)
-                self._open()
-                break
+        self._leave(request, reroll=True)
+        again = f"{g.seed} {turn} {sum(o['drawn'] for o in locked['mix'])}"
+        k, _ = slot.plays([c.p for c in locked["result"].cols], f"reroll {again}")
+        self._settle(locked, k, random.Random(f"dice {again}").randint(1, MOST_SEED))
         return {"game": self.view(0)}
 
     def take_line(self, request):

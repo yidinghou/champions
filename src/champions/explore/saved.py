@@ -52,7 +52,7 @@ def replays_to_the_same_end(record, final_snap, early=False):
     opening, _ = real.open_recorded(record["teams"], turn_seed(record["seed"], 0), record.get("told"), "the record")
     battle = opening.battle
     for turn in record["turns"]:
-        reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
+        reply = real.play_recorded(battle, turn, turn["seed"])
         if reply.get("replace") is not None:
             if "replace" not in turn:
                 return False

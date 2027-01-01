@@ -468,4 +468,4 @@ body.walking .s.tp { --pic: 38px; --mv: 17px; --gap: 5px; }
 .s-panel #mxbody { scroll-padding: 100px 0 0 200px; }      /* under the headings that stay put */
 .s-b:disabled { opacity: .4; cursor: default; }
 .s-mix { padding: 0 0 8px 14px; font-size: 12px; } .s-mix p { margin: 0 0 4px; color: var(--muted); }      /* what MCTS drew its choice from; the one it drew is outlined */
-.s-mix > div { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border: 1px solid transparent; border-radius: 5px; } .s-mix > div.on { border-color: var(--gold, #d9b45a); } .s-mix > div > b { width: 34px; text-align: right; } .s-mix > div > i { margin-left: auto; font-style: normal; color: var(--muted); }
+.s-mix > div { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border: 1px solid transparent; border-radius: 5px; } .s-mix > div.on { border-color: var(--gold, #d9b45a); } .s-mix > div > b { width: 34px; text-align: right; } .s-mix .s-rolls { margin: 8px 0 2px; } .s-roll img { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; } .s-mix > div > i { white-space: nowrap; margin-left: auto; font-style: normal; color: var(--muted); }

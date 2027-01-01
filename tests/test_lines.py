@@ -122,26 +122,28 @@ class GoingBack(unittest.TestCase):
             return result
         s.game.entry["search"].stop = evened
 
-    def test_a_reroll_draws_its_choice_again_and_nothing_else(self):
+    def test_a_reroll_draws_its_choice_again_on_new_dice(self):
         s = self.game()
         self.even(s)
-        first = self.turn()
-        seen, turns = {json.dumps(s.game.record["turns"][0]["col"])}, [s.game.record["turns"][0]]
+        self.turn()
+        was = s.game.record["turns"][0]
+        cols, seeds, boards = {json.dumps(was["col"])}, {was["seed"]}, {}
         for n in range(2, 12):
             view = self.post("reroll", turn=1)
-            turn = s.game.record["turns"][0]
-            self.assertEqual((turn["row"], turn["seed"], turn["iterations"]), (turns[0]["row"], turns[0]["seed"], turns[0]["iterations"]))
-            self.assertEqual(sum(o["drawn"] for o in view["nodes"][1]["mix"]["options"]), n)
-            self.assertEqual([o["odds"] for o in view["nodes"][1]["mix"]["options"]], [.5, .5])
-            self.assertEqual(view["nodes"][1]["engine"]["view"], view["nodes"][1]["mix"]["options"][view["nodes"][1]["mix"]["played"]]["view"])
-            table = view["nodes"][1]["analysis"]["table"]
+            turn, node = s.game.record["turns"][0], view["nodes"][1]
+            self.assertEqual((turn["row"], turn["iterations"]), (was["row"], was["iterations"]))
+            self.assertEqual(sum(o["drawn"] for o in node["mix"]["options"]), n)
+            self.assertEqual([o["odds"] for o in node["mix"]["options"]], [.5, .5])
+            self.assertEqual(node["engine"]["view"], node["mix"]["options"][node["mix"]["played"]]["view"])
+            table = node["analysis"]["table"]
             self.assertEqual(table["cols"][table["played"]["col"]]["choices"], turn["col"])
             self.assertTrue(self.replays())
-            seen.add(json.dumps(turn["col"]))
-            self.assertEqual(len(view["lines"]), len(seen) - 1)           # each way it went is there once
-            if turn["col"] == turns[0]["col"]:
-                self.assertEqual(view["nodes"][1]["board"], first["nodes"][1]["board"])
-        self.assertEqual(len(seen), 2)
+            self.assertEqual(view["lines"], [])                       # the last turn is replaced, not set aside
+            cols.add(json.dumps(turn["col"]))
+            seeds.add(turn["seed"])
+            boards.setdefault(json.dumps(turn["col"]), set()).add(json.dumps(node["board"]))
+        self.assertEqual((len(cols), len(seeds)), (2, 11))
+        self.assertGreater(max(len(b) for b in boards.values()), 1)      # the same choices came out another way
 
     def test_a_reroll_of_an_earlier_turn_sets_what_followed_aside(self):
         s = self.game()
@@ -153,16 +155,53 @@ class GoingBack(unittest.TestCase):
         self.assertEqual(len(self.post("take_line", line=0)["nodes"]), 3)
         self.assertTrue(self.replays())
 
-    def test_one_choice_worth_playing_is_not_rerolled(self):
+    def test_rerolls_count_hits_and_misses(self):
         s = self.game()
+        self.even(s)
         self.turn()
-        s.game.locked[0]["among"] = [0]
-        with self.assertRaisesRegex(api.ApiError, "always plays this"):
-            self.post("reroll", turn=1)
-        self.assertEqual((len(s.game.nodes), s.game.lines), (2, []))
+        for _ in range(7):
+            view = self.post("reroll", turn=1)
+        rolls, seen = [], []
+        for hits in ("hit", "hit", "missed"):
+            s._tally([{"user": [0, 0], "move": {"move": "Draco Meteor"}, "hits": [{"mon": [1, 0], "out": hits, "rolled": True}, {"mon": [1, 1], "out": "hit"}],
+                       "board": view["nodes"][1]["board"]}, {"k": "note"}], rolls)
+        self.assertEqual([(r["move"], r["target"], r["hit"], r["missed"]) for r in rolls], [("Draco Meteor", [1, 0], 2, 1)])
+        for r in view["nodes"][1]["mix"]["rolls"]:
+            seen.append(r["hit"] + r["missed"])
+        self.assertTrue(all(1 <= n <= 8 for n in seen))
+
+    def test_with_one_choice_worth_playing_a_reroll_still_rolls_the_dice(self):
+        s = self.game()
+        stop = s.game.entry["search"].stop
+
+        def sure():
+            result = stop()
+            for j, c in enumerate(result.cols):
+                c.p = float(j == 0)
+            return result
+        s.game.entry["search"].stop = sure
+        self.turn()
+        was = s.game.record["turns"][0]
+        self.post("reroll", turn=1)
+        turn = s.game.record["turns"][0]
+        self.assertEqual(turn["col"], was["col"])
+        self.assertNotEqual(turn["seed"], was["seed"])
         for turn in (0, 2, True, None):
             with self.assertRaises(api.ApiError):
                 self.post("reroll", turn=turn)
+
+    def test_going_back_keeps_the_first_dice_even_after_a_reroll(self):
+        s = self.game()
+        first = self.turn()
+        self.post("reroll", turn=1)
+        self.post("go_back", turn=1)
+        self.assertEqual(self.turn()["nodes"][1]["board"], first["nodes"][1]["board"])
+
+    def test_a_reroll_of_the_turn_that_ended_the_game_keeps_that_line(self):
+        s = self.game()
+        self.finish()
+        view = self.post("reroll", turn=len(s.game.record["turns"]))
+        self.assertEqual([line["over"] for line in view["lines"]], [True])
 
     def test_what_is_refused(self):
         s = self.game()

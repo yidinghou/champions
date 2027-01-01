@@ -763,3 +763,18 @@ Decided by the owner, 2027-01-01, after Garchomp's Draco Meteor missed on turn 1
 
 Asked for by the owner, 2027-01-01. A target of a move that rolled for accuracy reads "Hit" with what it did, beside the "Missed" there
 already was. A move that can't miss says nothing. The recorder marks the roll, so the page needs no rule of its own.
+
+## 075 · Reroll rolls new dice too
+
+Decided by the owner, 2027-01-01: "a reroll should affect miss hit". Replaces 050's "the dice stay".
+
+- **A reroll is MCTS's choice drawn again, and new dice** for hits, crits and damage. What I chose and what it thought stay.
+- **It is never greyed out** for want of a second choice: with one, the dice still change.
+- **Under the draws it counts the dice:** for each move that can miss, how often it hit, of the times it was used on that target. A move not
+  used (its user fainted or flinched, or MCTS chose another) isn't counted.
+- **Back keeps the turn's first dice,** so two of my moves still compare under the same luck.
+- **The last turn rerolled is replaced,** not set aside, or the log would gain a line each press. What came after an earlier turn is set
+  aside as before, and so is the turn that ended a game.
+- **Saved games replay from each turn's own seed,** which every saved game already holds.
+- **The draw is fair:** a 56% choice came up 7 times running (about 1 in 60), and over 5,000 games it came up 56.1% of the time. The log now
+  says when it is the same choice again.

@@ -8,7 +8,7 @@
   "Load Scraftita as my six, pick Blaziken and Latios (1 and 2), and Start: it brings Garchomp and Incineroar, the one pair of its 15 that beat them in real games.",
   "Menu (⌃K), Restart: the team screen comes back with nothing picked. The same two get the same answer, or one as good.",
   "Click 'Doesn’t know', which fills in instead, and Start with 3 and 4: it weighs all 225 pairings, 675 short searches, and brings Charizard and Venusaur (81%) or Charizard and Garchomp (18%), whichever two I pick. Restart draws again.",
-  "Each run starts on new dice, so the same moves on turn 1 can go another way: Draco Meteor misses about 1 time in 10. Going back to a turn keeps its dice."
+  "Each run starts on new dice, so the same moves on turn 1 can go another way: Draco Meteor misses about 1 time in 10. Back keeps a turn's dice. Reroll gives it new ones, and draws MCTS's choice again."
  ],
  "seed": "random",
  "team_name": "LexiconVGC",

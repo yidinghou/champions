@@ -439,11 +439,16 @@ function inParts(steps, rows, shown, sentIn) {
   return part(PARTS[0], rows.slice(0, mid)) + part(PARTS[1], [...rows.slice(mid, post), ...shown]) + part(PARTS[2], rows.slice(post), false, sentIn ? '' : '–');
 }
 // what MCTS drew its choice from that turn (050), shown once it has drawn again, or with the turn's lines
+// how each move that can miss came out over the rerolls: of the times it was used on that target (075)
+function rollsHtml(rolls) {
+  if (!rolls || !rolls.length) return '';
+  return '<p class="s-rolls">Moves that can miss</p>' + rolls.map(r => { const all = r.hit + r.missed; return `<div><span class="s-roll">${sprite(r.species[0])}${esc(r.move)} → ${sprite(r.species[1])}</span><i>hit ${r.hit} of ${all} · ${Math.round(r.hit / all * 100)}%</i></div>`; }).join('');
+}
 function mixOf(n, open) {
   if (!n.mix) return null;
   const {options, played} = n.mix, draws = options.reduce((k, o) => k + o.drawn, 0);
-  const html = draws < 2 && !open ? '' : `<div class="s-mix" data-rate="turn log: its mix"><p>${options.length === 1 ? 'MCTS had one choice worth playing' : `MCTS draws between ${options.length}${draws > 1 ? ` · drawn ${draws} times` : ''}`}</p>${
-    options.map((o, k) => `<div class="${k === played ? 'on' : ''}" title="${esc(rowText(o))}"><b>${Math.round(o.odds * 100)}%</b><span class="on-pair foe">${pics(o)}</span>${draws > 1 ? `<i title="Times drawn">${o.drawn}×</i>` : ''}</div>`).join('')}</div>`;
+  const html = draws < 2 && !open ? '' : `<div class="s-mix" data-rate="turn log: its mix"><p>${options.length === 1 ? `MCTS had one choice worth playing${draws > 1 ? ` · rolled ${draws} times` : ''}` : `MCTS draws between ${options.length}${draws > 1 ? ` · drawn ${draws} times${G.same === n.turn ? ', the same choice again' : ''}` : ''}`}</p>${
+    options.map((o, k) => `<div class="${k === played ? 'on' : ''}" title="${esc(rowText(o))}"><b>${Math.round(o.odds * 100)}%</b><span class="on-pair foe">${pics(o)}</span>${draws > 1 ? `<i title="Times drawn">${o.drawn}×</i>` : ''}</div>`).join('')}${draws > 1 ? rollsHtml(n.mix.rolls) : ''}</div>`;
   return {one: options.length === 1, html};
 }
 function pastTurns() {                          // every finished turn (and the leads), as the log's rows; a click on a line plays it again
@@ -527,17 +532,18 @@ async function changeLine(path, body) {                // an earlier turn, or a 
   } catch (e) { G.error = e.message; }
   G.busy = ''; render(); syncLive();
 }
-async function reroll(turn) {                     // MCTS draws again (050): the board plays the turn from its start
+async function reroll(turn) {                     // MCTS draws again, on new dice (050, 075): the board plays the turn from its start
   if (G.busy) return;
   G.busy = 'Rerolling'; G.error = '';
   try {
+    const drew = () => nodes().find(n => n.mix && n.turn === turn).mix.played, was = drew();
     apply(await api('/api/play/reroll', {turn}));
-    standStill(); resetTurn(); G.live = null; G.view = null;
+    standStill(); resetTurn(); G.same = drew() === was ? turn : null; G.live = null; G.view = null;
     shown = {nodes: nodes().length - 1, sent: false, count: null};
   } catch (e) { G.error = e.message; }
   G.busy = ''; render(); syncLive();
 }
-function resetTurn() { Object.assign(G, {picks: [], said: [], chosen: null, box: null, error: ''}); }
+function resetTurn() { Object.assign(G, {picks: [], said: [], chosen: null, box: null, error: '', same: null}); }
 
 // ---- the thinking line and the open matrix ----
 let poll = null, asked = 0;                     // asked: an answer about a search that was dropped meanwhile isn't shown
