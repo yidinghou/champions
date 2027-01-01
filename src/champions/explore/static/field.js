@@ -1,5 +1,5 @@
-// The board of a game's turn screen (040, 041): their row over mine, the middle line between them, each side's back at
-// its edge. One element for the whole game: the page puts it back in place when it redraws around it, so what plays on it
+// The board of a game's turn screen (040, 041): their row over mine, the middle line between them, my back down
+// the left and theirs down the right. One element for the whole game: the page puts it back in place when it redraws around it, so what plays on it
 // (player.js) isn't cut short. draw() changes only what differs, so a 60 fps tick stays cheap. What flies over the board is
 // fx.js; weather, terrain, Trick Room and each side's screens are weather.js.
 import {SIDE, D, esc, sprite, spriteSrc, hpPercent} from './chips.js';
@@ -22,14 +22,15 @@ const place = (s, n) => `<div class="w-mon" data-s="${s}" data-n="${n}" data-rat
     <div class="w-nm"><b></b><span class="w-fl"></span></div>
     <div class="w-hpl"><div class="w-hpb"><i class="lag"></i><i class="fill"></i></div><span class="w-hp"></span></div>
     <div class="w-tags"></div></div></div>`;
-const row = s => `<div class="w-row ${SIDE[s]}"><div class="w-lab">${s ? 'Their side' : 'My side'}<div class="sidecs"></div></div>${place(s, 0)}${place(s, 1)}
-  <div class="w-back" data-rate="${s ? 'their' : 'my'} back"><div class="w-bh"></div><div class="w-minis"></div></div></div>`;
+const row = s => `<div class="w-row ${SIDE[s]}">${place(s, 0)}${place(s, 1)}</div>`;
+// a side's column (045): its name, its screens and hazards, and its back
+const bench = s => `<div class="w-back ${SIDE[s]}" data-rate="${s ? 'their' : 'my'} back"><div class="w-lab">${s ? 'Their side' : 'My side'}<div class="sidecs"></div></div><div class="w-bh"></div><div class="w-minis"></div></div>`;
 
 export class Field {
   constructor() {
     this.el = document.createElement('section');
     this.el.className = 'w-board'; this.el.dataset.rate = 'board';
-    this.el.innerHTML = `${arenaLayers}${row(1)}${middleLine}${row(0)}<div class="fxl"></div>`;
+    this.el.innerHTML = `${arenaLayers}${bench(0)}<div class="w-field">${row(1)}${middleLine}${row(0)}</div>${bench(1)}<div class="fxl"></div>`;
     this.slots = [...this.el.querySelectorAll('.w-mon')];
     for (const e of this.slots) e._q = Object.fromEntries(Object.entries({ask: '.w-ask', spw: '.w-spr', spr: '.spr', ring: '.ring', pop: '.pop', plate: '.w-pl', nm: '.w-nm b', flag: '.w-fl',
       hpl: '.w-hpl', fill: '.fill', lag: '.lag', hp: '.w-hp', tags: '.w-tags'}).map(([k, sel]) => [k, e.querySelector(sel)]));
@@ -37,11 +38,10 @@ export class Field {
   }
   slotOf([side, idx], P) { return this.slots.find(e => +e.dataset.s === side && P.slots[side][+e.dataset.n] === idx); }
   // v: what the page knows beside the board: marks {'side,place': 'moving'|'went'}, gold {'side,place': the question there},
-  //    back(board) -> [their minis, mine], unseen: how many of theirs haven't shown, editing, used: items gone before T
+  //    back(board) -> [their minis, mine], unseen: how many of theirs haven't shown, used: items gone before T
   // P: the pose to draw (pose.js); T, k: the turn and step it is from, or null for a board at rest
   draw(v, P, T = null, k = 0) {
     const st = T ? T.steps[k] : {}, on = P.board;
-    this.el.classList.toggle('edit', !!v.editing);
     this.fx.draw(T, k, P);                                   // first: it says how far a lunge goes
     const burst = T && P.ms > 0 && !P.cues.some(c => c.kind === 'item' && P.ms < c.at + 500);        // an item is gone once it has burst
     if (this._uk !== [k, burst].join() || this._uT !== T) { this._uk = [k, burst].join(); this._uT = T; this._used = T ? usedIn(T.steps.slice(0, burst ? k + 1 : k)) : [{}, {}]; }
@@ -84,7 +84,7 @@ export class Field {
     }
     const back = v.back(on);
     for (const s of [0, 1]) {
-      const r = this.el.querySelector(`.w-row.${SIDE[s]}`);
+      const r = this.el.querySelector(`.w-back.${SIDE[s]}`);
       setHtml(r.querySelector('.sidecs'), sideChips(P.arena, s));
       setHtml(r.querySelector('.w-bh'), s && v.unseen ? `Back · ${v.unseen} unseen, could be` : 'Back');
       setHtml(r.querySelector('.w-minis'), back[s].map(b => `<span class="w-mini ${b.down ? 'down' : ''} ${b.unseen ? 'unseen' : ''}" title="${esc(b.label || b.species)}">${sprite(b.species)}<i>${esc(b.label || '')}</i></span>`).join(''));

@@ -209,14 +209,14 @@ class Fixed:
     """A search that runs to a fixed number of iterations on its own thread (a case fixes the engine's thinking)."""
     stopped_by, tree_mb = "fixed", None
 
-    def __init__(self, battle, iterations, search=native.solve_slot, sets=None):
+    def __init__(self, battle, iterations, search=native.solve_slot, sets=None, seed=api.SEARCH_SEED):
         self.result = self.error = self.seconds = None
         self._started = time.monotonic()
         more = {} if sets is None else {"sets": sets}
 
         def run():
             try:
-                self.result = search(battle, iterations=iterations, seed=api.SEARCH_SEED, **more)
+                self.result = search(battle, iterations=iterations, seed=seed, **more)
             except Exception as e:                                  # reported when the turn is locked
                 self.error = e
             self.seconds = time.monotonic() - self._started
@@ -548,22 +548,32 @@ class Play(real.RealMixin, closed.ClosedMixin):
         for ks in itertools.product(*[range(len(per)) for per in per_slot]):
             if refusal(battle, [per_slot[s][k] for s, k in enumerate(ks)]) is None:
                 pairs.append(list(ks))
-        try:
-            sets = self._search_sets(battle)          # a closed-sheet game draws their sets each iteration (029)
-            if self.iterations:
-                running = Fixed(battle, self.iterations, self.fixed_search, sets)
-            else:
-                running = native.start_slot(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=api.SEARCH_SEED, sets=sets)
-        except (Unsupported, rustbin.RustUnavailable) as e:
-            raise api.ApiError(str(e)) from None
+        running = self._start_search(battle, api.SEARCH_SEED)
         legal = {tuple(ks) for ks in pairs}
-        g.entry = {"search": running, "eff_of": None, "per_slot": per_slot, "pairs": pairs, "index": index, "turn": battle.turn + 1,
+        g.entry = {"search": running, "search_seed": api.SEARCH_SEED, "eff_of": None, "per_slot": per_slot, "pairs": pairs, "index": index, "turn": battle.turn + 1,
                    "battle": battle, "born": time.monotonic(), "hinted": [],
                    "menu": [[{"choice": c.to_dict(), "view": _view(battle, c)} for c in per] for per in per_slot],
                    "eff": [_effects(battle, 0, slot) for slot, _ in sorted(slot_choices(battle, 0).items())],
                    "unusable": [_unusable(battle, 0, slot) for slot, _ in sorted(slot_choices(battle, 0).items())],
                    "refusals": {",".join(map(str, ks)): refusal(battle, [per_slot[s][k] for s, k in enumerate(ks)])
                                 for ks in itertools.product(*[range(len(per)) for per in per_slot]) if ks not in legal}}
+
+    def _start_search(self, battle, seed):
+        try:
+            sets = self._search_sets(battle)          # a closed-sheet game draws their sets each iteration (029)
+            if self.iterations:
+                return Fixed(battle, self.iterations, self.fixed_search, sets, seed)
+            return native.start_slot(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=seed, sets=sets)
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            raise api.ApiError(str(e)) from None
+
+    def research(self, request):
+        """The open turn's search again from nothing (046), on the next seed: the same one would only say the same again."""
+        entry = self._turn()
+        running = self._start_search(entry["battle"], entry["search_seed"] + 1)
+        entry["search"].kill()
+        entry.update(search=running, search_seed=entry["search_seed"] + 1, born=time.monotonic(), hinted=[])
+        return {}
 
     def _turn(self):
         g = self.game
@@ -621,7 +631,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
                           hinted=list(entry["hinted"]), turn_no=entry["turn"])
         g.record["turns"].append({"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
                                   "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
-                                  "hints": list(entry["hinted"])})
+                                  "hints": list(entry["hinted"]), "search_seed": entry["search_seed"]})
         at = len(g.nodes)
         g.nodes.append(node)
         g.snaps.append(reply["state"])
@@ -811,7 +821,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
             return self.load_team(request)
         if name == "lead-search":                # the closed sheet's start screen: my best bring against their six (035)
             return self.lead_search(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen", "illusion", "trace", "relead", "unsend"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "research", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen", "illusion", "trace", "relead", "unsend"):
             reply = getattr(self, name)(request)
             if name in ("record", "send", "reopen", "trace", "unsend") and self.is_closed:
                 reply = self._closed_after(name, request, reply)
@@ -833,7 +843,7 @@ def replay(record, search=native.solve_slot):
     opening, _ = real.open_recorded(record["teams"], turn_seed(record["seed"], 0), record.get("told"), "the record")
     battle = opening.battle
     for turn in record["turns"]:
-        result = None if turn.get("preplayed") else search(battle, iterations=turn["iterations"], seed=api.SEARCH_SEED)
+        result = None if turn.get("preplayed") else search(battle, iterations=turn["iterations"], seed=turn.get("search_seed", api.SEARCH_SEED))
         reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
         if reply.get("replace") is not None:
             if "replace" not in turn:

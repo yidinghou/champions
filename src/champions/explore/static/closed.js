@@ -74,9 +74,9 @@ export function abilityCalled(text) {
 // what theirs showed in a turn that none of its lines says ("inc sit", typed on its own): a line each. A Mega Stone shows as the Mega
 export function shownRows(turn, lines) {
   if (!on()) return [];
-  const told = lines.join(' ').replace(/title="[^"]*"/g, '').toLowerCase();
+  const told = lines.map(l => l.replace(/<div class="det">.*$/s, '')).join(' ').replace(/title="[^"]*"/g, '').toLowerCase();
   return Object.entries(closed.game.closed.species).flatMap(([sp, sh]) => (sh.shown || []).filter(x => x.turn === turn && !told.includes(x.name.toLowerCase()) && !sh.stones.some(s => s.id === x.id))
-    .map(x => `<div class="s-shown"><span class="ent side1">${sprite(sp)}<span class="foename">${esc(sh.name)}</span></span> showed ${x.kind === 'item' ? `${itemIcon(x.id, x.name)}<b>${esc(x.name)}</b>` : abilityTag(x.name)}</div>`));
+    .map(x => `<div class="s-shown lg"><span class="lk k1"><span class="lp" title="${esc(sh.name)}">${sprite(sp)}<span class="sr">${esc(sh.name)} </span></span></span><span class="lmid"><span class="lm dim">showed </span></span><span class="lts"><span class="lown">${esc(x.name)}</span></span></div>`));
 }
 // what one of theirs has beside its name in the turn entry: what it showed (✓), else its likely items and ability. pick: the one being typed
 export function gearOf(species, pick) {
@@ -105,7 +105,7 @@ export function noteFor(species, moveName) {
   closed.noted.add(species);
   return mark([...mine, ...rest]);
 }
-const mark = notes => (notes.length ? `<i class="s-why" title="${esc(notes.map(n => n.text).join('\n'))}">?</i>` : '');      // what a line taught: hover it
+const mark = notes => notes.map(n => `<div>${esc(n.text)}</div>`).join('');      // what a line taught: it shows on the hover, with the rest
 
 // ---- under my move's line: what the hit taught about the one of theirs it struck (028) ----
 export function hitNoteFor(moveName) {

@@ -1,0 +1,141 @@
+{
+ "mode": "play",
+ "title": "The last one to move is knocked out: it is not asked for a move",
+ "seed": 1,
+ "team_name": "Line order",
+ "team": [
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "lifeorb",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragonclaw",
+    "earthquake",
+    "rockslide",
+    "protect"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "leftovers",
+   "nature": "careful",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  },
+  {
+   "species": "whimsicott",
+   "ability": "prankster",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "tailwind",
+    "moonblast",
+    "encore",
+    "protect"
+   ]
+  },
+  {
+   "species": "dragapult",
+   "ability": "clearbody",
+   "item": "choiceband",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragondarts",
+    "uturn",
+    "suckerpunch",
+    "phantomforce"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "blackglasses",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "suckerpunch",
+    "ironhead",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "primarina",
+   "ability": "liquidvoice",
+   "item": "mysticwater",
+   "nature": "modest",
+   "sp": "32/0/0/32/2/0",
+   "moves": [
+    "hypervoice",
+    "moonblast",
+    "icebeam",
+    "protect"
+   ]
+  }
+ ],
+ "vs": "teams/cases/043-going-back.json",
+ "think_iterations": 10000,
+ "look_for": [
+  "It opens on the closed sheet with both sixes in. Click Start and lead drago, farig, then garch, incin. (Run it with --walk and it does all of this itself.)",
+  "Three of the four act. Type drago protect, then incin flare blitz farig brn -10, then farig psychic garch ko. Garchomp hasn't moved, and is down.",
+  "The box is empty. It says Enter logs it as shown, about the end of the turn. It doesn't hold garchomp, and doesn't ask what Garchomp did.",
+  "It may still have moved first. Type garch dragon claw farig -10: the line goes in before the one that knocked it out."
+ ],
+ "walk": [
+  {
+   "click": "start",
+   "note": "Start a watched game"
+  },
+  {
+   "type": "drago"
+  },
+  {
+   "type": "farig"
+  },
+  {
+   "type": "garch"
+  },
+  {
+   "type": "incin"
+  },
+  {
+   "type": "drago protect"
+  },
+  {
+   "type": "incin flare blitz farig brn -10"
+  },
+  {
+   "type": "farig psychic garch ko"
+  },
+  {
+   "check": "Garchomp is down: it is not asked what it did",
+   "see": {
+    "box": "Enter logs it as shown"
+   },
+   "not": {
+    "box": "garchomp"
+   }
+  },
+  {
+   "type": "garch dragon claw farig -10"
+  },
+  {
+   "check": "It could still have moved first, and its line goes in before",
+   "see": {
+    "moves": [
+     "garchomp dragon claw"
+    ]
+   }
+  }
+ ]
+}

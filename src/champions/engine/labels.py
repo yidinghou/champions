@@ -48,6 +48,11 @@ def ability_name(ability):
     return _abilities().get(ability) or ability.title()
 
 
+def ability_or_words(reason):
+    """Why a move was stopped: an ability by its name (Armor Tail), anything else as words."""
+    return _abilities().get(reason) or reason.replace("_", " ")
+
+
 def effect_labels(mon):
     """Short labels for the lasting effects on `mon`, in the order they landed."""
     out = []

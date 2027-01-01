@@ -115,7 +115,7 @@ export class Fx {
   wash(c) {
     const col = c.field ? FIELD_COL[c.field] : typeColor(c.type);
     let css = 'inset:0';
-    if (c.where !== 'field') { const r = this.fd.querySelector(`.w-row.${c.where ? 'foe' : 'me'}`); css = `left:0;right:0;top:${r.offsetTop}px;height:${r.offsetHeight}px`; }
+    if (c.where !== 'field') { const r = this.fd.querySelector(`.w-row.${c.where ? 'foe' : 'me'}`); css = `left:${r.offsetLeft}px;width:${r.offsetWidth}px;top:${r.offsetTop}px;height:${r.offsetHeight}px`; }
     const e = this.add('fxwash', '', `${css};--ty:${col}`);
     return q => { e.style.opacity = q == null ? 0 : fades(q, .3, .5) * .5; if (!still()) e.style.clipPath = `inset(0 ${100 * (1 - Math.min(1, (q || 0) / .35))}% 0 0)`; };
   }

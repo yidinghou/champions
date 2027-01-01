@@ -287,6 +287,8 @@ def play_turn(battle, choices, hold=None):
             mega.evolve(battle, mon)
             update_all(battle)
             continue                                  # its move comes later in the queue
+        if after_action:
+            after_action.begins(battle)
         run_action(battle, c if slot == c.slot else replace(c, slot=slot))
         update_all(battle)
         if after_action:

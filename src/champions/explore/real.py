@@ -734,7 +734,7 @@ class RealMixin:
         lines = [in_percent(line) for line in card["lines"]]
         for name in hidden:
             lines = [line.replace(name, "?") for line in lines]
-        return {"key": card["key"], "draws": draws, "lines": lines, "upto": card["upto"], "kinds": card["kinds"], "confused": labels.EFFECT_NAMES["confusion"],
+        return {"key": card["key"], "draws": draws, "lines": lines, "upto": card["upto"], "kinds": card["kinds"], "priority": card["priority"], "confused": labels.EFFECT_NAMES["confusion"],
                 "mons": sorted(mons, key=lambda m: (m["side"], m["slot"]))}
 
     def _late_flinches(self, card, mons, draws, rng):
@@ -830,7 +830,7 @@ class RealMixin:
                           hinted=list(entry["hinted"]), unseen=self._hidden(), traces=_traces(rng))
         g.record["turns"].append({"turn": entry["turn"], "seed": reply["seed"], "row": [c.to_dict() for c in mine],
                                   "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
-                                  "hints": list(entry["hinted"]),
+                                  "hints": list(entry["hinted"]), "search_seed": entry["search_seed"],
                                   "real": {"both": True, "told": rng.told, "order": [list(o) for o in order],
                                            "sends": {f"{s},{sl}": v for (s, sl), v in sends.items()},
                                            "unseen": self._hidden(), "fixes": fixes,

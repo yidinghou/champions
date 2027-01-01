@@ -292,4 +292,30 @@ check('staged: ko and ko, miss and miss: one each', () => {
   assert.deepEqual(each('ko', '-20 crit'), [[null, 'ko'], [20, 'crit']]);
   assert.deepEqual(each('fari -30 ko'), [[null, ''], [30, 'ko']]);          // named by me: all of it is Farigiraf's
 });
+check('044 hit, and l and r, are words', () => {
+  const ev = r('zard overheat fari hit -30', {mons: turn().mons.map(m => (m.name === 'Farigiraf' ? {...m, items: [{id: 'whiteherb', name: 'White Herb'}]} : m))});
+  assert.deepEqual(ev.reveals, []);
+  assert.equal(t(ev, 'Farigiraf').hp.v, 30);
+  assert.deepEqual(t(ev, 'Farigiraf').extras.map(x => x.what), ['hit']);
+  assert.equal(r('zard overheat l').targets[0].name, 'Garchomp');
+  assert.equal(r('zard overheat r').targets[0].name, 'Farigiraf');
+  assert.equal(r('zard overheat my r').targets[0].name, 'Grimmsnarl');
+  assert.equal(r('opp r psychic my l').who.name, 'Farigiraf');
+  assert.equal(r('l psychic').skipped[0].why, 'left or right of which side? say my or opp');
+  const two = r('zard he l -10 r -20');
+  assert.deepEqual([t(two, 'Garchomp').hp.v, t(two, 'Farigiraf').hp.v], [10, 20]);
+});
+check('044 one knocked out before its line was said can still be named', () => {
+  const mons = turn().mons.map(m => (m.name === 'Grimmsnarl' ? {...m, hp: 0} : m)), late = {mons, late: true, missed: [[0, 1]]};
+  for (const x of [{left: [[1, 1]]}, {left: [], end: true}]) {
+    const ev = r('grimm fake out fari -5', {...late, ...x});
+    assert.equal(ev.who.name, 'Grimmsnarl'); assert.equal(ev.move.id, 'fakeout'); assert.equal(ev.late, true);
+  }
+  assert.equal(r('fari psychic zard', {...late, left: [[1, 1]]}).who.name, 'Farigiraf');
+  assert.equal(r('fari -10', {...late, left: [], end: true}).targets[0].name, 'Farigiraf');
+  // a target knocked out this turn: the page says whether the line can go before that
+  const ev = r('fari psychic grimm', {...late, left: [[1, 1]]});
+  assert.equal(ev.fell, 'Grimmsnarl'); assert.equal(ready(ev), '');
+  assert.ok(r('fari psychic grimm', {mons, left: [[1, 1]]}).refused);
+});
 console.log(`reader: ${n} checks passed`);

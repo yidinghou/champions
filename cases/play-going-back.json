@@ -84,7 +84,7 @@
     }
   ],
   "vs": "teams/cases/043-going-back.json",
-  "think_iterations": 2000,
+  "think_iterations": 10000,
   "look_for": [
     "It opens on the closed sheet with both sixes in. Click Start. (Run it with --walk and it does all of this itself.)",
     "A wrong lead. Name their leads Incineroar and Dragonite, and mine Gardevoir and Garchomp. Press Esc three times: each takes back the last one you named, and it asks for their second lead again. Type garch, then garde, then garch.",
@@ -275,7 +275,7 @@
         "log": [
           "My Garchomp",
           "Opp Garchomp",
-          "Incineroar fainted"
+          "Incineroar KO"
         ],
         "line": "That’s the turn"
       }

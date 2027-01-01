@@ -34,7 +34,7 @@
 
 .w-board { position: relative; }
 .w-row.foe { --sidec: var(--foe); } .w-row.me { --sidec: var(--me); }
-.w-row { position: relative; z-index: 1; grid-template-columns: 128px repeat(2, minmax(0, 290px)); column-gap: 48px; }
+.w-row { position: relative; z-index: 1; }
 .w-mon { position: relative; box-sizing: border-box; min-height: 78px; }      /* a place to fill is as tall as a Pokémon */
 .w-mon.empty > .w-spr, .w-mon.empty > .w-pl, .w-ask:empty { display: none; }
 .w-spr { position: relative; flex: none; }
@@ -49,9 +49,8 @@
 .w-tags { height: 15px; align-items: center; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }      /* one line, there before it is needed: the row never grows */
 .w-mon.aim { outline: 2.5px dashed var(--ink); outline-offset: -1px; cursor: pointer; }      /* a target the move being typed can have */
 
-/* a side's screens, Tailwind and hazards with their turns left, under its name: four fit without the row growing */
-.w-lab { margin: -8px 0; }
-.sidecs { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 2px; } .sidecs:empty { display: none; }
+/* a side's screens, Tailwind and hazards with their turns left, under its name */
+.sidecs { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 2px; } .sidecs:empty { display: none; }
 .sidec { padding: 0 6px; border: 1px solid currentColor; border-radius: 5px; background: var(--panel); font-size: 11px; line-height: 14px; font-weight: 600; white-space: nowrap; }
 .fxtint { width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; background: radial-gradient(circle, var(--ty) 20%, transparent 70%); mix-blend-mode: multiply; }
 [data-theme="dark"] .fxtint { mix-blend-mode: screen; }
@@ -59,4 +58,4 @@
 .fxbit.b-psn, .fxbit.b-tox { width: 13px; height: 13px; border-radius: 50%; background: var(--ty); border: 1.5px solid #fff; }
 .fxice { width: 78px; height: 78px; margin: -39px 0 0 -39px; overflow: hidden; border-radius: 10px; border: 2px solid #fff; background: color-mix(in srgb, var(--ty) 55%, transparent); box-sizing: border-box; }
 .fxice i { position: absolute; inset: 0 auto 0 0; width: 22px; background: rgba(255,255,255,.75); }
-.w-row .w-minis { flex-wrap: nowrap; max-width: 100%; } .w-row .w-mini { min-width: 0; } .w-mini img { flex: none; }      /* six in one line at most: the board keeps its height */
+.w-mini img { flex: none; }
