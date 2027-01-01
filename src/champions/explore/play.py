@@ -42,6 +42,7 @@ TEAMS = ROOT_DIR / "teams"
 META = TEAMS / "meta"
 PLAY_DIR = ROOT_DIR / ".tmp" / "play"
 BRING, MIN_TEAM, MAX_TEAM = 4, 4, 6
+SHOW_FROM = 100_000             # a fixed count's Matrix shows from here on: before it, the shares are mostly noise (070)
 BRINGS = (2, 4)                 # how many a side brings: four, or only the two that lead (048)
 
 
@@ -208,10 +209,10 @@ def turn_seed(game_seed, turn):
 # ---- searches that are running ----
 
 class Fixed:
-    """A search that runs to a fixed number of iterations on its own thread (a case fixes the engine's thinking)."""
+    """A stand-in search run to a fixed number of iterations on its own thread."""
     stopped_by, tree_mb = "fixed", None
 
-    def __init__(self, battle, iterations, search=native.solve_slot, sets=None, seed=api.SEARCH_SEED):
+    def __init__(self, battle, iterations, search, sets=None, seed=api.SEARCH_SEED):
         self.result = self.error = self.seconds = None
         self._started = time.monotonic()
         more = {} if sets is None else {"sets": sets}
@@ -325,7 +326,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         self.game = None
         self.preview_seconds, self.preview_iterations = preview, preview_iterations
         self._preview = None                                    # {key, search, born}: the engine's bring, being searched
-        self.fixed_search = search or native.solve_slot
+        self.fixed_search = search                              # a stand-in for a fixed count's search (tests)
 
     # -- what the page starts with
 
@@ -587,8 +588,10 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
     def _start_search(self, battle, seed):
         try:
             sets = self._search_sets(battle)          # a closed-sheet game draws their sets each iteration (029)
-            if self.iterations:
+            if self.iterations and self.fixed_search:
                 return Fixed(battle, self.iterations, self.fixed_search, sets, seed)
+            if self.iterations:
+                return native.CountedSearch(battle, self.iterations, seed, sets)
             return native.start_slot(battle, budget=MAX_THINK, cap_mb=self.cap_mb, seed=seed, sets=sets)
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
@@ -759,16 +762,25 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
 
     def value(self, request):
         """The open turn's running search, for the bar: the value from my side, how far it has got, the Matrix, and the
-        best reply. It counts as no hint."""
-        entry = self._turn()
-        result, stopped_by, seconds = self._read(entry)
+        best reply. It counts as no hint. {live: true} reads a fixed count on its way (070): `of` is the count, and until
+        SHOW_FROM iterations there is no value and no Matrix yet."""
+        entry, running = self._turn(), None
+        if request.get("live") and isinstance(entry["search"], native.CountedSearch):
+            try:
+                running = entry["search"].progress()
+            except (Unsupported, rustbin.RustUnavailable) as e:
+                raise api.ApiError(str(e)) from None
+            if running[1] == "peek" and running[0].iterations < SHOW_FROM:
+                return {"value": None, "iterations": running[0].iterations, "of": self.iterations, "seconds": running[2],
+                        "stopped_by": "peek", "table": None, "best": None}
+        result, stopped_by, seconds = running or self._read(entry)
         order = self._top(result.rows)
         best = self._best(result.rows, order)
         table = self._table(entry["battle"], result)
         if self.game.real:
             table = real.mask_table(table, self.game.unseen)
-        return {"value": result.value, "iterations": result.iterations, "seconds": seconds, "stopped_by": stopped_by,
-                "table": table,
+        return {"value": result.value, "iterations": result.iterations, "of": self.iterations, "seconds": seconds,
+                "stopped_by": stopped_by, "table": table,
                 "best": {"view": table["rows"][best]["view"]} if best is not None else None}
 
     def play_on(self, request):

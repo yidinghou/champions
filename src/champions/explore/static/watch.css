@@ -337,6 +337,7 @@ body .s.tp :is(.w-entry, .s-now) { height: 134px; min-height: 0; } body .s.tp .w
 #vsBring { display: flex; flex-wrap: wrap; gap: 4px 40px; } .t-how { flex: 0 1 420px; }
 .t-top > div { display: grid; grid-template-columns: 44px minmax(240px, auto) 52px; align-items: center; font-size: 14px; line-height: 24px; }
 .t-top img { width: 24px; height: 24px; object-fit: contain; vertical-align: middle; margin-right: 4px; } .t-top i { font-style: normal; text-align: right; } .t-top > .tag { margin: 2px 0; }
+.mxprog { flex: none; } .mxprog .t-bar { max-width: none; } .mxprog .tag { margin: 0 0 6px; }
 .t-bar { height: 8px; max-width: 420px; margin: 8px 0; border-radius: 4px; background: var(--line); overflow: hidden; }
 .t-bar i { display: block; height: 100%; border-radius: 4px; background: var(--foe); transition: width .4s linear; }
 .cbar { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) calc(50vw / var(--pagezoom, 1) - 137px); grid-template-rows: auto minmax(0, 1fr); gap: 10px 20px; }

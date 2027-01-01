@@ -2,6 +2,7 @@
 iterations equals an N-iteration search, a peek changes nothing, and it only offers legal pairs."""
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from champions.solver import native, slot
 from champions.solver.actions import refusal
@@ -158,6 +159,37 @@ class StopAndPeek(unittest.TestCase):
         search.stop()
         self.assertEqual(search.stopped_by, "nodes")
         self.assertLess(search.tree_mb, 105)               # the program itself takes a few MB
+
+    def test_a_fixed_count_can_be_read_on_its_way_and_ends_the_same(self):
+        plain = native.solve_slot(position(0), iterations=30_000, seed=3)
+        search, seen = native.CountedSearch(position(0), 30_000, seed=3), []
+        while True:
+            found, by, _ = search.progress()
+            if by != "peek":
+                break
+            seen.append(found.iterations)
+            time.sleep(.01)
+        self.assertEqual(by, "fixed")
+        self.assertEqual(seen, sorted(seen))
+        self.assertGreater(len(seen), 1)
+        self.assertEqual(found.iterations, 30_000)
+        self.assertEqual(([p.p for p in found.cols], found.cells), ([p.p for p in plain.cols], plain.cells))
+        self.assertIs(search.stop(), found)
+
+    def test_a_fixed_count_can_be_read_while_another_waits_for_its_end(self):
+        search = native.CountedSearch(position(0), 60_000, seed=3)
+        with ThreadPoolExecutor(1) as pool:
+            ended = pool.submit(search.stop)
+            self.assertEqual(search.progress()[1], "peek")
+            self.assertEqual(ended.result(30).iterations, 60_000)
+        self.assertEqual(search.progress()[1], "fixed")
+
+    def test_a_dropped_fixed_count_ends_its_process(self):
+        search = native.CountedSearch(position(0), 50_000_000)
+        search.kill()
+        self.assertIsNotNone(search.session.proc.returncode)
+        with self.assertRaises(native.rustbin.RustUnavailable):
+            search.stop()
 
     def test_a_stop_at_once_still_runs_one_iteration(self):
         self.assertGreaterEqual(native.start_slot(position(0)).stop().iterations, 1)

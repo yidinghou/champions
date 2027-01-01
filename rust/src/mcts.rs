@@ -40,6 +40,7 @@ static STOPPED_BY: AtomicU8 = AtomicU8::new(0);
 pub const BY_STOP: u8 = 1;
 pub const BY_NODES: u8 = 2;
 pub const BY_BUDGET: u8 = 3;
+pub const BY_COUNT: u8 = 4;
 
 /// Peeks asked for so far (stop mode): the search deposits its root at its next iteration boundary.
 pub static PEEKS: AtomicU64 = AtomicU64::new(0);
@@ -59,6 +60,7 @@ pub fn stopped_by() -> &'static str {
     match STOPPED_BY.load(Ordering::SeqCst) {
         BY_NODES => "nodes",
         BY_BUDGET => "budget",
+        BY_COUNT => "fixed",
         _ => "stop",
     }
 }

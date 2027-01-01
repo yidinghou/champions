@@ -542,16 +542,16 @@ function syncLive() {
   if (G.game && now().kind === 'sends') paintLive();
   if (!live()) return;
   const read = async () => {
-    if (!live() || G.busy) return;
+    if (!live() || (G.busy && G.busy !== 'Locking in')) return;
     let now_;
-    try { now_ = await api('/api/play/value', {}); } catch (e) { return; }
+    try { now_ = await api('/api/play/value', {live: true}); } catch (e) { return; }
     if (mine !== asked) return;
     G.live = now_;
     paintLive();
     if (G.live.stopped_by === 'fixed' || G.live.stopped_by === 'nodes' || G.live.stopped_by === 'budget') clearInterval(poll);
   };
   setTimeout(read, D.think.iterations ? 50 : D.think.floor * 1000 + 50);
-  poll = setInterval(read, 1000);
+  poll = setInterval(read, D.think.iterations ? 500 : 1000);
 }
 const valueNow = () => (over() ? ({0: 1, 1: -1}[now().winner] ?? 0) : G.live ? G.live.value : null);
 function topBar() {
@@ -581,12 +581,28 @@ function thinkText() {
   if (now().kind === 'replace') return 'MCTS paused: choose who comes in';
   if (now().kind === 'sends') return 'MCTS waits to hear who came in';
   if (D.think.iterations && !G.live) return `MCTS searching ${D.think.iterations.toLocaleString('en-US')} iterations…`;
+  if (D.think.iterations && G.live.stopped_by === 'peek') return `MCTS searching · ${G.live.value == null ? 'no reading yet' : `reads ${num(G.live.value)} so far`}`;
   if (D.think.iterations) return `MCTS thought for ${D.think.iterations.toLocaleString('en-US')} iterations (this case fixes it)${G.live ? ` · reads ${num(G.live.value)}` : ''}`;
   if (!G.live) return 'MCTS thinking…';
   return `MCTS thinking · ${Math.round(G.live.seconds)} s · ${G.live.iterations.toLocaleString('en-US')} iterations · reads ${num(G.live.value)}`;
 }
+// how far a fixed count has got (070): over the Matrix while I choose, and under 'Locked in' while I wait for it
+function progressHtml(waiting) {
+  const of = D.think.iterations, r = G.live;
+  if (!of || (r && r.stopped_by !== 'peek') || (!waiting && G.view != null) || !G.game || over()) return '';
+  const at = r ? r.iterations : 0, pct = Math.floor(at / of * 100);
+  return `<div class="t-bar" role="progressbar" aria-label="MCTS searching" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${at / of * 100}%"></i></div><p class="tag">${pct}% · ${at.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} iterations</p>`;
+}
 function paintLive() {
   const t = $('#think'); if (t && G.view == null) t.textContent = thinkText();
+  document.querySelectorAll('[data-progress]').forEach(el => {
+    const next = document.createElement('div'); next.innerHTML = progressHtml(el.dataset.progress === 'lock');
+    const was = el.querySelector('.t-bar i'), to = next.querySelector('.t-bar i');
+    if (!was || !to) { el.replaceChildren(...next.childNodes); return; }
+    was.style.width = to.style.width;            // the same bar, so it glides
+    was.parentNode.setAttribute('aria-valuenow', to.parentNode.getAttribute('aria-valuenow'));
+    el.querySelector('.tag').textContent = next.querySelector('.tag').textContent;
+  });
   const mx = $('#mxbody'); if (mx && G.view == null && last()) mx.innerHTML = matrixBody();
 }
 
@@ -619,7 +635,7 @@ const chooseData = () => (now().kind === 'replace' ? replaceTurn(now(), last().b
   : chooseTurn(now(), last().board, menu().map((_, s) => s).filter(s => G.picks[s] != null), habits()));
 function choicePanel() {
   const step = chooseStep(), data = chooseData();
-  if (!data || G.busy) return `<p class="tag">${esc(G.busy === 'Locking in' ? 'Locked in. MCTS is choosing…' : 'Sending in…')}</p>`;
+  if (!data || G.busy) return `<p class="tag">${esc(G.busy === 'Locking in' ? 'Locked in. MCTS is choosing…' : 'Sending in…')}</p>${G.busy === 'Locking in' ? `<div data-progress="lock">${progressHtml(true)}</div>` : ''}`;
   G.entryOn = true;
   const only = data.sending ? (data.sending.comers.length === 1 ? data.sending.comers[0] : null) : data.left.length === 1 ? data.mons.find(m => m.slot === data.left[0][1]) : null;
   step.start = only ? `${only.name.toLowerCase()} ` : '';                    // the last one left: put in the box, logged on Enter
@@ -2368,8 +2384,9 @@ function matrixBody() {
   if (G.view != null) return '<p class="tag">That state is the one you are choosing in.</p>';
   if (over()) return '';
   if (G.game.now.kind === 'sends') return '<p class="tag">MCTS waits to hear who came in.</p>';
-  return '<p class="tag">MCTS is still thinking…</p>';
+  return `<p class="tag">MCTS is still thinking… ${D.think.iterations ? `Its top moves show here ${D.think.iterations > SHOW_FROM ? `from ${SHOW_FROM.toLocaleString('en-US')} iterations` : 'when it is done'}.` : ''}</p>`;
 }
+const SHOW_FROM = 100000;                      // as the server's (070)
 const EARLY = '<p class="tag">Nothing to search yet: name all four leads first.</p>';
 function matrixCard() {
   if (!G.game) return '';
@@ -2379,7 +2396,7 @@ function matrixCard() {
   const who = watching() ? `<p class="tag">Rows: ${sideSpan(0, sideName(0))} · columns: ${sideSpan(1, sideName(1))} · values for ${esc(short(0))}</p>` : '';
   const n = turns().length, at = G.view ?? n;
   const flip = n ? `<span class="s-flip"><button data-act="mxturn" data-by="-1" ${at ? '' : 'disabled'} title="The turn before (⇧←)">←</button><button data-act="mxturn" data-by="1" ${at < n ? '' : 'disabled'} title="The turn after (⇧→)">→</button></span>` : '';
-  return `<div class="card mxcard" data-rate="matrix panel"><div class="mxhead"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null && !early ? thinkText() : ''}</span>${who}${G.view == null && !early && ['record', 'choose'].includes(now().kind) ? '<button class="btn ghost sm mxagain" data-act="research" title="Forget this search and think about the turn again from nothing">↻ Restart search</button>' : ''}<button class="btn sm mxclose" data-act="ask" title="Back to the game (Esc or ⌃M)">✕ Close</button></div><div id="mxbody">${early ? EARLY : matrixBody()}</div>${early ? '' : `<p class="mxkeys">${[...(G.game.real ? [] : [['Click', 'a square: what tends to follow']]), ['↑ ↓ ← →', 'scroll'], ['Space', 'next six rows'], ['⇧ Space', 'back'], ['[ ]', 'six columns back, on'], ...(n ? [['⇧← ⇧→', 'turn before, after']] : []), ['Esc', 'back to the game']].map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('')}</p>`}</div>`;
+  return `<div class="card mxcard" data-rate="matrix panel"><div class="mxhead"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null && !early ? thinkText() : ''}</span>${who}${G.view == null && !early && ['record', 'choose'].includes(now().kind) ? '<button class="btn ghost sm mxagain" data-act="research" title="Forget this search and think about the turn again from nothing">↻ Restart search</button>' : ''}<button class="btn sm mxclose" data-act="ask" title="Back to the game (Esc or ⌃M)">✕ Close</button></div>${early ? '' : `<div class="mxprog" data-progress="matrix">${progressHtml()}</div>`}<div id="mxbody">${early ? EARLY : matrixBody()}</div>${early ? '' : `<p class="mxkeys">${[...(G.game.real ? [] : [['Click', 'a square: what tends to follow']]), ['↑ ↓ ← →', 'scroll'], ['Space', 'next six rows'], ['⇧ Space', 'back'], ['[ ]', 'six columns back, on'], ...(n ? [['⇧← ⇧→', 'turn before, after']] : []), ['Esc', 'back to the game']].map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('')}</p>`}</div>`;
 }
 function thoughtLine(t) {
   if (t.stopped_by === 'fixed') return `MCTS thought for ${t.iterations.toLocaleString('en-US')} iterations (this case fixes it)`;

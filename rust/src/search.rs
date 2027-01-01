@@ -114,9 +114,6 @@ fn settings(item: &Json) -> Result<Settings, String> {
         None => usize::MAX,
         Some(v) => usize::try_from(whole(v, "max_nodes")?).map_err(|_| "max_nodes can't be negative".to_string())?.max(1),
     };
-    if until_stopped && iterations.is_some() {
-        return Err("until_stopped and iterations can't both be set".into());
-    }
     if until_stopped && budget > MAX_STOP_BUDGET {
         return Err(format!("a search that runs until stopped has a budget of at most {MAX_STOP_BUDGET} seconds"));
     }

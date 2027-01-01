@@ -13,6 +13,8 @@ page key to look at more options."
   - **]** shows their next six, **[** the six before. Buttons in the corner do the same.
   - On a past turn, my pick and theirs stay in sight on every page.
 - **The arrow keys always scroll it.** ← and → used to change the turn instead, once there was one; that is now **⇧←** and **⇧→**.
+- **A search with a fixed count shows a bar,** over the matrix and under "Locked in" while I wait for it. From 100,000 iterations the
+  matrix shows what it has so far (070).
 - **Its keys are listed along its bottom.**
 
 ## Why

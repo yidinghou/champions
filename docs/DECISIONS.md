@@ -710,3 +710,14 @@ Asked for by the owner, 2027-01-01: a progress bar at team preview, "and if we s
   now goes with what it has, and Esc goes back to choosing. It is not told my two. Four a side it starts when team preview opens, as before.
 - **The bar** shows the share of the 30 seconds gone, or of a case's fixed count, and how many games have been played out.
 - **A case's bring holds only if I let the bar fill.** Its look-for lines say so.
+
+## 070 · A fixed count shows how far it is, and its moves from 100,000 iterations
+
+Asked for by the owner, 2027-01-01. The two-a-side cases think for 400,000 iterations, about 10 s, and the page said only "still thinking".
+
+- **The matrix has a bar,** and from 100,000 iterations it shows both sides' options as they stand. Before that the shares are mostly
+  noise. A case with a smaller count shows them when it is done, as before.
+- **Locking in early still waits for the whole count,** with the same bar, so a case's look-for lines hold. This is unlike team preview (069).
+- **The moves stay in the matrix,** not beside my choices: I see them only if I open it.
+- **Looking changes nothing:** a count read on its way ends with the same numbers as one that isn't.
+- **A count I abandon now stops.** It used to run to its end in the background.

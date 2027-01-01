@@ -466,7 +466,11 @@ fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64, draws
                     mcts::stop_now(mcts::BY_NODES);
                     break;
                 }
-                if started.elapsed() >= budget {
+                if iterations.is_some_and(|target| done >= target) {
+                    mcts::stop_now(mcts::BY_COUNT); // a fixed count that can be peeked at on the way (070)
+                    break;
+                }
+                if iterations.is_none() && started.elapsed() >= budget {
                     mcts::stop_now(mcts::BY_BUDGET);
                     break;
                 }

@@ -90,6 +90,21 @@ class TwoASide(unittest.TestCase):
         for closed_sheet in (True, False):
             self.assertNotIn('"closed_page"', app.page(closed_sheet=closed_sheet))
 
+    def test_the_matrix_shows_once_a_fixed_count_has_got_far_enough(self):
+        session = fresh("play-two-a-side")
+        session.iterations = 300_000
+        session.start({"bring": [0, 1]})
+        self.addCleanup(session.drop)
+        early = session.value({"live": True})
+        self.assertEqual((early["table"], early["value"], early["of"], early["stopped_by"]), (None, None, 300_000, "peek"))
+        with mock.patch.object(play, "SHOW_FROM", 1000):
+            while (now := session.value({"live": True}))["table"] is None:
+                time.sleep(.02)
+        self.assertEqual(now["stopped_by"], "peek")
+        self.assertLess(now["iterations"], 300_000)
+        done = session.value({})                                # not live: it waits for the end, as a hint does
+        self.assertEqual((done["iterations"], done["stopped_by"]), (300_000, "fixed"))
+
     def test_a_case_brings_two_or_four(self):
         case = {**play.load_case("play-two-a-side"), "bring_size": 3}
         with mock.patch.object(play, "load_case", return_value=case), self.assertRaisesRegex(play.PlayError, "2 or 4"):
