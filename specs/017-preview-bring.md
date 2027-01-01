@@ -39,6 +39,8 @@ search fixed at 50,000 iterations. Its look-for lines are in `cases/play-preview
 - at Start, leads that aren't its file's: Charizard and Venusaur;
 - `play-hint`, which fixes no preview count, still shows the file's bring.
 
+`play-bring-two`: the same with two a side (048). I pick my two, and MCTS picks its two.
+
 ## Contracts
 
 - **`POST /api/play/preview`** {`sets`} starts the preview search on my six as they are. It replies at once with

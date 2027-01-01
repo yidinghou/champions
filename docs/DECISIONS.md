@@ -678,3 +678,22 @@ Decided by the owner, 2027-01-01, and done the same day.
   error.
 - **Play is unchanged:** six per-slot searches and one preview search at fixed counts reply the same, byte for byte apart from
   the time taken, before and after.
+
+## 068 · At team preview, a game against an exploring pick teaches less
+
+Decided by the owner, 2027-01-01: bring the regret fix to the preview search, starting two a side with open sheets.
+
+- **065's rule was tried and not used.** The preview search already compared averages for the same pairing, which don't go stale.
+  With 065's rule its mix came out no nearer to the right one.
+- **What was wrong.** One pick in five is drawn evenly, to explore. Each side learned from those games as if the other side meant
+  them, so it learned to beat an opponent who brings a random pair a fifth of the time.
+- **The rule now** (`preview.rs`, `Table::learn`): a game counts by how much of the other side's chance of that bring came from its
+  strategy, and regret is measured against what the side's own strategy is worth.
+- **Measured two a side,** where the 225 pairings can each be played 4,000 times and the right answer is known to about 0.02. What both sides'
+  best replies would gain, added up, over four matchups and 8 seeds each, at 200,000 games: 0.094 before, 0.104 to 0.120 with two
+  forms of 065's rule, 0.029 now.
+- **Measured four a side** by playing each rule's brings against the other's over four matchups, with the same quick games: the new rule
+  is ahead by 0.008 a game on average (from -0.013 to +0.032). That is about level.
+- **Not shown:** that the quick games judge a bring as the turn search would. They mostly use each Pokémon's strongest attack.
+- **The turn search explores the same way** and may have the same flaw. It hasn't been measured.
+- **Games saved before this** may be reported as drifted when replayed, since the engine's bring is searched again.

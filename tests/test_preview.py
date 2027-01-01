@@ -46,6 +46,19 @@ class PreviewSearch(unittest.TestCase):
         self.assertNotEqual(shares(a), shares(c))
         self.assertEqual(a.iterations, 300)
 
+    def test_two_a_side_it_picks_from_fifteen_pairs_without_seeing_mine(self):
+        played = []
+        for mine in ([2, 3], [0, 5]):
+            s = play.make_play(case="play-bring-two")
+            self.addCleanup(s.drop)
+            s.iterations, s.preview_iterations = 10, 3000
+            self.assertEqual((s.page_data()["vs"]["bring"], s.page_data()["vs"]["hidden"]), ([], True))
+            game = s.start({"bring": mine, "seed": 1})["game"]
+            self.assertEqual([len(side) for side in game["nodes"][0]["board"]], [2, 2])
+            played.append(game["preview"]["played"])
+        self.assertEqual(played[0], played[1])
+        self.assertEqual(len(played[0]["bring"]), 2)
+
     def test_both_mixes_cover_every_bring_and_sum_to_one(self):
         r = preview.solve_preview(SIX, THEIRS, iterations=300)
         self.assertEqual((len(r.rows), len(r.cols)), (180, 180))
