@@ -721,3 +721,21 @@ Asked for by the owner, 2027-01-01. The two-a-side cases think for 400,000 itera
 - **The moves stay in the matrix,** not beside my choices: I see them only if I open it.
 - **Looking changes nothing:** a count read on its way ends with the same numbers as one that isn't.
 - **A count I abandon now stops.** It used to run to its end in the background.
+
+## 071 · Two a side, MCTS judges each pairing by short real searches
+
+Decided by the owner, 2027-01-01, after Blaziken + Latios kept meeting Charizard + Venusaur, a pairing it wins with Detect.
+
+- **What was wrong.** The preview search judged pairings by quick games where each Pokémon uses its strongest attack nine times in ten.
+  For Blaziken + Latios against each of 15 pairs they agreed with the turn search's own games (60 each) at a correlation of 0.22.
+- **The rule now** (`preview.rs`, `judge`): every pairing gets a turn search from its opening, of 300 iterations, then 1,000, then 3,000; the last
+  one's value is the verdict. Correlations: 0.69, 0.77 and 0.81. At 100,000 it is 0.84, for 30 times the work.
+- **Then the mix** is solved on the whole table of 225 verdicts, in place of learning it game by game (068).
+- **Four threads,** 9 to 16 s in all, and a whole first round within about a second. Stopped after N searches it replays as N searches.
+- **It plays better:** choosing for each side in turn over six matchups, 60 real games a side each, new 419, old 300. It lost one matchup, 49–71.
+- **Two a side it draws among the pairs with a tenth of the top share,** not half (016). Half left one pair to draw from in the owner's
+  matchup, 55% against 25%, so it brought that one every time. The mix is now solved rather than sampled, so its small shares mean more.
+- **Charizard + Venusaur stays its top pair** against that team: it beats the Primarina and Farigiraf pairs in real games. So the test
+  asks that it sees Blaziken + Latios winning and doesn't always bring the same two, not that it drops the pair.
+- **Four a side is unchanged:** 32,400 pairings are too many to search.
+- **Two-a-side games saved before this** are reported as drifted when replayed.

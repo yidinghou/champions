@@ -393,6 +393,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         out = {"done": done, "games": games}
         if self.size == 2:                          # four a side it runs while I choose, and this would give its plan away
             top = sorted(entry["search"].latest.cols, key=lambda c: -c.p)[:3]
+            out["of"] = entry["search"].latest.of
             out["top"] = [{"bring": c.bring, "p": c.p, "value": c.worth} for c in top]
         return out
 
@@ -410,7 +411,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
             raise api.ApiError(str(e)) from None
         finally:
             self._preview = None
-        k, contending = slot.plays([c.p for c in result.cols], seed)
+        k, contending = previewing.plays(result, seed, self.size)
         top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:SHOWN]
         six = self.vs["team"]
         thought = {"iterations": result.iterations, "seconds": result.seconds, "seed": api.SEARCH_SEED, "size": self.size, "teams": [sets, six],
@@ -919,7 +920,7 @@ def replay(record, search=native.solve_slot):
     if thought:                                  # the engine's bring, searched again at its count, must be the same four
         again = previewing.solve_preview(*thought["teams"], iterations=thought["iterations"], seed=thought["seed"],
                                          size=thought.get("size", BRING))
-        k, _ = slot.plays([c.p for c in again.cols], record["seed"])
+        k, _ = previewing.plays(again, record["seed"], thought.get("size", BRING))
         six = thought["teams"][1]
         if [six[i]["species"] for i in again.cols[k].bring] != thought["played"]["bring"]:
             raise ValueError("the engine's bring has drifted: searched again, it brings other Pokémon")

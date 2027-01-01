@@ -8,7 +8,10 @@ import threading
 
 from .. import rustbin
 from ..engine.errors import Unsupported
-from . import native
+from . import native, slot
+
+
+TWO_KEEPS = .1      # two a side, the share of the top bring's that another needs to be drawn (071)
 
 
 def brings(count, size=4):
@@ -42,18 +45,27 @@ class PreviewPair:
 class PreviewResult:
     def __init__(self, line, mine, theirs):
         self.value, self.iterations, self.seconds = line["value"], line["iterations"], line["seconds"]
+        self.of = line.get("of")                    # two a side: how many short searches there are to do
         self.rows = [PreviewPair(b, **r) for b, r in zip(mine, line["rows"])]
         self.cols = [PreviewPair(b, **r) for b, r in zip(theirs, line["cols"])]
 
 
+def plays(result, seed, size=4):
+    """(which of the engine's brings it plays, how many contended), by the play rule (016). Two a side the mix is the best
+    one for a table of every pairing, so any bring with a tenth of the top share contends, not half (071)."""
+    return slot.plays([c.p for c in result.cols], seed, TWO_KEEPS if size == 2 else slot.KEEPS)
+
+
 class PreviewSearch:
-    """A preview search running in its own process, for `budget` seconds or `iterations`, or until `stop`. `wait()` and
+    """A preview search running in its own process, for `budget` seconds or `iterations`, or until `stop`. Two a side it
+    judges each pairing by short turn searches, which `iterations` then counts (071); four a side it plays quick games. `wait()` and
     `stop()` give its result; stopped after N games it is what a search of N games gives."""
 
     def __init__(self, my_sets, its_sets, budget=60.0, iterations=None, seed=0, binary=None, size=4):
         self.mine, self.theirs = brings(len(my_sets), size), brings(len(its_sets), size)
         item = {"engine": "preview", "teams": [my_sets, its_sets], "brings": [self.mine, self.theirs], "budget": budget,
-                "iterations": iterations, "mcts_seed": seed, "until_stopped": True}
+                "iterations": iterations, "mcts_seed": seed, "until_stopped": True,
+                "judge": "search" if size == 2 else None}
         self.budget, self.iterations, self.result = budget, iterations, None
         self.latest = None                          # the result as it stood when last asked how far it was
         self._one = threading.Lock()                # the page asks how far it is while Start may be stopping it
@@ -68,14 +80,17 @@ class PreviewSearch:
         return self.result
 
     def progress(self):
-        """(how much of it is done, 0 to 1, and the games played so far)."""
+        """(how much of it is done, 1 once it has ended, and the games played so far, or two a side the short searches)."""
         with self._one:
             if self.result is None:
                 line, seconds = self.session.peek()
                 if line.get("stopped_by") == "peek":
                     self.latest = PreviewResult(line, self.mine, self.theirs)
-                    done = line["iterations"] / self.iterations if self.iterations else seconds / self.budget
-                    return min(done, 1.0), line["iterations"]
+                    if "part" in line:              # by short searches (071): it ends when they are all done, or the budget is
+                        done = line["part"] if self.iterations else max(line["part"], seconds / self.budget)
+                    else:
+                        done = line["iterations"] / self.iterations if self.iterations else seconds / self.budget
+                    return min(done, .999), line["iterations"]          # 1 only once it has ended
                 self._finish(self.session.stop()[0])
             return 1.0, self.result.iterations
 

@@ -137,10 +137,11 @@ let bringPoll = null;
 // how far MCTS is with its bring, redrawn alone so that nothing else on the screen moves (069)
 function bringHtml() {
   if (tooSoon()) return `<p class="t-say">MCTS chooses its two when you press Start. It isn't told yours.</p>`;
-  const r = G.vsBring || {done: 0, games: 0}, pct = Math.floor(r.done * 100), two = SIZES[D.size];
+  const r = G.vsBring || {done: 0, games: 0}, pct = Math.floor(r.done * 100), two = SIZES[D.size], n = r.games.toLocaleString('en-US');
+  const did = r.of ? `${n} of ${r.of.toLocaleString('en-US')} short searches` : `${n} games played out`;      // two a side it judges each pairing by searching it (071)
   return `<div class="t-how"><p class="t-say">${r.done < 1 ? `MCTS is choosing its ${two}.` : `MCTS has chosen its ${two}.`}</p>
     <div class="t-bar" role="progressbar" aria-label="MCTS choosing its ${two}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${r.done * 100}%"></i></div>
-    <p class="tag">${r.done < 1 ? `${pct}% · ${r.games.toLocaleString('en-US')} games played out. ${G.starting ? 'Start now to go with what it has, or Esc to change yours.' : 'Start any time: it goes with what it has.'}` : `${r.games.toLocaleString('en-US')} games played out.`}</p></div><div class="t-top">${topHtml(r)}</div>`;
+    <p class="tag">${r.done < 1 ? `${pct}% · ${did}. ${G.starting ? 'Start now to go with what it has, or Esc to change yours.' : 'Start any time: it goes with what it has.'}` : `${did}.`}</p></div><div class="t-top">${topHtml(r)}</div>`;
 }
 // its three likeliest pairs as they stand: each one's share, and my mean result against it
 function topHtml(r) {
@@ -2455,6 +2456,7 @@ async function again() {
 }
 async function toTeams() {
   newGameLog();                                 // a game's log ends with it: the next starts at its team screen
+  if (D.size === 2 && !watching()) G.seed += SEED_NEXT;      // two a side, its bring is drawn afresh (071)
   await api('/api/play/new', {});
   G.game = G.vsBring = null; G.starting = false; G.bring = []; G.four = []; forgetRecord(); clearInterval(poll); render(); searchBring().then(render);
 }

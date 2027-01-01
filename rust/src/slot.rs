@@ -413,6 +413,13 @@ pub struct Part {
     drawn: Option<usize>,
 }
 
+impl Part {
+    /// My mean result over the search.
+    pub fn value(&self) -> f64 {
+        if self.visits != 0 { self.sum_v / self.visits as f64 } else { self.sum_v }
+    }
+}
+
 fn part(tree: &Tree, iterations: u64, max_depth: usize, playouts: u64, drawn: Option<usize>) -> Part {
     let root = &tree.nodes[0];
     Part {
@@ -662,7 +669,7 @@ pub fn line(found: &Part, seconds: f64, reason: Option<&str>) -> Json {
                 .collect(),
         )
     };
-    let value = if found.visits != 0 { found.sum_v / found.visits as f64 } else { found.sum_v };
+    let value = found.value();
     let mut out = vec![
         ("engine", Json::Str("slot".into())),
         ("value", Json::Num(value)),

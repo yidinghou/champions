@@ -3,15 +3,15 @@
 //! learns a mix over its brings against a mix over mine by regret matching, playing each pairing out from its opening.
 //! Rust only (constitution 2): the same seed and count give the same result.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::game::{self, battle_of, build_mon};
 use crate::json::Json;
-use crate::mcts::{playout, Policy, ENDED, STOP};
+use crate::mcts::{playout, Policy, Settings, ENDED, STOP};
 use crate::rng::Random;
-use crate::slot::strategy;
+use crate::slot::{self, strategy};
 use crate::state::Mon;
 
 const EXPLORE: f64 = 0.2;
@@ -180,6 +180,9 @@ pub fn run(item: &Json) -> Result<(Json, u64), String> {
     };
     let budget = Duration::from_secs_f64(item.some("budget").and_then(Json::as_f64).unwrap_or(60.0));
     let seed = item.some("mcts_seed").and_then(Json::as_i64).unwrap_or(0);
+    if item.some("judge").map(|v| v.as_str()) == Some(Some("search")) {
+        return judge(&mons, &lists, iterations, budget, seed, item.some("until_stopped").and_then(Json::as_bool) == Some(true));
+    }
     let mut rnd = Random::new(u64::try_from((i128::from(seed) * 1_000_003).unsigned_abs()).map_err(|_| "seed too large")?);
     let (n, m) = (lists[0].len(), lists[1].len());
     let mut table = Table::new(n, m);
@@ -212,6 +215,143 @@ pub fn run(item: &Json) -> Result<(Json, u64), String> {
     Ok((table.line(done, started.elapsed().as_secs_f64(), false), done))
 }
 
+/// Judging by short searches (071): every pairing is searched from its opening this long, then again longer. The last
+/// search of a pairing is its verdict.
+const PASSES: [u64; 3] = [300, 1000, 3000];
+const JUDGES: usize = 4;
+/// Turns of regret matching on the finished table, to find both sides' mixes.
+const SETTLE: u32 = 4000;
+
+/// The preview search by short turn searches instead of quick games, for lists short enough to try every pairing.
+/// `iterations` counts searches. They are handed out in one order and each has its own seed, so a run stopped after N of
+/// them, by however many threads, is what a run of N gives.
+fn judge(
+    mons: &[Vec<Mon>],
+    lists: &[Vec<Vec<usize>>; 2],
+    iterations: Option<u64>,
+    budget: Duration,
+    seed: i64,
+    until_stopped: bool,
+) -> Result<(Json, u64), String> {
+    let started = Instant::now();
+    let (n, m) = (lists[0].len(), lists[1].len());
+    let (round, all) = ((n * m) as u64, (n * m * PASSES.len()) as u64);
+    let jobs = iterations.map_or(all, |target| target.clamp(1, all));
+    // the k-th search: its pass, and the pairing. Each stretch of n searches meets every bring of mine once
+    let plan = |k: u64| {
+        let (pass, at) = ((k / round) as usize, (k % round) as usize);
+        (pass, at % n, (at % n + at / n) % m)
+    };
+    let work: u64 = (0..jobs).map(|k| PASSES[plan(k).0]).sum();
+    let one = |k: u64| -> Result<f64, String> {
+        let (pass, i, j) = plan(k);
+        let team = |side: usize, which: usize| -> Vec<Mon> { lists[side][which].iter().map(|k| mons[side][*k].clone()).collect() };
+        let game_seed = (i128::from(seed) * 1_000_003 + i128::from(k)).unsigned_abs() as u32;
+        let mut b = battle_of([team(0, i), team(1, j)], u64::from(game_seed));
+        game::start(&mut b, i64::from(game_seed))?;
+        let set = Settings {
+            budget: 0.0,
+            iterations: Some(PASSES[pass]),
+            policy: Policy::Random,
+            seed: i64::from(game_seed),
+            explore: EXPLORE,
+            workers: 1,
+            until_stopped: false,
+            max_nodes: usize::MAX,
+        };
+        Ok(slot::solve(&b, &set, None)?.value())
+    };
+    let mut verdicts: Vec<Option<(usize, f64)>> = vec![None; n * m];
+    let (mut done, mut spent, mut failed) = (0u64, 0u64, None);
+    let (next, halt) = (AtomicU64::new(0), AtomicBool::new(false));
+    let (tell, told) = mpsc::channel::<(u64, Result<f64, String>)>();
+    std::thread::scope(|scope| {
+        for _ in 0..JUDGES {
+            let (tell, next, halt, one) = (tell.clone(), &next, &halt, &one);
+            scope.spawn(move || {
+                while !halt.load(Ordering::SeqCst) {
+                    let k = next.fetch_add(1, Ordering::SeqCst);
+                    if k >= jobs || tell.send((k, one(k))).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        drop(tell);
+        loop {
+            match told.recv_timeout(Duration::from_millis(2)) {
+                Ok((k, Ok(v))) => {
+                    let (pass, i, j) = plan(k);
+                    let cell = &mut verdicts[i * m + j];
+                    if cell.is_none_or(|(was, _)| was < pass) {
+                        *cell = Some((pass, v));
+                    }
+                    done += 1;
+                    spent += PASSES[pass];
+                }
+                Ok((_, Err(e))) => {
+                    failed = Some(e);
+                    halt.store(true, Ordering::SeqCst);
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break, // every search handed out has come back
+            }
+            if done >= 1 && (until_stopped && STOP.load(Ordering::Relaxed) || iterations.is_none() && started.elapsed() >= budget) {
+                halt.store(true, Ordering::SeqCst);
+            }
+            if until_stopped && done >= 1 && WANTED.swap(false, Ordering::Relaxed) {
+                if let Ok(mut left) = LEFT.lock() {
+                    *left = Some(judged(&verdicts, n, m, done, jobs, spent as f64 / work as f64, started, true));
+                }
+            }
+        }
+    });
+    if let Some(e) = failed {
+        return Err(e);
+    }
+    Ok((judged(&verdicts, n, m, done, jobs, 1.0, started, false), done))
+}
+
+/// The reply for the verdicts so far: both sides' best mixes on the table. A pairing not yet searched counts as the mean.
+#[allow(clippy::too_many_arguments)]
+fn judged(verdicts: &[Option<(usize, f64)>], n: usize, m: usize, done: u64, jobs: u64, part: f64, started: Instant, peek: bool) -> Json {
+    let known: Vec<f64> = verdicts.iter().flatten().map(|(_, v)| *v).collect();
+    let mean = known.iter().sum::<f64>() / known.len().max(1) as f64;
+    let total: Vec<f64> = verdicts.iter().map(|c| c.map_or(mean, |(_, v)| v)).collect();
+    let (mix, value) = settle(&total, n, m);
+    let visits = (n * m) as u64;
+    let table = Table { n, m, tries: vec![1; n * m], total, regret: [Vec::new(), Vec::new()], mix, visits, sum_v: value * visits as f64 };
+    let Json::Obj(mut line) = table.line(done, started.elapsed().as_secs_f64(), peek) else { unreachable!("a line is an object") };
+    line.push(("of".into(), Json::Int(jobs as i64)));
+    line.push(("part".into(), Json::Num(part)));
+    Json::Obj(line)
+}
+
+/// Both sides' mixes on a table of my results, and its value: regret matching on the whole table at once, later turns
+/// weighing more.
+fn settle(pay: &[f64], n: usize, m: usize) -> ([Vec<f64>; 2], f64) {
+    let mut regret = [vec![0.0f64; n], vec![0.0f64; m]];
+    let mut mix = [vec![0.0f64; n], vec![0.0f64; m]];
+    for t in 1..=SETTLE {
+        let (p, q) = (strategy(&regret[0]), strategy(&regret[1]));
+        let mine: Vec<f64> = (0..n).map(|i| (0..m).map(|j| pay[i * m + j] * q[j]).sum()).collect();
+        let theirs: Vec<f64> = (0..m).map(|j| (0..n).map(|i| pay[i * m + j] * p[i]).sum()).collect();
+        let value: f64 = mine.iter().zip(&p).map(|(w, p)| w * p).sum();
+        for i in 0..n {
+            regret[0][i] = (regret[0][i] + mine[i] - value).max(0.0);
+            mix[0][i] += f64::from(t) * p[i];
+        }
+        for j in 0..m {
+            regret[1][j] = (regret[1][j] + value - theirs[j]).max(0.0);
+            mix[1][j] += f64::from(t) * q[j];
+        }
+    }
+    let whole = |side: usize| mix[side].iter().sum::<f64>();
+    let value = (0..n).flat_map(|i| (0..m).map(move |j| (i, j))).map(|(i, j)| mix[0][i] * mix[1][j] * pay[i * m + j]).sum::<f64>();
+    let value = value / (whole(0) * whole(1));
+    (mix, value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,6 +370,16 @@ mod tests {
         let row = |i: usize| (0..m).map(|j| share(1, j) * pay[i][j]).sum::<f64>();
         let col = |j: usize| (0..n).map(|i| share(0, i) * pay[i][j]).sum::<f64>();
         (0..n).map(row).fold(f64::MIN, f64::max) - (0..m).map(col).fold(f64::MAX, f64::min)
+    }
+
+    #[test]
+    fn settling_finds_the_best_mix_of_a_whole_table() {
+        let rps = [0.0, -1.0, 1.0, 1.0, 0.0, -1.0, -1.0, 1.0, 0.0];
+        let (mix, value) = settle(&rps, 3, 3);
+        let all: f64 = mix[0].iter().sum();
+        assert!(mix[0].iter().all(|p| (p / all - 1.0 / 3.0).abs() < 0.01) && value.abs() < 0.01);
+        let (mix, value) = settle(&[0.5, 0.2, 0.9, 0.3], 2, 2); // my second is best into each; they answer it with their second
+        assert!(value > 0.299 && value < 0.301 && mix[0][1] > mix[0][0] * 100.0);
     }
 
     #[test]
