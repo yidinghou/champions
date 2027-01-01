@@ -113,5 +113,7 @@ that names the thing. It never aborts a process, hangs a page or silently plays 
 
 - **Living:** `docs/DECISIONS.md` (numbered decisions) and `docs/ENGINE.md` (how the engine works and how to add a
   mechanic). Each spec that makes a decision adds a numbered entry.
+- **The search's guide is living too** (047). A change to how the play search works updates its guide in the same change:
+  the numbers by its command, the words by hand.
 - **Not living:** issue drafts, spikes and decision forms are working papers. When their work lands, file their open
   items as issues and move their citations into a decision entry.

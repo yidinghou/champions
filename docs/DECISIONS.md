@@ -302,7 +302,7 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
 
 ## 043 · One engine in play: the per-slot search, and what it plays
 
-*066 says when a learned engine may replace this search. The rule for what the engine plays stays. The joint search,
+*066 says when AlphaZero may replace this search. The rule for what the engine plays stays. The joint search,
 which this entry kept, went in 067.*
 
 - **Every option, slot by slot.** `rust/src/slot.rs` searches the engine's legal choices per slot (`policy::slot_choices`:
@@ -600,22 +600,22 @@ which this entry kept, went in 067.*
 - **The priority comes from the engine,** as each action began, so Prankster and Gale Wings need no rule in the page.
 - **A new order plays the lines again** from the turn's start. An order that can't be is refused by the same checks as a line.
 
-## 066 · A learned engine, and what it must do before it replaces the per-slot search
+## 066 · AlphaZero, and what it must do before it replaces the per-slot search
 
-Decided by the owner, 2027-01-01. Nothing here is built yet. 065 is kept for the corrected regret rule on branch
-`worktree-slot-regret-fix` (numbered 064 there), which is adopted and merges first: it beat today's search 93–67 at 1 s a
-move, so it is the search to beat.
+Decided by the owner, 2027-01-01. The spec is 047; its first two checks are done, and both passed. 065 is kept for the corrected regret rule on
+branch `worktree-slot-regret-fix` (numbered 064 there). It beat today's search 93–67 at 1 s a move, but it isn't merged: if
+AlphaZero wins, the search it fixes goes. AlphaZero must beat it too, and if AlphaZero stalls, it is worth merging.
 
-- **From AlphaZero:** a net that starts from random weights, self-play, and training on the search's own results. The net
+- **From the original AlphaZero:** a net that starts from random weights, self-play, and training on the search's own results. The net
   scores a position in place of a playout, and suggests which choices to try first.
-- **Not a literal copy.** AlphaZero's rule for choosing what to search (PUCT) is made for players who take turns. Here both
+- **Not a literal copy.** The original's rule for choosing what to search (PUCT) is made for players who take turns. Here both
   sides choose at once, so the search may use a rule made for that. Regret matching guided by the net is the first
   candidate. It is compared with PUCT in the real engine before either is built on.
 - **What it plays is 043's rule:** its top pair, or a draw by share among the pairs with at least half the top pair's
   share. Always playing the most-visited pair is easy to read.
 - **It replaces the per-slot search only when it wins** (constitution 5): at equal time a move, seats swapped, over several
   hundred games. Forty games can't tell a small edge from luck. Until then the per-slot search is what play uses, and a
-  temporary switch may choose the learned engine; 043 had removed that switch.
+  temporary switch may choose AlphaZero; 043 had removed that switch.
 - **What it must keep:** the peek (042), hidden charge aims (048), their sets drawn each iteration (054), and leaving out
   moves that are sure to fail (035). Its list of choices must cover where a pivot sends, and a slot with no choice.
 - **The team-preview search (044) stays** and uses the same rule for what it plays, so that rule must outlive the per-slot
