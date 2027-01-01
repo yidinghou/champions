@@ -79,6 +79,8 @@ def run_move(battle, user, move_id, chosen=None, pivot_to=None):
     the immunity or accuracy stage, and no damage dealt. Protected, absorbed or bounced is no failure."""
     before = battle.fails
     ctx = _run_move(battle, user, move_id, chosen, pivot_to)
+    if user.fainted:
+        user.volatiles.pop("helpinghand", None)
     user.move_failed = not ctx.dealt_total() and (battle.fails > before or (ctx.lost > 0 and not ctx.targets))
     return ctx
 
@@ -113,6 +115,14 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
         user.pp[move_id] = max(0, user.pp.get(move_id, 0) - 1)
         if "charge" in effects and charge.charge_turn(ctx):
             return ctx                                       # nothing to stop it yet: targets come on the hit
+    if effects.get("self_faint") == "always":                # before it has a target, so a miss or Protect saves nobody (051)
+        if decisions.damped(battle, user):
+            battle.log_event("fail", mon=user.ref, move=move_id, reason="damp")
+            return ctx
+        helped = user.volatiles.get("helpinghand")
+        user.faint()
+        if helped:
+            user.volatiles["helpinghand"] = helped           # an ally's Helping Hand still counts for this move
     for stage in STAGES:
         had = len(ctx.targets)
         stage(ctx)

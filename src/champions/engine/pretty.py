@@ -171,6 +171,9 @@ def _describe(e):
                 }.get(d.get("cause"), f"{who} used its {name}")
     if k == "field" and d["effect"] == "side":
         who, name = f"P{d['side'] + 1}'s side", SIDE_WORDS[d["which"]]
+        if d["which"] == "healingwish":                                          # 051
+            return f"{mon_name(d['mon'])}'s {name} waits for who comes in next" if d.get("start") \
+                else f"The {name} came true for {mon_name(d['mon'])}"
         if d.get("layers") and d.get("start"):                                   # a hazard (038)
             return f"{name} lies on {who}" + (f" ({d['layers']} layers)" if d["layers"] > 1 else "") \
                 + (" (Toxic Debris)" if d.get("cause") == "toxicdebris" else "")
@@ -210,7 +213,8 @@ def _describe(e):
     if k == "fail" and d.get("reason") == "already_status":
         return f"{mon_name(d['mon'])} already has a status, so {move_name(d['move'])} fails"
     if k == "fail":
-        return f"{mon_name(d['mon'])} can't use {move_name(d['move'])}: {d['reason'].replace('_', ' ')}"
+        from .labels import ability_or_words                     # an ability by its name: Damp (051)
+        return f"{mon_name(d['mon'])} can't use {move_name(d['move'])}: {ability_or_words(d['reason'])}"
     if k == "immune" and d.get("ability"):
         return f"{mon_name(d['mon'])}'s {d['ability']} absorbed {move_name(d['move'])}"
     if k == "immune":

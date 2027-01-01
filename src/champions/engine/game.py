@@ -13,7 +13,7 @@ from .pretty import move_name
 from .items import check_item, update_all
 from .hooks import fire
 from .pipeline import run_move
-from . import commander, decisions, forms, hazards, mega, pivot, volatiles
+from . import commander, decisions, forms, hazards, mega, pivot, volatiles, wish
 from .teams import build_battle, moves_data
 from .turn import order_actions, resort, run_residuals, speed
 
@@ -58,6 +58,7 @@ def send_in_ability(battle, mon):
 
 def send_in(battle, mon):
     mon.turns_out = 0
+    wish.arrive(battle, mon)                                 # before the hazards (051)
     hazards.on_entry(battle, mon)                            # before its ability (038)
     if not mon.fainted:
         send_in_ability(battle, mon)
@@ -185,7 +186,11 @@ def check_winner(battle):
     alive = [s.has_living() for s in battle.sides]
     if all(alive):
         return None
-    battle.winner = -1 if not any(alive) else alive.index(True)
+    if any(alive):
+        battle.winner = alive.index(True)
+    else:                                             # both sides are out: whoever fainted last wins (051)
+        last = max((m for s in battle.sides for m in s.team), key=lambda m: m.fell)
+        battle.winner = last.side if last.fell else -1
     battle.log_event("win", side=battle.winner)
     return battle.winner
 

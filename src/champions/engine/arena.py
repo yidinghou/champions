@@ -136,7 +136,7 @@ def marked(move, effects):
     and `ignore_stages` (Darkest Lariat ignores the target's Defense and evasion stages)."""
     weak = effects.get("charge", {}).get("weak_in")
     out = {**move, "weak_in": weak} if weak else move
-    marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry", "half_hp",
+    marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry", "half_hp", "final_gambit",
                                "foul_play") if effects.get(k)}
     if effects.get("attack_stat"):
         marks["atk_stat"] = effects["attack_stat"]
@@ -146,7 +146,7 @@ def marked(move, effects):
         marks["target_power"] = effects["power"]
     if marks.get("weight_power") or marks.get("target_power"):
         marks["base_power"] = 20                       # a placeholder: the real power comes with the target (`against`)
-    if marks.get("half_hp") or effects.get("beat_up"):
+    if marks.get("half_hp") or marks.get("final_gambit") or effects.get("beat_up"):
         marks["base_power"] = 1                        # damaging, with the damage or power set later (037)
     return {**out, **marks} if marks else out
 
@@ -177,6 +177,8 @@ def _user_power(battle, move, rule, user):
         return {**move, "base_power": 50 + 50 * fainted}
     if rule == "rage_fist":
         return {**move, "base_power": min(350, 50 + 50 * user.times_attacked)}      # 037
+    if rule == "misty_terrain" and terrain(battle) == "misty" and is_grounded(user):
+        return {**move, "bp_mod": 6144}                        # Misty Explosion (051)
     if rule == "rising_voltage" and terrain(battle) == "electric":
         return {**move, "rising": True}
     return move

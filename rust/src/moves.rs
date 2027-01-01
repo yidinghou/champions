@@ -131,6 +131,9 @@ fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
 pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) {
     let before = b.fails;
     let ctx = use_move(b, user, id, chosen, pivot_to);
+    if b.mon(user).fainted() {
+        b.mon_mut(user).pop_vol("helpinghand");
+    }
     b.mon_mut(user).move_failed = ctx.dealt_total() == 0 && (b.fails > before || (ctx.lost > 0 && ctx.targets.is_empty()));
 }
 
@@ -178,6 +181,18 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
         }
         if ctx.fx.charge.is_some() && charge_turn(b, &mut ctx) {
             return ctx;
+        }
+    }
+    if ctx.fx.faints_always {
+        // before it has a target, so a miss or Protect saves nobody (051)
+        if damped(b, user) {
+            fail(b, user, Some(id), "damp");
+            return ctx;
+        }
+        let helped = b.mon(user).vol("helpinghand").map(Volatile::int);
+        b.faint(user);
+        if let Some(n) = helped {
+            b.mon_mut(user).set_vol("helpinghand", Volatile::Int(n)); // an ally's Helping Hand still counts for this move
         }
     }
     for (k, stage) in STAGES.iter().enumerate() {
@@ -695,10 +710,14 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
             log_move_event(b, "hit", target, id, vec![("n", V::I(n)), ("spread", V::B(spread))]);
             ctx.absorbed = damaging && forms::absorbs(b.mon(user), b.mon(target)) && !behind(b, ctx, target);
             if damaging {
-                let mut dmg = if ctx.mv.half_hp {
+                let mut dmg = if ctx.mv.half_hp || ctx.mv.final_gambit {
                     // Super Fang: no crit, no roll (037)
                     let hit = Hit { ignore: ignored_immunities(b.mon(user), &ctx.mv, b.mon(target)), ..Hit::default() };
-                    calc::damage(b.mon(user), b.mon(target), &ctx.mv, &hit)
+                    let dmg = calc::damage(b.mon(user), b.mon(target), &ctx.mv, &hit);
+                    if ctx.mv.final_gambit {
+                        b.faint(user); // it gives the HP it had, whatever takes the hit (051)
+                    }
+                    dmg
                 } else {
                 let shell = matches!(b.mon(target).ability, "shellarmor" | "battlearmor")
                     && !breaks(b.mon(user), b.mon(target));

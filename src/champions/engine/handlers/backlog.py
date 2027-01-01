@@ -1,7 +1,7 @@
 """The moves and abilities of 037 that need a handler of their own: Strength Sap, Heal Pulse, Ice Spinner, Magician."""
 from ...calc.damage import _stat
 from ...calc.field import modify
-from .. import arena, hazards, items
+from .. import arena, hazards, items, wish
 from ..hooks import on
 from ..stages import change_stat
 
@@ -140,3 +140,21 @@ def mortal_spin(battle, ctx):
     hazards.clear(battle, user.side, ctx.move_id, user)
     if (user.volatiles.get("trapped") or {}).get("dmg"):
         user.remove_volatile("trapped")
+
+
+@on("on_hit", "effect:self_faint")
+def self_faint(battle, ctx):
+    """Memento: once it reached its target, its user faints, even if no stat could drop. Explosion's fainted already (051)."""
+    if ctx.effects["self_faint"] == "if_hit":
+        ctx.user.faint()
+
+
+@on("on_hit", "effect:healing_wish")
+def healing_wish(battle, ctx):
+    """Healing Wish: fails with nobody to come in; else the user leaves a wish at its place and faints (051)."""
+    if not items.switch_candidates(battle, ctx.user):
+        battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason="no_bench")
+        ctx.failed = True
+        return
+    wish.leave(battle, ctx.user)
+    ctx.user.faint()

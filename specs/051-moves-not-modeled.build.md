@@ -3,7 +3,7 @@
 ## Plan
 
 Four steps, in the spec's order, each Python first, then Rust, then a parity rule set, its tests, catalogue entry and case.
-Steps 1 and 2 are built. Steps 3 and 4 are not started.
+Steps 1 to 3 are built. Step 4 is not started.
 
 ## Choices (step 1)
 
@@ -27,6 +27,13 @@ Steps 1 and 2 are built. Steps 3 and 4 are not started.
 - **Decorate is offered at the ally only,** as Heal Pulse is.
 - **A test reads each move's description:** one that promises "N% chance" must have that effect in the table.
 
+## Choices (step 3)
+
+- **Explosion's user faints before the move has a target,** once Damp has been asked. An ally's Helping Hand still counts.
+- **Who fainted last** is kept as an order, not in the saved state: the winner is settled in the turn it happens.
+- **Healing Wish is a side condition,** so saved games, search keys and the page carry it with no new field. Ally Switch can
+  bring someone to it.
+
 ## Measures (step 1)
 
 - Gate, run in parts side by side: Rust parity 1,450 games, restore parity 154 games, 0 mismatches each; 15 Rust tests.
@@ -40,6 +47,12 @@ Steps 1 and 2 are built. Steps 3 and 4 are not started.
 - Refused moves: 148 of 520 learnable, from 236. By M-D usage 0.56%, from 0.68%.
 - Sleep Powder at Rillaboom: never lands; before, 81 of 100.
 - Catalogue: `cheap-moves-2`, 6 runs, all passing.
+
+## Measures (step 3)
+
+- Rust parity 1,625 games, 0 mismatches. In 120 games of the three new rule sets: 315 hits by the five moves and Healing Wish's
+  59 uses, 198 stopped by Damp, 12 wishes that healed, and 22 double knock-outs, each with a winner.
+- Catalogue: `self-knockouts`, 6 runs.
 
 ## Gaps
 

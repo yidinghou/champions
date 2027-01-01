@@ -172,7 +172,7 @@ fn side(v: &Json) -> Result<Side, String> {
         .collect::<Result<_, String>>()?;
     let mut conditions = Vec::new();
     for (name, value) in pairs(field(v, "conditions")?, "conditions")? {
-        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) && !rules::HAZARDS.contains(&name.as_str()) {
+        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) && !rules::HAZARDS.contains(&name.as_str()) && name != "healingwish" {
             return Err(format!("side condition not modeled: {name}"));
         }
         conditions.push((intern(name), number(value, name)?));
@@ -234,6 +234,7 @@ pub fn battle(v: &Json) -> Result<Battle, String> {
         winner,
         record: true,
         fails: 0,
+        last_fell: None,
     };
     game::validate_teams(&battle)?;
     Ok(battle)

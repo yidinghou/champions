@@ -66,7 +66,7 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 68] = [
+const EFFECT_KEYS: [&str; 71] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
@@ -76,6 +76,7 @@ const EFFECT_KEYS: [&str; 68] = [
     "half_hp", "clear_terrain", "foul_play", "strength_sap", "heal_pulse", "aims_at_ally",
     "recharge", "beat_up", "imprison", "perish_song", "smart_target", "skill_swap",
     "hazard", "mortal_spin", "needs_priority", "psych_up", "ally_switch",
+    "self_faint", "final_gambit", "healing_wish",
 ];
 
 const TARGET_KINDS: [&str; 11] = [
@@ -137,6 +138,8 @@ pub struct Effects {
     pub force_switch: bool,
     pub ignore_stages: bool,
     pub knock_off: bool,
+    /// Explosion: its user faints hit or miss, before it has a target; Memento's only once it lands (051)
+    pub faints_always: bool,
     pub weight_power: bool,
     pub stage_power: bool,
     /// Stomping Tantrum: x2 after a failed move; Triple Axel and Population Bomb: accuracy per hit; Triple Axel: power per hit (034)
@@ -363,7 +366,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
             "thaws" => e.thaws = true,
             "heal" => e.heal = Some(pair(value)?),
             "power" => {
-                let rules = ["user_hp", "facade", "acrobatics", "last_respects", "weight_ratio", "target_hp", "target_hp_100", "rising_voltage", "rage_fist"];
+                let rules = ["user_hp", "facade", "acrobatics", "last_respects", "weight_ratio", "target_hp", "target_hp_100", "misty_terrain", "rising_voltage", "rage_fist"];
                 e.power = Some(known("power", text(value)?, &rules)?);
             }
             "attack_stat" => e.attack_stat = stage_index(text(value)?),
@@ -392,6 +395,11 @@ fn effects(v: &Json) -> Result<Effects, String> {
             "force_switch" => e.force_switch = true,
             "ignore_stages" => e.ignore_stages = true,
             "knock_off" => e.knock_off = true,
+            "self_faint" => match text(value)? {
+                "always" => e.faints_always = true,
+                "if_hit" => {}
+                other => return Err(format!("self_faint not modeled: {other}")),
+            },
             "weight_power" => e.weight_power = true,
             "stage_power" => e.stage_power = true,
             "failed_power" => e.failed_power = true,

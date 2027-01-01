@@ -1,0 +1,89 @@
+{
+  "name": "Self knock-outs, theirs",
+  "bring": [
+    "metagross",
+    "whimsicott",
+    "staraptor",
+    "gholdengo"
+  ],
+  "team": [
+    {
+      "species": "metagross",
+      "ability": "clearbody",
+      "item": "leftovers",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "explosion",
+        "bulletpunch",
+        "zenheadbutt",
+        "protect"
+      ]
+    },
+    {
+      "species": "whimsicott",
+      "ability": "prankster",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "memento",
+        "moonblast",
+        "tailwind",
+        "protect"
+      ]
+    },
+    {
+      "species": "staraptor",
+      "ability": "intimidate",
+      "item": "sitrusberry",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "finalgambit",
+        "bravebird",
+        "uturn",
+        "protect"
+      ]
+    },
+    {
+      "species": "gholdengo",
+      "ability": "goodasgold",
+      "item": "lumberry",
+      "nature": "quiet",
+      "sp": "32/0/0/32/2/0",
+      "moves": [
+        "shadowball",
+        "makeitrain",
+        "nastyplot",
+        "protect"
+      ]
+    },
+    {
+      "species": "snorlax",
+      "ability": "thickfat",
+      "item": "chopleberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "selfdestruct",
+        "bodyslam",
+        "crunch",
+        "protect"
+      ]
+    },
+    {
+      "species": "gyarados",
+      "ability": "intimidate",
+      "item": "mysticwater",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "waterfall",
+        "icefang",
+        "dragondance",
+        "protect"
+      ]
+    }
+  ]
+}

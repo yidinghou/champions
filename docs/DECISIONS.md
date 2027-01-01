@@ -851,6 +851,15 @@ The second step of 051, approved by the owner, 2027-01-01.
 - **Also wrong:** a Substitute swallowed the user's own boost (Meteor Mash, Fiery Dance, now Flame Charge). Showdown lets it happen.
 - **A test now holds the table to each move's description,** so a move can't sit there without the chance it promises, as Body Slam did.
 
+## 082 · Moves that knock out their user, and no more draws
+
+The third step of 051, approved by the owner, 2027-01-01.
+
+- **Added:** Final Gambit, Explosion, Self-Destruct, Misty Explosion, Memento and Healing Wish, in both engines. Damp now works.
+- **If both sides' last Pokémon faint, the side whose Pokémon fainted last wins.** That is Showdown's rule; the engine called it a draw.
+  So Explosion loses that trade, and Brave Bird's recoil wins it.
+- **This reaches older moves too:** recoil, Life Orb, Rocky Helmet, sandstorm and Perish Song can all end a game this way.
+
 ## 084 · What the engine doesn't have is logged as doing nothing, plus what I saw
 
 Asked for by the owner, 2027-01-01.

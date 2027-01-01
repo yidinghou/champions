@@ -169,6 +169,11 @@ def imprisoned(battle, mon, move_id):
     return any("imprison" in f.volatiles and move_id in f.moves for _, f in battle.sides[1 - mon.side].alive_active())
 
 
+def damped(battle, user):
+    """Damp (051): anyone on the field with it, an ally or the user itself too, stops Explosion and its like."""
+    return any(m.ability == "damp" and not breaks(user, m) for s in battle.sides for _, m in s.alive_active())
+
+
 def cannot_act(mon):
     """No choice to make this turn: inside its Dondozo (036), or recharging after Hyper Beam (037)."""
     return "commanding" in mon.volatiles or "mustrecharge" in mon.volatiles

@@ -1,0 +1,240 @@
+{
+  "mode": "play",
+  "title": "Moves that knock out their user: Damp, Memento, Final Gambit, Explosion, Healing Wish (051)",
+  "seed": 3,
+  "team_name": "Self knock-outs",
+  "team": [
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "leftovers",
+      "nature": "careful",
+      "sp": "32/2/0/0/32/0",
+      "moves": [
+        "earthquake",
+        "dragonclaw",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "politoed",
+      "ability": "damp",
+      "item": "sitrusberry",
+      "nature": "calm",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "weatherball",
+        "icebeam",
+        "protect",
+        "helpinghand"
+      ]
+    },
+    {
+      "species": "gardevoir",
+      "ability": "trace",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "healingwish",
+        "moonblast",
+        "psychic",
+        "protect"
+      ]
+    },
+    {
+      "species": "incineroar",
+      "ability": "intimidate",
+      "item": "lumberry",
+      "nature": "impish",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "flareblitz",
+        "darkestlariat",
+        "willowisp",
+        "protect"
+      ]
+    },
+    {
+      "species": "sylveon",
+      "ability": "pixilate",
+      "item": "mysticwater",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "hypervoice",
+        "mistyexplosion",
+        "calmmind",
+        "protect"
+      ]
+    },
+    {
+      "species": "milotic",
+      "ability": "competitive",
+      "item": "scopelens",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "scald",
+        "icebeam",
+        "recover",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/051-self-knockouts.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Click Start: turns 1 to 4 are already in the turn log. Click an earlier turn's heading to unfold it, and a line to play just that step.",
+    "Turn 1. Politoed's Damp stops Metagross's Explosion: it fails and Metagross stays.",
+    "Turn 2. Whimsicott's Memento gives Garchomp Atk -2 and SpA -2, and Whimsicott faints.",
+    "Turn 3. Staraptor's Final Gambit takes from Garchomp the 162 HP Staraptor had, and Staraptor faints.",
+    "Turn 4. Politoed is gone, so Explosion goes off. Metagross faints, Incineroar is hit, Gardevoir is behind Protect and Gholdengo, a Ghost type, is immune.",
+    "Turn 5 is yours. Choose Healing Wish for Gardevoir and Protect for Incineroar, then send in Garchomp, which is hurt: it comes in healed to full."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "icebeam",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "explosion",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "dragonclaw",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "switch": 2
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "memento",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "dragonclaw",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "moonblast",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "finalgambit",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 3
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "explosion",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "nastyplot",
+          "target": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 """Plain battle state. Mutators log events, so the log is a complete record of what happened."""
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -9,6 +10,7 @@ from .rng import Rng
 
 STAT_KEYS = ("atk", "def", "spa", "spd", "spe", "acc", "eva")
 STAGE_MIN, STAGE_MAX = -6, 6
+_falls = itertools.count(1)           # only the order matters: who fainted last, when both sides are out (051)
 
 
 def _cp(v):
@@ -46,6 +48,7 @@ class Mon:
     failed_last_turn: bool = False  # this, which Stomping Tantrum reads
     times_attacked: int = 0         # hits taken from attacks this game, switching kept (Rage Fist, 037)
     form: Optional[str] = None      # "busted", "blade" or "shield" when it isn't the form its species names (042)
+    fell: int = field(default=0, repr=False, compare=False)      # when it fainted, among all that did; 0 if it stands
     _log: Any = field(default=None, repr=False, compare=False)
 
     @property
@@ -68,11 +71,19 @@ class Mon:
         self._emit("damage", amount=dealt, hp=f"{self.hp}/{self.max_hp}", **({"cause": cause} if cause else {}))
         if self.hp == 0:
             self.volatiles = {}
+            if dealt:
+                self.fell = next(_falls)
             self._emit("faint")
         return dealt
 
+    def faint(self):
+        """It faints with no damage dealt: what Explosion, Memento and the like do to their user (051)."""
+        if not self.fainted:
+            self.hp, self.volatiles, self.fell = 0, {}, next(_falls)
+            self._emit("faint")
+
     def heal(self, amount, cause=None):
-        if "healblock" in self.volatiles and cause not in ("regenerator", "told"):
+        if "healblock" in self.volatiles and cause not in ("regenerator", "told", "healingwish"):
             return 0
         gained = max(0, min(amount, self.max_hp - self.hp))
         self.hp += gained

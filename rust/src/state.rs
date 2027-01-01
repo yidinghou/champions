@@ -259,6 +259,8 @@ pub struct Battle {
     pub record: bool,
     /// failures logged so far, counted with the log off too: a move that failed (034)
     pub fails: i64,
+    /// the side of the last Pokemon to faint: it wins if both sides are out (051)
+    pub last_fell: Option<usize>,
 }
 
 impl Battle {
@@ -358,13 +360,27 @@ impl Battle {
         }
         if self.mon(who).hp == 0 {
             self.mon_mut(who).volatiles.clear();
+            if dealt != 0 {
+                self.last_fell = Some(who.0);
+            }
             self.log_mon("faint", who, vec![]);
         }
         dealt
     }
 
+    /// It faints with no damage dealt: what Explosion, Memento and the like do to their user (051).
+    pub fn faint(&mut self, who: Who) {
+        if !self.mon(who).fainted() {
+            let m = self.mon_mut(who);
+            m.hp = 0;
+            m.volatiles.clear();
+            self.last_fell = Some(who.0);
+            self.log_mon("faint", who, vec![]);
+        }
+    }
+
     pub fn heal(&mut self, who: Who, amount: i64, cause: Option<Id>) -> i64 {
-        if self.mon(who).has_vol("healblock") && cause != Some("regenerator") {
+        if self.mon(who).has_vol("healblock") && !matches!(cause, Some("regenerator" | "healingwish")) {
             return 0;
         }
         let m = self.mon_mut(who);

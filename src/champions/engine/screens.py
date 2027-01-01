@@ -16,7 +16,9 @@ SCREENS = CLAY
 CATEGORY = {"reflect": "Physical", "lightscreen": "Special"}     # Aurora Veil covers both
 SIDE_WORDS = {"reflect": "Reflect", "lightscreen": "Light Screen", "auroraveil": "Aurora Veil", "safeguard": "Safeguard", "tailwind": "Tailwind",
               "wideguard": "Wide Guard", "quickguard": "Quick Guard",
-              "stealthrock": "Stealth Rock", "spikes": "Spikes", "toxicspikes": "Toxic Spikes"}       # hazards (038)
+              "stealthrock": "Stealth Rock", "spikes": "Spikes", "toxicspikes": "Toxic Spikes",       # hazards (038)
+              "healingwish": "Healing Wish"}                                                          # engine/wish.py (051)
+LASTING = ("stealthrock", "spikes", "toxicspikes", "healingwish")        # no turns to count
 
 
 def active_screens(battle, side):

@@ -300,6 +300,8 @@ asked by `decisions.immunity`, Perish Song and Heal Bell; Cursed Body is an `on_
 `handlers/abilities.py`. Tests: `tests/test_quiet_abilities.py`.
 Step 2 added 88 moves as table entries (decision 081), powder immunity in `decisions.immunity`, and the `on_user_boost` hook for a
 hit that goes into a Substitute. Tests: `tests/test_cheap_moves.py`.
+Step 3 added moves that knock out their user (decision 082): `Mon.faint`, `decisions.damped`, and Healing Wish in `engine/wish.py`.
+`game.check_winner` gives a double knock-out to the side that fainted last. Tests: `tests/test_self_knockouts.py`.
 
 ## Deferred
 

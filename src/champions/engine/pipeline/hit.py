@@ -100,8 +100,10 @@ def run(ctx):
                 ctx.move = {**ctx.move, "base_power": beat_up_power(ctx.hitters[hits - 1])}
             b.log_event("hit", mon=target.ref, move=ctx.move_id, n=hits, spread=spread)
             ctx.absorbed = bool(damaging) and forms.absorbs(user, target) and not behind(ctx, target)
-            if damaging and ctx.move.get("half_hp"):
+            if damaging and (ctx.move.get("half_hp") or ctx.move.get("final_gambit")):
                 dmg = roll_damage(ctx, target, False, 100)       # Super Fang: no crit, no roll (037)
+                if ctx.move.get("final_gambit"):
+                    user.faint()                                 # it gives the HP it had, whatever takes the hit (051)
             elif damaging:
                 no_crit = target.ability in ("shellarmor", "battlearmor") and not breaks(user, target)
                 crit = not no_crit and b.rng.chance(crit_pct(ctx), "crit") and not ctx.absorbed

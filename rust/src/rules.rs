@@ -346,8 +346,9 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
     }
     mv.half_hp = m.effects.keys.contains(&"half_hp");
+    mv.final_gambit = m.effects.keys.contains(&"final_gambit");
     mv.foul_play = m.effects.keys.contains(&"foul_play");
-    if mv.half_hp || m.effects.keys.contains(&"beat_up") {
+    if mv.half_hp || mv.final_gambit || m.effects.keys.contains(&"beat_up") {
         mv.base_power = 1; // damaging, with the damage or power set later (037)
     }
     let actor = b.mon(user);
@@ -361,6 +362,7 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         Some("acrobatics") if actor.item.is_none() => mv.base_power *= 2,
         Some("last_respects") => mv.base_power = 50 + 50 * b.sides[user.0].team.iter().filter(|x| x.fainted()).count() as i64,
         Some("rage_fist") => mv.base_power = (50 + 50 * actor.times_attacked).min(350), // 037
+        Some("misty_terrain") if terrain(b) == Some("misty") && is_grounded(actor, None) => mv.bp_mod = 6144, // Misty Explosion (051)
         Some("rising_voltage") if terrain(b) == Some("electric") => mv.rising = true,
         _ => {}
     }
@@ -1016,6 +1018,43 @@ pub fn clear_hazards(b: &mut Battle, side: usize, cause: Id, mon: Who) {
             side_event(b, name, side, vec![("end", V::B(true)), ("cause", V::S(cause)), ("mon", id)]);
         }
     }
+}
+
+/// Healing Wish (051): `who` leaves a wish at its place. The condition's number is the places it waits at, as bits.
+pub fn leave_wish(b: &mut Battle, who: Who) {
+    let Some(slot) = b.slot_of(who) else { return };
+    let waiting = b.sides[who.0].condition("healingwish");
+    b.sides[who.0].set_condition("healingwish", waiting | 1 << slot);
+    let id = V::S(b.mon(who).id);
+    side_event(b, "healingwish", who.0, vec![("start", V::B(true)), ("mon", id), ("cause", V::S("healingwish"))]);
+}
+
+/// `who` now stands at its place, by coming in or by Ally Switch: a wish waiting there heals it if it is hurt or has a status.
+pub fn wish_arrives(b: &mut Battle, who: Who) {
+    let waiting = b.sides[who.0].condition("healingwish");
+    let Some(slot) = b.slot_of(who).filter(|_| waiting != 0) else { return };
+    let here = 1 << slot;
+    let m = b.mon(who);
+    if waiting & here == 0 || m.fainted() || (m.hp == m.max_hp && m.status.is_none()) {
+        return;
+    }
+    let (full, hurt_by) = (m.max_hp, m.status);
+    b.heal(who, full, Some("healingwish"));
+    if hurt_by.is_some() {
+        b.cure_status(who);
+    }
+    if waiting == here {
+        b.sides[who.0].pop_condition("healingwish");
+    } else {
+        b.sides[who.0].set_condition("healingwish", waiting - here);
+    }
+    let id = V::S(b.mon(who).id);
+    side_event(b, "healingwish", who.0, vec![("end", V::B(true)), ("mon", id), ("cause", V::S("healingwish"))]);
+}
+
+/// Damp (051): anyone on the field with it, an ally or the user itself too, stops Explosion and its like.
+pub fn damped(b: &Battle, user: Who) -> bool {
+    b.all_active().into_iter().any(|w| b.mon(w).ability == "damp" && !breaks(b.mon(user), b.mon(w)))
 }
 
 /// The hazards on `who`'s side act on it as it comes in, before its ability.

@@ -240,6 +240,19 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
       _spec("sirfetchd", "noability", "firstimpression", "trailblaze", "substitute", "protect"), _spec("gyarados", "intimidate", "aquastep", "aquatail", "torchsong", "substitute")],
      [_spec("whimsicott", "prankster", "substitute", "stunspore", "cottonspore", "moonblast"), _spec("venusaur", "chlorophyll", "sleeppowder", "substitute", "gigadrain", "protect"),
       _spec("gholdengo", "goodasgold", "shadowball", "substitute", "makeitrain", "protect"), _spec("dragonite", "multiscale", "substitute", "extremespeed", "heatcrash", "hardpress")]),
+    ("051: explosions, damp, final gambit",
+     [_spec("metagross", "clearbody", "explosion", "bulletpunch", "protect", "stealthrock"), _spec("staraptor", "intimidate", "finalgambit", "uturn", "bravebird", "protect", item="lifeorb"),
+      _spec("sylveon", "mistysurge", "mistyexplosion", "hypervoice", "helpinghand", "protect"), _spec("gengar", "cursedbody", "selfdestruct", "shadowball", "substitute", "memento", item="shellbell")],
+     [_spec("swampert", "damp", "earthquake", "icepunch", "protect", "stealthrock"), _spec("glimmora", "toxicdebris", "explosion", "powergem", "memento", "spikyshield"),
+      _spec("garganacl", "sturdy", "explosion", "rockslide", "recover", "wideguard"), _spec("lucario", "innerfocus", "finalgambit", "followme", "closecombat", "substitute", item="focussash")]),
+    ("051: healing wish, memento",
+     [_spec("gardevoir", "trace", "healingwish", "memento", "allyswitch", "mistyexplosion"), _spec("hatterene", "magicbounce", "healingwish", "psychicnoise", "allyswitch", "trickroom"),
+      _spec("latias", "levitate", "healingwish", "helpinghand", "icebeam", "substitute"), _spec("garchomp", "roughskin", "earthquake", "rockslide", "dragonclaw", "protect")],
+     [_spec("whimsicott", "prankster", "memento", "stunspore", "taunt", "moonblast"), _spec("incineroar", "intimidate", "fakeout", "partingshot", "willowisp", "knockoff"),
+      _spec("glimmora", "toxicdebris", "stealthrock", "spikes", "toxicspikes", "selfdestruct"), _spec("gholdengo", "goodasgold", "memento", "shadowball", "makeitrain", "protect")]),
+    ("051: the last ones explode",
+     [_spec("metagross", "moldbreaker", "explosion", "selfdestruct"), _spec("staraptor", "noability", "finalgambit", "bravebird")],
+     [_spec("politoed", "damp", "explosion", "helpinghand"), _spec("regieleki", "noability", "explosion", "selfdestruct")]),
 ]
 
 

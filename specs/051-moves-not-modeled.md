@@ -17,7 +17,8 @@ In both engines, by Showdown's rules:
    Flare and the others like them: 88 in all. With them, two more rules the engine got wrong: a powder move does nothing
    to a Grass type or Overcoat, and Flame Charge speeds its user up even into a Substitute.
 3. **Moves that knock out their user:** Final Gambit, Explosion, Self-Destruct, Misty Explosion, Memento and Healing Wish.
-   Damp then has something to stop, so it stops being listed as doing nothing.
+   Damp then has something to stop, so it stops being listed as doing nothing. If both sides' last Pokémon faint, the
+   side whose Pokémon fainted last wins; the engine had called it a draw.
 4. **Moves one Pokémon is built on:** Glaive Rush, Double Shock, Aura Wheel, Gigaton Hammer, Revival Blessing and the
    like, most used first.
 
@@ -40,11 +41,14 @@ No new setting. The numbers are Showdown's, at the commit our move data comes fr
   nothing to Gholdengo, Cursed Body disables Knock Off, and Body Slam paralyzes.
 - **`play-cheap-moves-2`**: step 2. Sleep Powder does nothing to Rillaboom; Flame Charge, Torch Song, Discharge, Decorate
   and First Impression.
-- Steps 3 and 4 each add their own.
+- **`play-self-knockouts`**: step 3. Damp, Memento, Final Gambit and Explosion, then Healing Wish, which you play.
+- Step 4 adds its own.
 
 ## Contracts
 
 - **Events:** `immune` {mon, move, ability} names `goodasgold`. A Cursed Body disable is the `volatile` event Disable logs.
+- **Self-knock-out:** the user logs `faint` with no `damage`, so a watched game doesn't ask what HP it has left.
+- **Side condition `healingwish`:** the places it waits at, 1 left, 2 right, 3 both. It counts no turns.
 - **A watched game** offers "Disabled by Cursed Body" after a hit, as it does "Burned by Flame Body".
 
 ## Non-goals

@@ -12,6 +12,7 @@ order_up (+1 Attack, Defense or Speed after a hit, by the form of the Tatsugiri 
 half_hp (Super Fang), clear_terrain (Ice Spinner), foul_play (the target's Attack), strength_sap, heal_pulse,
 aims_at_ally (offered at the user's ally, not at foes: Heal Pulse), recharge (Hyper Beam), beat_up, imprison, perish_song,
 smart_target (Dragon Darts), skill_swap, power rage_fist, charge hide (Phantom Force: out of reach on the charge turn) (037),
+self_faint ("always": Explosion, hit or miss; "if_hit": Memento), final_gambit (damage = the HP the user had), healing_wish (051),
 needs_priority (Upper Hand: works only on a target about to use an attack with raised priority), psych_up, ally_switch (042).
 """
 from __future__ import annotations
@@ -395,6 +396,13 @@ MOVES = {
     "whirlpool": {"trap": {"turns": [4, 5], "dmg": True}},
     "wrap": {"trap": {"turns": [4, 5], "dmg": True}},
     "zingzap": {"secondary": [{"chance": 30, "volatile": "flinch"}]},
+    # 051, step 3: moves that knock out their user
+    "explosion": {"self_faint": "always"},
+    "selfdestruct": {"self_faint": "always"},
+    "mistyexplosion": {"self_faint": "always", "power": "misty_terrain"},
+    "finalgambit": {"final_gambit": True},
+    "memento": {"target_boost": {"atk": -2, "spa": -2}, "self_faint": "if_hit"},
+    "healingwish": {"healing_wish": True},
     # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
     "electroshot": {"charge": {"boost": {"spa": 1}, "skip": "rain"}},
     "meteorbeam": {"charge": {"boost": {"spa": 1}}},
@@ -407,10 +415,9 @@ MOVES = {
 # modeled so far (checked by hand); anything else raises Unsupported when a team uses it.
 INERT_ABILITIES = {"noability", "levitate", "keeneye",      # Levitate is in calc/field.py
                    # these do have an effect, which the engine doesn't play yet:
-                   "quickfeet", "merciless", "pressure", "angerpoint",
-                   "damp"}                     # Damp stops only explosion moves, none modeled (037)
+                   "quickfeet", "merciless", "pressure", "angerpoint"}
 MODELED_ABILITIES = {
-    "intimidate", "innerfocus", "oblivious", "owntempo", "scrappy", "guarddog",
+    "damp", "intimidate", "innerfocus", "oblivious", "owntempo", "scrappy", "guarddog",
     "clearbody", "whitesmoke", "hypercutter", "guts", "magicguard",
     # weather and terrain (see engine/arena.py)
     "drizzle", "drought", "sandstream", "snowwarning", "electricsurge", "grassysurge", "mistysurge", "psychicsurge",

@@ -222,6 +222,7 @@ pub fn build_battle(teams: &Json, seed: u64, format: &str) -> Result<Battle, Str
         winner: None,
         record: true,
         fails: 0,
+        last_fell: None,
     })
 }
 
@@ -242,6 +243,7 @@ pub fn battle_of(teams: [Vec<Mon>; 2], seed: u64) -> Battle {
         winner: None,
         record: false,
         fails: 0,
+        last_fell: None,
     }
 }
 
@@ -263,6 +265,7 @@ pub fn start(b: &mut Battle, seed: i64) -> Result<(), String> {
 
 fn send_in(b: &mut Battle, who: Who) {
     b.mon_mut(who).turns_out = 0;
+    rules::wish_arrives(b, who); // before the hazards (051)
     rules::hazards_on_entry(b, who); // before its ability (038)
     if !b.mon(who).fainted() {
         effects::on_switch_in(b, who);
@@ -493,7 +496,7 @@ fn check_winner(b: &mut Battle) -> bool {
     if alive[0] && alive[1] {
         return false;
     }
-    let winner = if alive[0] { 0 } else if alive[1] { 1 } else { -1 };
+    let winner = if alive[0] { 0 } else if alive[1] { 1 } else { b.last_fell.map_or(-1, |s| s as i64) }; // both out: whoever fainted last wins (051)
     b.winner = Some(winner);
     b.log("win", [("side", V::I(winner))]);
     true

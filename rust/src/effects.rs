@@ -21,7 +21,8 @@ pub const ABILITIES: [&str; 78] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 62] = [
+pub const MORE_ABILITIES: [&str; 63] = [
+    "damp",
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
     "rockhead", "mirrorarmor", "unburden", "flashfire",
     "watercompaction", "specialorder",
@@ -295,6 +296,20 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 }
             }
             "ally_switch" => ally_switch(b, user, id),
+            "self_faint" => {
+                if !ctx.fx.faints_always {
+                    b.faint(user); // Memento: once it reached its target, even if no stat could drop (051)
+                }
+            }
+            "healing_wish" => {
+                if switch_candidates(b, user.0).is_empty() {
+                    fail(b, user, Some(id), "no_bench");
+                    ctx.failed = true;
+                } else {
+                    leave_wish(b, user);
+                    b.faint(user);
+                }
+            }
             "helping_hand" => {
                 let count = b.mon(current).vol("helpinghand").map_or(0, Volatile::int);
                 b.add_volatile(current, "helpinghand", Volatile::Int(count + 1));
@@ -439,6 +454,9 @@ fn ally_switch(b: &mut Battle, user: Who, id: Id) {
     b.arena.swapped[user.0] = !b.arena.swapped[user.0];
     let target = V::S(b.mon(ally).id);
     b.log_mon("swap", user, [("target", target)]);
+    for who in [ally, user] {
+        wish_arrives(b, who); // a Healing Wish waiting at the place it now has (051)
+    }
 }
 
 fn substitute(b: &mut Battle, user: Who, id: Id) {
