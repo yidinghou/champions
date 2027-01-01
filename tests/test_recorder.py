@@ -71,7 +71,7 @@ class RecorderTests(unittest.TestCase):
     def test_a_frame_and_a_snapshot_carry_only_the_contract_fields(self):
         for _, frames, _ in recorded(replay_named("spread_doubles")):
             for f in frames:
-                self.assertEqual(set(f), FRAME_KEYS | ({"targets"} if f["kind"] == "move" else set()))
+                self.assertEqual(set(f), FRAME_KEYS | ({"targets", "rolled"} if f["kind"] == "move" else set()))
                 self.assertEqual(set(f["state"]), {"sides", "arena"})
                 self.assertEqual(set(f["state"]["arena"]), {"weather", "terrain", "room", "sides"})
                 for side in f["state"]["sides"]:

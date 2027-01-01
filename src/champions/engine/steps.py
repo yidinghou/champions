@@ -94,6 +94,10 @@ class _Turn:
                 self.hit(self.at[t["mon"]])
             order = [self.at[t["mon"]] for t in targets]
             step["hits"].sort(key=lambda h: order.index(h["mon"]) if h["mon"] in order else len(order))
+            if move["frame"]["rolled"]:                        # it could have missed, so the page says which (074)
+                for h in step["hits"]:
+                    if h["out"] in ("hit", "missed") and h["mon"] != step["user"]:
+                        h["rolled"] = True
             for mon in move["faints"]:
                 self.add({"k": "faint", "mon": mon}, step["_state"])
         self.move = self.ability = None

@@ -62,6 +62,8 @@ class _Tape:
             target = {"mon": data["mon"], "outcome": "failed" if kind == "fail" else kind}
             if target not in move["targets"] and not (kind == "fail" and data["mon"] == move["data"]["mon"]):
                 move["targets"].append(target)
+        if move and kind == "rng" and data["label"].split("|")[0] == f"accuracy:{move['data']['move']}":
+            move["rolled"] = True                          # it could have missed (074)
         if kind == "move":
             text = f"{mon_name(data['mon'])} used {move_name(data['move'])}!"
         elif kind == "start":
@@ -74,7 +76,7 @@ class _Tape:
             return
         frame = {"kind": kind, "text": text, "data": data, "group": self.group, "state": frame_state(self.battle)}
         if kind == "move":
-            frame["targets"] = []
+            frame["targets"], frame["rolled"] = [], False
             self.latest_move = frame
         self.frames.append(frame)
 

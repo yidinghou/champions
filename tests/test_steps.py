@@ -54,6 +54,17 @@ class TurnSteps(unittest.TestCase):
         self.assertEqual(outcomes[(0, 1)]["out"], "protected")
         self.assertTrue(all(outcomes[k]["out"] == "hit" and outcomes[k]["dmg"] > 0 for k in ((1, 0), (1, 1))))
 
+    def test_a_move_that_could_miss_says_it_hit(self):
+        foes = [mon("snorlax", "noability", "nightslash"), mon("clefable", "noability", "nightslash")]
+        battle = game.start([[mon("latios", "noability", "dracometeor", "icebeam"), dummy()], foes], 1)
+        def hits(move, seed):
+            _, steps = play(battle, [Move(0, 0, move, (1, 0)), idle(0, 1), Move(1, 0, "nightslash", (0, 1)), Move(1, 1, "nightslash", (0, 1))], seed)
+            return next(s for s in of_kind(steps, "move") if s["user"] == [0, 0])["hits"][0]
+        meteors = [hits("dracometeor", seed) for seed in range(1, 41)]
+        self.assertEqual({h["out"] for h in meteors}, {"hit", "missed"})
+        self.assertTrue(all(h["rolled"] for h in meteors))
+        self.assertNotIn("rolled", hits("icebeam", 1))                      # 100%: it can't miss
+
     def test_burn_is_its_own_step_after_the_last_move(self):
         battle = game.start([[dummy(status="brn"), dummy("clefable")], [dummy(), dummy("clefable")]], 1)
         after, steps = play(battle, [idle(0, 0), idle(0, 1), idle(1, 0), idle(1, 1)])

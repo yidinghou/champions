@@ -272,7 +272,7 @@ It lives beside the engine, is named as a recorder, and is the one way to record
   - `residual`: the end-of-turn effects;
   - `replace`: the replacements after a faint.
 - **A frame** is {`kind`, `text` (the engine's own description of the event), `data`, `group`, `state`}. A move
-  frame adds `targets` [{`mon`, `outcome`}]. A closing `turn_end` frame is added only when the turn changed something
+  frame adds `targets` [{`mon`, `outcome`}] and `rolled`, whether it rolled for accuracy (074). A closing `turn_end` frame is added only when the turn changed something
   no event showed.
 - **A frame's state:**
   - each side's active slots and team;

@@ -758,3 +758,8 @@ Decided by the owner, 2027-01-01, after Garchomp's Draco Meteor missed on turn 1
 - **The rule now:** a case may say `"seed": "random"`, and `play-bring-two` does. Other cases keep their fixed seed, which their look-for
   lines depend on.
 - **Saved games still replay,** since each keeps its seed. Going back to a turn keeps its dice, so two moves compare under the same luck.
+
+## 074 · The turn log says Hit for a move that could have missed
+
+Asked for by the owner, 2027-01-01. A target of a move that rolled for accuracy reads "Hit" with what it did, beside the "Missed" there
+already was. A move that can't miss says nothing. The recorder marks the roll, so the page needs no rule of its own.
