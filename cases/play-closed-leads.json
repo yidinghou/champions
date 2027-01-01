@@ -2,14 +2,13 @@
   "mode": "play",
   "title": "A closed sheet's lead search: my best bring against their six, before Start (035)",
   "look_for": [
-    "Open /closed-sheet: Scraftita's six in my row; their six filled in by the case (Sneasler, Rillaboom, Salamence, Heatran, Raichu, Primarina). '★ Best four' is enabled.",
-    "✕ three of theirs: '★ Best four' is disabled (hover: 'Put in four to six of theirs first'). Put them back in the same slots.",
-    "Click '★ Best four': a bar fills for 15 s, 'quick games, for a shortlist' at first and then 'N short searches'. Start still works.",
+    "Open /closed-sheet: Scraftita's six in my row; their six filled in by the case (Sneasler, Rillaboom, Salamence, Heatran, Raichu, Primarina). The search starts by itself: a bar fills for 15 s, 'quick games, for a shortlist' at first and then 'N short searches'. Start still works.",
+    "✕ three of theirs: '★ Best four' is disabled (hover: 'Put in four to six of theirs first'). Put them back in the same slots: as the sixth goes in, the search starts again by itself.",
     "At about 15 s: 'Still improving', five rows under 'My bring: leads | back', and 'Their likeliest leads'. My value is between about +0.05 and +0.20; quick games used to say +0.6. The top rows are mostly Latios with Rillaboom, Farigiraf or Primarina.",
     "Click the top row: it is outlined, and the four slots fill. Keep watching: the rows change, and yours stays outlined, listed last with '–' if it drops out of the top five. At 90 s the button is enabled again.",
     "Start. Pick two of theirs as their leads: my two leads are already in, and turn 1 opens with my back two on my bench.",
     "⌃M: your switches name one of your back two, never '?'. Click a square: 'What tends to follow' opens in a few seconds, and says which of theirs are guesses.",
-    "Back on a new game: change one of their six. The results go, and '★ Best four' is enabled again."
+    "Back on a new game: change one of their six. The results go, and a new search starts once the sixth is in."
   ],
   "seed": 1,
   "team_name": "Scraftita (7RK144RWYP)",

@@ -821,3 +821,12 @@ Pokémon", and a click on a square "I was expecting a pop up".
 - **Mine is never asked about:** its HP is known exactly.
 - **It asks for every such faint,** also one no HP in range could survive; then the answer is `ko`. A line already logged isn't asked
   about again when the lines change order.
+
+## 079 · The closed sheet's Best four starts by itself
+
+Asked for by the owner, 2027-01-01: "the best four should start as soon as I am done with inputting opp team".
+
+- **The rule now:** the search starts when all six of theirs are in: the sixth is picked, a saved team is loaded, or the page opens with six.
+  Changing one of theirs stops it, and it starts again when the sixth is back.
+- **The button stays** for searching with only four or five in, and for a new game against the same six, where it doesn't start by itself: I'm
+  usually about to put in another team.

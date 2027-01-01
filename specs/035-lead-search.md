@@ -11,6 +11,8 @@ three things, they chose:
 
 - **A "★ Best four" button on the closed-sheet start screen.** It is enabled once four to six of theirs are in, and searches my six
   from the team file against their six as stand-ins: each one's likeliest set, as Start would make it (027).
+- **It starts by itself once all six of theirs are in** (079): the sixth is picked, a saved team is loaded, or the page opens with six.
+  The button is for four or five of theirs, and for after a new game with the same six.
 - **It judges pairings by short turn searches** (076), not quick games. My 180 brings against their 180 are too many, so quick games
   choose 10 a side; then every other bring is tried against the other side's likeliest three, and those that do better join.
   It goes round again, searching the likeliest pairings for longer.
@@ -48,10 +50,10 @@ Both get a row in the README's Defaults.
 `play-closed-leads`: `python3 -m champions play --case play-closed-leads --closed-sheet`. My team is
 `teams/regmd/08-scraftita.json`; their six are filled in by the case. It runs as in a real game, so its numbers depend on how
 far it got. Watch:
-- "★ Best four" enabled with their six in, and disabled after ✕ leaves three;
+- the search starting by itself with their six in; "★ Best four" disabled after ✕ leaves three;
 - the bar, then from 15 s five brings of mine with shares and values, and three lead pairs of theirs, changing as it goes on;
 - a click on my top bring, then Start: the leads panel has those two picked on my side;
-- adding one of theirs back drops the results.
+- changing one of theirs drops the results, and the sixth going in starts a new search.
 
 ## Contracts
 

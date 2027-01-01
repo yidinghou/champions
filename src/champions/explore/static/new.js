@@ -65,7 +65,7 @@ async function loadTeam(side, path) {
     G.bring = [...D.team.bring]; G.four = [];
     G.note = `Loaded ${side ? out.vs.name : out.team.name} as ${side ? 'their' : 'my'} six.`;
   } catch (e) { G.error = e.message; }
-  render();
+  render(); leadAuto();
   searchBring().then(render);
 }
 
@@ -242,6 +242,9 @@ async function leadSearch() {
     }
   } catch (e) { if (G.lead === lead) { lead.error = e.message; paintLead(); } }
 }
+function leadAuto() {                            // their six are in: my best four is searched without a click (079)
+  if (D.closed_page && !G.game && !G.lead && !theirsShort()) leadSearch();
+}
 function leadDrop() {                            // their six changed: what was searched no longer matches the slots
   if (!G.lead) return;
   if (G.lead.done < 1 && !G.lead.error) api('/api/play/lead-search', {stop: true}).catch(() => {});
@@ -260,7 +263,7 @@ function closedPicked(what) {                  // after the picker changed somet
   if (what === 'paint') { Closed.paintPicker(G.closedForm, D.closed_page.species); return true; }
   render();
   const box = $('[data-closed-search]');
-  if (what === 'full') { if (document.activeElement) document.activeElement.blur(); }
+  if (what === 'full') { if (document.activeElement) document.activeElement.blur(); leadAuto(); }
   else if (box) box.focus();
   return true;
 }
@@ -2792,5 +2795,5 @@ addEventListener('resize', () => { PlayOn.resized(); if (G.game && field.el.isCo
     startWalk(D.case.walk, {idle, over() { G.walking = false; hush(false); }});
     return;
   }
-  if (G.game) syncLive(); else searchBring().then(render);
+  if (G.game) syncLive(); else { leadAuto(); searchBring().then(render); }
 })();
