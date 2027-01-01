@@ -17,7 +17,7 @@ Depends on 040 and 045. The owner's ask, 2026-12-31: "let's make the matrix MCTS
   before the engine had confirmed the knockout; now it waits for that. Case: `play-last-one-down`.
 - **Before the leads are named** it says there is nothing to search yet. It used to stop the page there.
 - **The title and their options stay put** as it scrolls down, and my options as it scrolls sideways. The arrow keys scroll it, and
-  ← and → go between turns once there are any.
+  ← and → go between turns once there are any (⇧← and ⇧→ since 048).
 
 ## Why
 

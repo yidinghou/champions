@@ -1,0 +1,99 @@
+{
+ "mode": "play",
+ "title": "I am far behind: 22 won, 128 lost of 150 from my seat",
+ "seed": 1,
+ "team_name": "LexiconVGC",
+ "team": [
+  {
+   "species": "charizard",
+   "ability": "blaze",
+   "item": "charizarditey",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "flamethrower",
+    "protect",
+    "weatherball",
+    "solarbeam"
+   ]
+  },
+  {
+   "species": "grimmsnarl",
+   "ability": "prankster",
+   "item": "lightclay",
+   "nature": "careful",
+   "sp": "32/0/19/0/15/0",
+   "moves": [
+    "lightscreen",
+    "reflect",
+    "partingshot",
+    "fakeout"
+   ]
+  },
+  {
+   "species": "pelipper",
+   "ability": "drizzle",
+   "item": "focussash",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "hurricane",
+    "weatherball",
+    "tailwind",
+    "wideguard"
+   ]
+  },
+  {
+   "species": "archaludon",
+   "ability": "stalwart",
+   "item": "leftovers",
+   "nature": "modest",
+   "sp": "32/0/0/1/29/4",
+   "moves": [
+    "electroshot",
+    "protect",
+    "dracometeor",
+    "snarl"
+   ]
+  },
+  {
+   "species": "basculegion-male",
+   "ability": "adaptability",
+   "item": "choicescarf",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "flipturn",
+    "protect",
+    "psychicfangs",
+    "headsmash"
+   ]
+  },
+  {
+   "species": "venusaur",
+   "ability": "chlorophyll",
+   "item": "lifeorb",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "sludgebomb",
+    "protect",
+    "sleeppowder",
+    "gigadrain"
+   ]
+  }
+ ],
+ "bring": [
+  0,
+  3
+ ],
+ "vs": "teams/regmd/07-raghav-malaviya.json",
+ "bring_size": 2,
+ "think_iterations": 50000,
+ "look_for": [
+  "My two are already picked, Charizard and Archaludon, against Delphox and Garchomp. Press Enter.",
+  "Once MCTS has thought for 50,000 iterations, press ⌃M: it reads -0.40. The corner says 'Rows 1–6 of 84' and 'Columns 1–6 of 105'.",
+  "My top row is Charizard Protect + Archaludon Draco Meteor → Garchomp, 61%; its top column is Delphox (Mega) Heat Wave → both foes + Garchomp Earth Power → Archaludon, 27%.",
+  "Play it out: a line for each of mine, then Enter. Each turn, guess its move before you lock in, then look at ⌃M and ⇧← for what it expected of me."
+ ]
+}

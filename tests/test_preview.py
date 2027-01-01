@@ -29,6 +29,12 @@ class Brings(unittest.TestCase):
         self.assertIn([0, 1, 3, 2], out)
 
 
+class TwoASideBrings(unittest.TestCase):
+    def test_two_a_side_brings_every_pair_of_leads_once(self):
+        out = preview.brings(6, 2)
+        self.assertEqual((len(out), len({tuple(b) for b in out}), {len(b) for b in out}), (15, 15, {2}))
+
+
 @needs_rust
 class PreviewSearch(unittest.TestCase):
     def test_the_same_seed_and_count_give_the_same_result(self):

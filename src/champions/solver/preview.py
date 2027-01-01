@@ -13,11 +13,14 @@ from . import native
 
 def brings(count, size=4):
     """Every bring of a team of `count` Pokémon: which four (15 of six), which two of them lead (6), and which of the
-    other two comes in first (2): 180 for six. Each is [lead, lead, first on the bench, last]."""
+    other two comes in first (2): 180 for six. Each is [lead, lead, first on the bench, last]. `size` 2 brings only the
+    leads (048): 15 for six."""
     out = []
     for four in itertools.combinations(range(count), size):
         for leads in itertools.combinations(four, 2):
             rest = [i for i in four if i not in leads]
+            if not rest:                            # two a side: both lead, and nobody waits (048)
+                out.append([*leads])
             for first in rest:
                 out.append([*leads, first, *[i for i in rest if i != first]])
     return out
@@ -44,8 +47,8 @@ class PreviewResult:
 class PreviewSearch:
     """A preview search running in its own process, for `budget` seconds or `iterations`. `wait()` gives its result."""
 
-    def __init__(self, my_sets, its_sets, budget=60.0, iterations=None, seed=0, binary=None):
-        self.mine, self.theirs = brings(len(my_sets)), brings(len(its_sets))
+    def __init__(self, my_sets, its_sets, budget=60.0, iterations=None, seed=0, binary=None, size=4):
+        self.mine, self.theirs = brings(len(my_sets), size), brings(len(its_sets), size)
         item = {"engine": "preview", "teams": [my_sets, its_sets], "brings": [self.mine, self.theirs], "budget": budget,
                 "iterations": iterations, "mcts_seed": seed}
         self.budget, self.iterations, self.result = budget, iterations, None
@@ -76,6 +79,6 @@ class PreviewSearch:
             self.proc.communicate()
 
 
-def solve_preview(my_sets, its_sets, budget=60.0, iterations=None, seed=0):
+def solve_preview(my_sets, its_sets, budget=60.0, iterations=None, seed=0, size=4):
     """The preview search to its end, as a PreviewResult."""
-    return PreviewSearch(my_sets, its_sets, budget, iterations, seed).wait()
+    return PreviewSearch(my_sets, its_sets, budget, iterations, seed, size=size).wait()

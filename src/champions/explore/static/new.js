@@ -19,9 +19,9 @@ import {chooseTurn, optionOf, replaceTurn, replaceIndex} from './choosing.js';
 
 const SEED_NEXT = 1;
 const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
-  picks: [], said: [], chosen: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, ending: false, sends: {}};
+  picks: [], said: [], chosen: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, ending: false, sends: {}, mxAt: {rows: 0, cols: 0}};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
-if (new URLSearchParams(location.search).get('sheet') === 'engine') G.real = false;     // a case with pre-played turns (042)
+if (new URLSearchParams(location.search).get('sheet') === 'engine' || D.size === 2) G.real = false;     // a case with pre-played turns (042), two a side (048)
 if (D.closed_page) G.real = true;              // /closed-sheet: a closed-sheet game (027), always a real one
 // their six start empty at /closed-sheet; a case fills them from its opponent file unless it says blank (033)
 const caseFills = D.case && !D.case.blank;
@@ -43,7 +43,7 @@ const SHEETS = [['closed', 'Closed sheet', 'A game I watch where I know only the
 const LOOKS = [['classic', 'Classic'], ['soft', 'Soft paper'], ['dusk', 'Dusk']];
 const segs = (rows, on, act, rate) => `<span class="oppos" data-rate="${rate}">${rows.map(([v, label, title]) =>
   `<button class="${v === on ? 'on' : ''}" data-act="${act}" data-v="${v}" ${title ? `title="${esc(title)}"` : ''}>${esc(label)}</button>`).join('')}</span>`;
-const sheetSwitch = () => segs(SHEETS, sheet(), 'sheet', 'sheet switch');
+const sheetSwitch = () => D.size === 2 ? '' : segs(SHEETS, sheet(), 'sheet', 'sheet switch');
 const lookSwitch = () => segs(LOOKS, document.documentElement.dataset.look || 'dusk', 'look', 'look');
 function savedMenu(side) {                      // Load a team…: one of the files under teams/ as this side's six
   return `<select class="saved" data-saved="${side}" title="Load a team file as ${side ? 'their' : 'my'} six" ${G.busy ? 'disabled' : ''}>
@@ -107,7 +107,7 @@ Closed.closed.game = G.game;
 function toggleBring(i) {
   const at = G.bring.indexOf(i);
   if (at >= 0) G.bring.splice(at, 1);
-  else if (G.bring.length < 4) G.bring.push(i);
+  else if (G.bring.length < D.size) G.bring.push(i);
   render();
 }
 async function searchBring() {                 // the engine chooses its four by search while I choose mine
@@ -117,9 +117,10 @@ async function searchBring() {                 // the engine chooses its four by
     G.previewEnd = r.left == null ? 0 : Date.now() + r.left * 1000;
   } catch (e) { G.error = e.message; }
 }
+const SIZES = {2: 'two', 4: 'four'};           // how many a side brings (048)
 const waiting = () => {
   const left = Math.ceil((G.previewEnd - Date.now()) / 1000);
-  return G.busy === 'Starting…' && D.vs.hidden && left > 0 ? ` · MCTS is still choosing its four (${left} s)` : '';
+  return G.busy === 'Starting…' && D.vs.hidden && left > 0 ? ` · MCTS is still choosing its ${SIZES[D.size]} (${left} s)` : '';
 };
 const STAT = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
 function natureText(nature) {                  // the nature's name, then the stat it raises and the one it lowers
@@ -203,7 +204,7 @@ function closedPicked(what) {                  // after the picker changed somet
 }
 // ---- team preview (040): my six | the middle | their six ----
 function myTiles() {                           // mine: click to bring (vs Engine) or to name an optional four (a watched game)
-  const four = G.real ? G.four : G.bring, full = four.length >= 4;
+  const four = G.real ? G.four : G.bring, full = four.length >= (G.real ? 4 : D.size);
   return D.team.cards.map((m, i) => {
     const n = four.indexOf(i) + 1;
     return teamTile(m, {badge: `<span class="t-n ${n ? 'on' : ''}">${n ? (n < 3 ? 'lead' : 'back') : i + 1}</span>`, cls: `me ${n ? 'in' : full ? 'out' : ''} ${m.broken ? 'brokenmon' : ''}`, attr: `data-s="0" data-i="${i}"`});
@@ -217,16 +218,16 @@ function prevScreen(mid, theirs, count) {      // the console's screen: both six
       <div class="t-row me"><div class="t-lab"><b>My six</b><span class="tag">${D.team.cards.length}/6</span>${savedMenu(0)}</div>${myTiles()}</div></div>
     <section class="s-now w-log">${problems}${fourBox()}${early}</section>
     <section class="w-entry">${mid}</section>
-    ${footHtml([['1–6', G.real ? 'my four, if I like' : 'my four'], ['↵', D.closed_page && count < 6 ? 'add' : 'start']], [['menu', G.menu, 'Menu', 'K']])}</div>`;
+    ${footHtml([['1–6', G.real ? 'my four, if I like' : `my ${SIZES[D.size]}`], ['↵', D.closed_page && count < 6 ? 'add' : 'start']], [['menu', G.menu, 'Menu', 'K']])}</div>`;
 }
 function fourBox() {                           // My four, as lead lead back back, and Start
-  const four = G.real ? G.four : G.bring, opt = G.real;
-  const slots = ['lead', 'lead', 'back', 'back'].map((label, k) => {
+  const four = G.real ? G.four : G.bring, opt = G.real, size = opt ? 4 : D.size;
+  const slots = ['lead', 'lead', 'back', 'back'].slice(0, size).map((label, k) => {
     const m = D.team.cards[four[k]];
     return `<span class="t-slot ${m ? 'on' : ''}">${m ? sprite(m.species) : ''}<i>${label}</i></span>`;
   }).join('');
-  const ready = !theirsShort() && (opt || (four.length === 4 && !D.team.problems.length && D.team.sets.length >= 4));
-  const why = G.busy || (theirsShort() ? `${6 - theirsShort()} of their six named` : opt || four.length === 4 ? '' : `Bring ${4 - four.length} more`);
+  const ready = !theirsShort() && (opt || (four.length === size && !D.team.problems.length && D.team.sets.length >= 4));
+  const why = G.busy || (theirsShort() ? `${6 - theirsShort()} of their six named` : opt || four.length === size ? '' : `Bring ${size - four.length} more`);
   return `<div class="t-four">${slots}<button class="btn" data-act="start" ${ready && !G.busy ? '' : 'disabled'}>Start ▸${esc(waiting())}</button></div>
     <p class="tag">${esc(why)}</p><p class="err">${esc(G.error)}</p>`;
 }
@@ -243,7 +244,7 @@ function teamScreen() {
     const n = D.vs.hidden ? 0 : D.vs.bring.indexOf(i) + 1;
     return teamTile(m, {badge: n ? `<span class="t-n on">${n < 3 ? 'lead' : 'back'}</span>` : '', cls: `foe ${n || D.vs.hidden ? '' : 'out'}`});
   }).join('');
-  const mid = `<p class="t-say">${D.vs.hidden ? 'MCTS is choosing its four.' : `${esc(D.vs.name)} brings the four marked.`}</p>${noteHtml()}`;
+  const mid = `<p class="t-say">${D.vs.hidden ? `MCTS is choosing its ${SIZES[D.size]}.` : `${esc(D.vs.name)} brings the ${SIZES[D.size]} marked.`}</p>${noteHtml()}`;
   return prevScreen(mid, theirs, D.vs.cards.length);
 }
 // a closed sheet starts only with all six of theirs named (owner, 2026-12-29: starting with five was a bug)
@@ -2249,24 +2250,51 @@ function slotPic(v) {
 }
 const pics = r => r.view.map(slotPic).join('');
 const shade = v => (v == null ? '' : `style="background:color-mix(in srgb, ${v >= 0 ? 'var(--good)' : 'var(--red)'} ${Math.round(Math.min(1, Math.abs(v)) * 55)}%, transparent)"`);
-function matrixTable(t) {
+// the matrix shows six of each side's options at a time (048), biggest share first; my pick and its stay in sight on every page
+const PAGE = 6;
+const pages = (all, at, kept) => {              // the numbers of the options on this page, and the played one if it's on another
+  const n = Math.max(1, Math.ceil(all.length / PAGE)), p = Math.min(at, n - 1);
+  const on = all.map((_, i) => i).slice(p * PAGE, (p + 1) * PAGE);
+  return {n, p, on: kept == null || on.includes(kept) ? on : [...on, kept]};
+};
+function pager(which, name, p, all, tried) {
+  const from = p.p * PAGE + 1, to = Math.min(all.length, from + PAGE - 1), keys = which === 'rows' ? ['PgUp or ⇧Space', 'PgDn or Space', '▲', '▼'] : ['[', ']', '◀', '▶'];
+  const step = (by, i, off) => `<button data-act="mxpage" data-which="${which}" data-by="${by}" ${off ? 'disabled' : ''} title="${by < 0 ? 'The six before' : 'The next six'} (${keys[i]})">${keys[i + 2]}</button>`;
+  return `<span class="mxpage">${step(-1, 0, !p.p)}${step(1, 1, p.p >= p.n - 1)}<span title="${tried} tried so far, biggest share first${tried > all.length ? `; the first ${all.length} can be shown` : ''}">${name} ${from}–${to} of ${tried}</span></span>`;
+}
+function turnPage(which, by) {
+  const t = openTable(); if (!t) return;
+  const p = pages(t[which], G.mxAt[which], t.played[which === 'rows' ? 'row' : 'col']), to = Math.max(0, Math.min(p.n - 1, p.p + by));
+  if (to === p.p) return;
+  G.mxAt[which] = to;
+  const box = $('#mxbody'); box.innerHTML = matrixBody(); box.scrollTo(which === 'rows' ? {top: 0} : {left: 0});
+}
+function matrixTable(all) {
+  const r = pages(all.rows, G.mxAt.rows, all.played.row), c = pages(all.cols, G.mxAt.cols, all.played.col);
+  const tried = all.tried || [all.rows.length, all.cols.length];
+  const at = (on, i) => (i == null ? null : on.indexOf(i)), cut = grid => r.on.map(i => c.on.map(j => grid[i][j]));
+  const t = {rows: r.on.map(i => all.rows[i]), cols: c.on.map(j => all.cols[j]), cells: cut(all.cells), tries: cut(all.tries), played: {row: at(r.on, all.played.row), col: at(c.on, all.played.col)}};
+  const corner = pager('rows', 'Rows', r, all.rows, tried[0]) + pager('cols', 'Columns', c, all.cols, tried[1]);
   const {row, col} = t.played;
   // in a closed-sheet game, how often each of their choices was in the set the search drew (029)
   const theirs = c => (c.in_set ? c.view.map((v, k) => `${slotPic(v)}<span class="inset">${Math.round(c.in_set[k] * 100)}% in set</span>`).join('') : pics(c));
   const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}</b>${theirs(c)}</th>`).join('');
   const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th title="${esc(rowText(r))}"><b class="pct">${share(r.p)}</b>${pics(r)}</th>${
     t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
-  return `<div class="mxwrap"><table class="mx" style="--cols:${t.cols.length}"><colgroup><col class="opt0">${t.cols.map(() => '<col>').join('')}</colgroup><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="mxwrap"><table class="mx" style="--cols:${t.cols.length}"><colgroup><col class="opt0">${t.cols.map(() => '<col>').join('')}</colgroup><thead><tr><th class="corner">${corner}</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function openTable() {                          // the matrix on screen: a past turn's, the last one's, or the running search's
+  if (G.view != null) return turns()[G.view]?.analysis?.table;
+  if (over()) return turns().at(-1)?.analysis?.table;
+  return G.game.now.kind === 'sends' ? null : G.live?.table;
 }
 function matrixBody() {
-  if (G.view != null) {
-    const n = turns()[G.view];
-    return n ? matrixTable(n.analysis.table) : '<p class="tag">That state is the one you are choosing in.</p>';
-  }
-  if (over()) { const t = turns(); return t.length ? matrixTable(t[t.length - 1].analysis.table) : ''; }
+  const t = openTable();
+  if (t) return matrixTable(t);
+  if (G.view != null) return '<p class="tag">That state is the one you are choosing in.</p>';
+  if (over()) return '';
   if (G.game.now.kind === 'sends') return '<p class="tag">MCTS waits to hear who came in.</p>';
-  if (!G.live) return '<p class="tag">MCTS is still thinking…</p>';
-  return matrixTable(G.live.table);
+  return '<p class="tag">MCTS is still thinking…</p>';
 }
 const EARLY = '<p class="tag">Nothing to search yet: name all four leads first.</p>';
 function matrixCard() {
@@ -2276,8 +2304,8 @@ function matrixCard() {
   const title = early ? 'What MCTS thinks' : G.view != null ? `What MCTS thought · turn ${k}` : over() ? 'What MCTS thought · last turn' : `What MCTS thinks · turn ${k} (searching)`;
   const who = watching() ? `<p class="tag">Rows: ${sideSpan(0, sideName(0))} · columns: ${sideSpan(1, sideName(1))} · values for ${esc(short(0))}</p>` : '';
   const n = turns().length, at = G.view ?? n;
-  const flip = n ? `<span class="s-flip"><button data-act="mxturn" data-by="-1" ${at ? '' : 'disabled'} title="The turn before (←)">←</button><button data-act="mxturn" data-by="1" ${at < n ? '' : 'disabled'} title="The turn after (→)">→</button></span>` : '';
-  return `<div class="card mxcard" data-rate="matrix panel"><div class="mxhead"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null && !early ? thinkText() : ''}</span>${who}${G.view == null && !early && ['record', 'choose'].includes(now().kind) ? '<button class="btn ghost sm mxagain" data-act="research" title="Forget this search and think about the turn again from nothing">↻ Restart search</button>' : ''}<button class="btn sm mxclose" data-act="ask" title="Back to the game (Esc or ⌃M)">✕ Close</button></div><div id="mxbody">${early ? EARLY : matrixBody()}</div></div>`;
+  const flip = n ? `<span class="s-flip"><button data-act="mxturn" data-by="-1" ${at ? '' : 'disabled'} title="The turn before (⇧←)">←</button><button data-act="mxturn" data-by="1" ${at < n ? '' : 'disabled'} title="The turn after (⇧→)">→</button></span>` : '';
+  return `<div class="card mxcard" data-rate="matrix panel"><div class="mxhead"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null && !early ? thinkText() : ''}</span>${who}${G.view == null && !early && ['record', 'choose'].includes(now().kind) ? '<button class="btn ghost sm mxagain" data-act="research" title="Forget this search and think about the turn again from nothing">↻ Restart search</button>' : ''}<button class="btn sm mxclose" data-act="ask" title="Back to the game (Esc or ⌃M)">✕ Close</button></div><div id="mxbody">${early ? EARLY : matrixBody()}</div>${early ? '' : `<p class="mxkeys">${[['↑ ↓ ← →', 'scroll'], ['Space', 'next six rows'], ['⇧ Space', 'back'], ['[ ]', 'six columns back, on'], ...(n ? [['⇧← ⇧→', 'turn before, after']] : []), ['Esc', 'back to the game']].map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('')}</p>`}</div>`;
 }
 function thoughtLine(t) {
   if (t.stopped_by === 'fixed') return `MCTS thought for ${t.iterations.toLocaleString('en-US')} iterations (this case fixes it)`;
@@ -2452,7 +2480,7 @@ addEventListener('keydown', e => {
 
 // ---- events ----
 const act = {
-  mxturn: d => lookBack(+d.by),
+  mxturn: d => lookBack(+d.by), mxpage: d => turnPage(d.which, +d.by),
   async research() {                               // the search again, from nothing; the keys go back to the page
     document.activeElement.blur?.();
     clearInterval(poll); G.live = null; paintLive();
@@ -2519,7 +2547,7 @@ document.addEventListener('click', e => {
   if (card && !G.busy && card.dataset.s === '0') { if (G.real) toggleFour(+card.dataset.i); else toggleBring(+card.dataset.i); }
 });
 // ⌃M the matrix over the whole screen (Esc goes back), ⌃L the turn log on or off, ⌃K the menu. From anywhere
-function showMatrix(on, view = null) { G.view = view; G.mx = on; render(); field.fx.reset(); drawBoard(); }
+function showMatrix(on, view = null) { if (!G.mx) G.mxAt = {rows: 0, cols: 0}; G.view = view; G.mx = on; render(); field.fx.reset(); drawBoard(); }
 function showLog(on) { G.noLog = !on; try { localStorage.setItem('turnLogHidden', on ? '0' : '1'); } catch (e) { /* no storage */ } render(); field.fx.reset(); drawBoard(); }
 addEventListener('keydown', e => {
   const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -2532,9 +2560,11 @@ addEventListener('keydown', e => {
   if (G.menu) { if (k === 'escape') { take(); G.menu = false; render(); } else if (['tab', 'enter', ' '].includes(k)) e.stopImmediatePropagation(); return; }      // Tab and Enter are the menu's
   if (!G.game || !open) return;
   if (k === 'escape') { take(); return showMatrix(false); }
-  if (G.mx && turns().length && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) { take(); return lookBack(k === 'arrowleft' ? -1 : 1); }
+  if (G.mx && turns().length && e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) { take(); return lookBack(k === 'arrowleft' ? -1 : 1); }
   const by = {arrowdown: [0, 80], arrowup: [0, -80], arrowright: [160, 0], arrowleft: [-160, 0]}[k];
   if (by && !e.shiftKey) { take(); $('#mxbody').scrollBy(...by); return; }
+  const page = {pagedown: ['rows', 1], pageup: ['rows', -1], ' ': ['rows', e.shiftKey ? -1 : 1], ']': ['cols', 1], '[': ['cols', -1]}[k];
+  if (page && !e.metaKey && !e.ctrlKey && !e.altKey) { take(); return turnPage(...page); }
   if (e.metaKey || e.ctrlKey || e.target.closest?.('.s-panel button')) return;
   if (/^[a-z0-9-]$/i.test(e.key) && !e.altKey) showMatrix(false);      // it covers the entry: a letter goes back to it and starts my line
   else if (k !== 'shift') take();                                  // nothing is logged or moved where I can't see it
@@ -2551,7 +2581,7 @@ addEventListener('keydown', e => {
   if (!G.game) {
     if (G.real) { if (e.key === 'Enter' && !G.busy) begin(); else if (/^[1-6]$/.test(e.key) && +e.key <= D.team.cards.length) toggleFour(+e.key - 1); return; }
     if (/^[1-6]$/.test(e.key) && +e.key <= D.team.sets.length) toggleBring(+e.key - 1);
-    else if (e.key === 'Enter' && G.bring.length === 4 && !G.busy && !D.team.problems.length) begin();
+    else if (e.key === 'Enter' && G.bring.length === D.size && !G.busy && !D.team.problems.length) begin();
     return;
   }
   if (watching() && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'Enter')) {       // Enter alone picks; with Shift it goes on

@@ -1,0 +1,99 @@
+{
+ "mode": "play",
+ "title": "MCTS calls it even, and it isn't: 42 won, 107 lost of 150 from my seat",
+ "seed": 1,
+ "team_name": "Conner Pietrusinski",
+ "team": [
+  {
+   "species": "froslass",
+   "ability": "cursedbody",
+   "item": "froslassite",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "blizzard",
+    "shadowball",
+    "auroraveil",
+    "protect"
+   ]
+  },
+  {
+   "species": "salamence",
+   "ability": "intimidate",
+   "item": "salamencite",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "hypervoice",
+    "dracometeor",
+    "tailwind",
+    "protect"
+   ]
+  },
+  {
+   "species": "basculegion-male",
+   "ability": "adaptability",
+   "item": "mysticwater",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "wavecrash",
+    "lastrespects",
+    "aquajet",
+    "protect"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "lifeorb",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "kowtowcleave",
+    "suckerpunch",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "sneasler",
+   "ability": "unburden",
+   "item": "whiteherb",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "gunkshot",
+    "closecombat",
+    "fakeout",
+    "protect"
+   ]
+  },
+  {
+   "species": "volcarona",
+   "ability": "flamebody",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "overheat",
+    "strugglebug",
+    "ragepowder",
+    "protect"
+   ]
+  }
+ ],
+ "bring": [
+  2,
+  3
+ ],
+ "vs": "teams/regmd/02-lenvgc.json",
+ "bring_size": 2,
+ "think_iterations": 50000,
+ "look_for": [
+  "My two are already picked, Basculegion Male and Kingambit, against Charizard and Venusaur. Press Enter.",
+  "Once MCTS has thought for 50,000 iterations, press ⌃M: it reads -0.09. The corner says 'Rows 1–6 of 42' and 'Columns 1–6 of 84'.",
+  "My top row is Basculegion Male Aqua Jet → Charizard + Kingambit Protect, 52%; its top column is Charizard (Mega) Heat Wave → both foes + Venusaur Leaf Storm → Basculegion Male, 64%.",
+  "Play it out: a line for each of mine, then Enter. Each turn, guess its move before you lock in, then look at ⌃M and ⇧← for what it expected of me."
+ ]
+}

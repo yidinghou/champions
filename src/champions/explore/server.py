@@ -57,10 +57,11 @@ class Server:
         return {**self._play_data(), "catalog": None}
 
     def page(self, closed_sheet=False):
-        """The play page with its start-up data embedded. At /closed-sheet it opens as a closed-sheet game (027)."""
+        """The play page with its start-up data embedded. At /closed-sheet it opens as a closed-sheet game (027), but two a
+        side is only played vs Engine, at any address (048)."""
         data = self._play_data()
         data["catalog"] = catalog.catalog()
-        if closed_sheet:
+        if closed_sheet and self.play.size == 4:
             from . import closed
             data["closed_page"] = {"species": closed.species_list()}
         text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")

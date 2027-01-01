@@ -12,7 +12,7 @@ from unittest import mock
 
 from champions.engine.actions import Move, Switch
 from champions.engine.replay import restore
-from champions.explore import api, cases, edit, play
+from champions.explore import api, cases, edit, play, saved
 from champions.explore.server import Server, serve
 from champions.solver import actions, slot
 from tests.rust_support import needs_rust
@@ -61,6 +61,74 @@ class Rules(unittest.TestCase):
         both = [Switch(0, 0, 2), Switch(0, 1, 2)]
         self.assertIn("switch to", actions.refusal(battle, both))
         self.assertNotIn(both, actions.joint_actions(battle, 0))
+
+
+@needs_rust
+class TwoASide(unittest.TestCase):
+    """Two against two, with nobody in the back (048)."""
+    def two(self, **kw):
+        session = fresh("play-two-a-side", **kw)
+        self.addCleanup(session.drop)
+        return session
+
+    def test_each_side_brings_only_its_leads(self):
+        session = self.two()
+        view = session.start({"bring": [0, 1]})["game"]
+        self.assertEqual([len(side) for side in view["nodes"][0]["board"]], [2, 2])
+        self.assertFalse(any(isinstance(c, Switch) for side in (0, 1) for slot_ in
+                             actions.slot_choices(session.game.entry["battle"], side).values() for c in slot_))
+        with self.assertRaisesRegex(api.ApiError, "exactly 2"):
+            session.start({"bring": [0, 1, 2, 3]})
+
+    def test_it_is_only_played_vs_engine(self):
+        for sheet in ("real", "closed"):
+            with self.assertRaisesRegex(api.ApiError, "only played vs Engine"):
+                self.two().start({sheet: True})
+
+    def test_every_address_opens_it_vs_engine(self):
+        app = Server(self.two())
+        for closed_sheet in (True, False):
+            self.assertNotIn('"closed_page"', app.page(closed_sheet=closed_sheet))
+
+    def test_a_case_brings_two_or_four(self):
+        case = {**play.load_case("play-two-a-side"), "bring_size": 3}
+        with mock.patch.object(play, "load_case", return_value=case), self.assertRaisesRegex(play.PlayError, "2 or 4"):
+            play.make_play(case="play-two-a-side")
+
+    def test_a_whole_game_saves_and_replays_with_the_engines_searched_bring(self):
+        session = self.two()
+        session.preview_iterations = 200
+        session.start({"bring": [0, 1]})
+        self.assertEqual(len(session.game.preview["played"]["bring"]), 2)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(saved, "RUNS", Path(d)):
+            while session.view(0)["now"]["kind"] == "choose":
+                session.lock({"picks": session.hint({})["options"][0]["picks"]})
+            done = session.view(0)
+            self.assertEqual(done["now"]["kind"], "over")
+            data = json.loads(Path(done["saved"]["at"]).read_text())
+        turns = list(play.replay(data))
+        self.assertEqual(len(turns), len(data["turns"]))
+        self.assertEqual(turns[0][1].value, data["analysis"][0]["value"])
+
+
+@needs_rust
+class Matrix(unittest.TestCase):
+    def test_it_holds_every_pair_tried_up_to_its_limit_biggest_share_first(self):
+        session = fresh("play-two-a-side", iterations=2000)
+        session.start({"bring": [0, 1]})
+        table = session.value({})["table"]
+        self.assertEqual(table["tried"], [len(table["rows"]), len(table["cols"])])
+        self.assertGreater(len(table["rows"]), play.SHOWN)
+        for side in ("rows", "cols"):
+            shares = [pair["p"] for pair in table[side]]
+            self.assertEqual(shares, sorted(shares, reverse=True))
+        self.assertEqual(sum(map(sum, table["tries"])), 2000)
+        self.assertEqual([o["choices"] for o in session.hint({})["options"]], [r["choices"] for r in table["rows"][:play.SHOWN]])
+        session.lock({"picks": session.game.entry["pairs"][0]})
+        kept = session.game.nodes[1]["reveal"]["table"]
+        self.assertLessEqual(max(len(kept["rows"]), len(kept["cols"])), play.KEPT + 1)
+        self.assertEqual(kept["tried"], table["tried"])
+        session.drop()
 
 
 @needs_rust
@@ -302,7 +370,7 @@ class Hint(unittest.TestCase):
         top = max(range(len(options)), key=lambda k: (options[k]["score"], options[k]["p"], -k))
         self.assertEqual(hint["best"], top)
         self.assertEqual(hint["table"]["value"], hint["value"])
-        self.assertEqual([r["choices"] for r in hint["table"]["rows"]], [o["choices"] for o in options])
+        self.assertEqual([r["choices"] for r in hint["table"]["rows"][:6]], [o["choices"] for o in options])
         self.assertEqual(hint["table"]["played"], {"row": None, "col": None})
 
     def test_the_hint_equals_what_the_drawer_says_after_lock_in_in_a_case(self):
@@ -312,7 +380,7 @@ class Hint(unittest.TestCase):
         self.assertAlmostEqual(node["reveal"]["yours"]["score"], row["score"], places=9)
         self.assertAlmostEqual(node["reveal"]["value"], hint["value"], places=9)
         self.assertEqual(node["reveal"]["best"]["choices"], hint["options"][hint["best"]]["choices"])
-        self.assertEqual(node["reveal"]["table"]["rows"][:len(hint["table"]["rows"])], hint["table"]["rows"])
+        self.assertEqual(node["reveal"]["table"]["rows"][:play.KEPT], hint["table"]["rows"][:play.KEPT])
 
     def test_the_engine_never_sees_a_hint_and_the_turn_remembers_it(self):
         results = []
@@ -332,7 +400,7 @@ class Hint(unittest.TestCase):
         value = self.session.value({})
         self.assertEqual((value["stopped_by"], value["iterations"]), ("fixed", FAST))
         self.assertTrue(-1 <= value["value"] <= 1)
-        self.assertEqual(len(value["table"]["rows"]), 6)
+        self.assertEqual(len(value["table"]["rows"]), value["table"]["tried"][0])
         self.assertEqual(self.session.game.entry["hinted"], [])
         self.assertAlmostEqual(value["value"], self.session.hint({})["value"], places=9)
 
