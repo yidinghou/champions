@@ -1,0 +1,89 @@
+{
+  "name": "Signature moves, theirs",
+  "bring": [
+    "pawmot",
+    "garganacl",
+    "gyarados",
+    "sableye"
+  ],
+  "team": [
+    {
+      "species": "pawmot",
+      "ability": "naturalcure",
+      "item": "focussash",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "doubleshock",
+        "revivalblessing",
+        "closecombat",
+        "protect"
+      ]
+    },
+    {
+      "species": "garganacl",
+      "ability": "sturdy",
+      "item": "leftovers",
+      "nature": "careful",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "saltcure",
+        "rockslide",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "gyarados",
+      "ability": "intimidate",
+      "item": "lumberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "waterfall",
+        "icefang",
+        "dragondance",
+        "protect"
+      ]
+    },
+    {
+      "species": "sableye",
+      "ability": "prankster",
+      "item": "sitrusberry",
+      "nature": "careful",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "quash",
+        "foulplay",
+        "willowisp",
+        "protect"
+      ]
+    },
+    {
+      "species": "scizor",
+      "ability": "technician",
+      "item": "mysticwater",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "bugbite",
+        "bulletpunch",
+        "swordsdance",
+        "protect"
+      ]
+    },
+    {
+      "species": "kleavor",
+      "ability": "sheerforce",
+      "item": "chopleberry",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "stoneaxe",
+        "xscissor",
+        "closecombat",
+        "protect"
+      ]
+    }
+  ]
+}

@@ -302,6 +302,9 @@ Step 2 added 88 moves as table entries (decision 081), powder immunity in `decis
 hit that goes into a Substitute. Tests: `tests/test_cheap_moves.py`.
 Step 3 added moves that knock out their user (decision 082): `Mon.faint`, `decisions.damped`, and Healing Wish in `engine/wish.py`.
 `game.check_winner` gives a double knock-out to the side that fainted last. Tests: `tests/test_self_knockouts.py`.
+Step 4 added moves one Pokémon is built on (decision 083), in `handlers/signature.py`; what they need is checked in
+`pipeline/condition.py`, and what a miss costs in `pipeline.fell_short`. `state.BORROWED` names what a Pokémon gives back when it
+leaves: types, Speed, ability. Tests: `tests/test_signature_moves.py`.
 
 ## Deferred
 

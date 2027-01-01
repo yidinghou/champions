@@ -38,6 +38,9 @@ def secondary(battle, ctx):
         elif vol in volatiles.TIMED:          # Throat Chop and Psychic Noise: two turns, not renewed
             if vol not in target.volatiles:
                 target.add_volatile(vol, volatiles.TIMED[vol])
+        elif vol == "saltcure":
+            if vol not in target.volatiles:
+                target.add_volatile(vol)
         elif vol:
             target.add_volatile(vol, 2 if vol == "throatchop" else True)      # Throat Chop: end-of-turns left
         status = sec.get("status")

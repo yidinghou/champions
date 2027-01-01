@@ -19,8 +19,11 @@ In both engines, by Showdown's rules:
 3. **Moves that knock out their user:** Final Gambit, Explosion, Self-Destruct, Misty Explosion, Memento and Healing Wish.
    Damp then has something to stop, so it stops being listed as doing nothing. If both sides' last Pokémon faint, the
    side whose Pokémon fainted last wins; the engine had called it a draw.
-4. **Moves one Pokémon is built on:** Glaive Rush, Double Shock, Aura Wheel, Gigaton Hammer, Revival Blessing and the
-   like, most used first.
+4. **Moves one Pokémon is built on,** 27 in all: Glaive Rush, Double Shock, Burn Up, Aura Wheel (with Hunger Switch),
+   Gigaton Hammer, Revival Blessing, Doodle, Terrain Pulse, Steel Roller, Poltergeist, High Jump Kick, Axe Kick,
+   Supercell Slam, Steel Beam, Clangorous Soul, Belly Drum, Speed Swap, Soak, Bug Bite, Pluck, After You, Quash, Salt
+   Cure, Stone Axe, Ceaseless Edge, Spirit Shackle and Snipe Shot. With them, an ability taken by Trace or Skill Swap
+   goes when its holder leaves the field; the engine had kept it for the whole game.
 
 Thunder was there already: 30% to paralyze, never missing in rain, 50% accurate in sun.
 
@@ -42,18 +45,22 @@ No new setting. The numbers are Showdown's, at the commit our move data comes fr
 - **`play-cheap-moves-2`**: step 2. Sleep Powder does nothing to Rillaboom; Flame Charge, Torch Song, Discharge, Decorate
   and First Impression.
 - **`play-self-knockouts`**: step 3. Damp, Memento, Final Gambit and Explosion, then Healing Wish, which you play.
-- Step 4 adds its own.
+- **`play-signature-moves`**: step 4. Glaive Rush, Double Shock, Salt Cure, Gigaton Hammer, Revival Blessing and Doodle.
+- **`play-revival-blessing`**: step 4. My own Revival Blessing, which asks whom to bring back.
 
 ## Contracts
 
 - **Events:** `immune` {mon, move, ability} names `goodasgold`. A Cursed Body disable is the `volatile` event Disable logs.
 - **Self-knock-out:** the user logs `faint` with no `damage`, so a watched game doesn't ask what HP it has left.
 - **Side condition `healingwish`:** the places it waits at, 1 left, 2 right, 3 both. It counts no turns.
+- **Borrowed things** sit in volatiles until the holder leaves: `retyped`, `speedswap`, `own_ability`. A faint keeps them.
+- **`pivot_to` on Revival Blessing** names the party member to bring back.
 - **A watched game** offers "Disabled by Cursed Body" after a hit, as it does "Burned by Flame Body".
 
 ## Non-goals
 
 - Pressure, Quick Feet, Merciless and Anger Point: still listed as doing nothing, though they do something.
 - The 82 abilities the engine refuses (0.3% of usage; Cloud Nine and Soundproof the most used).
+- Destiny Bond, Sticky Web, Stockpile, Instruct, Avalanche, Electro Ball and the others nobody leans on much.
 - Moves that need a large new rule: one-hit knockouts, Counter and Mirror Coat, Future Sight, Transform, Gravity, Dig
   and Fly.

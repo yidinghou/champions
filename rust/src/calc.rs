@@ -40,6 +40,8 @@ pub struct Used {
     pub half_hp: bool,
     /// Final Gambit: the HP the user has (051)
     pub final_gambit: bool,
+    /// Snipe Shot: nothing draws it away (051)
+    pub tracks: bool,
     pub foul_play: bool,
     pub analytic: bool,
 }
@@ -73,6 +75,7 @@ impl Used {
             rising: false,
             half_hp: false,
             final_gambit: false,
+            tracks: false,
             foul_play: false,
             analytic: false,
         }
@@ -105,6 +108,7 @@ impl Used {
             rising: false,
             half_hp: false,
             final_gambit: false,
+            tracks: false,
             foul_play: false,
             analytic: false,
         }
@@ -546,6 +550,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         fm = chain(fm, defense);
         if hit.friend_guard && !MOLD_BREAKERS.contains(&attacker.ability) {
             fm = chain(fm, 3072);
+        }
+        if defender.has_vol("glaiverush") {
+            fm = chain(fm, 8192); // it used Glaive Rush: x2 until its next move (051)
         }
         if fm != 4096 {
             dmg = modify(dmg, fm);

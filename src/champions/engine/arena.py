@@ -14,6 +14,7 @@ from ..calc.abilities import breaks
 
 from ..calc.abilities import ATE_TYPE
 from ..calc.field import is_grounded, modify
+from . import forms
 
 DEFAULT_TURNS = 5
 EXTENDED_TURNS = 8
@@ -137,7 +138,7 @@ def marked(move, effects):
     weak = effects.get("charge", {}).get("weak_in")
     out = {**move, "weak_in": weak} if weak else move
     marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry", "half_hp", "final_gambit",
-                               "foul_play") if effects.get(k)}
+                               "foul_play", "tracks") if effects.get(k)}
     if effects.get("attack_stat"):
         marks["atk_stat"] = effects["attack_stat"]
     if effects.get("defense_stat"):
@@ -149,6 +150,9 @@ def marked(move, effects):
     if marks.get("half_hp") or marks.get("final_gambit") or effects.get("beat_up"):
         marks["base_power"] = 1                        # damaging, with the damage or power set later (037)
     return {**out, **marks} if marks else out
+
+
+TERRAIN_PULSE_TYPE = {"electric": "Electric", "grassy": "Grass", "misty": "Fairy", "psychic": "Psychic"}
 
 
 def weight_power(kg):
@@ -229,6 +233,11 @@ def adjust_move(battle, move, effects, user=None):
     kind = weather_for(battle, user)
     if effects.get("weather_ball") and kind:
         return {**move, "type": WEATHER_BALL_TYPE[kind], "base_power": move["base_power"] * 2}
+    ground = terrain(battle)
+    if effects.get("terrain_pulse") and ground and user is not None and is_grounded(user):        # 051
+        return {**move, "type": TERRAIN_PULSE_TYPE[ground], "base_power": move["base_power"] * 2}
+    if effects.get("aura_wheel") and user is not None and forms.hangry(user):
+        move = {**move, "type": "Dark"}
     if user is not None and user.ability in ATE_TYPE and move["type"] == "Normal" and move["base_power"]:
         return {**move, "type": ATE_TYPE[user.ability], "ate": True}
     return move

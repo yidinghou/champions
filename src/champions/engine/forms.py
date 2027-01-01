@@ -4,7 +4,9 @@
 - **Stance Change** (Aegislash): Blade Forme as it uses an attack, Shield Forme as it uses King's Shield or leaves.
 - **Illusion** (Zoroark): it comes in looking like the last standing member of its party, until an attack damages it.
 
-`Mon.form` is "busted", "blade" or "shield", or None for the form its species names. The species itself never changes,
+- **Hunger Switch** (Morpeko, 051): it changes between Full Belly and Hangry at the end of every turn.
+
+`Mon.form` is "busted", "blade", "shield", "fullbelly" or "hangry", or None for the form its species names. The species itself never changes,
 so its name in the log and the record stays one name. The rules are Showdown's.
 """
 from __future__ import annotations
@@ -15,6 +17,7 @@ from .hooks import on
 from .teams import SHORT, _species
 
 DISGUISED = {"mimikyu-disguised": "mimikyu-busted", "mimikyu-totem-disguised": "mimikyu-totem-busted"}
+HUNGER = {"morpeko-full-belly": "fullbelly", "morpeko-hangry": "hangry"}
 STANCES = {"aegislash-shield": "shield", "aegislash-blade": "blade"}
 
 
@@ -26,6 +29,8 @@ def look(mon, team=()):
         return form_for(mon) or mon.species
     if mon.form in ("blade", "shield"):
         return f"aegislash-{mon.form}"
+    if mon.species in HUNGER:
+        return "morpeko-hangry" if hangry(mon) else "morpeko-full-belly"
     if "illusion" in mon.volatiles and team:
         return look(team[mon.volatiles["illusion"]])
     return mon.species
@@ -36,7 +41,8 @@ def form_words(mon, team=()):
     if "illusion" in mon.volatiles and team:
         from .pretty import species_name
         return f"looks like {species_name(team[mon.volatiles['illusion']].species)}"
-    return {"busted": "Busted", "blade": "Blade Forme", "shield": "Shield Forme"}.get(mon.form)
+    return {"busted": "Busted", "blade": "Blade Forme", "shield": "Shield Forme",
+            "fullbelly": "Full Belly", "hangry": "Hangry"}.get(mon.form)
 
 
 # ---- Disguise ----
@@ -93,6 +99,8 @@ def leave(mon):
     """Off the field it goes back to the stance it came with. A busted Disguise stays busted."""
     if mon.form in ("blade", "shield"):
         _wear(mon, STANCES[mon.species])
+    if mon.form in ("fullbelly", "hangry"):
+        mon.form = None
 
 
 def as_attacker(user, move):
@@ -102,6 +110,21 @@ def as_attacker(user, move):
     out = user.clone()
     _wear(out, "blade")
     return out
+
+
+# ---- Hunger Switch (051) ----
+
+def hangry(mon):
+    return (mon.form or HUNGER.get(mon.species)) == "hangry"
+
+
+def hunger_switch(battle, mon):
+    """End of the turn: the other form, which only Aura Wheel's type reads."""
+    if mon.ability != "hungerswitch" or mon.species not in HUNGER or mon.fainted:
+        return
+    new = "fullbelly" if hangry(mon) else "hangry"
+    mon.form = None if HUNGER[mon.species] == new else new
+    battle.log_event("form", mon=mon.ref, form=look(mon), ability="hungerswitch")
 
 
 # ---- Illusion ----

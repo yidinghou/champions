@@ -114,6 +114,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
         fm = items.chain(fm, abilities.defense_mod(defender, eff, move))
         if friend_guard and attacker.ability not in abilities.MOLD_BREAKERS:
             fm = items.chain(fm, 3072)
+        if "glaiverush" in getattr(defender, "volatiles", ()):
+            fm = items.chain(fm, 8192)         # it used Glaive Rush: x2 until its next move (051)
         if fm != 4096:
             dmg = modify(dmg, fm)
     return max(1, dmg)

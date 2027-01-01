@@ -85,12 +85,29 @@ def run_move(battle, user, move_id, chosen=None, pivot_to=None):
     return ctx
 
 
+SHEER_KEYS = ("secondary", "lays", "shackles")       # the extra effects Sheer Force trades for power
+
+
+def fell_short(ctx):
+    """The move had a target and did nothing to it (missed, protected, immune): what that costs its user (051). High Jump
+    Kick: half its max HP. Steel Beam pays its half hit or miss."""
+    user = ctx.user
+    if user.fainted or user.ability == "magicguard":
+        return
+    if ctx.effects.get("crash"):
+        user.take(max(1, user.max_hp // 2), cause="crash")
+    elif ctx.effects.get("half_recoil"):
+        user.take((user.max_hp + 1) // 2, cause=ctx.move_id)
+
+
 def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
     effects = move_effects(move_id)
-    if user.ability == "sheerforce" and effects.get("secondary"):
-        effects = {k: v for k, v in effects.items() if k != "secondary"}      # extra effects traded for x1.3 power
+    sheer = user.ability == "sheerforce" and any(effects.get(k) for k in SHEER_KEYS)
+    user.remove_volatile("glaiverush")                       # it lasts until its user's next move, even one it can't make (051)
+    if sheer:
+        effects = {k: v for k, v in effects.items() if k not in SHEER_KEYS}      # extra effects traded for x1.3 power
     move = arena.adjust_move(battle, moves_data()[move_id], effects, user)   # Weather Ball takes the weather's type
-    if user.ability == "sheerforce" and move_effects(move_id).get("secondary"):
+    if sheer:
         move = {**move, "sheer": True}
     ctx = MoveContext(battle, user, move_id, move, effects, chosen, pivot_to)
     ctx.pranked = user.ability == "prankster" and move["category"] == "Status"
@@ -131,6 +148,8 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
         if ctx.smart and len(ctx.targets) < 2:
             ctx.smart = False                         # Dragon Darts: one target lost, both hits go to the other
         if ctx.stopped or not ctx.targets:
+            if stage is not targets.resolve:
+                fell_short(ctx)
             return ctx
     hit.run(ctx)
     berserk(ctx)

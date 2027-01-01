@@ -3,7 +3,7 @@
 ## Plan
 
 Four steps, in the spec's order, each Python first, then Rust, then a parity rule set, its tests, catalogue entry and case.
-Steps 1 to 3 are built. Step 4 is not started.
+All four are built.
 
 ## Choices (step 1)
 
@@ -34,6 +34,15 @@ Steps 1 to 3 are built. Step 4 is not started.
 - **Healing Wish is a side condition,** so saved games, search keys and the page carry it with no new field. Ally Switch can
   bring someone to it.
 
+## Choices (step 4)
+
+- **Chosen by how much one Pokémon leans on the move** (20% of its sets or more), then by what the engine could carry.
+- **What a Pokémon gives back when it leaves** is kept through a faint, since Revival Blessing may return it.
+- **Someone revived in its own place** comes in at once, abilities and hazards included, and has no move that turn.
+- **The option list** dropped a move that takes no target as a duplicate even when it named someone else to bring in. So
+  Shed Tail, Baton Pass and Chilly Reception offered only the first on the bench. Now all of them are offered.
+- **After You is offered at the ally only,** as Heal Pulse is.
+
 ## Measures (step 1)
 
 - Gate, run in parts side by side: Rust parity 1,450 games, restore parity 154 games, 0 mismatches each; 15 Rust tests.
@@ -54,13 +63,21 @@ Steps 1 to 3 are built. Step 4 is not started.
   59 uses, 198 stopped by Damp, 12 wishes that healed, and 22 double knock-outs, each with a winner.
 - Catalogue: `self-knockouts`, 6 runs.
 
+## Measures (step 4)
+
+- Rust parity 1,750 games and restore parity 161, 0 mismatches. In 200 games of the five new rule sets every one of the 27
+  moves lands at least 19 times.
+- Catalogue: `signature-moves`, 8 runs.
+
 ## Gaps
 
 - Rules were read from Showdown's source, not checked against Champions itself.
 - **The play page's plates don't show Disabled or a perish count;** the turn log does. That was so before this spec.
 - The log says a move "is disabled" without naming Cursed Body, as it doesn't name Flame Body for a burn.
-- Milk Drink (Gogoat only) is left: it needs a target kind, "ally or self", the engine doesn't have. Snipe Shot needs
-  "can't be redirected". Both go with step 4.
+- Milk Drink (Gogoat only) is left: it needs a target kind, "ally or self", the engine doesn't have.
+- Struggle isn't there: a Pokémon with no move it may use (Gigaton Hammer with a Choice item) passes its turn.
+- Last Respects counts who is down now, so a revived Pokémon no longer counts; Showdown keeps counting it.
+- In a watched game, whom a foe's Revival Blessing brought back wasn't tried.
 - Grav Apple's extra power in Gravity isn't there, as Gravity isn't.
 - Decorate and Spicy Extract can be aimed at anyone in the game; here the first goes to the ally, the second to a foe.
 - Win rates weren't measured: MCTS plays by the new rules, and how much that changes its choices isn't known.

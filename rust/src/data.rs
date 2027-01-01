@@ -66,7 +66,7 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 71] = [
+const EFFECT_KEYS: [&str; 90] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
@@ -77,9 +77,13 @@ const EFFECT_KEYS: [&str; 71] = [
     "recharge", "beat_up", "imprison", "perish_song", "smart_target", "skill_swap",
     "hazard", "mortal_spin", "needs_priority", "psych_up", "ally_switch",
     "self_faint", "final_gambit", "healing_wish",
+    "open_guard", "spends_type", "aura_wheel", "not_twice", "revive", "doodle", "terrain_pulse", "needs_terrain",
+    "needs_item", "crash", "half_recoil", "pays_hp", "speed_swap", "soak", "eat_berry", "moves_next", "lays", "shackles",
+    "tracks",
 ];
 
-const TARGET_KINDS: [&str; 11] = [
+const TARGET_KINDS: [&str; 12] = [
+    "adjacentFoe",
     "normal", "any", "self", "all", "allyTeam", "allySide", "allAdjacentFoes", "allAdjacent", "adjacentAlly", "allies", "foeSide",
 ];
 
@@ -140,6 +144,14 @@ pub struct Effects {
     pub knock_off: bool,
     /// Explosion: its user faints hit or miss, before it has a target; Memento's only once it lands (051)
     pub faints_always: bool,
+    /// Double Shock, Burn Up: the type its user must have, and loses (051)
+    pub spends_type: Option<usize>,
+    /// Clangorous Soul, Belly Drum: (the part of max HP paid, the stages it buys)
+    pub pays_hp: Option<((i64, i64), Vec<(usize, i64)>)>,
+    /// Stone Axe, Ceaseless Edge: the hazard laid once it hit
+    pub lays: Option<Id>,
+    /// After You: true; Quash: false
+    pub moves_next: bool,
     pub weight_power: bool,
     pub stage_power: bool,
     /// Stomping Tantrum: x2 after a failed move; Triple Axel and Population Bomb: accuracy per hit; Triple Axel: power per hit (034)
@@ -299,7 +311,7 @@ fn known(what: &str, value: Id, modeled: &[&str]) -> Result<Id, String> {
     }
 }
 
-fn effects(v: &Json) -> Result<Effects, String> {
+fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<Effects, String> {
     let mut e = Effects::default();
     for (key, value) in object(v)? {
         if !EFFECT_KEYS.contains(&key.as_str()) {
@@ -333,7 +345,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
                         }
                     }
                     let volatile = sec.some("volatile").map(text).transpose()?;
-                    if volatile.is_some_and(|name| !["flinch", "confusion", "throatchop", "healblock"].contains(&name)) {
+                    if volatile.is_some_and(|name| !["flinch", "confusion", "throatchop", "healblock", "saltcure"].contains(&name)) {
                         return Err("secondary volatile not modeled by the Rust engine".into());
                     }
                     all.push(Secondary {
@@ -400,6 +412,12 @@ fn effects(v: &Json) -> Result<Effects, String> {
                 "if_hit" => {}
                 other => return Err(format!("self_faint not modeled: {other}")),
             },
+            "spends_type" => e.spends_type = Some(type_of(text(value)?)?),
+            "pays_hp" => {
+                e.pays_hp = Some((pair(field(value, "part")?)?, stages(field(value, "boost")?)?));
+            }
+            "lays" => e.lays = Some(known("hazard", text(value)?, &crate::rules::HAZARDS)?),
+            "moves_next" => e.moves_next = value.as_bool().ok_or("moves_next is true or false")?,
             "weight_power" => e.weight_power = true,
             "stage_power" => e.stage_power = true,
             "failed_power" => e.failed_power = true,
@@ -445,7 +463,7 @@ fn build(root: &Json) -> Result<Data, String> {
 
     let mut moves = Map::default();
     for (id, m) in object(field(root, "moves")?)? {
-        let (effects, mut unsupported) = match effects(field(m, "effects")?) {
+        let (effects, mut unsupported) = match effects(field(m, "effects")?, &type_of) {
             Ok(e) => (e, None),
             Err(why) => (Effects::default(), Some(why)),
         };

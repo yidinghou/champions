@@ -1,0 +1,89 @@
+{
+  "name": "Revival Blessing, theirs",
+  "bring": [
+    "sableye",
+    "trevenant",
+    "garganacl",
+    "gyarados"
+  ],
+  "team": [
+    {
+      "species": "sableye",
+      "ability": "prankster",
+      "item": "sitrusberry",
+      "nature": "careful",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "recover",
+        "willowisp",
+        "quash",
+        "protect"
+      ]
+    },
+    {
+      "species": "trevenant",
+      "ability": "naturalcure",
+      "item": "mentalherb",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "willowisp",
+        "calmmind",
+        "shadowball",
+        "protect"
+      ]
+    },
+    {
+      "species": "garganacl",
+      "ability": "sturdy",
+      "item": "leftovers",
+      "nature": "careful",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "saltcure",
+        "rockslide",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "gyarados",
+      "ability": "intimidate",
+      "item": "lumberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "waterfall",
+        "icefang",
+        "dragondance",
+        "protect"
+      ]
+    },
+    {
+      "species": "scizor",
+      "ability": "technician",
+      "item": "mysticwater",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "bugbite",
+        "bulletpunch",
+        "swordsdance",
+        "protect"
+      ]
+    },
+    {
+      "species": "kleavor",
+      "ability": "sheerforce",
+      "item": "chopleberry",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "stoneaxe",
+        "xscissor",
+        "closecombat",
+        "protect"
+      ]
+    }
+  ]
+}

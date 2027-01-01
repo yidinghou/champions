@@ -115,7 +115,9 @@ def skill_swap(battle, ctx):
         battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="cannot_swap")
         ctx.failed = True
         return
-    user.ability, t.ability = t.ability, user.ability
+    mine, theirs = user.ability, t.ability
+    user.borrow_ability(theirs)
+    t.borrow_ability(mine)
     battle.log_event("skillswap", mon=user.ref, target=t.ref, gave=t.ability, got=user.ability)
     send_in_ability(battle, t)
     send_in_ability(battle, user)

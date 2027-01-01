@@ -335,6 +335,11 @@ pub fn run_switch(b: &mut Battle, side: usize, slot: usize, to: usize, cause: Op
         forms::leave(b.mon_mut(old));
         b.mon_mut(old).clear_on_switch();
     }
+    come_in(b, side, slot, to, cause, passing);
+}
+
+/// Someone takes a slot nobody stands in: the second half of a switch.
+pub fn come_in(b: &mut Battle, side: usize, slot: usize, to: usize, cause: Option<Id>, passing: Option<Passing>) {
     b.sides[side].active[slot] = Some(to);
     b.sides[side].came_in(slot, to);
     let new = (side, to);
@@ -380,9 +385,15 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
             // Heal Pulse: my ally (037)
             let aims = if !allies.is_empty() && entry.effects.keys.contains(&"aims_at_ally") { &allies } else { &foes };
             for aim in aims {
-                // a pivot move names its replacement when there is a choice of them
-                let named = entry.effects.pivot.is_some() && bench.len() > 1;
-                for pivot_to in bench.iter().map(|i| Some(*i)).filter(|_| named).chain((!named).then_some(None)) {
+                // a pivot move names its replacement when there is a choice of them, Revival Blessing whom it brings back (051)
+                let down: Few<usize> = if entry.effects.keys.contains(&"revive") {
+                    (0..s.team.len()).filter(|i| s.team[*i].fainted()).collect()
+                } else {
+                    Few::new()
+                };
+                let from = if entry.effects.pivot.is_some() { &bench } else { &down };
+                let named = from.len() > 1;
+                for pivot_to in from.iter().map(|i| Some(*i)).filter(|_| named).chain((!named).then_some(None)) {
                     let target = Some(*aim);
                     out.push(Choice::Move { side, slot, mv, target, mega: false, pivot_to });
                     if rules::can_evolve(b, who) {
@@ -407,6 +418,8 @@ struct Action {
     /// 0 switch, 1 Mega Evolution, 2 move
     kind: u8,
     choice: Choice,
+    /// -1 if After You made it the next to move, 1 if Quash made it the last (051)
+    rank: i64,
     priority: i64,
     speed: i64,
 }
@@ -417,8 +430,8 @@ pub fn move_priority(b: &Battle, who: Who, id: Id) -> i64 {
         + rules::priority_bonus(b, who, data.kind, &data.effects)
 }
 
-fn order_key(a: &Action, reverse: bool) -> (u8, i64, i64) {
-    (a.kind, -a.priority, if reverse { a.speed } else { -a.speed })
+fn order_key(a: &Action, reverse: bool) -> (u8, i64, i64, i64) {
+    (a.kind, a.rank, -a.priority, if reverse { a.speed } else { -a.speed })
 }
 
 fn order_actions(b: &mut Battle, chosen: &[(Choice, Who)]) -> Vec<Action> {
@@ -426,12 +439,12 @@ fn order_actions(b: &mut Battle, chosen: &[(Choice, Who)]) -> Vec<Action> {
     for (c, who) in chosen {
         let sp = speed(b, *who);
         match c {
-            Choice::Switch { .. } => actions.push(Action { kind: 0, choice: *c, priority: 0, speed: sp }),
+            Choice::Switch { .. } => actions.push(Action { kind: 0, choice: *c, rank: 0, priority: 0, speed: sp }),
             Choice::Move { mega, mv, .. } => {
                 if *mega {
-                    actions.push(Action { kind: 1, choice: *c, priority: 0, speed: sp });
+                    actions.push(Action { kind: 1, choice: *c, rank: 0, priority: 0, speed: sp });
                 }
-                actions.push(Action { kind: 2, choice: *c, priority: move_priority(b, *who, mv), speed: sp });
+                actions.push(Action { kind: 2, choice: *c, rank: 0, priority: move_priority(b, *who, mv), speed: sp });
             }
         }
     }
@@ -463,6 +476,7 @@ fn resort(b: &Battle, queue: &mut [Action], chosen: &[(Choice, Who)]) {
     for a in queue.iter_mut() {
         let Some(who) = chosen_mon(chosen, a.choice.spot()) else { continue };
         a.speed = speed(b, who);
+        a.rank = if b.arena.after_you == Some(who) { -1 } else { i64::from(b.arena.quashed.contains(&who)) };
         if let (2, Choice::Move { mv, .. }) = (a.kind, a.choice) {
             a.priority = move_priority(b, who, mv);
         }
@@ -586,6 +600,7 @@ fn run_residuals(b: &mut Battle) {
                 }
             }
         }
+        forms::hunger_switch(b, who);
         b.mon_mut(who).pop_vol("helpinghand");
         if let Some(Volatile::Types(types)) = b.mon_mut(who).pop_vol("roost") {
             b.mon_mut(who).types = types; // Roost's type loss lasts the turn
@@ -653,8 +668,12 @@ pub fn validate(b: &Battle, choices: &[Choice]) -> Result<(), String> {
                 if !mon.moves.contains(mv) {
                     return Err(format!("{} does not know {mv}", mon.species));
                 }
-                rules::move_data(mv)?;
-                if pivot_to.is_some_and(|to| !open(side, to)) {
+                let back = rules::move_data(mv)?.effects.keys.contains(&"revive");
+                let fits = |to: usize| {
+                    let team = &b.sides[side].team;
+                    if back { to < team.len() && team[to].fainted() } else { open(side, to) }
+                };
+                if pivot_to.is_some_and(|to| !fits(to)) {
                     return Err("illegal pivot target".into());
                 }
                 if !rules::choice_allows(mon, mv) {
@@ -687,6 +706,8 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     b.turn += 1;
     b.arena.moved.clear();
     b.arena.swapped = [false, false];
+    b.arena.after_you = None;
+    b.arena.quashed.clear();
     b.arena.choices = chosen
         .iter()
         .filter_map(|(c, who)| match c {
@@ -716,6 +737,12 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
             rules::evolve(b, who);
             rules::update_all(b);
             continue;
+        }
+        if action.kind == 2 && !b.arena.choices.iter().any(|(w, _)| *w == who) {
+            continue; // it fainted, and Revival Blessing brought it back: no move this turn (051)
+        }
+        if b.arena.after_you == Some(who) {
+            b.arena.after_you = None; // its turn has come (051)
         }
         run_action(b, who, action.choice);
         rules::update_all(b);

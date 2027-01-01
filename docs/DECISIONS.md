@@ -860,6 +860,17 @@ The third step of 051, approved by the owner, 2027-01-01.
   So Explosion loses that trade, and Brave Bird's recoil wins it.
 - **This reaches older moves too:** recoil, Life Orb, Rocky Helmet, sandstorm and Perish Song can all end a game this way.
 
+## 083 · Moves one Pokémon is built on, and borrowed abilities are given back
+
+The last step of 051, approved by the owner, 2027-01-01.
+
+- **Added:** 27 moves, among them Glaive Rush, Double Shock, Gigaton Hammer, Revival Blessing and Doodle, and Morpeko's Hunger
+  Switch, in both engines. The spec lists them all.
+- **An ability taken by Trace, Skill Swap or Doodle goes when its holder leaves the field.** The engine had kept it for the whole
+  game, so Trace copied only once.
+- **Who comes in is always offered.** Shed Tail, Baton Pass and Chilly Reception had offered only the first on the bench, to the
+  player and to the search.
+
 ## 084 · What the engine doesn't have is logged as doing nothing, plus what I saw
 
 Asked for by the owner, 2027-01-01.

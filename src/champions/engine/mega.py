@@ -115,7 +115,8 @@ def evolve(battle, mon):
     mon.types = list(form["types"])
     mon.ability = form_ability(form_name)
     mon.mega = True
-    mon.volatiles.pop("illusion", None)
+    for name in ("illusion", "retyped", "speedswap", "own_ability"):     # the Mega's own types, Speed and ability stand (051)
+        mon.volatiles.pop(name, None)
     battle.sides[mon.side].mega_used = True
     battle.log_event("mega", mon=mon.ref, form=form_name, ability=mon.ability, types="/".join(mon.types))
     send_in_ability(battle, mon)

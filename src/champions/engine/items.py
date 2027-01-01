@@ -107,6 +107,22 @@ def take(battle, mon, cause, **extra):
     return item
 
 
+def bite(battle, mon, item):
+    """`mon` eats a berry it took from someone (Bug Bite, Pluck): its effect at once, whatever its own condition (051)."""
+    from .teams import moves_data
+    if item in ("sitrusberry", "oranberry"):
+        mon.heal(max(1, mon.max_hp // 4) if item == "sitrusberry" else 10, cause=item)
+    if mon.status in STATUS_BERRIES.get(item, ()) or (item == "lumberry" and mon.status):
+        mon.cure_status()
+    if item in ("lumberry", "persimberry"):
+        mon.remove_volatile("confusion")
+    if item == "leppaberry":
+        full = {mv: moves_data()[mv]["pp"] for mv in mon.moves}
+        mv = next((m for m in mon.moves if mon.pp[m] == 0), None) or next((m for m in mon.moves if mon.pp[m] < full[m]), None)
+        if mv:
+            mon.pp[mv] = min(full[mv], mon.pp[mv] + 10)
+
+
 def can_eat(battle, mon):
     """Berries need an item and no foe with Unnerve on the field. (Herbs and seeds ignore Unnerve.)"""
     return bool(mon.item) and not any(f.ability == "unnerve" for _, f in battle.sides[1 - mon.side].alive_active())

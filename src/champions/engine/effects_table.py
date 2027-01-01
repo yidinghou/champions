@@ -13,6 +13,10 @@ half_hp (Super Fang), clear_terrain (Ice Spinner), foul_play (the target's Attac
 aims_at_ally (offered at the user's ally, not at foes: Heal Pulse), recharge (Hyper Beam), beat_up, imprison, perish_song,
 smart_target (Dragon Darts), skill_swap, power rage_fist, charge hide (Phantom Force: out of reach on the charge turn) (037),
 self_faint ("always": Explosion, hit or miss; "if_hit": Memento), final_gambit (damage = the HP the user had), healing_wish (051),
+open_guard (Glaive Rush), spends_type (Double Shock, Burn Up: the type it needs and loses), aura_wheel, not_twice (Gigaton Hammer),
+revive, doodle, terrain_pulse, needs_terrain, needs_item (Poltergeist), crash (High Jump Kick), half_recoil (Steel Beam), pays_hp {part [n, d], boost},
+speed_swap, soak, eat_berry (Bug Bite), moves_next (True: After You; False: Quash), lays (a hazard, once it hit), shackles, tracks (can't be drawn away),
+secondary volatile saltcure (051, step 4),
 needs_priority (Upper Hand: works only on a target about to use an attack with raised priority), psych_up, ally_switch (042).
 """
 from __future__ import annotations
@@ -403,6 +407,34 @@ MOVES = {
     "finalgambit": {"final_gambit": True},
     "memento": {"target_boost": {"atk": -2, "spa": -2}, "self_faint": "if_hit"},
     "healingwish": {"healing_wish": True},
+    # 051, step 4: moves one Pokémon is built on (handlers/signature.py)
+    "glaiverush": {"open_guard": True},
+    "doubleshock": {"spends_type": "electric"},
+    "burnup": {"spends_type": "fire"},
+    "aurawheel": {"aura_wheel": True, "secondary": [{"chance": 100, "self_boost": {"spe": 1}}]},
+    "gigatonhammer": {"not_twice": True},
+    "revivalblessing": {"revive": True},
+    "doodle": {"doodle": True},
+    "terrainpulse": {"terrain_pulse": True},
+    "steelroller": {"needs_terrain": True, "clear_terrain": True},
+    "poltergeist": {"needs_item": True},
+    "highjumpkick": {"crash": True},
+    "axekick": {"crash": True, "secondary": [{"chance": 30, "volatile": "confusion"}]},
+    "supercellslam": {"crash": True},
+    "steelbeam": {"half_recoil": True},
+    "clangoroussoul": {"pays_hp": {"part": [33, 100], "boost": {"atk": 1, "def": 1, "spa": 1, "spd": 1, "spe": 1}}},
+    "bellydrum": {"pays_hp": {"part": [1, 2], "boost": {"atk": 12}}},
+    "speedswap": {"speed_swap": True},
+    "soak": {"soak": True},
+    "bugbite": {"eat_berry": True},
+    "pluck": {"eat_berry": True},
+    "afteryou": {"moves_next": True, "aims_at_ally": True},
+    "quash": {"moves_next": False},
+    "saltcure": {"secondary": [{"chance": 100, "volatile": "saltcure"}]},
+    "stoneaxe": {"lays": "stealthrock"},
+    "ceaselessedge": {"lays": "spikes"},
+    "spiritshackle": {"shackles": True},
+    "snipeshot": {"crit_stage": 1, "tracks": True},
     # two-turn moves that charge in place (engine/charge.py). Dig, Fly and the rest that hide are not modeled.
     "electroshot": {"charge": {"boost": {"spa": 1}, "skip": "rain"}},
     "meteorbeam": {"charge": {"boost": {"spa": 1}}},
@@ -445,7 +477,7 @@ MODELED_ABILITIES = {
     # 042 (engine/forms.py, and Limber in status.py)
     "limber", "disguise", "stancechange", "illusion",
     # 051
-    "goodasgold", "cursedbody",
+    "goodasgold", "cursedbody", "hungerswitch",
 }
 
 

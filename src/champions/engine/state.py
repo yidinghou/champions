@@ -21,6 +21,9 @@ def _cp(v):
         return [_cp(x) for x in v]
     return v
 
+# volatiles that hold what a Pokémon gets back when it leaves the field: its types, its Speed, its ability
+BORROWED = ("protean", "roost", "retyped", "speedswap", "own_ability")
+
 
 @dataclass
 class Mon:
@@ -70,7 +73,7 @@ class Mon:
         self.hp -= dealt
         self._emit("damage", amount=dealt, hp=f"{self.hp}/{self.max_hp}", **({"cause": cause} if cause else {}))
         if self.hp == 0:
-            self.volatiles = {}
+            self.volatiles = self._borrowed()
             if dealt:
                 self.fell = next(_falls)
             self._emit("faint")
@@ -79,8 +82,25 @@ class Mon:
     def faint(self):
         """It faints with no damage dealt: what Explosion, Memento and the like do to their user (051)."""
         if not self.fainted:
-            self.hp, self.volatiles, self.fell = 0, {}, next(_falls)
+            self.hp, self.volatiles, self.fell = 0, self._borrowed(), next(_falls)
             self._emit("faint")
+
+    def _borrowed(self):
+        """What it must still give back when it leaves, which a faint doesn't forget: Revival Blessing may bring it back (051)."""
+        return {k: v for k, v in self.volatiles.items() if k in BORROWED}
+
+    def retype(self, types):
+        """Its types are these until it leaves the field: Soak, Double Shock, Burn Up (051). No type at all is allowed."""
+        v = self.volatiles
+        v.setdefault("retyped", list(v.get("protean") or v.get("roost") or self.types))
+        v.pop("roost", None)
+        self.types = list(types)
+        self._emit("retype", types="/".join(self.types))
+
+    def borrow_ability(self, ability):
+        """It has this ability until it leaves the field: Trace, Skill Swap, Doodle (051)."""
+        self.volatiles.setdefault("own_ability", self.ability)
+        self.ability = ability
 
     def heal(self, amount, cause=None):
         if "healblock" in self.volatiles and cause not in ("regenerator", "told", "healingwish"):
@@ -140,6 +160,11 @@ class Mon:
             self.types = list(self.volatiles["protean"])        # Protean's type change ends when it leaves
         if "roost" in self.volatiles:
             self.types = list(self.volatiles["roost"])
+        if "retyped" in self.volatiles:
+            self.types = list(self.volatiles["retyped"])
+        if "speedswap" in self.volatiles:
+            self.stats["spe"] = self.volatiles["speedswap"]
+        self.ability = self.volatiles.get("own_ability", self.ability)
         self.stages = {k: 0 for k in STAT_KEYS}
         self.volatiles = {k: v for k, v in self.volatiles.items() if k == "bonded"}      # Battle Bond works once a game
         self.last_move = None

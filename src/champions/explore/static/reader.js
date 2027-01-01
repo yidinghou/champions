@@ -193,7 +193,7 @@ function readOnce(text, turn) {
   function wantNow() {
     if (turn.end) return 'Enter logs it';
     if (mine) return !out.who ? 'who?' : out.kind === 'switch' ? (out.comer ? '' : 'who comes in?') : !out.move ? 'does what?'
-      : out.move.single && !out.targets.length ? 'whom?' : out.move.comers.length && !out.comer ? 'then who comes in?' : '';
+      : out.move.single && !out.targets.length ? 'whom?' : out.move.comers.length && !out.comer ? (out.move.id === 'revivalblessing' ? 'bring back whom?' : 'then who comes in?') : '';
     if (!out.who) return 'who moved?';
     if (out.kind === 'switch' && !out.comer) return 'who came in?';
     if (!out.move && !out.kind) return 'did what?';

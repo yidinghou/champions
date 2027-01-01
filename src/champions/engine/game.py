@@ -84,7 +84,9 @@ def legal_choices(battle, side):
             aims = allies if allies and move_effects(mv).get("aims_at_ally") else foes      # Heal Pulse: my ally (037)
             for aim in aims:
                 bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
-                pivots = bench if move_effects(mv).get("pivot") and len(bench) > 1 else [None]    # name the replacement
+                named = bench if move_effects(mv).get("pivot") else \
+                    [i for i, m in enumerate(s.team) if m.fainted] if move_effects(mv).get("revive") else []
+                pivots = named if len(named) > 1 else [None]      # name the replacement, or whom to bring back (051)
                 for pv in pivots:
                     out.append(Move(side, slot, mv, aim, pivot_to=pv))
                     if mega.can_evolve(battle, mon):
@@ -131,7 +133,8 @@ def validate(battle, choices):
         move_effects(c.move)  # Unsupported if not modeled
         if c.pivot_to is not None:
             s = battle.sides[c.side]
-            if not 0 <= c.pivot_to < len(s.team) or s.team[c.pivot_to].fainted or c.pivot_to in s.active:
+            back = bool(move_effects(c.move).get("revive"))                     # Revival Blessing names one that fainted (051)
+            if not 0 <= c.pivot_to < len(s.team) or s.team[c.pivot_to].fainted != back or (c.pivot_to in s.active and not back):
                 raise ValueError(f"illegal pivot target {c.pivot_to}")
         if not volatiles.choice_allows(mon, c.move):
             raise ValueError(f"{mon.species} is locked into {mon.volatiles['choicelock']} by its Choice item")
@@ -150,6 +153,12 @@ def run_switch(battle, act, cause=None, passing=None):
             old.cure_status()
         forms.leave(old)
         old.clear_on_switch()
+    come_in(battle, act, cause, passing)
+
+
+def come_in(battle, act, cause=None, passing=None):
+    """Someone takes a slot nobody stands in: the second half of a switch."""
+    s = battle.sides[act.side]
     s.active[act.slot] = act.to
     s.came_in(act.slot, act.to)
     new = s.team[act.to]
@@ -268,6 +277,12 @@ def finish_replacement(battle, side, pick):
     return battle
 
 
+def _end_order(battle):
+    """Forget what only matters while the turn's actions run."""
+    for name in ("pending", "choices", "swapped", "after_you", "quashed"):
+        battle.arena.pop(name, None)
+
+
 def play_turn(battle, choices, hold=None):
     validate(battle, choices)                         # refuse bad choices before anything changes
     battle.turn += 1
@@ -291,24 +306,24 @@ def play_turn(battle, choices, hold=None):
             continue                                  # KO'd earlier this turn: loses its action
         if mon is not chosen_by[(c.side, c.slot)]:
             continue                                  # switched out earlier this turn (Eject Button, Red Card): its choice lapses
+        if act.kind == 2 and (mon.side, mon.idx) not in battle.arena["choices"]:
+            continue                                  # it fainted, and Revival Blessing brought it back: no move this turn (051)
         if act.kind == 1:
             mega.evolve(battle, mon)
             update_all(battle)
             continue                                  # its move comes later in the queue
         if after_action:
             after_action.begins(battle, c)
+        if battle.arena.get("after_you") == [mon.side, mon.idx]:
+            battle.arena.pop("after_you")             # its turn has come (051)
         run_action(battle, c if slot == c.slot else replace(c, slot=slot))
         update_all(battle)
         if after_action:
             after_action(battle, c)
         if check_winner(battle) is not None:
-            battle.arena.pop("pending", None)
-            battle.arena.pop("choices", None)
-            battle.arena.pop("swapped", None)
+            _end_order(battle)
             return battle
-    battle.arena.pop("pending", None)
-    battle.arena.pop("choices", None)
-    battle.arena.pop("swapped", None)
+    _end_order(battle)
     hp_before = {m.ref: m.hp for s in battle.sides for _, m in s.alive_active()}
     run_residuals(battle)
     for s in battle.sides:                            # Emergency Exit after end-of-turn damage (037)

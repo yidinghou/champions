@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from ..calc.damage import damage
 from . import arena, forms
+from .effects_table import is_supported_move, move_effects
 from .items import CHOICE_ITEMS, item_name
 
 CONFUSION_TURNS = (2, 5)
@@ -123,6 +124,8 @@ def _cant_choose(mon, move_id, move):
         return "Disable: this move is disabled"
     if mon.volatiles.get("taunt") and move["category"] == "Status":
         return "Taunt: it can't use status moves"
+    if mon.last_move == move_id and is_supported_move(move_id) and move_effects(move_id).get("not_twice"):
+        return "It can't be used twice in a row"
     if mon.item == "assaultvest" and move["category"] == "Status":
         return "Assault Vest: it can't use status moves"
     if mon.volatiles.get("throatchop") and "sound" in move["flags"]:
@@ -187,6 +190,9 @@ def residual(battle, mon):
                 tr["turns"] -= 1
                 if tr["turns"] <= 0:
                     mon.remove_volatile("trapped")
+    if "saltcure" in mon.volatiles and not mon.fainted and mon.ability != "magicguard":
+        weak = "water" in mon.types or "steel" in mon.types
+        mon.take(max(1, mon.max_hp // (8 if weak else 16)), cause="saltcure")          # Champions' numbers (051)
     for name in ("taunt", "encore", "disable", "throatchop", "healblock"):
         v = mon.volatiles.get(name)
         if v is None or mon.fainted:

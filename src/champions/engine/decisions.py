@@ -16,7 +16,7 @@ from .effects_table import move_effects
 from .errors import Unsupported
 from .teams import moves_data
 
-SINGLE_TARGET = ("normal", "any")                       # these retarget and can be drawn away
+SINGLE_TARGET = ("normal", "any", "adjacentFoe")                       # these retarget and can be drawn away
 SPREAD = ("allAdjacent", "allAdjacentFoes")             # these take the spread cut when they hit two or more
 HITS_A_FOE = SINGLE_TARGET + SPREAD                     # the target kinds that can hit a chosen foe
 REDIRECT_MOVES = ("followme", "ragepowder")
@@ -196,7 +196,7 @@ def _powder_immune(user):
 
 def redirected_to(battle, user, move, target):
     """(who really takes a move aimed at `target`, what drew it or None)."""
-    if battle.format != "doubles" or move["target"] not in SINGLE_TARGET or user.ability == "stalwart":
+    if battle.format != "doubles" or move["target"] not in SINGLE_TARGET or user.ability == "stalwart" or move.get("tracks"):
         return target, None
     foes = [m for _, m in battle.sides[1 - user.side].alive_active()]
     drawn = [(m.volatiles[k], k, m) for m in foes for k in REDIRECT_MOVES if k in m.volatiles]

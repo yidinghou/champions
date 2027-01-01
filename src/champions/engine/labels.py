@@ -20,7 +20,8 @@ EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore",
                 "choicelock": "Locked into", "protean": "Type changed", "throatchop": "Throat Chop", "healblock": "Heal Block",
                 "flashfire": "Flash Fire", "helpinghand": "Helping Hand", "slowstart": "Slow Start",
                 "commanding": "Inside Dondozo", "commanded": "Commanded",
-                "mustrecharge": "Recharging", "imprison": "Imprison", "perishsong": "Perish count"}
+                "mustrecharge": "Recharging", "imprison": "Imprison", "perishsong": "Perish count",
+                "glaiverush": "Open: ×2 damage", "retyped": "Type changed", "speedswap": "Speed swapped", "saltcure": "Salt Cure"}
 
 
 STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}
@@ -28,7 +29,7 @@ STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Sp
 CAUSE_WORDS = {"brn": "burn", "psn": "poison", "tox": "poison", "recoil": "recoil", "drain": "drain",
                "confusion": "confusion", "substitute": "substitute", "leechseed": "Leech Seed", "trapped": "trap",
                "grassy": "Grassy Terrain", "sand": "sandstorm", "told": "as seen",
-               "disguise": "Disguise",
+               "disguise": "Disguise", "crash": "crash",
                "stealthrock": "Stealth Rock", "spikes": "Spikes"}                      # hazards (038)
 
 
@@ -58,7 +59,7 @@ def ability_or_words(reason):
 def effect_labels(mon):
     """Short labels for the lasting effects on `mon`, in the order they landed."""
     out = []
-    for kind, value in mon.volatiles.items():
+    for kind, value in () if mon.fainted else mon.volatiles.items():
         name = EFFECT_NAMES.get(kind)
         if name is None or (kind == "choicelock" and mon.item not in CHOICE_ITEMS):
             continue

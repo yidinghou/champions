@@ -39,7 +39,7 @@ def trace(battle, mon):
         return
     ask = getattr(battle.rng, "traced", None)               # a watched game: I saw whose it was (043)
     foe = ask(mon, foes) if ask and len(foes) > 1 else battle.rng.choice([f for _, f in foes], "trace")
-    mon.ability = foe.ability
+    mon.borrow_ability(foe.ability)
     battle.log_event("ability", mon=mon.ref, ability=mon.ability, copied_from=foe.ref)
     send_in_ability(battle, mon)
 
