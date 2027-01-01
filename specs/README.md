@@ -103,6 +103,7 @@ place, and 019 removes the explorer.
 | [047](047-alphazero.md) | AlphaZero: a net trained by self-play guides the search | 016, 029 |
 | [048](048-two-a-side.md) | Two against two, and a matrix I can page through | 016, 017, 046 |
 | [049](049-play-on.md) | Click a square, and watch what tends to follow | 041, 046, 048 |
+| [050](050-go-back.md) | Go back to a turn, or let MCTS choose again | 020, 040, 045 |
 
 ## Template
 

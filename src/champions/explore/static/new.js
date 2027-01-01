@@ -372,11 +372,11 @@ function screenData() {
     const team = board[s] || [], on = new Set(team.filter(m => m.slot != null).map(m => m.species));
     return (s ? roster.sides[1] : mine).filter(sp => !on.has(sp)).map(sp => {
       const m = team.find(x => x.species === sp), seen = s === 0 || roster.seen[1].has(sp);
-      if (!seen && roster.seen[1].size >= 4) return null;          // four have shown: the rest stayed home
+      if (!seen && roster.seen[1].size >= D.size) return null;          // all they brought have shown: the rest stayed home
       return {species: sp, down: !!m && m.hp <= 0, unseen: !seen, label: (m || cards(s).find(c => c.species === sp) || {}).name || sp};
     }).filter(Boolean);
   });
-  const v = {marks, gold, back, unseen: Math.max(0, 4 - roster.seen[1].size), used: usedBefore(nodes().length)};
+  const v = {marks, gold, back, unseen: Math.max(0, D.size - roster.seen[1].size), used: usedBefore(nodes().length)};
   const out = {turn: now().turn, v, P, cur, count};
   recorded = count == null ? null : out;
   return out;
@@ -391,13 +391,21 @@ function inParts(steps, rows, shown, sentIn) {
   while (mid < post && mid > 0 && own(steps[mid - 1])) mid--;             // what the first mover did just before its move, as Stance Change
   return part(PARTS[0], rows.slice(0, mid)) + part(PARTS[1], [...rows.slice(mid, post), ...shown]) + part(PARTS[2], rows.slice(post), false, sentIn ? '' : '–');
 }
+// what MCTS drew its choice from that turn (050), shown once it has drawn again, or with the turn's lines
+function mixOf(n, open) {
+  if (!n.mix) return null;
+  const {options, played} = n.mix, draws = options.reduce((k, o) => k + o.drawn, 0);
+  const html = draws < 2 && !open ? '' : `<div class="s-mix" data-rate="turn log: its mix"><p>${options.length === 1 ? 'MCTS had one choice worth playing' : `MCTS draws between ${options.length}${draws > 1 ? ` · drawn ${draws} times` : ''}`}</p>${
+    options.map((o, k) => `<div class="${k === played ? 'on' : ''}" title="${esc(rowText(o))}"><b>${Math.round(o.odds * 100)}%</b><span class="on-pair foe">${pics(o)}</span>${draws > 1 ? `<i title="Times drawn">${o.drawn}×</i>` : ''}</div>`).join('')}</div>`;
+  return {one: options.length === 1, html};
+}
 function pastTurns() {                          // every finished turn (and the leads), as the log's rows; a click on a line plays it again
   const rows = part => { const T = prepTurn(part); return T.steps.map((st, i) => stepRow(T, st, i)); };
   const out = nodes().map((n, i) => ({n, i})).filter(({n, i}) => (n.mine || !i) && n.steps).map(({n, i}) => {
     Closed.setTurn(n.turn);
     const open = G.openTurns.has(i), start = n.mine || !n.steps.length ? n.before : n.steps[n.steps.length - 1].board, mx = turns().indexOf(n);
     const main = open ? rows(n) : [], then = open && n.replaced ? rows(n.replaced) : [];
-    return {i, turn: n.turn, open, count: [n.steps, n.replaced ? n.replaced.steps : []].reduce((k, all) => k + all.filter((_, x) => !unseen(all, x)).length, 0), mx: mx < 0 ? null : mx, mxOn: G.mx && G.view === mx,
+    return {i, turn: n.turn, open, count: [n.steps, n.replaced ? n.replaced.steps : []].reduce((k, all) => k + all.filter((_, x) => !unseen(all, x)).length, 0), mx: mx < 0 ? null : mx, mxOn: G.mx && G.view === mx, back: !watching() && !!n.mine && !n.preplayed, roll: mixOf(n, open),
       sprites: [1, 0].flatMap(s => start[s].filter(m => m.active).map(m => m.look || m.species)),
       lines: [`<div data-at="${i}" data-part="main">${open ? inParts(n.steps, main, Closed.shownRows(n.turn, [...main, ...then]), then.length) : ''}</div>`, then.length ? `<div data-at="${i}" data-part="in">${then.join('')}</div>` : '']};
   });
@@ -463,6 +471,25 @@ function playOpen() {                            // the open turn's lines so far
   queue = [{turn: {before: G.exp.before, arena_before: G.exp.arena_before, steps: G.exp.steps.slice(0, screen.count)}, v: screen.v, hold: 700, rows: () => document.querySelectorAll('.w-log .w-cur .step[data-n]')}];
   nextPlay();
 }
+async function changeLine(path, body) {                // an earlier turn, or a line set aside (050): the board as it stands there
+  if (G.busy) return;
+  G.busy = 'Going back'; G.error = ''; render();
+  try {
+    apply(await api(path, body));
+    standStill(); resetTurn(); G.live = null; G.view = null; G.openTurns.clear();
+  } catch (e) { G.error = e.message; }
+  G.busy = ''; render(); syncLive();
+}
+async function reroll(turn) {                     // MCTS draws again (050): the board plays the turn from its start
+  if (G.busy) return;
+  G.busy = 'Rerolling'; G.error = '';
+  try {
+    apply(await api('/api/play/reroll', {turn}));
+    standStill(); resetTurn(); G.live = null; G.view = null;
+    shown = {nodes: nodes().length - 1, sent: false, count: null};
+  } catch (e) { G.error = e.message; }
+  G.busy = ''; render(); syncLive();
+}
 function resetTurn() { Object.assign(G, {picks: [], said: [], chosen: null, box: null, error: ''}); }
 
 // ---- the thinking line and the open matrix ----
@@ -503,7 +530,7 @@ function topBar() {
 }
 function lookBack(by) {                         // the open matrix, a turn back or forward; past the last one is the turn I'm in
   const n = turns().length, to = Math.max(0, Math.min(n, (G.view ?? n) + by));
-  G.view = to === n ? null : to; render();
+  G.view = to === n ? null : to; render(); toPlayed();
 }
 // the keys along the foot: what the plain keys do here, then what opens with ⌃
 const footHtml = (tips, keys) => `<footer class="s-foot"><span class="s-tips">${tips.map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('')}</span>${
@@ -2252,11 +2279,11 @@ function slotPic(v) {
 const pics = r => r.view.map(slotPic).join('');
 const shade = v => (v == null ? '' : `style="background:color-mix(in srgb, ${v >= 0 ? 'var(--good)' : 'var(--red)'} ${Math.round(Math.min(1, Math.abs(v)) * 55)}%, transparent)"`);
 // the matrix shows six of each side's options at a time (048), biggest share first; my pick and its stay in sight on every page
-const PAGE = 6;
+const PAGE = 6, WAS = ' <i class="was">played</i>';
 const pages = (all, at, kept) => {              // the numbers of the options on this page, and the played one if it's on another
   const n = Math.max(1, Math.ceil(all.length / PAGE)), p = Math.min(at, n - 1);
   const on = all.map((_, i) => i).slice(p * PAGE, (p + 1) * PAGE);
-  return {n, p, on: kept == null || on.includes(kept) ? on : [...on, kept]};
+  return {n, p, on: kept == null || on.includes(kept) ? on : [kept, ...on]};          // first, so it's never under the fold
 };
 function pager(which, name, p, all, tried) {
   const from = p.p * PAGE + 1, to = Math.min(all.length, from + PAGE - 1), keys = which === 'rows' ? ['PgUp or ⇧Space', 'PgDn or Space', '▲', '▼'] : ['[', ']', '◀', '▶'];
@@ -2279,8 +2306,8 @@ function matrixTable(all) {
   const {row, col} = t.played, r_ = i => r.on[i];      // which option a row on this page is
   // in a closed-sheet game, how often each of their choices was in the set the search drew (029)
   const theirs = c => (c.in_set ? c.view.map((v, k) => `${slotPic(v)}<span class="inset">${Math.round(c.in_set[k] * 100)}% in set</span>`).join('') : pics(c));
-  const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}</b>${theirs(c)}</th>`).join('');
-  const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th title="${esc(rowText(r))}"><b class="pct">${share(r.p)}</b>${pics(r)}</th>${
+  const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}${j === col ? WAS : ''}</b>${theirs(c)}</th>`).join('');
+  const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th title="${esc(rowText(r))}"><b class="pct">${share(r.p)}${i === row ? WAS : ''}</b>${pics(r)}</th>${
     t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" ${G.game.real ? '' : `data-act="playon" data-r="${r_(i)}" data-c="${c.on[j]}" title="Play it on: what tends to follow"`} ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
   return `<div class="mxwrap"><table class="mx" style="--cols:${t.cols.length}"><colgroup><col class="opt0">${t.cols.map(() => '<col>').join('')}</colgroup><thead><tr><th class="corner">${corner}</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
@@ -2351,7 +2378,7 @@ function render() {
   screen = screenData();
   const p = $('#mxbody'), kept = p && [p.scrollTop, p.scrollLeft];       // a key typed in the logger leaves the open panel where it was read to
   const was = $('.s-log'), read = was && was.scrollHeight - was.scrollTop - was.clientHeight > 30 ? was.scrollTop : null;      // and the log, if I scrolled up in it
-  $('#view').innerHTML = turnScreen({past: pastTurns(), cur: screen.cur, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : '', log: !G.noLog, canPlay: !!screen.count, foot: footHtml([['Tab', 'pick'], ['↵', watching() ? 'log' : 'keep'], ['esc', 'back']], [['ask', G.mx, 'Matrix', 'M'], ['turnlog', !G.noLog, 'Turns', 'L'], ['menu', G.menu, 'Menu', 'K']])});
+  $('#view').innerHTML = turnScreen({past: pastTurns(), aside: G.game.lines, cur: screen.cur, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : '', log: !G.noLog, canPlay: !!screen.count, foot: footHtml([['Tab', 'pick'], ['↵', watching() ? 'log' : 'keep'], ['esc', 'back']], [['ask', G.mx, 'Matrix', 'M'], ['turnlog', !G.noLog, 'Turns', 'L'], ['menu', G.menu, 'Menu', 'K']])});
   const log = $('.s-log'); if (log) log.scrollTop = read ?? log.scrollHeight;
   if (kept) { const el = $('#mxbody'); if (el) [el.scrollTop, el.scrollLeft] = kept; }
   $('#board').replaceWith(field.el);
@@ -2487,6 +2514,7 @@ addEventListener('keydown', e => {
 
 // ---- events ----
 const act = {
+  reroll: d => reroll(+d.turn), goback: d => changeLine('/api/play/go_back', {turn: +d.turn}), takeline: d => changeLine('/api/play/take_line', {line: +d.k}),
   playon: d => (d.do ? PlayOn.act(d) : playOn(d)), mxturn: d => lookBack(+d.by), mxpage: d => turnPage(d.which, +d.by),
   async research() {                               // the search again, from nothing; the keys go back to the page
     document.activeElement.blur?.();
@@ -2554,7 +2582,11 @@ document.addEventListener('click', e => {
   if (card && !G.busy && card.dataset.s === '0') { if (G.real) toggleFour(+card.dataset.i); else toggleBring(+card.dataset.i); }
 });
 // ⌃M the matrix over the whole screen (Esc goes back), ⌃L the turn log on or off, ⌃K the menu. From anywhere
-function showMatrix(on, view = null) { PlayOn.close(); if (!G.mx) G.mxAt = {rows: 0, cols: 0}; G.view = view; G.mx = on; render(); field.fx.reset(); drawBoard(); }
+function showMatrix(on, view = null) { PlayOn.close(); if (!G.mx) G.mxAt = {rows: 0, cols: 0}; G.view = view; G.mx = on; render(); toPlayed(); field.fx.reset(); drawBoard(); }
+function toPlayed() {                          // a past turn's matrix opens on the square that happened
+  const box = $('#mxbody'), at = G.view != null && box && box.querySelector('tr.mine > td.played');
+  if (at) at.scrollIntoView({block: 'nearest', inline: 'nearest'});
+}
 function showLog(on) { G.noLog = !on; try { localStorage.setItem('turnLogHidden', on ? '0' : '1'); } catch (e) { /* no storage */ } render(); field.fx.reset(); drawBoard(); }
 addEventListener('keydown', e => {
   const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };

@@ -28,7 +28,7 @@ from ..engine.teams import build_mon, moves_data
 from ..solver import native, slot
 from ..solver import preview as previewing
 from ..solver.actions import refusal, slot_choices
-from . import api, board, cases, closed, edit, playon, real, saved
+from . import api, board, cases, closed, edit, lines, playon, real, saved
 
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
 FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 30.0
@@ -308,10 +308,12 @@ class Game:
         self.started, self.saved = time.time(), None
         self.owed = []                          # a watched game: those fainted whose replacement hasn't been said
         self.ended, self.filed = None, None     # a watched game stopped before the last faint {winner}; the file it is in
+        self.locked = []                        # vs Engine, per turn: what its lock-in rested on, to draw again (050)
+        self.lines, self.went_back = [], []     # vs Engine: the lines set aside, and the turns I went back to (050)
         self.closed = False                     # a closed-sheet game (027): the opponent's sets are stand-ins
 
 
-class Play(real.RealMixin, closed.ClosedMixin):
+class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
     """One play session: the team, the opponent, and how the engine thinks. Held by the explorer's server."""
 
     def __init__(self, team_path, team, vs_path, vs, seed=1, floor=FLOOR, cap_mb=CAP_MB, iterations=None, case=None,
@@ -469,6 +471,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
             g.snaps.append(reply["state"])
             g.record["turns"].append({"turn": battle.turn + 1, "seed": seed, "row": [c.to_dict() for c in mine],
                                       "col": [c.to_dict() for c in theirs], "iterations": 0, "preplayed": True})
+            g.locked.append(None)
 
     def shown_team(self):
         return shown(self.team_path)
@@ -506,7 +509,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
     def view(self, at):
         g = self.game
         return {"at": at, "nodes": [real.mask_node(n) for n in g.nodes[at:]], "now": self._now(), "seed": g.seed,
-                "bring": g.bring, "preview": g.preview, "saved": g.saved, "real": g.real,
+                "bring": g.bring, "preview": g.preview, "saved": g.saved, "real": g.real, "lines": self.lines_view(),
                 "unseen": self._hidden() if g.real else [[], []],
                 "closed": {**self.closed.view(g), "mine": closed.mine_view(g.teams[0])} if self.is_closed else None}
 
@@ -620,9 +623,20 @@ class Play(real.RealMixin, closed.ClosedMixin):
             result = running.stop()
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
-        seed = turn_seed(g.seed, entry["turn"])
-        k, contending = slot.plays([c.p for c in result.cols], seed)
+        shares = [c.p for c in result.cols]
+        k, _ = slot.plays(shares, turn_seed(g.seed, entry["turn"]))
+        among = slot.contenders(shares)
+        total = sum(shares[j] for j in among)
+        mix = [{"view": [_view(battle, c) for c in result.cols[j].choices], "p": shares[j], "odds": shares[j] / total, "drawn": 0} for j in among]
+        return self._settle({"entry": entry, "result": result, "running": running, "mine": mine, "among": among, "mix": mix}, k)
+
+    def _settle(self, locked, k):
+        """Play the turn that was locked in, the engine's pick being its column `k`."""
+        g = self.game
+        entry, result, running, mine, among, mix = (locked[x] for x in ("entry", "result", "running", "mine", "among", "mix"))
+        battle, seed, contending = entry["battle"], turn_seed(g.seed, entry["turn"]), len(among)
         theirs = result.cols[k].choices
+        mix[among.index(k)]["drawn"] += 1               # one list for the turn, however often it is drawn again
         reply = api.play(battle, mine + list(theirs), seed, hold=0)
         stopped = {"stop": "you", "nodes": "cap", "budget": "cap", "fixed": "fixed"}[running.stopped_by]
         reveal = self._reveal(battle, result, entry, mine, k)
@@ -632,10 +646,11 @@ class Play(real.RealMixin, closed.ClosedMixin):
                           thought={"seconds": running.seconds, "iterations": result.iterations, "tree_mb": running.tree_mb,
                                    "stopped_by": stopped},
                           reveal=reveal, analysis={"value": reveal["value"], "best": reveal["best"], "table": reveal["table"]},
-                          hinted=list(entry["hinted"]), turn_no=entry["turn"])
+                          hinted=list(entry["hinted"]), turn_no=entry["turn"], mix={"options": mix, "played": among.index(k)})
         g.record["turns"].append({"turn": entry["turn"], "seed": seed, "row": [c.to_dict() for c in mine],
                                   "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
                                   "hints": list(entry["hinted"]), "search_seed": entry["search_seed"]})
+        g.locked.append(locked)
         at = len(g.nodes)
         g.nodes.append(node)
         g.snaps.append(reply["state"])
@@ -857,7 +872,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
             return self.load_team(request)
         if name == "lead-search":                # the closed sheet's start screen: my best bring against their six (035)
             return self.lead_search(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value", "research", "play_on", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen", "illusion", "trace", "relead", "unsend"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "research", "play_on", "go_back", "take_line", "reroll", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen", "illusion", "trace", "relead", "unsend"):
             reply = getattr(self, name)(request)
             if name in ("record", "send", "reopen", "trace", "unsend") and self.is_closed:
                 reply = self._closed_after(name, request, reply)
