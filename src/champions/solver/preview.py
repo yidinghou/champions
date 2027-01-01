@@ -58,11 +58,13 @@ def plays(result, seed, size=4):
 
 class PreviewSearch:
     """A preview search running in its own process, for `budget` seconds or `iterations`, or until `stop`. Two a side it
-    judges each pairing by short turn searches, which `iterations` then counts (071); four a side it plays quick games. `wait()` and
+    judges each pairing by short turn searches, which `iterations` then counts (071); four a side it plays quick games.
+    `known`: my bring, when the engine is told it (072); otherwise it weighs all that my six could bring. `wait()` and
     `stop()` give its result; stopped after N games it is what a search of N games gives."""
 
-    def __init__(self, my_sets, its_sets, budget=60.0, iterations=None, seed=0, binary=None, size=4):
-        self.mine, self.theirs = brings(len(my_sets), size), brings(len(its_sets), size)
+    def __init__(self, my_sets, its_sets, budget=60.0, iterations=None, seed=0, binary=None, size=4, known=None):
+        self.mine = [known] if known else brings(len(my_sets), size)
+        self.theirs = brings(len(its_sets), size)
         item = {"engine": "preview", "teams": [my_sets, its_sets], "brings": [self.mine, self.theirs], "budget": budget,
                 "iterations": iterations, "mcts_seed": seed, "until_stopped": True,
                 "judge": "search" if size == 2 else None}
@@ -112,6 +114,6 @@ class PreviewSearch:
             self.session.kill()
 
 
-def solve_preview(my_sets, its_sets, budget=60.0, iterations=None, seed=0, size=4):
+def solve_preview(my_sets, its_sets, budget=60.0, iterations=None, seed=0, size=4, known=None):
     """The preview search to its end, as a PreviewResult."""
-    return PreviewSearch(my_sets, its_sets, budget, iterations, seed, size=size).wait()
+    return PreviewSearch(my_sets, its_sets, budget, iterations, seed, size=size, known=known).wait()

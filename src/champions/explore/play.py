@@ -30,6 +30,7 @@ from ..solver import preview as previewing
 from ..solver.actions import refusal, slot_choices
 from . import api, board, cases, closed, edit, lines, playon, real, saved
 
+RANDOM_SEEDS = 9999             # a case with "seed": "random" starts each run on one of these (073)
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
 FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 30.0
 MAX_THINK = 120.0               # a live search that nobody stops ends itself after this many seconds
@@ -339,7 +340,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
                 "vs": {"name": vs.get("name") or "MCTS", "sets": vs["team"],
                        "bring": [] if self.searching else brought(vs, self.size), "hidden": self.searching,
                        "cards": cards_for(vs["team"], 1)},
-                "size": self.size, "players": list(PLAYERS), "arenas": {**ARENA_NAMES, "side": labels.SIDE_WORDS},
+                "size": self.size, "knows": bool((self.case or {}).get("knows_my_two")), "players": list(PLAYERS), "arenas": {**ARENA_NAMES, "side": labels.SIDE_WORDS},
                 "saved": saved_teams(),
                 "closed": self.closed.who if self.closed else None,
                 "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"], "blank": bool(self.case.get("blank")), "walk": self.case.get("walk") or []} if self.case else None,
@@ -352,15 +353,22 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         """True when the engine chooses its bring by search (the file's bring is shown otherwise)."""
         return bool(self.preview_iterations or self.preview_seconds)
 
-    def _ensure_preview(self, sets):
-        key = json.dumps(sets, sort_keys=True)
+    def _known(self, request):
+        """My two, when the engine is told them: two a side, with the page's switch on (072). Else None."""
+        if self.size != 2 or not request.get("knows"):
+            return None
+        self.teams_for(request.get("bring"))              # refuses what isn't two of mine
+        return list(request["bring"])
+
+    def _ensure_preview(self, sets, known=None):
+        key = json.dumps([sets, known], sort_keys=True)
         if self._preview and self._preview["key"] == key:
             return self._preview
         if self._preview:
             self._preview["search"].kill()
         try:
             found = previewing.PreviewSearch(sets, self.vs["team"], budget=self.preview_seconds or PREVIEW,
-                                             iterations=self.preview_iterations, seed=api.SEARCH_SEED, size=self.size)
+                                             iterations=self.preview_iterations, seed=api.SEARCH_SEED, size=self.size, known=known)
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
         self._preview = {"key": key, "search": found, "born": time.monotonic(), "sets": sets}
@@ -370,7 +378,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         """Start (or keep) the engine's bring search on my six as they are. Replies at once with how far it is:
         `done`, 0 to 1, and the `games` it has played. `done` is null when the file's bring is used.
         Two a side, where it runs only after Start, also its `top` three: {bring, p, value: my mean result against it}.
-        {stop: true} ends the search and forgets it."""
+        {knows: true, bring} tells it my two. {stop: true} ends the search and forgets it."""
         if request.get("stop"):
             entry, self._preview = self._preview, None
             if entry:
@@ -384,7 +392,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         problems = edit.team_problems(sets, self.team["team"])
         if problems:
             raise api.ApiError(problems[0])
-        entry = self._ensure_preview(sets)
+        entry = self._ensure_preview(sets, self._known(request))
         try:
             done, games = entry["search"].progress()
         except (Unsupported, rustbin.RustUnavailable) as e:
@@ -392,17 +400,17 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
             raise api.ApiError(str(e)) from None
         out = {"done": done, "games": games}
         if self.size == 2:                          # four a side it runs while I choose, and this would give its plan away
-            top = sorted(entry["search"].latest.cols, key=lambda c: -c.p)[:3]
+            top = sorted(entry["search"].latest.cols, key=lambda c: (-round(c.p, 2), c.worth))[:3]
             out["of"] = entry["search"].latest.of
             out["top"] = [{"bring": c.bring, "p": c.p, "value": c.worth} for c in top]
         return out
 
-    def _engine_bring(self, sets, seed):
+    def _engine_bring(self, sets, seed, known=None):
         """(the engine's four in bring order, what the search thought), or the file's four and None. A search still
         running is stopped once it has had the floor's seconds, and its choice is made from what it has (069)."""
         if not self.searching:
             return [dict(self.vs["team"][i]) for i in brought(self.vs, self.size)], None
-        entry = self._ensure_preview(sets)
+        entry = self._ensure_preview(sets, known)
         try:
             while entry["search"].progress()[0] < 1 and time.monotonic() - entry["born"] < self.floor:
                 time.sleep(.02)
@@ -414,7 +422,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         k, contending = previewing.plays(result, seed, self.size)
         top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:SHOWN]
         six = self.vs["team"]
-        thought = {"iterations": result.iterations, "seconds": result.seconds, "seed": api.SEARCH_SEED, "size": self.size, "teams": [sets, six],
+        thought = {"iterations": result.iterations, "seconds": result.seconds, "seed": api.SEARCH_SEED, "size": self.size, "known": known, "teams": [sets, six],
                    "top": [{"bring": [six[i]["species"] for i in result.cols[j].bring], "p": result.cols[j].p} for j in top],
                    "played": {"bring": [six[i]["species"] for i in result.cols[k].bring], "p": result.cols[k].p,
                               "contenders": contending}}
@@ -458,7 +466,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         self._closed_off()
         if request.get("real"):
             return self._start_real(seed)
-        theirs, thought = self._engine_bring(sets, seed)
+        theirs, thought = self._engine_bring(sets, seed, self._known(request))
         teams = self.teams_for(request.get("bring"), theirs)
         try:
             from ..engine.recorder import record_start
@@ -919,7 +927,7 @@ def replay(record, search=native.solve_slot):
     thought = record.get("preview")
     if thought:                                  # the engine's bring, searched again at its count, must be the same four
         again = previewing.solve_preview(*thought["teams"], iterations=thought["iterations"], seed=thought["seed"],
-                                         size=thought.get("size", BRING))
+                                         size=thought.get("size", BRING), known=thought.get("known"))
         k, _ = previewing.plays(again, record["seed"], thought.get("size", BRING))
         six = thought["teams"][1]
         if [six[i]["species"] for i in again.cols[k].bring] != thought["played"]["bring"]:
@@ -942,6 +950,8 @@ def make_play(team_arg=None, case=None, vs=None, seed=1, **think):
     if case:
         data = load_case(case)
         seed = data.get("seed", seed)
+        if seed == "random":                     # new dice each run (073); the game's record keeps the seed
+            seed = random.randint(1, RANDOM_SEEDS)
         mine = {"name": data.get("team_name"), "team": data["team"],
                 "bring": [data["team"][i]["species"] for i in data["bring"]] if data.get("bring") else None}
         vs_path = find_team(data["vs"])

@@ -100,6 +100,33 @@ class ShortSearches(unittest.TestCase):
         brought = {preview.plays(result, seed, 2)[0] for seed in range(1, 21)}
         self.assertGreater(len(brought), 1)
 
+    def test_told_my_two_it_brings_the_pair_that_beats_them(self):
+        names = [m["species"] for m in self.MINE]
+        known = [names.index("blaziken"), names.index("latios")]
+        result = preview.solve_preview(self.MINE, THEIRS, iterations=45, seed=1, size=2, known=known)      # to 3,000 each
+        self.assertEqual([row.bring for row in result.rows], [known])
+        brought = result.cols[preview.plays(result, 1, 2)[0]].bring
+        self.assertEqual({THEIRS[i]["species"] for i in brought}, {"garchomp", "incineroar"})       # -0.13 over 60 real games
+
+    def test_the_switch_tells_it_my_two_and_the_game_replays(self):
+        s = play.make_play(case="play-bring-two")
+        self.addCleanup(s.drop)
+        self.assertTrue(s.page_data()["knows"])
+        s.iterations, s.preview_iterations, s.floor = 10, 15, 60
+        told = s.start({"bring": [3, 2], "seed": 1, "knows": True})["game"]["preview"]
+        self.assertEqual(told["known"], [3, 2])
+        self.assertEqual(list(play.replay(s.game.record)), [])
+        self.assertIsNone(s.start({"bring": [3, 2], "seed": 1})["game"]["preview"]["known"])
+        with self.assertRaisesRegex(api.ApiError, "exactly 2"):
+            s.preview({"knows": True, "bring": [3]})
+        self.assertFalse(play.make_play(case="play-hint").page_data()["knows"])
+
+    def test_each_run_of_the_case_starts_on_new_dice(self):
+        seeds = {play.make_play(case="play-bring-two").seed for _ in range(8)}
+        self.assertGreater(len(seeds), 1)                       # 8 alike of 9,999: never
+        self.assertTrue(all(isinstance(seed, int) for seed in seeds))
+        self.assertEqual(play.make_play(case="play-hint").seed, play.load_case("play-hint").get("seed", 1))
+
     def test_it_counts_searches_and_stops_at_the_last(self):
         result = preview.solve_preview(SIX[:4], THEIRS[:4], iterations=50, seed=1, size=2)
         self.assertEqual((result.iterations, result.of), (50, 50))
@@ -169,7 +196,7 @@ class InPlay(unittest.TestCase):
         time.sleep(.3)
         out = s.preview({})
         self.assertEqual([len(c["bring"]) for c in out["top"]], [2, 2, 2])
-        shares = [c["p"] for c in out["top"]]
+        shares = [round(c["p"], 2) for c in out["top"]]           # level shares go by value
         self.assertEqual(shares, sorted(shares, reverse=True))
         self.assertTrue(all(-1 <= c["value"] <= 1 for c in out["top"]))
 

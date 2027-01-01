@@ -19,7 +19,7 @@ import {SWITCH, MEGA, END, placeAt, spots, moved} from './order.js';
 import {chooseTurn, optionOf, replaceTurn, replaceIndex} from './choosing.js';
 
 const SEED_NEXT = 1;
-const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, vsBring: null, starting: false,
+const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, vsBring: null, starting: false, knows: D.knows,
   picks: [], said: [], chosen: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, ending: false, sends: {}, mxAt: {rows: 0, cols: 0}};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
 if (new URLSearchParams(location.search).get('sheet') === 'engine' || D.size === 2) G.real = false;     // a case with pre-played turns (042), two a side (048)
@@ -115,6 +115,8 @@ function toggleBring(i) {
 // two a side, MCTS begins when I press Start (the owner, 2027-01-01): the game opens when it has chosen, or when I press again
 const afterStart = () => D.size === 2 && D.vs.hidden && !G.real;
 const tooSoon = () => afterStart() && !G.starting;
+// the switch (072): MCTS is told my two, and answers them; off, it weighs every pair I could bring
+const knowing = () => (afterStart() && G.knows ? {knows: true, bring: G.bring} : {});
 function unstart() {                           // back to choosing mine: its search ends, and starts afresh on the next Start
   if (!G.starting || G.busy) return false;
   G.starting = false; G.vsBring = null; clearTimeout(bringPoll);
@@ -125,7 +127,7 @@ function unstart() {                           // back to choosing mine: its sea
 async function searchBring() {                 // the engine chooses its four by search while I choose mine
   if (!D.vs.hidden || G.real || D.team.problems.length || D.team.sets.length < 4 || tooSoon()) return;
   try {
-    const r = await api('/api/play/preview', {});
+    const r = await api('/api/play/preview', knowing());
     if (tooSoon()) return;                     // I went back to choosing while it answered
     G.vsBring = r.done == null ? null : r;
   } catch (e) { G.error = e.message; G.vsBring = null; if (G.starting) { G.starting = false; render(); } }
@@ -136,10 +138,14 @@ async function searchBring() {                 // the engine chooses its four by
 let bringPoll = null;
 // how far MCTS is with its bring, redrawn alone so that nothing else on the screen moves (069)
 function bringHtml() {
-  if (tooSoon()) return `<p class="t-say">MCTS chooses its two when you press Start. It isn't told yours.</p>`;
+  if (tooSoon()) {
+    const side = (on, name, what) => `<button role="radio" aria-checked="${!!G.knows === on}" data-act="knows" data-on="${on ? 1 : ''}"><b>${name}</b><span>${what}</span></button>`;
+    return `<div><p class="t-say">MCTS chooses its two when you press Start. Does it know yours?</p><div class="t-knows" role="radiogroup" aria-label="MCTS knows my two">${
+      side(true, 'Knows my two', 'It answers the pair you picked')}${side(false, 'Doesn’t know', 'It weighs every pair you could bring')}</div></div>`;
+  }
   const r = G.vsBring || {done: 0, games: 0}, pct = Math.floor(r.done * 100), two = SIZES[D.size], n = r.games.toLocaleString('en-US');
   const did = r.of ? `${n} of ${r.of.toLocaleString('en-US')} short searches` : `${n} games played out`;      // two a side it judges each pairing by searching it (071)
-  return `<div class="t-how"><p class="t-say">${r.done < 1 ? `MCTS is choosing its ${two}.` : `MCTS has chosen its ${two}.`}</p>
+  return `<div class="t-how"><p class="t-say">${r.done < 1 ? `MCTS is choosing its ${two}${G.knows && afterStart() ? ', knowing yours' : ''}.` : `MCTS has chosen its ${two}.`}</p>
     <div class="t-bar" role="progressbar" aria-label="MCTS choosing its ${two}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${r.done * 100}%"></i></div>
     <p class="tag">${r.done < 1 ? `${pct}% · ${did}. ${G.starting ? 'Start now to go with what it has, or Esc to change yours.' : 'Start any time: it goes with what it has.'}` : `${did}.`}</p></div><div class="t-top">${topHtml(r)}</div>`;
 }
@@ -147,7 +153,7 @@ function bringHtml() {
 function topHtml(r) {
   if (!r.top || !r.games) return '';
   const who = i => `${sprite(D.vs.cards[i].species)}${esc(D.vs.cards[i].name)}`;
-  return `<p class="tag">Its top ${r.top.length} so far · how often it would play it · my result against it, −1 to +1</p>${
+  return `<p class="tag">Its top ${r.top.length} so far · how often it would play it · my result against it${G.knows ? ' with these two' : ''}, −1 to +1</p>${
     r.top.map(c => `<div><b>${Math.round(c.p * 100)}%</b><span>${c.bring.map(who).join(' + ')}</span><i>${c.value < 0 ? '−' : '+'}${Math.abs(c.value).toFixed(2)}</i></div>`).join('')}`;
 }
 function paintBring() {
@@ -297,7 +303,7 @@ async function begin() {
   G.busy = 'Starting…'; render();
   try {
     const closed = D.closed_page ? {closed: {name: G.closedForm.name, species: G.closedForm.species.filter(Boolean)}} : {};
-    const out = await api('/api/play/start', {bring: G.bring, seed: G.seed, real: G.real, ...closed});
+    const out = await api('/api/play/start', {bring: G.bring, seed: G.seed, real: G.real, ...knowing(), ...closed});
     if (out.vs) D.vs = out.vs;                  // a closed sheet: the six named, with the stand-ins the engine plays
     apply(out);
     G.busy = '';
@@ -2573,7 +2579,7 @@ addEventListener('keydown', e => {
 
 // ---- events ----
 const act = {
-  reroll: d => reroll(+d.turn), goback: d => changeLine('/api/play/go_back', {turn: +d.turn}), takeline: d => changeLine('/api/play/take_line', {line: +d.k}),
+  knows: d => { G.knows = !!d.on; render(); }, reroll: d => reroll(+d.turn), goback: d => changeLine('/api/play/go_back', {turn: +d.turn}), takeline: d => changeLine('/api/play/take_line', {line: +d.k}),
   playon: d => (d.do ? PlayOn.act(d) : playOn(d)), mxturn: d => lookBack(+d.by), mxpage: d => turnPage(d.which, +d.by),
   async research() {                               // the search again, from nothing; the keys go back to the page
     document.activeElement.blur?.();

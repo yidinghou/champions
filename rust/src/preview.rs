@@ -217,7 +217,10 @@ pub fn run(item: &Json) -> Result<(Json, u64), String> {
 
 /// Judging by short searches (071): every pairing is searched from its opening this long, then again longer. The last
 /// search of a pairing is its verdict.
-const PASSES: [u64; 3] = [300, 1000, 3000];
+const PASSES: [u64; 5] = [300, 1000, 3000, 10_000, 30_000];
+/// How many of those passes: with my pair known there are only 15 pairings, so there is time for all of them (072).
+const FEW: usize = 15;
+const SHORT: usize = 3;
 const JUDGES: usize = 4;
 /// Turns of regret matching on the finished table, to find both sides' mixes.
 const SETTLE: u32 = 4000;
@@ -235,7 +238,8 @@ fn judge(
 ) -> Result<(Json, u64), String> {
     let started = Instant::now();
     let (n, m) = (lists[0].len(), lists[1].len());
-    let (round, all) = ((n * m) as u64, (n * m * PASSES.len()) as u64);
+    let passes = if n * m <= FEW { PASSES.len() } else { SHORT };
+    let (round, all) = ((n * m) as u64, (n * m * passes) as u64);
     let jobs = iterations.map_or(all, |target| target.clamp(1, all));
     // the k-th search: its pass, and the pairing. Each stretch of n searches meets every bring of mine once
     let plan = |k: u64| {

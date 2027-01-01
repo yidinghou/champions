@@ -16,6 +16,8 @@ engine's plan away, and its four should be chosen, "maybe 1 minute".
   my cards goes back to choosing. Four a side it starts when team preview opens. Either way it isn't told my bring.
 - **Two a side it judges each of the 225 pairings by short turn searches** (071), three rounds of them, and four a side by quick games.
   It then draws among the pairs with at least a tenth of the top one's share; four a side, half.
+- **Two a side I can tell it my two** (072): a switch on the team screen, off unless a case sets `knows_my_two`. Told, it judges only its 15
+  pairs against mine, each searched up to 30,000 iterations.
 - **Two a side, its top three pairs show while it searches:** each one's share, and my mean result against it given how I would mix
   mine. Four a side they don't, since I am still choosing then.
 - **Restart and Play again clear my picks** (the owner, 2027-01-01), even ones a case had filled in. Two a side both also move to the
@@ -48,13 +50,15 @@ search fixed at 50,000 iterations. Its look-for lines are in `cases/play-preview
 - at Start, leads that aren't its file's: Charizard and Venusaur;
 - `play-hint`, which fixes no preview count, still shows the file's bring.
 
-`play-bring-two`: the same with two a side (048). I pick my two, and MCTS picks its two.
+`play-bring-two`: the same with two a side (048). I pick my two, and MCTS picks its two. Its `seed` is
+`"random"`: new dice each run (073).
 
 ## Contracts
 
 - **`POST /api/play/preview`** {`sets`} starts the preview search on my six as they are. It replies at once with
   `done`, 0 to 1 (null when there is no search), and `games`, how many it has played out.
-  Two a side `games` counts short searches, `of` is how many there are, and `top` is three of {`bring`, `p`, `value`}. {`stop`: true} ends the search. The same six keep their search; other sixes drop it.
+  Two a side `games` counts short searches, `of` is how many there are, and `top` is three of {`bring`, `p`, `value`}. {`stop`: true} ends the search.
+  {`knows`: true, `bring`}, here and in `start`, tells it my two. The same six keep their search; other sixes drop it.
 - **`POST /api/play/start`** stops that search, starting it on my six if nothing asked first, then plays
   the engine's bring by 016's rule. The game keeps what it thought as `preview`:
   - `iterations`, `seconds` and `seed`;

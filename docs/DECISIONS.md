@@ -739,3 +739,22 @@ Decided by the owner, 2027-01-01, after Blaziken + Latios kept meeting Charizard
   asks that it sees Blaziken + Latios winning and doesn't always bring the same two, not that it drops the pair.
 - **Four a side is unchanged:** 32,400 pairings are too many to search.
 - **Two-a-side games saved before this** are reported as drifted when replayed.
+
+## 072 · A switch lets MCTS know my two
+
+Asked for by the owner, 2027-01-01: "let's assume the MCTS opponent knows my pair, or toggle this on when I test the play bring two".
+
+- **Two a side only, and off by default.** In a real game both sides choose blind, and off it still does. `play-bring-two` turns it on.
+- **Told my two, it searches only its 15 pairs** against them, five rounds up to 30,000 iterations, about 8 to 11 s.
+- **It then has one best answer,** so the same two usually get the same pair. It draws only when two are level.
+- **The saved game keeps what it was told** (`known`), so it replays.
+
+## 073 · play-bring-two starts each run on new dice
+
+Decided by the owner, 2027-01-01, after Garchomp's Draco Meteor missed on turn 1 every time.
+
+- **What was wrong.** The case had seed 1, so every run rolled the same dice and the same moves gave the same turn. The move itself is right:
+  one recorded turn on 3,000 seeds missed 11%.
+- **The rule now:** a case may say `"seed": "random"`, and `play-bring-two` does. Other cases keep their fixed seed, which their look-for
+  lines depend on.
+- **Saved games still replay,** since each keeps its seed. Going back to a turn keeps its dice, so two moves compare under the same luck.
