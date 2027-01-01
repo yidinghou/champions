@@ -830,7 +830,7 @@ class RealMixin:
                           hinted=list(entry["hinted"]), unseen=self._hidden(), traces=_traces(rng))
         g.record["turns"].append({"turn": entry["turn"], "seed": reply["seed"], "row": [c.to_dict() for c in mine],
                                   "col": [c.to_dict() for c in theirs], "iterations": result.iterations,
-                                  "hints": list(entry["hinted"]),
+                                  "hints": list(entry["hinted"]), "search_seed": entry["search_seed"],
                                   "real": {"both": True, "told": rng.told, "order": [list(o) for o in order],
                                            "sends": {f"{s},{sl}": v for (s, sl), v in sends.items()},
                                            "unseen": self._hidden(), "fixes": fixes,

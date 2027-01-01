@@ -63,6 +63,27 @@ class Rules(unittest.TestCase):
         self.assertNotIn(both, actions.joint_actions(battle, 0))
 
 
+@needs_rust
+class Restart(unittest.TestCase):
+    def test_a_search_started_again_is_another_one_and_replays(self):
+        session = fresh(iterations=2000)
+        session.start({"bring": [1, 0, 3, 4]})
+        first = session.value({})
+        self.assertEqual(session.value({}), first)
+        self.assertEqual(session.research({}), {})
+        again = session.value({})
+        self.assertEqual(again["iterations"], 2000)
+        self.assertNotEqual(again["table"], first["table"])                     # the same seed would only say the same
+        session.lock({"picks": session.game.entry["pairs"][0]})
+        turn = session.game.record["turns"][0]
+        self.assertEqual(turn["search_seed"], api.SEARCH_SEED + 1)
+        _, result = next(iter(play.replay(session.game.record)))
+        self.assertEqual(result.value, session.game.analysis[0]["value"])       # the replay searches on that seed
+        self.assertEqual(session.game.entry["search_seed"], api.SEARCH_SEED)    # the next turn starts as always
+        old = {**session.game.record, "turns": [{k: v for k, v in turn.items() if k != "search_seed"}]}
+        self.assertEqual(len(list(play.replay(old))), 1)                        # a game saved before this
+
+
 class Team(unittest.TestCase):
     def test_an_unknown_species_opens_the_team_with_the_problem_shown(self):
         session = fresh()

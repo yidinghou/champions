@@ -217,9 +217,8 @@ html body.wv #top { position: relative; flex-wrap: nowrap; height: 38px; padding
 .s > * { min-width: 0; min-height: 0; }
 
 /* the arena: each side is half of it, both in the same columns: the side's name and its back, then its two on the field */
-.s .s-board, .s .s-panel { grid-column: 1 / -1; grid-row: 1; }
+.s .s-board { grid-column: 1 / -1; grid-row: 1; }
 .s .s-board { overflow: hidden; background: linear-gradient(color-mix(in srgb, var(--foe) 13%, var(--bg)), var(--bg) 48% 52%, color-mix(in srgb, var(--me) 15%, var(--bg))); }
-.w.s.open .s-board { display: none; }
 .w.s .w-board { width: auto; max-width: none; height: 100%; box-sizing: border-box; display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); padding: 0; border: 0; border-radius: 0; background: none; }
 .s .w-spr { z-index: 1; margin-right: -14px; } .s .w-spr img { width: 128px; height: 128px; position: relative; }
 .s .w-spr::before { content: ""; position: absolute; left: -8%; right: -8%; bottom: 2px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 11%, transparent); }      /* what it stands on */
@@ -231,7 +230,6 @@ html body.wv #top { position: relative; flex-wrap: nowrap; height: 38px; padding
 .s .s-panel { background: var(--bg); }
 .s .s-panel .mxcard { display: block; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; } .s .s-panel .mxcard > .tag { display: none; }
 .s .s-panel .mxcard h2, .s-think { display: inline-block; margin: 0 14px 4px 0; } .s-think { font-size: 11.5px; color: var(--muted); }
-.s .s-panel table.mx :is(th, td) { padding-block: 1px; }
 .s-turns { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 18px 28px; } .s-turn > b { font-size: 14px; }
 
 /* the message box: as tall as its choices, four rows of two, so it never moves while I type; it grows only for a panel that needs it */
@@ -253,11 +251,12 @@ body .s .w-entry { grid-column: 2; grid-row: 2; position: relative; padding: 10p
 /* the three areas: the field, the turn entry under it, the turn log down the right; the matrix takes the field's place and more height */
 .w.s.gm { grid-template-columns: minmax(0, 2.6fr) minmax(330px, 1fr); grid-template-rows: minmax(228px, 37%) minmax(0, 1fr) 32px; gap: 8px; padding: 8px 8px 0; background: var(--bg); }
 .w.s.gm.nolog { grid-template-columns: minmax(0, 1fr); }
-.w.s.gm > :is(.s-board, .s-panel, .w-entry, .s-log) { background: var(--panel); border-radius: 8px; } .w.gm .w-board .mid { border-color: transparent; } .gm .sidecs > * { font-size: 9.5px; padding-inline: 4px; white-space: nowrap; }
-.s.gm > :is(.s-board, .s-panel) { grid-column: 1; grid-row: 1; } .gm > .s-panel { overflow: auto; padding: 10px 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.w.s.gm > :is(.s-board, .w-entry, .s-log) { background: var(--panel); border-radius: 8px; } .w.gm .w-board .mid { border-color: transparent; } .gm .sidecs > * { font-size: 9.5px; padding-inline: 4px; white-space: nowrap; }
+.s.gm > .s-board { grid-column: 1; grid-row: 1; }
 /* the matrix keeps its columns readable and scrolls sideways; my rows' names stay put */
-.gm table.mx { table-layout: auto; width: max-content; min-width: 100%; } .gm table.mx :is(.sl, .inset) { white-space: nowrap; } .gm table.mx tr > th:first-child { position: sticky; left: -14px; z-index: 1; width: auto; }
-.w.s.gm.open { grid-template-rows: minmax(0, 1fr) 250px 32px; }
+.gm table.mx { --cw: 168px; --rw: 196px; table-layout: fixed; width: calc(var(--rw) + var(--cols) * (var(--cw) + 2px) + 4px); } .gm table.mx col { width: var(--cw); } .gm table.mx col.opt0 { width: var(--rw); }      /* every square as wide, however many there are; a long name is cut, the hover has it */
+.gm table.mx th { overflow: hidden; } .gm .sl b { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .gm .sl :is(em, sup) { flex: none; }
+.gm table.mx tbody th { width: auto; } .gm table.mx :is(.sl, .inset) { white-space: nowrap; } .gm table.mx tr > th:first-child { position: sticky; left: -14px; z-index: 1; width: auto; }
 .gm > .s-foot { margin: 0 -8px; }
 .gm .w-row .w-mon { padding: 0; gap: 0; } .gm .w-pl { background: none; border: 0; padding: 0 0 0 18px; max-width: none; }
 .w.gm .w-spr img { width: 92px; height: 92px; } .w.gm .w-spr::before { height: 16px; } @media (max-height: 860px) { .w.gm .w-spr img { width: 78px; height: 78px; } }
@@ -412,3 +411,12 @@ body.walking .s.tp { --pic: 38px; --mv: 17px; --gap: 5px; }
   .w.s.gm .w-board { grid-template-columns: 92px minmax(0, 1fr) 92px; column-gap: 8px; padding: 0 8px; } .w-mini i { display: none; }
   .w-field .w-row { column-gap: 6px; } .w-field .w-row.foe { padding-left: 16px; } .w-field .w-row.me { padding-right: 16px; }
 }
+
+/* 046: the matrix over the whole screen. Only the table scrolls: its title stays, and so do both sides' options */
+.gm > .s-panel { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; padding: 0 24px 16px; background: var(--bg); }
+.s .s-panel .mxcard { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.s-panel .mxhead { flex: none; display: flex; align-items: center; gap: 14px; height: 52px; }
+.s .s-panel .mxhead > * { margin: 0; } .s .s-panel .mxhead h2 { font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--ink); white-space: nowrap; } .s .s-panel .mxhead .mxclose { white-space: nowrap; } .s .s-panel .mxhead > .btn:first-of-type { margin-left: auto; white-space: nowrap; }
+.s-panel #mxbody { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.s-panel table.mx { font-size: 13.5px; } .s-panel table.mx thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+.gm .s-panel table.mx tr > th:first-child { left: 0; background: var(--bg); } .gm .s-panel table.mx thead tr > th:first-child { z-index: 3; }

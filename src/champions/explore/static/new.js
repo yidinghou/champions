@@ -464,8 +464,9 @@ function playOpen() {                            // the open turn's lines so far
 function resetTurn() { Object.assign(G, {picks: [], said: [], chosen: null, box: null, error: ''}); }
 
 // ---- the thinking line and the open matrix ----
-let poll = null;
+let poll = null, asked = 0;                     // asked: an answer about a search that was dropped meanwhile isn't shown
 function syncLive() {
+  const mine = ++asked;
   clearInterval(poll);
   G.live = null;
   const live = () => G.game && ['choose', 'record'].includes(now().kind);
@@ -473,7 +474,10 @@ function syncLive() {
   if (!live()) return;
   const read = async () => {
     if (!live() || G.busy) return;
-    try { G.live = await api('/api/play/value', {}); } catch (e) { return; }
+    let now_;
+    try { now_ = await api('/api/play/value', {}); } catch (e) { return; }
+    if (mine !== asked) return;
+    G.live = now_;
     paintLive();
     if (G.live.stopped_by === 'fixed' || G.live.stopped_by === 'nodes' || G.live.stopped_by === 'budget') clearInterval(poll);
   };
@@ -507,13 +511,14 @@ function thinkText() {
   if (over()) return `Game over · ${num(valueNow())}`;
   if (now().kind === 'replace') return 'MCTS paused: choose who comes in';
   if (now().kind === 'sends') return 'MCTS waits to hear who came in';
+  if (D.think.iterations && !G.live) return `MCTS searching ${D.think.iterations.toLocaleString('en-US')} iterations…`;
   if (D.think.iterations) return `MCTS thought for ${D.think.iterations.toLocaleString('en-US')} iterations (this case fixes it)${G.live ? ` · reads ${num(G.live.value)}` : ''}`;
   if (!G.live) return 'MCTS thinking…';
   return `MCTS thinking · ${Math.round(G.live.seconds)} s · ${G.live.iterations.toLocaleString('en-US')} iterations · reads ${num(G.live.value)}`;
 }
 function paintLive() {
   const t = $('#think'); if (t && G.view == null) t.textContent = thinkText();
-  const mx = $('#mxbody'); if (mx && G.view == null) mx.innerHTML = matrixBody();
+  const mx = $('#mxbody'); if (mx && G.view == null && last()) mx.innerHTML = matrixBody();
 }
 
 // ---- choosing ----
@@ -1648,7 +1653,13 @@ function offerRows(ev, step) {
 }
 function entryPanel(step) {
   const mine = choosing(), r = mine ? {} : G.rec, n = now(), line = step.line || `${n.turn}|${r.done}|${r.ended}|${r.coming}`, turnNo = n.turn ?? last().turn + (n.kind === 'choose' ? 1 : 0);
-  if (!G.box || G.box.line !== line) G.box = {text: G.box && G.box.next ? G.box.next : step.start ?? (step.only ? `${step.left[0].name.toLowerCase()} ` : ''), only: (G.box && G.box.next) || (step.only ? `${step.left[0].name.toLowerCase()} ` : null), line, msg: G.box && G.box.keep || ''};
+  // the last one left goes in the box, but not on a guess: a line just logged may have knocked it out, so wait for the engine
+  const auto = step.start ?? (step.only && !G.expStale ? `${step.left[0].name.toLowerCase()} ` : '');
+  if (!G.box || G.box.line !== line) G.box = {text: G.box && G.box.next ? G.box.next : auto, only: (G.box && G.box.next) || auto || null, auto, line, msg: G.box && G.box.keep || ''};
+  else if (!G.expStale && G.box.auto !== auto) {                  // its answer is in: a box I haven't touched says what it now should
+    if (G.box.text === G.box.auto && !openChips(G.box).length && !(G.box.locked || []).length) Object.assign(G.box, {text: auto, only: auto || null});
+    G.box.auto = auto;
+  }
   const data = entryData(step), ev = G.box.ev = readLine(fullText(), data);
   if (ev.word && ev.offers.length) {               // the first choice is the one Enter takes: of two with one name, the one it would read
     const as = readLine(fullText() + ' ', data), top = ev.offers[0], m = top.what === 'target' ? as.targets[as.targets.length - 1] : ev.who ? null : as.who;
@@ -2230,9 +2241,10 @@ async function lock() {
 }
 const rowText = r => comboText(r.view);
 const mini = sp => `<img class="mini" src="${spriteSrc(sp)}" alt="">`;
+const SPREAD = ['both foes', 'everyone else'];       // a spread move's targets go without saying in the matrix: the hover has them (046)
 function slotPic(v) {
   if (v.switch) return `<span class="sl">${mini(v.species)}<em>⇄</em>${v.to ? mini(v.to) : '<em>?</em>'}</span>`;
-  return `<span class="sl">${mini(v.species)}${v.mega ? '<sup>M</sup>' : ''}<b>${esc(v.move)}</b>${v.target_species ? `<em>→</em>${mini(v.target_species)}` : v.target ? `<em>→ ${esc(v.target)}</em>` : ''}${
+  return `<span class="sl">${mini(v.species)}${v.mega ? '<sup>M</sup>' : ''}<b>${esc(v.move)}</b>${v.target_species ? `<em>→</em>${mini(v.target_species)}` : v.target && !SPREAD.includes(v.target) ? `<em>→ ${esc(v.target)}</em>` : ''}${
     v.charges ? '<em>?</em>' : ''}${v.pivot ? `<em>↩ ${esc(v.pivot)}</em>` : ''}</span>`;
 }
 const pics = r => r.view.map(slotPic).join('');
@@ -2244,7 +2256,7 @@ function matrixTable(t) {
   const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}</b>${theirs(c)}</th>`).join('');
   const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th title="${esc(rowText(r))}"><b class="pct">${share(r.p)}</b>${pics(r)}</th>${
     t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
-  return `<div class="mxwrap"><table class="mx"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="mxwrap"><table class="mx" style="--cols:${t.cols.length}"><colgroup><col class="opt0">${t.cols.map(() => '<col>').join('')}</colgroup><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 function matrixBody() {
   if (G.view != null) {
@@ -2256,14 +2268,16 @@ function matrixBody() {
   if (!G.live) return '<p class="tag">MCTS is still thinking…</p>';
   return matrixTable(G.live.table);
 }
+const EARLY = '<p class="tag">Nothing to search yet: name all four leads first.</p>';
 function matrixCard() {
   if (!G.game) return '';
-  const k = G.view != null ? (turns()[G.view] || now()).turn ?? G.view + 1 : now().turn ?? last().turn + 1;
-  const title = G.view != null ? `What MCTS thought · turn ${k}` : over() ? 'What MCTS thought · last turn' : `What MCTS thinks · turn ${k} (searching)`;
+  const early = !last();      // the leads aren't in: there is no position to search yet
+  const k = G.view != null ? (turns()[G.view] || now()).turn ?? G.view + 1 : now().turn ?? (last() || {turn: 0}).turn + 1;
+  const title = early ? 'What MCTS thinks' : G.view != null ? `What MCTS thought · turn ${k}` : over() ? 'What MCTS thought · last turn' : `What MCTS thinks · turn ${k} (searching)`;
   const who = watching() ? `<p class="tag">Rows: ${sideSpan(0, sideName(0))} · columns: ${sideSpan(1, sideName(1))} · values for ${esc(short(0))}</p>` : '';
   const n = turns().length, at = G.view ?? n;
   const flip = n ? `<span class="s-flip"><button data-act="mxturn" data-by="-1" ${at ? '' : 'disabled'} title="The turn before (←)">←</button><button data-act="mxturn" data-by="1" ${at < n ? '' : 'disabled'} title="The turn after (→)">→</button></span>` : '';
-  return `<div class="card mxcard" data-rate="matrix panel"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null ? thinkText() : ''}</span>${who}<div id="mxbody">${matrixBody()}</div></div>`;
+  return `<div class="card mxcard" data-rate="matrix panel"><div class="mxhead"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null && !early ? thinkText() : ''}</span>${who}${G.view == null && !early && ['record', 'choose'].includes(now().kind) ? '<button class="btn ghost sm mxagain" data-act="research" title="Forget this search and think about the turn again from nothing">↻ Restart search</button>' : ''}<button class="btn sm mxclose" data-act="ask" title="Back to the game (Esc or ⌃M)">✕ Close</button></div><div id="mxbody">${early ? EARLY : matrixBody()}</div></div>`;
 }
 function thoughtLine(t) {
   if (t.stopped_by === 'fixed') return `MCTS thought for ${t.iterations.toLocaleString('en-US')} iterations (this case fixes it)`;
@@ -2300,11 +2314,11 @@ function render() {
     return;
   }
   screen = screenData();
-  const p = $('.s-panel'), kept = p && [p.scrollTop, p.scrollLeft];       // a key typed in the logger leaves the open panel where it was read to
+  const p = $('#mxbody'), kept = p && [p.scrollTop, p.scrollLeft];       // a key typed in the logger leaves the open panel where it was read to
   const was = $('.s-log'), read = was && was.scrollHeight - was.scrollTop - was.clientHeight > 30 ? was.scrollTop : null;      // and the log, if I scrolled up in it
   $('#view').innerHTML = turnScreen({past: pastTurns(), cur: screen.cur, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : '', log: !G.noLog, canPlay: !!screen.count, foot: footHtml([['Tab', 'pick'], ['↵', watching() ? 'log' : 'keep'], ['esc', 'back']], [['ask', G.mx, 'Matrix', 'M'], ['turnlog', !G.noLog, 'Turns', 'L'], ['menu', G.menu, 'Menu', 'K']])});
   const log = $('.s-log'); if (log) log.scrollTop = read ?? log.scrollHeight;
-  if (kept) { const el = $('.s-panel'); if (el) [el.scrollTop, el.scrollLeft] = kept; }
+  if (kept) { const el = $('#mxbody'); if (el) [el.scrollTop, el.scrollLeft] = kept; }
   $('#board').replaceWith(field.el);
   playNew();
   drawBoard();
@@ -2432,13 +2446,19 @@ document.addEventListener('pointercancel', () => dropped(false));
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && drag && drag.on) { e.preventDefault(); e.stopImmediatePropagation(); dropped(false); return; }
   if (!e.altKey || e.metaKey || e.ctrlKey || !['ArrowUp', 'ArrowDown'].includes(e.key) || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-  if (!G.game || !watching() || now().kind !== 'record' || !G.rec || G.applying || G.busy) return;
+  if (G.mx || !G.game || !watching() || now().kind !== 'record' || !G.rec || G.applying || G.busy) return;
   e.preventDefault(); e.stopImmediatePropagation(); nudge(e.key === 'ArrowUp' ? -1 : 1);
 }, true);
 
 // ---- events ----
 const act = {
   mxturn: d => lookBack(+d.by),
+  async research() {                               // the search again, from nothing; the keys go back to the page
+    document.activeElement.blur?.();
+    clearInterval(poll); G.live = null; paintLive();
+    try { await api('/api/play/research', {}); } catch (e) { G.error = e.message; render(); }
+    syncLive();
+  },
   ask: () => showMatrix(!G.mx), turnmx: d => showMatrix(!(G.mx && G.view === +d.i), G.mx && G.view === +d.i ? null : +d.i),
   playturn: d => playTurn(+d.i), playopen: playOpen, turnopen: d => { if (!G.openTurns.delete(+d.i)) G.openTurns.add(+d.i); render(); },
   look({v}) {
@@ -2498,13 +2518,13 @@ document.addEventListener('click', e => {
   const card = e.target.closest('.t-mon[data-i]');
   if (card && !G.busy && card.dataset.s === '0') { if (G.real) toggleFour(+card.dataset.i); else toggleBring(+card.dataset.i); }
 });
-// ⌃M the matrix in the field's place (Esc puts the field back), ⌃L the turn log on or off, ⌃K the menu. From anywhere
+// ⌃M the matrix over the whole screen (Esc goes back), ⌃L the turn log on or off, ⌃K the menu. From anywhere
 function showMatrix(on, view = null) { G.view = view; G.mx = on; render(); field.fx.reset(); drawBoard(); }
 function showLog(on) { G.noLog = !on; try { localStorage.setItem('turnLogHidden', on ? '0' : '1'); } catch (e) { /* no storage */ } render(); field.fx.reset(); drawBoard(); }
 addEventListener('keydown', e => {
   const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   const k = e.key.toLowerCase(), ctrl = e.ctrlKey && !e.metaKey && !e.altKey, open = G.mx;
-  if (ctrl && k === 'k') { take(); G.menu = !G.menu; render(); if (G.menu) $('.s-menu button').focus(); return; }
+  if (ctrl && k === 'k') { take(); if (G.mx) showMatrix(false); G.menu = !G.menu; render(); if (G.menu) $('.s-menu button').focus(); return; }
   if (ctrl && G.game && (k === 'm' || k === 'l')) {
     take(); if (e.repeat) return;
     return k === 'm' ? showMatrix(!G.mx) : showLog(!!G.noLog);
@@ -2514,7 +2534,10 @@ addEventListener('keydown', e => {
   if (k === 'escape') { take(); return showMatrix(false); }
   if (G.mx && turns().length && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) { take(); return lookBack(k === 'arrowleft' ? -1 : 1); }
   const by = {arrowdown: [0, 80], arrowup: [0, -80], arrowright: [160, 0], arrowleft: [-160, 0]}[k];
-  if (by && !e.shiftKey) { take(); $('.s-panel').scrollBy(...by); }
+  if (by && !e.shiftKey) { take(); $('#mxbody').scrollBy(...by); return; }
+  if (e.metaKey || e.ctrlKey || e.target.closest?.('.s-panel button')) return;
+  if (/^[a-z0-9-]$/i.test(e.key) && !e.altKey) showMatrix(false);      // it covers the entry: a letter goes back to it and starts my line
+  else if (k !== 'shift') take();                                  // nothing is logged or moved where I can't see it
 }, true);
 addEventListener('keydown', e => {
   if (G.game && waiting4turn() && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && (e.key.length === 1 || e.key === 'Enter' || e.key === 'Escape')) {

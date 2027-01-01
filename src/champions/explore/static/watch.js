@@ -1,6 +1,6 @@
 // A game's turn screen, in three areas (the owner, 2026-12-30): the field at the top left (field.js, put in #board by the
-// page), the turn entry under it, and the turn log down the right. The matrix takes the field's place, and more height, only
-// when it is asked for; the entry is always there, so typing never stops. The keys run along the foot. It takes what new.js
+// page), the turn entry under it, and the turn log down the right. The matrix covers the whole screen when it is asked for
+// (046); a letter typed there closes it and starts my line. The keys run along the foot. It takes what new.js
 // knows and only draws; watch.css styles it, under .w.
 import {esc, sprite} from './chips.js';
 
@@ -20,7 +20,7 @@ function turnLog(v) {
 }
 export function watchScreen(v) {
   return `<div class="w s gm ${v.mx ? 'open' : ''} ${v.log ? '' : 'nolog'}"><div class="s-board"><div id="board"></div></div>
-    ${v.mx ? `<aside class="s-panel" data-rate="matrix panel">${v.mxHtml}</aside>` : ''}
+    ${v.mx ? `<aside class="s-panel" role="dialog" aria-modal="true" aria-label="What MCTS thinks" data-rate="matrix panel">${v.mxHtml}</aside>` : ''}
     <section class="w-entry" data-rate="logger"><div id="choose" class="w-choose"></div></section>
     ${v.log ? turnLog(v) : ''}
     ${v.foot}</div>`;

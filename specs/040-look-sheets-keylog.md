@@ -152,7 +152,7 @@ their screenshots (1.13.49 and 1.14.06) in this merge too, for every game, with 
   - In the top bar: the title "Watched game · turn N", **↺ Clear turn** (start the turn's lines again) and
     **⏭ Next turn**. Next turn before every line is in says which are missing: "✕ Not the end of the turn:
     Blaziken, Latios and Kingambit have no line yet".
-- **Ask the engine ⌃M,** in the top bar during a game: the Matrix takes the board's place; ⌃M again or Esc puts the
+- **Ask the engine ⌃M,** in the top bar during a game: the Matrix takes the board's place (046: covers the screen); ⌃M again or Esc puts the
   board back. The Matrix is no longer always under the board.
 
 ## Why
