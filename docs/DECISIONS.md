@@ -600,11 +600,35 @@ which this entry kept, went in 067.*
 - **The priority comes from the engine,** as each action began, so Prankster and Gale Wings need no rule in the page.
 - **A new order plays the lines again** from the turn's start. An order that can't be is refused by the same checks as a line.
 
+## 065 · A slot's regrets compare options against what the others play now, and a position gets its tables the second time
+
+Decided by the owner, 2027-01-01, after asking "why would we ever Power Gem Charizard?" It was built on `worktree-slot-regret-fix`
+(numbered 064 there); only the search, its tests and its cases were brought over.
+
+- **What was wrong.** A slot moved its regrets on the difference between its options' averages. Those come from different times, when
+  the other slots played differently, so in a guessing game it chased old results. In rock-paper-scissors it settled on mixes like
+  81/17/2. On turn 1 of `play-far-behind`, 400,000 iterations gave Power Gem into an expected Protect 2% to 92% of the share, by the
+  seed alone.
+- **The rule now** (`slot.rs`, `Node::update`): each open option is worth its average, and the one played is corrected by how far the
+  result was from that average over the chance of playing it. That is right on average whatever the average was. The regret is each
+  worth less what the slot's current strategy is worth.
+- **Checked by games with known answers,** as unit tests in `slot.rs`: rock-paper-scissors (gap from equilibrium 1.10 before, 0.01 to
+  0.06 after) and random 5x5 and 12x12 games (0.10 after).
+- **Checked on real turns,** 5 seeds each at 400,000 iterations. How much the engine's mix differs from seed to seed: 72% before and
+  12% after on `play-far-behind`, 74% and 35% on `play-coin-flip`. What its mix gives up against the replies it expects: 0.28 to 0.03,
+  and 0.52 to 0.27.
+- **Four a side it plays better:** 93–67 at 1 s a move and 28–20 at 10 s. **Two a side it isn't shown to:** 165–154 with 1 neither, at 10,000
+  iterations a move with seats swapped, which is level.
+- **It needs time to settle.** At 50,000 iterations Power Gem still has about 27%. The two-a-side cases think for 400,000, about 10 s.
+- **Two slots still learn apart,** so a side can settle on a worse pair than the best one.
+- **Tables on the second visit.** Nearly every iteration ends at a position never met again, so a position's tables are built when it is
+  met a second time. That changes no number. A 30 s search peaks near 650 MB, where the 2,000 MB cap used to end it early.
+- **Games saved before this drift** when replayed with `champions games --replay`, as any change to the search makes them.
+
 ## 066 · AlphaZero, and what it must do before it replaces the per-slot search
 
-Decided by the owner, 2027-01-01. The spec is 047; its first two checks are done, and both passed. 065 is kept for the corrected regret rule on
-branch `worktree-slot-regret-fix` (numbered 064 there). It beat today's search 93–67 at 1 s a move, but it isn't merged: if
-AlphaZero wins, the search it fixes goes. AlphaZero must beat it too, and if AlphaZero stalls, it is worth merging.
+Decided by the owner, 2027-01-01. The spec is 047; its first two checks are done, and both passed. Both were
+measured against the per-slot search as it was before 065's rule, which AlphaZero uses too and must now beat.
 
 - **From the original AlphaZero:** a net that starts from random weights, self-play, and training on the search's own results. The net
   scores a position in place of a playout, and suggests which choices to try first.

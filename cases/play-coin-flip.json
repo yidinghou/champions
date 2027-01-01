@@ -1,6 +1,6 @@
 {
  "mode": "play",
- "title": "A coin flip: the engine against itself won 74 and lost 72 of 150 from my seat",
+ "title": "Close to even: the engine against itself won 67 and lost 83 of 150 from my seat",
  "seed": 1,
  "team_name": "LexiconVGC",
  "team": [
@@ -89,11 +89,11 @@
  ],
  "vs": "teams/regmd/06-shishio-ax.json",
  "bring_size": 2,
- "think_iterations": 50000,
+ "think_iterations": 400000,
  "look_for": [
   "My two are already picked, Charizard and Venusaur, against Raichu and Salamence. Press Enter.",
-  "Once MCTS has thought for 50,000 iterations, press ⌃M: it reads -0.20. The corner says 'Rows 1–6 of 98' and 'Columns 1–6 of 105'.",
-  "My top row is Charizard (Mega) Protect + Venusaur Sleep Powder → Salamence, 72%; its top column is Raichu Fake Out → Charizard + Salamence (Mega) Hyper Voice → both foes, 51%.",
+  "Once MCTS has thought for 400,000 iterations (about 10 seconds), press ⌃M: it reads -0.07. The corner says 'Rows 1–6 of 98' and 'Columns 1–6 of 105'.",
+  "My top row is Charizard (Mega) Protect + Venusaur Protect, 51%; its top column is Raichu Fake Out → Charizard + Salamence (Mega) Hyper Voice → both foes, 39%.",
   "Play it out: a line for each of mine, then Enter. Each turn, guess its move before you lock in, then look at ⌃M and ⇧← for what it expected of me."
  ]
 }

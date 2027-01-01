@@ -85,11 +85,11 @@
  ],
  "vs": "teams/meta/04-beedrillvgc.json",
  "bring_size": 2,
- "think_iterations": 20000,
+ "think_iterations": 400000,
  "look_for": [
   "Team preview asks for two: 'Bring 2 more', two lead slots and no back. Theirs are Charizard and Sinistcha. Press 1 and 2 for Charizard and Grimmsnarl, then Enter.",
-  "Press ⌃M. The corner reads 'Rows 1–6 of 84' and 'Columns 1–6 of 70'. The top row is Charizard (Mega) Flamethrower → Sinistcha with Grimmsnarl Fake Out → Charizard, 55%; their top column is Charizard (Mega) Protect with Sinistcha Giga Drain → Grimmsnarl, 52%, and the cell where they meet reads +0.96 over 3399 tries.",
-  "Press Space: 'Rows 7–12 of 84', shares of 0.2% and less. The third row, Weather Ball → Sinistcha with Light Screen, reads +0.96 in the first column, yet MCTS gives it 0.2%. ⇧Space goes back.",
+  "Press ⌃M. After about 10 seconds the corner reads 'Rows 1–6 of 84' and 'Columns 1–6 of 70'. The top row is Charizard (Mega) Weather Ball → Charizard + Grimmsnarl Fake Out → Charizard, 48%; their top column is Charizard (Mega) Protect + Sinistcha Protect, 55%, and the cell where they meet reads +0.67 over 47460 tries.",
+  "The top four rows score +0.77, +0.77, +0.77, +0.75 and have 48%, 27%, 14%, 7.8%: plays about as good as each other all keep a share. Press Space for 'Rows 7–12 of 84'; ⇧Space goes back.",
   "Press ]: 'Columns 7–12 of 70'. [ goes back. The ▲ ▼ ◀ ▶ buttons in the corner do the same.",
   "Make the window small: the arrow keys scroll the matrix down and right, and both sides' options stay put. The keys are listed along the bottom.",
   "Press Esc. Type charizard flamethrower sinistcha, Enter, grimmsnarl reflect, Enter, Enter. Nobody can be switched in all game. Once the turn has played, ⌃M then ⇧← shows turn 1 again: my pick and theirs are outlined, and stay in sight on every page."

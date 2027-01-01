@@ -1,6 +1,6 @@
 {
  "mode": "play",
- "title": "MCTS calls it even, and it isn't: 42 won, 107 lost of 150 from my seat",
+ "title": "MCTS calls it nearly even, and it isn't: 47 won, 103 lost of 150 from my seat",
  "seed": 1,
  "team_name": "Conner Pietrusinski",
  "team": [
@@ -89,11 +89,11 @@
  ],
  "vs": "teams/regmd/02-lenvgc.json",
  "bring_size": 2,
- "think_iterations": 50000,
+ "think_iterations": 400000,
  "look_for": [
   "My two are already picked, Basculegion Male and Kingambit, against Charizard and Venusaur. Press Enter.",
-  "Once MCTS has thought for 50,000 iterations, press ⌃M: it reads -0.09. The corner says 'Rows 1–6 of 42' and 'Columns 1–6 of 84'.",
-  "My top row is Basculegion Male Aqua Jet → Charizard + Kingambit Protect, 52%; its top column is Charizard (Mega) Heat Wave → both foes + Venusaur Leaf Storm → Basculegion Male, 64%.",
+  "Once MCTS has thought for 400,000 iterations (about 10 seconds), press ⌃M: it reads -0.12. The corner says 'Rows 1–6 of 42' and 'Columns 1–6 of 84'.",
+  "My top row is Basculegion Male Protect + Kingambit Sucker Punch → Charizard, 38%; its top column is Charizard (Mega) Heat Wave → both foes + Venusaur Leaf Storm → Basculegion Male, 55%.",
   "Play it out: a line for each of mine, then Enter. Each turn, guess its move before you lock in, then look at ⌃M and ⇧← for what it expected of me."
  ]
 }

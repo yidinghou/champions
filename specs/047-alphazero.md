@@ -89,7 +89,7 @@ the search".
 ## The final match
 
 AlphaZero replaces the per-slot search only when it wins at equal time a move, with seats swapped, over several hundred
-games: against the search in play, and against the regret-fixed one on `worktree-slot-regret-fix`, which beat today's 93–67.
+games. That search has the corrected regret rule (065), which beat the one before it 93–67.
 
 ## Case
 

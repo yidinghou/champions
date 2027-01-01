@@ -17,8 +17,8 @@ page key to look at more options."
 
 ## Why
 
-- The matrix stopped at six options a side, so an option MCTS had dismissed couldn't be seen at all, nor why. In the case, a play
-  that scores +0.86 has 0.2% of the share, and the top play, at +0.85, has 55%.
+- The matrix stopped at six options a side, so an option MCTS had dismissed couldn't be seen at all, nor why. When this was written, a play in
+  the case that scored +0.86 had 0.2% of the share, and the top play, at +0.85, had 55%. Decision 065 mended that.
 - With two a side there are no switches, so the search is smaller and easier to follow.
 
 ## Default
@@ -29,15 +29,15 @@ page key to look at more options."
 
 `play-two-a-side`: `python3 -m champions play --case play-two-a-side`.
 
-**Where the game stands,** from my seat: the search against itself at 3,000 iterations a move, 150 games each. All two a side.
+**Where the game stands,** from my seat: the search against itself, with 065's rule, at 3,000 iterations a move, 150 games each. All two a side.
 
 | Case | Won – lost | What it's for |
 |---|---|---|
-| `play-coin-flip` | 74 – 72 | Even |
-| `play-coin-flip-2` | 74 – 74 | Even |
-| `play-behind` | 52 – 96 | I'm behind |
-| `play-far-behind` | 22 – 128 | I'm far behind |
-| `play-misread` | 42 – 107 | MCTS reads it as about even, and it isn't |
+| `play-coin-flip` | 67 – 83 | Close to even |
+| `play-coin-flip-2` | 76 – 73 | Even |
+| `play-behind` | 44 – 106 | I'm behind |
+| `play-far-behind` | 13 – 137 | I'm far behind |
+| `play-misread` | 47 – 103 | MCTS reads it as nearly even, and it isn't |
 
 ## Contracts
 

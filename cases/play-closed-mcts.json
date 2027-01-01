@@ -2,10 +2,10 @@
   "mode": "play",
   "title": "In a closed-sheet game, MCTS draws the opponent's sets from the guess (029)",
   "look_for": [
-    "Open /closed-sheet and press Start: their six come from the case's opponent file. Leads, Opp first: Charizard and Farigiraf (char, Enter, fa, Enter); then Me: Charizard and Grimmsnarl (c, Enter, g, Enter), Shift Enter.",
-    "Turn 1, the MCTS table: under each of Opp's choices, how often it was in the set the search drew. The first column: M Heat Wave, 97% in set, and Thunderbolt at my Charizard, 25% in set (22%). The second: M Heat Wave with Psychic, 84% in set (15%). My rows say nothing of sets: mine are known.",
-    "Enter Farigiraf's Thunderbolt in turn 1 (Moves: fa, Enter, then Thunderbolt): it is logged as seen and the search runs again. Thunderbolt reads 100% in set and leads the table: M Heat Wave with Thunderbolt at my Charizard, 61%.",
-    "Log Choice Scarf on Garchomp (still on the bench; walked through POST /api/play/seen). The columns change: Protect with Psychic at my Charizard leads, at 23%, then Weather Ball at my Charizard with Psychic (21%), then Protect with Thunderbolt at Grimmsnarl (20%)."
+    "The page opens on 'Closed sheet' with their six in. Press Enter. Name the leads, theirs first: char, fa, then mine: c, g, with Enter after each.",
+    "Press ⌃M for the Matrix. It reads 'MCTS thought for 20,000 iterations (this case fixes it) · reads +0.24'. Under each of Opp's choices is how often it was in the set the search drew. The first column: Mega Heat Wave, 97% in set, and Psychic at my Charizard, 84% in set (26%). The second: Mega Weather Ball at my Charizard with the same Psychic (23%). Thunderbolt, 25% in set, comes fourth (3.1%). My rows say nothing of sets: mine are known.",
+    "Esc, then type fa thunderbolt char -30 and Enter: the line is logged, and the search runs again. ⌃M reads +0.15, Thunderbolt reads 100% in set, and it leads the table: Mega Heat Wave with Thunderbolt at my Charizard, 42%.",
+    "Log Choice Scarf on Garchomp (still on the bench; walked through POST /api/play/seen, then a reload). The columns change: Mega Heat Wave with Thunderbolt at my Charizard still leads, at 23%, then Protect (9.9%), Weather Ball at my Charizard (9.2%) and its Mega (8.7%), each with that Thunderbolt."
   ],
   "seed": 1,
   "team_name": "LexiconVGC",

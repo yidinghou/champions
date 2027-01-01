@@ -1,6 +1,6 @@
 {
  "mode": "play",
- "title": "I am behind: 52 won, 96 lost of 150 from my seat",
+ "title": "I am behind: 44 won, 106 lost of 150 from my seat",
  "seed": 1,
  "team_name": "LexiconVGC",
  "team": [
@@ -89,11 +89,11 @@
  ],
  "vs": "teams/regmd/01-mattyivgc.json",
  "bring_size": 2,
- "think_iterations": 50000,
+ "think_iterations": 400000,
  "look_for": [
   "My two are already picked, Charizard and Venusaur, against Charizard and Incineroar. Press Enter.",
-  "Once MCTS has thought for 50,000 iterations, press ⌃M: it reads -0.44. The corner says 'Rows 1–6 of 98' and 'Columns 1–6 of 96'.",
-  "My top row is Charizard (Mega) Flamethrower → Charizard + Venusaur Sleep Powder → Charizard, 39%; its top column is Charizard (Mega) Heat Wave → both foes + Incineroar Fake Out → Charizard, 57%.",
+  "Once MCTS has thought for 400,000 iterations (about 10 seconds), press ⌃M: it reads -0.26. The corner says 'Rows 1–6 of 98' and 'Columns 1–6 of 96'.",
+  "My top row is Charizard (Mega) Weather Ball → Charizard + Venusaur Sleep Powder → Charizard, 49%; its top column is Charizard (Mega) Heat Wave → both foes + Incineroar Fake Out → Charizard, 69%.",
   "Play it out: a line for each of mine, then Enter. Each turn, guess its move before you lock in, then look at ⌃M and ⇧← for what it expected of me."
  ]
 }

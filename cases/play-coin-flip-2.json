@@ -1,6 +1,6 @@
 {
  "mode": "play",
- "title": "Another coin flip: 74 won, 74 lost of 150 from my seat",
+ "title": "A coin flip: 76 won, 73 lost of 150 from my seat",
  "seed": 1,
  "team_name": "Conner Pietrusinski",
  "team": [
@@ -89,11 +89,11 @@
  ],
  "vs": "teams/regmd/04-gabeeel.json",
  "bring_size": 2,
- "think_iterations": 50000,
+ "think_iterations": 400000,
  "look_for": [
   "My two are already picked, Salamence and Basculegion Male, against Froslass and Heatran. Press Enter.",
-  "Once MCTS has thought for 50,000 iterations, press ⌃M: it reads -0.43. The corner says 'Rows 1–6 of 70' and 'Columns 1–6 of 60'.",
-  "My top row is Salamence (Mega) Protect + Basculegion Male Last Respects → Froslass, 83%; its top column is Froslass (Mega) Shadow Ball → Basculegion Male + Heatran Earth Power → Basculegion Male, 50%.",
+  "Once MCTS has thought for 400,000 iterations (about 10 seconds), press ⌃M: it reads -0.21. The corner says 'Rows 1–6 of 70' and 'Columns 1–6 of 60'.",
+  "My top row is Salamence (Mega) Draco Meteor → Froslass + Basculegion Male Protect, 50%; its top column is Froslass (Mega) Blizzard → both foes + Heatran Earth Power → Basculegion Male, 50%.",
   "Play it out: a line for each of mine, then Enter. Each turn, guess its move before you lock in, then look at ⌃M and ⇧← for what it expected of me."
  ]
 }

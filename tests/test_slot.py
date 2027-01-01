@@ -151,6 +151,14 @@ class StopAndPeek(unittest.TestCase):
         self.assertEqual(search.stopped_by, "nodes")
         self.assertLess(search.tree_mb, 30 + 60)        # the cap, plus the process's own base
 
+    def test_the_tree_keeps_to_its_cap(self):
+        search = native.start_slot(position(0), cap_mb=100)
+        while search.peek()[1] == "peek":
+            time.sleep(0.2)
+        search.stop()
+        self.assertEqual(search.stopped_by, "nodes")
+        self.assertLess(search.tree_mb, 105)               # the program itself takes a few MB
+
     def test_a_stop_at_once_still_runs_one_iteration(self):
         self.assertGreaterEqual(native.start_slot(position(0)).stop().iterations, 1)
 
