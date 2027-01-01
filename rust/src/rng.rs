@@ -1,4 +1,4 @@
-//! CPython's `random.Random` (MT19937), draw for draw, and the float sum Python 3.12 uses.
+//! CPython's `random.Random` (MT19937), draw for draw.
 
 const N: usize = 624;
 const M: usize = 397;
@@ -126,30 +126,11 @@ impl Random {
     }
 }
 
-/// `sum()` of floats as Python 3.12 and later compute it (Neumaier's compensated summation).
-#[allow(dead_code)] // the search (spec 009) averages results as Python does
-pub fn float_sum<I: IntoIterator<Item = f64>>(items: I) -> f64 {
-    let (mut total, mut lost) = (0.0f64, 0.0f64);
-    for x in items {
-        let t = total + x;
-        if total.abs() >= x.abs() {
-            lost += (total - t) + x;
-        } else {
-            lost += (x - t) + total;
-        }
-        total = t;
-    }
-    if lost != 0.0 && lost.is_finite() {
-        total += lost;
-    }
-    total
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // Every expected value below was read from Python 3.12+'s `random` and `sum`.
+    // Every expected value below was read from Python 3.12+'s `random`.
     #[test]
     fn matches_cpython_for_several_seeds() {
         type Row = (u64, [f64; 3], [u32; 3], [i64; 5], [i64; 2]);
@@ -182,13 +163,5 @@ mod tests {
         let mut restored = Random::from_state(&words).unwrap();
         assert_eq!(restored.random(), 0.33805157034346633);
         assert_eq!(restored.randint(1, 1000), 431);
-    }
-
-    #[test]
-    fn sums_floats_as_python_does() {
-        assert_eq!(float_sum([0.1; 10]), 1.0);
-        assert_ne!([0.1f64; 10].iter().fold(0.0, |a, b| a + b), 1.0);
-        assert_eq!(float_sum([1.0, 1e100, 1.0, -1e100]), 2.0);
-        assert_eq!(float_sum([0.1, 0.2, 0.3]), 0.6);
     }
 }

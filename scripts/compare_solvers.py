@@ -1,16 +1,16 @@
-"""Compare the live solver with the rollout and MCTS move pickers.
+"""Compare the live solver with the rollout move picker.
 
-Audit (default): on random doubles positions, solve with the live 2-turn setting, then with each game-playing method
+Audit (default): on random doubles positions, solve with the live 2-turn setting, then with rollouts
 twice (seeds 1 and 2), and report how often the top pick agrees and how much guaranteed value the other pick gives up.
 
     python scripts/compare_solvers.py [n_positions] [seed] [--budget S] [--workers W]
 
 Match: bots play whole games against each other.
 
-    python scripts/compare_solvers.py --match N --bots mcts,live [--budget S] [--workers W] [--shard I/N] [--json FILE] [--top]
+    python scripts/compare_solvers.py --match N --bots rollout,live [--budget S] [--workers W] [--shard I/N] [--json FILE] [--top]
 
-Bots: live (solve_budget), fallback (the 1-turn solve), rollout, mcts, mcts-greedy, random, and rollout-old / mcts-old / mcts-greedy-old
-(the same with the old root options, no Protect and one switch). --protect gives every mon Protect in place of its last move.
+Bots: live (solve_budget), fallback (the 1-turn solve), rollout, random, and rollout-old (rollout with the old root options, no Protect and one
+switch). --protect gives every mon Protect in place of its last move.
 """
 import argparse, json, random, sys, time
 from pathlib import Path
@@ -18,17 +18,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from champions.engine import game
 from champions.engine.actions import Switch
-from champions.solver import mcts, prior, rollout, search
+from champions.solver import prior, rollout, search
 from position_audit import POOL, B, position, sp, with_protect
 
 MAX_TURNS = 40
 OLD_ROOT = dict(moves=2, status=0, switches=1)          # the root options before Protect and every switch were added
-METHODS = {"rollout": lambda b, a: rollout.solve_rollout(b, budget=a.budget, workers=a.workers, seed=a.seed, policy="random"),
-           "mcts": lambda b, a: mcts.solve_mcts(b, budget=a.budget, workers=a.workers, seed=a.seed, policy="random"),
-           "mcts-greedy": lambda b, a: mcts.solve_mcts(b, budget=a.budget, workers=a.workers, seed=a.seed, policy="greedy")}
-OLD = {"rollout-old": lambda b, a: rollout.solve_rollout(b, budget=a.budget, workers=a.workers, seed=a.seed, policy="random", root=OLD_ROOT),
-       "mcts-old": lambda b, a: mcts.solve_mcts(b, budget=a.budget, workers=a.workers, seed=a.seed, policy="random", root=OLD_ROOT),
-       "mcts-greedy-old": lambda b, a: mcts.solve_mcts(b, budget=a.budget, workers=a.workers, seed=a.seed, policy="greedy", root=OLD_ROOT)}
+METHODS = {"rollout": lambda b, a: rollout.solve_rollout(b, budget=a.budget, workers=a.workers, seed=a.seed, policy="random")}
+OLD = {"rollout-old": lambda b, a: rollout.solve_rollout(b, budget=a.budget, workers=a.workers, seed=a.seed, policy="random", root=OLD_ROOT)}
 BOTS = {**METHODS, **OLD}
 
 
@@ -148,7 +144,7 @@ def play(bots, g, args):
 def match(args):
     bots = args.bots.split(",")
     if len(bots) != 2:
-        raise SystemExit("--bots takes two names, like mcts,live")
+        raise SystemExit("--bots takes two names, like rollout,live")
     i, n = (int(x) for x in args.shard.split("/"))
     games = []
     for g in range(args.match):
@@ -174,7 +170,7 @@ def main():
     p.add_argument("n", nargs="?", type=int, default=8)
     p.add_argument("seed", nargs="?", type=int, default=1)
     p.add_argument("--match", type=int, default=0)
-    p.add_argument("--bots", default="mcts,live")
+    p.add_argument("--bots", default="rollout,live")
     p.add_argument("--budget", type=float, default=5.0)
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--shard", default="0/1")

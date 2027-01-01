@@ -10,8 +10,6 @@ from ..engine.errors import Unsupported
 from ..engine.recorder import frame_state, record_replace, record_turn
 from ..engine.replay import restore, snapshot
 from ..engine.steps import arena_view, board_view, turn_steps
-from ..solver.native import solve_mcts
-from ..solver.rollout import ROOT
 from . import board
 
 LISTED = 6                  # options per side: the grid's rows and columns

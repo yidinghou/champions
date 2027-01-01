@@ -7,6 +7,7 @@ from champions.solver import native, slot
 from champions.solver.actions import refusal
 from tests.rust_support import needs_rust
 from tests.test_native import position
+from tests.test_rollout import protect_or_lose, won_singles
 
 
 def fields(result):
@@ -82,6 +83,15 @@ class SlotSearch(unittest.TestCase):
         self.assertEqual([sorted(map(repr, opts)) for opts in result.options[0]],
                          [sorted(map(repr, opts)) for _, opts in per])
 
+    def test_a_won_position_is_worth_plus_or_minus_one(self):
+        self.assertEqual(native.solve_slot(won_singles(False), iterations=20).value, 1.0)
+        self.assertEqual(native.solve_slot(won_singles(True), iterations=20).value, -1.0)
+
+    def test_it_finds_protect(self):
+        result = native.solve_slot(protect_or_lose(), iterations=300, seed=1)
+        self.assertEqual({p.choices[0].move: p.score for p in result.rows}, {"protect": 1.0, "gigadrain": -1.0})
+        self.assertEqual(max(result.rows, key=lambda p: p.p).choices[0].move, "protect")
+
     def test_more_than_one_worker_is_refused(self):
         from champions.engine.errors import Unsupported
         from champions.engine.replay import snapshot
@@ -135,10 +145,11 @@ class StopAndPeek(unittest.TestCase):
         time.sleep(1)
         search.stop()
         self.assertEqual(search.stopped_by, "budget")
-        search = native.start_slot(position(0), cap_mb=1)
+        search = native.start_slot(position(0), cap_mb=30)
         time.sleep(1.5)
         search.stop()
         self.assertEqual(search.stopped_by, "nodes")
+        self.assertLess(search.tree_mb, 30 + 60)        # the cap, plus the process's own base
 
     def test_a_stop_at_once_still_runs_one_iteration(self):
         self.assertGreaterEqual(native.start_slot(position(0)).stop().iterations, 1)

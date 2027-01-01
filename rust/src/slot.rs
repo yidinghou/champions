@@ -22,9 +22,6 @@ use crate::search::choice_json;
 use crate::rules;
 use crate::state::{Battle, Mon, Volatile};
 
-/// This process is running a per-slot search: a "peek" line reads this one's tables.
-pub static ACTIVE: AtomicBool = AtomicBool::new(false);
-
 /// "This slot has no pick" in a turn's list of option numbers.
 const NONE: u8 = u8::MAX;
 type Picks = [[u8; 2]; 2];

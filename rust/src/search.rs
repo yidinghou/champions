@@ -1,15 +1,13 @@
-//! The `mcts` command: read a position and the search's settings, answer with the root's table.
+//! The `mcts` command: read a position and the search's settings, answer with what the search found.
 
 use crate::data::intern;
 use crate::game::{self, Choice};
 use crate::json::Json;
 use crate::mcts::{self, Policy, Settings};
-use crate::prior::Root;
 use crate::restore;
 use crate::slot;
 use crate::state::Battle;
 
-const DEFAULT_ROOT: Root = Root { moves: 2, status: 0, switches: 2, protect: 1 };
 const MAX_WORKERS: u64 = 256;
 const MAX_STOP_BUDGET: f64 = 120.0;
 
@@ -99,19 +97,6 @@ fn settings(item: &Json) -> Result<Settings, String> {
         Some(Some("greedy")) => Policy::Greedy,
         Some(other) => return Err(format!("unknown playout policy: {}", other.unwrap_or("(not text)"))),
     };
-    let mut root = DEFAULT_ROOT;
-    if let Some(given) = item.some("root") {
-        for (key, value) in given.as_obj().ok_or("root is an object")? {
-            let n = usize::try_from(whole(value, key)?).map_err(|_| format!("root {key} can't be negative"))?;
-            match key.as_str() {
-                "moves" => root.moves = n,
-                "status" => root.status = n,
-                "switches" => root.switches = n,
-                "protect" => root.protect = n,
-                _ => return Err(format!("unknown root setting: {key}")),
-            }
-        }
-    }
     let explore = match item.some("explore") {
         None => 0.2,
         Some(v) => v.as_f64().ok_or("explore is a number")?,
@@ -135,36 +120,11 @@ fn settings(item: &Json) -> Result<Settings, String> {
     if until_stopped && budget > MAX_STOP_BUDGET {
         return Err(format!("a search that runs until stopped has a budget of at most {MAX_STOP_BUDGET} seconds"));
     }
-    Ok(Settings { budget, iterations, policy, seed, root, explore, workers, until_stopped, max_nodes })
+    Ok(Settings { budget, iterations, policy, seed, explore, workers, until_stopped, max_nodes })
 }
 
 /// When the search started (stop mode has one search a process): a peek's line reports the time so far.
 pub static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-
-/// A result line. `reason`: how it ended, in stop mode ("peek" for a snapshot of a search still running).
-pub fn line(found: &mcts::Found, seconds: f64, reason: Option<&str>) -> Json {
-    let numbers = |v: &[f64]| Json::Arr(v.iter().map(|n| Json::Num(*n)).collect());
-    let actions = |all: &[Vec<Choice>]| Json::Arr(all.iter().map(|a| Json::Arr(a.iter().map(choice_json).collect())).collect());
-    let int = |n: u64| Json::Int(n as i64);
-    let mut out = vec![
-        ("value", Json::Num(found.value)),
-        ("matrix", Json::Arr(found.matrix.iter().map(|row| numbers(row)).collect())),
-        ("row_mix", numbers(&found.row_mix)),
-        ("col_mix", numbers(&found.col_mix)),
-        ("rows", actions(&found.rows)),
-        ("cols", actions(&found.cols)),
-        ("counts", Json::Arr(found.counts.iter().map(|row| Json::Arr(row.iter().map(|n| int(*n)).collect())).collect())),
-        ("iterations", int(found.iterations)),
-        ("nodes", int(found.nodes as u64)),
-        ("max_depth", int(found.max_depth as u64)),
-        ("playouts", int(found.playouts)),
-        ("seconds", Json::Num(seconds)),
-    ];
-    if let Some(reason) = reason {
-        out.push(("stopped_by", Json::Str(reason.into())));
-    }
-    Json::Obj(out.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
-}
 
 /// Their sets to draw from each iteration (spec 029): `sets`, per Pokémon of player 2 (or of `sets_side`), null or a
 /// list of {w, set}. Each set is built and checked as a team member is; one the engine can't play is an error that names it.
@@ -211,31 +171,21 @@ fn draws(item: &Json, battle: &Battle) -> Result<Option<slot::Draws>, String> {
     Ok(Some(slot::Draws { side, sets: out }))
 }
 
-/// The item asks for the per-slot search, the engine in play.
-pub fn is_slot(item: &Json) -> bool {
-    item.some("engine").and_then(Json::as_str) == Some("slot")
-}
-
-/// One output line, and how many iterations it took.
+/// One output line, and how many iterations it took. The item names its `engine`: "slot", the per-slot search, or
+/// "preview".
 pub fn search(item: &Json) -> Result<(Json, u64), String> {
-    if item.some("engine").and_then(Json::as_str) == Some("preview") {
-        return crate::preview::run(item);
+    match item.some("engine").map(|v| v.as_str()) {
+        Some(Some("slot")) => {}
+        Some(Some("preview")) => return crate::preview::run(item),
+        None => return Err("a search names its engine: slot or preview".into()),
+        Some(other) => return Err(format!("unknown search engine: {}", other.unwrap_or("(not text)"))),
     }
     let battle = position(item)?;
     let started = *STARTED.get_or_init(std::time::Instant::now);
     let set = settings(item)?;
-    let stop_mode = set.until_stopped;
-    if is_slot(item) {
-        slot::ACTIVE.store(true, std::sync::atomic::Ordering::SeqCst);
-        let draws = draws(item, &battle)?;
-        let found = slot::solve(&battle, &set, draws.as_ref())?;
-        let seconds = started.elapsed().as_secs_f64();
-        let reason = stop_mode.then(mcts::stopped_by);
-        return Ok((slot::line(&found, seconds, reason), found.iterations));
-    }
-    let found = mcts::solve(&battle, &set)?;
+    let draws = draws(item, &battle)?;
+    let found = slot::solve(&battle, &set, draws.as_ref())?;
     let seconds = started.elapsed().as_secs_f64();
-    let reason = stop_mode.then(mcts::stopped_by);
-    Ok((line(&found, seconds, reason), found.iterations))
+    let reason = set.until_stopped.then(mcts::stopped_by);
+    Ok((slot::line(&found, seconds, reason), found.iterations))
 }
-

@@ -4,6 +4,8 @@ Numbering continues the old codebase's decision log (001–029). Each entry says
 
 ## 030 · MCTS and rollouts offer Protect and every switch
 
+*Retired by 067, with the joint search.*
+
 **Choice.** The root options of `solver/rollout.py` and `solver/mcts.py` (`rollout.ROOT`) are the top 2 damaging moves, Protect, and every switch per slot: `dict(moves=2, status=0, switches=2, protect=1)`. Bring-4 doubles has at most 2 on the bench, so `switches=2` is every switch. The root table grows from 8×8 to 14×14 on teams without Protect and 23×23 on teams with it. `search.LIVE`, `FALLBACK` and `recommend.py` are unchanged (`protect=0` ranks Protect with the other status moves, as before). The old options stay available as `OLD_ROOT` for comparisons.
 
 **Why.** The old root could not choose Protect at all, and offered only the best switch. A known-answer position (`tests/test_rollout.py::protect_or_lose`: Protect beats a burned 1 HP Extreme Speed user) is worth +1 with the new options and −1 with the old ones, in both rollouts and MCTS.
@@ -172,6 +174,8 @@ its Rust figure (0.009) matches, so the gap is in how fast Python ran. Reproduce
 
 ## 037 · Analyze searches in Rust, equal to the Python search
 
+*Retired by 067, with the joint search.*
+
 The playouts were already Rust-fast, but the tree search ran in Python, so Analyze got only a few thousand iterations.
 The search is now ported too, and the explorer's Analyze runs it.
 
@@ -297,6 +301,9 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   scrolls inside the panel when it must.
 
 ## 043 · One engine in play: the per-slot search, and what it plays
+
+*066 says when a learned engine may replace this search. The rule for what the engine plays stays. The joint search,
+which this entry kept, went in 067.*
 
 - **Every option, slot by slot.** `rust/src/slot.rs` searches the engine's legal choices per slot (`policy::slot_choices`:
   every move on every target, each Pokémon a pivot can send in, every switch, Mega), for both sides. Each slot keeps its own
@@ -592,3 +599,58 @@ Nine moves and two abilities that each needed a rule the engine lacked, in both 
   doubt, and never guesses who was faster: on a closed sheet that guess would come back as a Speed clue.
 - **The priority comes from the engine,** as each action began, so Prankster and Gale Wings need no rule in the page.
 - **A new order plays the lines again** from the turn's start. An order that can't be is refused by the same checks as a line.
+
+## 066 · A learned engine, and what it must do before it replaces the per-slot search
+
+Decided by the owner, 2027-01-01. Nothing here is built yet. 065 is kept for the corrected regret rule on branch
+`worktree-slot-regret-fix` (numbered 064 there), which is adopted and merges first: it beat today's search 93–67 at 1 s a
+move, so it is the search to beat.
+
+- **From AlphaZero:** a net that starts from random weights, self-play, and training on the search's own results. The net
+  scores a position in place of a playout, and suggests which choices to try first.
+- **Not a literal copy.** AlphaZero's rule for choosing what to search (PUCT) is made for players who take turns. Here both
+  sides choose at once, so the search may use a rule made for that. Regret matching guided by the net is the first
+  candidate. It is compared with PUCT in the real engine before either is built on.
+- **What it plays is 043's rule:** its top pair, or a draw by share among the pairs with at least half the top pair's
+  share. Always playing the most-visited pair is easy to read.
+- **It replaces the per-slot search only when it wins** (constitution 5): at equal time a move, seats swapped, over several
+  hundred games. Forty games can't tell a small edge from luck. Until then the per-slot search is what play uses, and a
+  temporary switch may choose the learned engine; 043 had removed that switch.
+- **What it must keep:** the peek (042), hidden charge aims (048), their sets drawn each iteration (054), and leaving out
+  moves that are sure to fail (035). Its list of choices must cover where a pivot sends, and a slot with no choice.
+- **The team-preview search (044) stays** and uses the same rule for what it plays, so that rule must outlive the per-slot
+  search.
+- **Constitution changed:** 2 (searches and the net live in Rust), 3 (training needn't repeat bit for bit; a saved game
+  names its net), 4 (a case names its net), 6 (`torch` and `numpy`, to train only), 9 (the net play uses is committed).
+
+**Measured,** on small games with known answers, not on Pokémon: even priors, root noise for PUCT, one choice a side. The
+number is what the two sides' best replies would gain, added up; 0 can't be exploited. 20,000 simulations; the mean of 10
+seeds for PUCT and 4 for the regret rule.
+
+| Game | PUCT, its visit mix | PUCT, most visited | Corrected regret rule |
+|---|---|---|---|
+| Rock-paper-scissors | 0.14 | 2.00 | 0.03 |
+| The same, uneven payoffs | 0.72 | 1.93 | 0.13 |
+| Random 12×12 | 0.45 | 1.42 | 0.08 |
+| Random 60×60 | 0.47 | 1.92 | 0.26 |
+
+At 800 simulations on the 60×60 game both did worse than an even mix (0.62 and 0.48, against 0.35), so 800 a move may be too
+few here without a trained net.
+
+## 067 · The joint search goes
+
+Decided by the owner, 2027-01-01, and done the same day.
+
+- **Why.** Nothing in the app had called it since 045 removed the explorer's Analyze. Only tests, the gate's search parity
+  and the comparison scripts still did, and every change to it had to be made twice.
+- **What went:** the joint search in Rust (the tree in `mcts.rs`, the shortlist in `prior.rs`) and in Python (`solver/mcts.py`),
+  the gate's `mcts-parity`, `mcts-bench`, `compare_solvers.py`'s `mcts` bots, and the tests that existed only for it. This
+  retires 030 and 037, so the commands they give to reproduce their numbers no longer run.
+- **What stayed:** the engine's own parity and restore parity (036), the per-slot and preview searches, and whatever they shared
+  with the joint search (the playouts, the stop and peek handling, the list of a slot's choices).
+- **`champions recommend`** is a separate tool and isn't part of this.
+- **Python 3.12's float sum went too:** only the joint search copied it. 3.12 is still the oldest Python supported.
+- **A search request names its engine,** `slot` or `preview`. One that names none used to get the joint search; now it is an
+  error.
+- **Play is unchanged:** six per-slot searches and one preview search at fixed counts reply the same, byte for byte apart from
+  the time taken, before and after.

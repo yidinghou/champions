@@ -29,11 +29,13 @@ the engine. And the Fake Out check was copied out of the engine.
 
 - The Python engine defines correct behaviour. Its tests and the mechanic catalogue are the source of truth.
 - The Rust engine must match Python **draw for draw**: the same seed gives the same event log and the same random
-  draws. So must the joint search (009), at a fixed iteration count. A difference is a bug in whichever side broke
-  parity, not a tolerance to widen.
-- **A search that only play uses** (the per-slot search, the preview search) lives in Rust alone. The gate checks it
-  by its own properties: it gives the same result for the same seed and count, a stop at N iterations equals an
-  N-iteration search, a peek changes nothing, and it only plays legal options. Nothing ports it to Python to compare.
+  draws. A difference is a bug in whichever side broke parity, not a tolerance to widen.
+- **A search that play uses lives in Rust alone.** The gate checks it by its own properties: it gives the same result
+  for the same seed and count, a stop at N iterations equals an N-iteration search, a peek changes nothing, and it only
+  plays legal options. Nothing ports it to Python to compare.
+- **So does the net that play uses** (066): how a position is encoded for it, and its forward pass. Training reads
+  positions Rust encoded. The training library's forward pass must match Rust's within a tolerance the spec states; this
+  is the one check that isn't exact, because the two add floats in different orders.
 - Parity is checked by the gate, not by hand.
 
 ## 3. Deterministic and seeded
@@ -41,6 +43,11 @@ the engine. And the Fake Out check was copied out of the engine.
 Every game, search, tournament and case is seeded. Running the same thing twice gives the same output. A saved game
 replays exactly, and its saved searches rerun exactly, until the engine or search changes. When they do, the tool
 says so ("drifted") rather than showing wrong numbers.
+
+- **A search that uses a net depends on it.** A saved game names its net by a hash of the file, and replaying it with
+  another net reads as drifted.
+- **Training is the exception.** Its self-play games are seeded and each replays alone, given its net. The weights that
+  come out needn't be the same bit for bit from run to run; the run records its seeds, settings and the nets it made.
 
 ## 4. Acceptance a person can watch
 
@@ -51,7 +58,8 @@ NAME`; they stay in `cases/` as data.)
   lines. Each line says what to click or press and the exact text or damage range to expect.
 - **The builder walks every line before hand-off,** through the play server's own endpoints, and through the page
   itself for a line about the page, and fixes any line that isn't true. A case is never handed over unchecked.
-- **A case fixes its search's iterations** (`think_iterations`), so its look-for lines hold.
+- **A case fixes its search's iterations** (`think_iterations`), so its look-for lines hold. When the search uses a
+  net, the case names the net too.
 - Automated checks (unit tests, parity runs) are the builder's gate. They don't replace the case.
 
 ## 5. Measure, then choose
@@ -63,10 +71,14 @@ NAME`; they stay in `cases/` as data.)
 - **Prefer search-decided options.** Widening the options and letting the search decide beats a hand-tuned rule.
   Compare variants head to head before picking one.
 
-## 6. No dependencies
+## 6. No dependencies, except to train
 
-The Python side uses only the standard library, and the tests use `unittest`. The Rust crate uses no external crates.
-Python 3.12 or newer is required, because Rust parity reproduces 3.12's float summation.
+Everything a person runs to play uses only Python's standard library, and the tests use `unittest`. The Rust crate uses
+no external crates.
+- **Training may use `torch` and `numpy`,** as an optional extra that only the training code imports. Playing, the play
+  server and the gate work without them; a test that needs them skips with a reason.
+
+Python 3.12 or newer is required.
 
 ## 7. Errors, not crashes
 
@@ -94,6 +106,8 @@ that names the thing. It never aborts a process, hangs a page or silently plays 
 - Data derived from other tracked files (the Rust engine's data export) is generated at build time, not committed.
 - Data that can't be regenerated from a fresh clone (meta teams built from a cache the clone doesn't have) is
   committed as data.
+- The one net that play uses is committed, so a fresh clone can play. Every other checkpoint, and the self-play games,
+  stay in `runs/`.
 
 ## 10. Docs that live, docs that don't
 
