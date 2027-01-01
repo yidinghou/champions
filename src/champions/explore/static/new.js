@@ -11,6 +11,7 @@ import {fix, hitDraw, setDraw, flinchAt, critDraw, cardHtml, cardKey, edit, setH
 import {pickKey, paintPicks, clearTyped} from './pick.js';
 import {watchScreen as turnScreen, part, PARTS} from './watch.js';
 import * as Closed from './closed.js';
+import * as PlayOn from './playon.js';
 import {startLog, newGameLog, logLine, hush} from './keylog.js';
 import {startWalk} from './walk.js';
 import {read as readLine, ready as lineReady, staged, unread, hpText, hpOf, stoneName, baseName} from './reader.js';
@@ -2275,18 +2276,24 @@ function matrixTable(all) {
   const at = (on, i) => (i == null ? null : on.indexOf(i)), cut = grid => r.on.map(i => c.on.map(j => grid[i][j]));
   const t = {rows: r.on.map(i => all.rows[i]), cols: c.on.map(j => all.cols[j]), cells: cut(all.cells), tries: cut(all.tries), played: {row: at(r.on, all.played.row), col: at(c.on, all.played.col)}};
   const corner = pager('rows', 'Rows', r, all.rows, tried[0]) + pager('cols', 'Columns', c, all.cols, tried[1]);
-  const {row, col} = t.played;
+  const {row, col} = t.played, r_ = i => r.on[i];      // which option a row on this page is
   // in a closed-sheet game, how often each of their choices was in the set the search drew (029)
   const theirs = c => (c.in_set ? c.view.map((v, k) => `${slotPic(v)}<span class="inset">${Math.round(c.in_set[k] * 100)}% in set</span>`).join('') : pics(c));
   const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}</b>${theirs(c)}</th>`).join('');
   const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th title="${esc(rowText(r))}"><b class="pct">${share(r.p)}</b>${pics(r)}</th>${
-    t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
+    t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" ${G.game.real ? '' : `data-act="playon" data-r="${r_(i)}" data-c="${c.on[j]}" title="Play it on: what tends to follow"`} ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
   return `<div class="mxwrap"><table class="mx" style="--cols:${t.cols.length}"><colgroup><col class="opt0">${t.cols.map(() => '<col>').join('')}</colgroup><thead><tr><th class="corner">${corner}</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 function openTable() {                          // the matrix on screen: a past turn's, the last one's, or the running search's
   if (G.view != null) return turns()[G.view]?.analysis?.table;
   if (over()) return turns().at(-1)?.analysis?.table;
   return G.game.now.kind === 'sends' ? null : G.live?.table;
+}
+function playOn({r, c}) {                       // a cell clicked (049): what tends to follow that pair
+  const t = openTable(), row = t && t.rows[r], col = t && t.cols[c];
+  if (!row || !col || G.game.real) return;
+  const view = G.view ?? (over() ? turns().length - 1 : null), k = view == null ? last().turn + 1 : turns()[view].turn;
+  PlayOn.open({cell: {row, col, score: t.cells[r][c], tries: t.tries[r][c], view}, title: `What tends to follow · turn ${k}`, still: G.still, pics, ask: body => api('/api/play/play_on', body)});
 }
 function matrixBody() {
   const t = openTable();
@@ -2305,7 +2312,7 @@ function matrixCard() {
   const who = watching() ? `<p class="tag">Rows: ${sideSpan(0, sideName(0))} · columns: ${sideSpan(1, sideName(1))} · values for ${esc(short(0))}</p>` : '';
   const n = turns().length, at = G.view ?? n;
   const flip = n ? `<span class="s-flip"><button data-act="mxturn" data-by="-1" ${at ? '' : 'disabled'} title="The turn before (⇧←)">←</button><button data-act="mxturn" data-by="1" ${at < n ? '' : 'disabled'} title="The turn after (⇧→)">→</button></span>` : '';
-  return `<div class="card mxcard" data-rate="matrix panel"><div class="mxhead"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null && !early ? thinkText() : ''}</span>${who}${G.view == null && !early && ['record', 'choose'].includes(now().kind) ? '<button class="btn ghost sm mxagain" data-act="research" title="Forget this search and think about the turn again from nothing">↻ Restart search</button>' : ''}<button class="btn sm mxclose" data-act="ask" title="Back to the game (Esc or ⌃M)">✕ Close</button></div><div id="mxbody">${early ? EARLY : matrixBody()}</div>${early ? '' : `<p class="mxkeys">${[['↑ ↓ ← →', 'scroll'], ['Space', 'next six rows'], ['⇧ Space', 'back'], ['[ ]', 'six columns back, on'], ...(n ? [['⇧← ⇧→', 'turn before, after']] : []), ['Esc', 'back to the game']].map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('')}</p>`}</div>`;
+  return `<div class="card mxcard" data-rate="matrix panel"><div class="mxhead"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null && !early ? thinkText() : ''}</span>${who}${G.view == null && !early && ['record', 'choose'].includes(now().kind) ? '<button class="btn ghost sm mxagain" data-act="research" title="Forget this search and think about the turn again from nothing">↻ Restart search</button>' : ''}<button class="btn sm mxclose" data-act="ask" title="Back to the game (Esc or ⌃M)">✕ Close</button></div><div id="mxbody">${early ? EARLY : matrixBody()}</div>${early ? '' : `<p class="mxkeys">${[...(G.game.real ? [] : [['Click', 'a square: what tends to follow']]), ['↑ ↓ ← →', 'scroll'], ['Space', 'next six rows'], ['⇧ Space', 'back'], ['[ ]', 'six columns back, on'], ...(n ? [['⇧← ⇧→', 'turn before, after']] : []), ['Esc', 'back to the game']].map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('')}</p>`}</div>`;
 }
 function thoughtLine(t) {
   if (t.stopped_by === 'fixed') return `MCTS thought for ${t.iterations.toLocaleString('en-US')} iterations (this case fixes it)`;
@@ -2480,7 +2487,7 @@ addEventListener('keydown', e => {
 
 // ---- events ----
 const act = {
-  mxturn: d => lookBack(+d.by), mxpage: d => turnPage(d.which, +d.by),
+  playon: d => (d.do ? PlayOn.act(d) : playOn(d)), mxturn: d => lookBack(+d.by), mxpage: d => turnPage(d.which, +d.by),
   async research() {                               // the search again, from nothing; the keys go back to the page
     document.activeElement.blur?.();
     clearInterval(poll); G.live = null; paintLive();
@@ -2547,7 +2554,7 @@ document.addEventListener('click', e => {
   if (card && !G.busy && card.dataset.s === '0') { if (G.real) toggleFour(+card.dataset.i); else toggleBring(+card.dataset.i); }
 });
 // ⌃M the matrix over the whole screen (Esc goes back), ⌃L the turn log on or off, ⌃K the menu. From anywhere
-function showMatrix(on, view = null) { if (!G.mx) G.mxAt = {rows: 0, cols: 0}; G.view = view; G.mx = on; render(); field.fx.reset(); drawBoard(); }
+function showMatrix(on, view = null) { PlayOn.close(); if (!G.mx) G.mxAt = {rows: 0, cols: 0}; G.view = view; G.mx = on; render(); field.fx.reset(); drawBoard(); }
 function showLog(on) { G.noLog = !on; try { localStorage.setItem('turnLogHidden', on ? '0' : '1'); } catch (e) { /* no storage */ } render(); field.fx.reset(); drawBoard(); }
 addEventListener('keydown', e => {
   const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -2556,6 +2563,10 @@ addEventListener('keydown', e => {
   if (ctrl && G.game && (k === 'm' || k === 'l')) {
     take(); if (e.repeat) return;
     return k === 'm' ? showMatrix(!G.mx) : showLog(!!G.noLog);
+  }
+  if (PlayOn.isOpen()) {                           // on top of the matrix (049): its keys are its own; a button of it keeps Tab and Enter
+    if (e.metaKey || e.ctrlKey || k === 'tab' || k === 'enter') return e.stopImmediatePropagation();
+    take(); return PlayOn.key(e);
   }
   if (G.menu) { if (k === 'escape') { take(); G.menu = false; render(); } else if (['tab', 'enter', ' '].includes(k)) e.stopImmediatePropagation(); return; }      // Tab and Enter are the menu's
   if (!G.game || !open) return;
@@ -2629,7 +2640,7 @@ document.addEventListener('input', e => {             // and while it is dragged
   const el = e.target.closest('input.hpr');
   if (el) el.nextElementSibling.textContent = `${el.value}%`;
 });
-addEventListener('resize', () => { if (G.game && field.el.isConnected) { field.fx.reset(); drawBoard(); } });
+addEventListener('resize', () => { PlayOn.resized(); if (G.game && field.el.isConnected) { field.fx.reset(); drawBoard(); } });
 
 (async () => {
   try {

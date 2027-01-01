@@ -13,7 +13,7 @@ STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"styles.css": "text/css", "play.css": "text/css", "chips.js": "text/javascript", "board.js": "text/javascript", "draft.js": "text/javascript",
          "usage.js": "text/javascript", "pose.js": "text/javascript", "fxplan.js": "text/javascript",
          "fx.js": "text/javascript", "fx.css": "text/css", "weather.js": "text/javascript",
-         "field.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
+         "field.js": "text/javascript", "playon.js": "text/javascript", "steplist.js": "text/javascript", "player.js": "text/javascript",
          "new.js": "text/javascript", "new.css": "text/css", "card.js": "text/javascript", "pick.js": "text/javascript",
          "closed.js": "text/javascript", "keylog.js": "text/javascript", "reader.js": "text/javascript", "order.js": "text/javascript", "choosing.js": "text/javascript",
          "watch.js": "text/javascript", "walk.js": "text/javascript", "watch.css": "text/css"}

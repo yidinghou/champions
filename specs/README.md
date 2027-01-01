@@ -102,6 +102,7 @@ place, and 019 removes the explorer.
 | [046](046-matrix-overlay.md) | The matrix over the whole screen | 040, 045 |
 | [047](047-alphazero.md) | AlphaZero: a net trained by self-play guides the search | 016, 029 |
 | [048](048-two-a-side.md) | Two against two, and a matrix I can page through | 016, 017, 046 |
+| [049](049-play-on.md) | Click a square, and watch what tends to follow | 041, 046, 048 |
 
 ## Template
 

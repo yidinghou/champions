@@ -28,7 +28,7 @@ from ..engine.teams import build_mon, moves_data
 from ..solver import native, slot
 from ..solver import preview as previewing
 from ..solver.actions import refusal, slot_choices
-from . import api, board, cases, closed, edit, real, saved
+from . import api, board, cases, closed, edit, playon, real, saved
 
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
 FLOOR, CAP_MB, PORT, PREVIEW = 1.0, 2000, 8003, 30.0
@@ -737,6 +737,35 @@ class Play(real.RealMixin, closed.ClosedMixin):
                 "table": table,
                 "best": {"view": table["rows"][best]["view"]} if best is not None else None}
 
+    def play_on(self, request):
+        """A cell of the matrix, played on (049): {row, col: each side's choices, view: a past turn's place among the turns,
+        or null for the open one}."""
+        g = self.game
+        if g is None:
+            raise api.ApiError("no game is open: start one")
+        if g.real:
+            raise api.ApiError("only a game vs Engine can be played on from the matrix")
+        at = request.get("view")
+        if at is None:
+            battle = self._turn()["battle"]
+        else:
+            played = [k for k, n in enumerate(g.nodes) if n.get("mine")]
+            if isinstance(at, bool) or not isinstance(at, int) or not 0 <= at < len(played):
+                raise api.ApiError("no such turn")
+            battle = restore(g.snaps[played[at] - 1])
+        pair = []
+        for side, name in enumerate(("row", "col")):
+            try:
+                chosen = [from_dict(c) for c in request[name]]
+            except (KeyError, TypeError, ValueError, AttributeError):
+                raise api.ApiError(f"send {name}: a choice for each slot") from None
+            legal = [per for _, per in sorted(slot_choices(battle, side).items())]
+            if len(chosen) != len(legal) or any(c not in per for c, per in zip(chosen, legal)) or refusal(battle, chosen):
+                raise api.ApiError("that isn't a legal pair of choices")
+            pair.append(chosen)
+        self.playing_on = me = object()
+        return playon.play_on(battle, *pair, _view, stopped=lambda: self.playing_on is not me)
+
     @staticmethod
     def _top(pairs, most=SHOWN):
         """The pairs shown: the ones the search tried, biggest share first (the search's order breaks a tie), at most `most`."""
@@ -828,7 +857,7 @@ class Play(real.RealMixin, closed.ClosedMixin):
             return self.load_team(request)
         if name == "lead-search":                # the closed sheet's start screen: my best bring against their six (035)
             return self.lead_search(request)
-        if name in ("preview", "start", "lock", "replace", "hint", "value", "research", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen", "illusion", "trace", "relead", "unsend"):
+        if name in ("preview", "start", "lock", "replace", "hint", "value", "research", "play_on", "leads", "reveal", "release", "reopen", "finish", "send", "expect", "record", "seen", "illusion", "trace", "relead", "unsend"):
             reply = getattr(self, name)(request)
             if name in ("record", "send", "reopen", "trace", "unsend") and self.is_closed:
                 reply = self._closed_after(name, request, reply)
