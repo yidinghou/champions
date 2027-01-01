@@ -7,7 +7,8 @@
     "Click '★ Best four': a bar fills for 15 s, 'quick games, for a shortlist' at first and then 'N short searches'. Start still works.",
     "At about 15 s: 'Still improving', five rows under 'My bring: leads | back', and 'Their likeliest leads'. My value is between about +0.05 and +0.20; quick games used to say +0.6. The top rows are mostly Latios with Rillaboom, Farigiraf or Primarina.",
     "Click the top row: it is outlined, and the four slots fill. Keep watching: the rows change, and yours stays outlined, listed last with '–' if it drops out of the top five. At 90 s the button is enabled again.",
-    "Start. Pick two of theirs as their leads: my two leads are already in, and turn 1 opens.",
+    "Start. Pick two of theirs as their leads: my two leads are already in, and turn 1 opens with my back two on my bench.",
+    "⌃M: your switches name one of your back two, never '?'. Click a square: 'What tends to follow' opens in a few seconds, and says which of theirs are guesses.",
     "Back on a new game: change one of their six. The results go, and '★ Best four' is enabled again."
   ],
   "seed": 1,

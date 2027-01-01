@@ -3,9 +3,12 @@ import json
 import unittest
 from unittest import mock
 
-from champions.explore import api, playon
+from champions.explore import api, play, playon
 from tests.rust_support import needs_rust
 from tests.test_play import fresh
+
+
+SIX = ["Charizard", "Farigiraf", "Venusaur", "Garchomp", "Incineroar", "Sylveon"]
 
 
 def games(*ends):
@@ -59,9 +62,9 @@ class PlayOn(unittest.TestCase):
         self.assertEqual(json.dumps(session.view(0), sort_keys=True), before)
 
     def test_its_luck_is_not_my_turns(self):
-        session, seeds, play = self.game(), [], api.play
+        session, seeds, real_play = self.game(), [], api.play
         ask = self.ask(session)
-        with mock.patch.object(api, "play", side_effect=lambda b, c, seed, **kw: seeds.append(seed) or play(b, c, seed, **kw)):
+        with mock.patch.object(api, "play", side_effect=lambda b, c, seed, **kw: seeds.append(seed) or real_play(b, c, seed, **kw)):
             session.play_on(ask)
             mine = len(seeds)
             session.lock({"picks": session.hint({})["options"][0]["picks"]})
@@ -84,9 +87,29 @@ class PlayOn(unittest.TestCase):
         for bad in ({**good, "row": []}, {**good, "row": good["col"]}, {**good, "col": "x"}, {**good, "view": 0}, {**good, "view": True}, {"view": None}):
             with self.assertRaises(api.ApiError):
                 session.play_on(bad)
-        session.game.real = True
-        with self.assertRaisesRegex(api.ApiError, "only a game vs Engine"):
-            session.play_on(good)
+
+    def watched(self, **leads):
+        pl = play.make_play(case="play-real")
+        self.addCleanup(pl.drop)
+        pl.floor, pl.iterations = 0, 4000
+        pl.post("/api/play/start", {"real": True, "closed": {"name": "Them", "species": SIX}})
+        pl.post("/api/play/leads", {"leads": [[0, 1], [3, 4]], **leads})
+        return pl
+
+    def test_a_closed_sheets_squares_open_even_for_a_move_its_stand_in_lacks(self):
+        pl = self.watched(four=[0, 1, 2, 3])
+        pl._turn()["search"].stop()
+        table, battle = pl.value({})["table"], pl._turn()["battle"]
+        foes = {m.idx: m for m in battle.sides[1].team}
+        lacks = lambda col: any(c.get("move") and c["move"] not in foes[battle.sides[1].active[c["slot"]]].moves for c in col["choices"])
+        cols = [c for c, col in enumerate(table["cols"]) if lacks(col)]
+        self.assertTrue(cols)
+        for c in {0, cols[0]}:
+            out = pl.play_on(self.ask(pl, 0, c, table=table))
+            self.assertEqual(len(out["games"]), 4)
+            self.assertEqual((out["drawn"], [len(names) for names in out["guesses"]]), (True, [0, 2]))
+            for g in out["games"]:
+                self.assertEqual([v["move"] for v in g["turns"][0]["theirs"]], [v["move"] for v in table["cols"][c]["view"]])
 
     def test_another_square_stops_it(self):
         session = self.game()

@@ -289,7 +289,7 @@ function fourBox() {                           // My four, as lead lead back bac
     return `<span class="t-slot ${m ? 'on' : ''}">${m ? sprite(m.species) : ''}<i>${label}</i></span>`;
   }).join('');
   const ready = !theirsShort() && (opt || (four.length === size && !D.team.problems.length && D.team.sets.length >= 4));
-  const why = G.busy || (theirsShort() ? `${6 - theirsShort()} of their six named` : opt || four.length === size ? '' : `Bring ${size - four.length} more`);
+  const why = G.busy || (theirsShort() ? `${6 - theirsShort()} of their six named` : opt && four.length < 4 ? 'Pick my four, and MCTS knows who I can switch to' : opt || four.length === size ? '' : `Bring ${size - four.length} more`);
   return `<div class="t-four">${slots}<button class="btn" data-act="start" ${ready && !G.busy ? '' : 'disabled'}>${G.starting ? 'Start now' : 'Start'} ▸</button></div>
     <p class="tag">${esc(why)}</p><p class="err">${esc(G.error)}</p>`;
 }
@@ -748,9 +748,10 @@ function leadBack() {                            // the last one named: theirs w
   render();
 }
 async function begin2() {
+  if (G.leads[0].some(i => !G.four.includes(i)) && G.four.length > 2) G.four = [];      // I led with another: my four wasn't what I picked
   G.busy = 'Starting…'; G.error = ''; render();
   try {
-    apply(await api('/api/play/leads', {leads: G.leads}));
+    apply(await api('/api/play/leads', {leads: G.leads, four: G.four}));      // my back two are known, so MCTS names my switches (077)
     G.busy = ''; G.leads = [[], []];
   } catch (e) { G.error = e.message; G.busy = ''; }
   render(); syncLive();
@@ -2393,7 +2394,7 @@ function matrixTable(all) {
   const theirs = c => (c.in_set ? c.view.map((v, k) => `${slotPic(v)}<span class="inset">${Math.round(c.in_set[k] * 100)}% in set</span>`).join('') : pics(c));
   const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}${j === col ? WAS : ''}</b>${theirs(c)}</th>`).join('');
   const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th title="${esc(rowText(r))}"><b class="pct">${share(r.p)}${i === row ? WAS : ''}</b>${pics(r)}</th>${
-    t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" ${G.game.real ? '' : `data-act="playon" data-r="${r_(i)}" data-c="${c.on[j]}" title="Play it on: what tends to follow"`} ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
+    t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" data-act="playon" data-r="${r_(i)}" data-c="${c.on[j]}" title="Play it on: what tends to follow" ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
   return `<div class="mxwrap"><table class="mx" style="--cols:${t.cols.length}"><colgroup><col class="opt0">${t.cols.map(() => '<col>').join('')}</colgroup><thead><tr><th class="corner">${corner}</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 function openTable() {                          // the matrix on screen: a past turn's, the last one's, or the running search's
@@ -2403,7 +2404,7 @@ function openTable() {                          // the matrix on screen: a past 
 }
 function playOn({r, c}) {                       // a cell clicked (049): what tends to follow that pair
   const t = openTable(), row = t && t.rows[r], col = t && t.cols[c];
-  if (!row || !col || G.game.real) return;
+  if (!row || !col) return;
   const view = G.view ?? (over() ? turns().length - 1 : null), k = view == null ? last().turn + 1 : turns()[view].turn;
   PlayOn.open({cell: {row, col, score: t.cells[r][c], tries: t.tries[r][c], view}, title: `What tends to follow · turn ${k}`, still: G.still, pics, ask: body => api('/api/play/play_on', body)});
 }

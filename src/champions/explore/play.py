@@ -304,6 +304,7 @@ class Game:
         self.nodes, self.snaps = ([opening], [snap]) if opening is not None else ([], [])
         self.real, self.stage = False, "play"                           # a real game (021, 024): watched, both sides told
         self.vs_bring, self.unseen = [], [set(), set()]                 # per side, the guesses not seen yet
+        self.known = set()                      # where my back ones sit that I named at team preview: never a guess (077)
         self.entry = self.waiting = None
         self.record = {"seed": seed, "teams": teams, "preview": preview, "turns": []}
         self.analysis = []                      # per searched turn, what MCTS thought (020)
@@ -812,12 +813,11 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
 
     def play_on(self, request):
         """A cell of the matrix, played on (049): {row, col: each side's choices, view: a past turn's place among the turns,
-        or null for the open one}."""
+        or null for the open one}. A watched game's (077) is played on with the stand-ins, and `guesses` names those of each
+        side not seen yet."""
         g = self.game
         if g is None:
             raise api.ApiError("no game is open: start one")
-        if g.real:
-            raise api.ApiError("only a game vs Engine can be played on from the matrix")
         at = request.get("view")
         if at is None:
             battle = self._turn()["battle"]
@@ -826,18 +826,27 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
             if isinstance(at, bool) or not isinstance(at, int) or not 0 <= at < len(played):
                 raise api.ApiError("no such turn")
             battle = restore(g.snaps[played[at] - 1])
-        pair = []
+        pair, sets = [], self._search_sets(battle)
         for side, name in enumerate(("row", "col")):
             try:
                 chosen = [from_dict(c) for c in request[name]]
             except (KeyError, TypeError, ValueError, AttributeError):
                 raise api.ApiError(f"send {name}: a choice for each slot") from None
+            if side and sets:                        # a closed sheet's column may be of a set its stand-in doesn't have
+                battle = playon.dressed(battle, chosen, sets, random.Random(0))
             legal = [per for _, per in sorted(slot_choices(battle, side).items())]
             if len(chosen) != len(legal) or any(c not in per for c, per in zip(chosen, legal)) or refusal(battle, chosen):
                 raise api.ApiError("that isn't a legal pair of choices")
             pair.append(chosen)
         self.playing_on = me = object()
-        return playon.play_on(battle, *pair, _view, stopped=lambda: self.playing_on is not me)
+        out = playon.play_on(battle, *pair, _view, stopped=lambda: self.playing_on is not me, sets=sets)
+        out["drawn"] = bool(sets)
+        out["guesses"] = [[species_name(battle.sides[s].team[i].species) for i in sorted(g.unseen[s])] for s in (0, 1)]
+        if g.real:                                   # HP in percent, as on the rest of its page (024)
+            for game in out["games"]:
+                for turn in game["turns"]:
+                    turn["steps"] = [real.percent_step(st) for st in turn["steps"]]
+        return out
 
     @staticmethod
     def _top(pairs, most=SHOWN):

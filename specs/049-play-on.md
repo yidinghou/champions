@@ -14,6 +14,8 @@ expected turns and action and outcomes."
 - **A turn at a time:** the board plays it, the lines beside it say what happened, and above them are both sides' choices and what
   MCTS read before the turn. The next turn follows by itself.
 - **Keys:** ← → the turn before or after · Space to the turn's end, or again · [ ] another game · Esc back to the matrix.
+- **Watched games too** (077). On a closed sheet each of the 16 games draws their sets from the guess, always ones that can make the
+  square's choices. A line says which Pokémon are guesses, not seen yet.
 - **Any square opens,** also one MCTS never tried, and those of a past turn.
 
 ## Why
@@ -27,11 +29,11 @@ expected turns and action and outcomes."
 
 ## Contracts
 
-- **`POST /api/play/play_on`** `{row, col, view}` → `{games: [{winner, over, turns}], first, won, lost, iterations}`.
+- **`POST /api/play/play_on`** `{row, col, view}` → `{games: [{winner, over, turns}], first, won, lost, iterations,
+  guesses: [my names, theirs] not seen yet, drawn: whether their sets were drawn}`.
 - The same square of the same position gives the same 16 games. Their luck is never my game's own, so they can't tell me how my
   turn will roll. My game and its search don't change.
 
 ## Non-goals
 
-- Watched games: their sets are partly guesses, which the page never shows.
 - Changing the search or the square's score.

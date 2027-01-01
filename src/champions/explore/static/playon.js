@@ -75,12 +75,14 @@ function draw() {
   field.el.style.visibility = L.data ? '' : 'hidden';
   paint();
 }
+// a watched game (077): those not seen yet are only what MCTS plays in their place
+const guessed = d => [['My', d.guesses[0]], ['Their', d.guesses[1]]].filter(([, names]) => names.length).map(([who, names]) => ` <span class="on-guess">${who} ${names.map(esc).join(' and ')} ${names.length > 1 ? 'are guesses' : 'is a guess'}: not seen yet.</span>`).join('') + (d.drawn ? ' <span class="on-guess">Each game draws their sets from the guess.</span>' : '');
 function paint() {
   const {cell, data, error} = L, $ = s => box.querySelector(s);
   const guess = cell.score == null ? 'MCTS never tried this pair' : `The matrix says <b>${num(cell.score)}</b> after ${times(cell.tries, 'try').replace('trys', 'tries')}`;
   if (!data) { $('.on-sum').innerHTML = `<p>${guess}.</p><p>${error ? `<b class="bad">${esc(error)}</b>` : 'MCTS is playing it on for both sides…'}</p>`; return; }
   const rest = data.games.length - data.won - data.lost, g = game(), t = turn();
-  $('.on-sum').innerHTML = `<p>Played on ${data.games.length} times by MCTS for both sides: <b class="good">I win ${data.won}</b>, <b class="bad">it wins ${data.lost}</b>${rest ? `, ${rest} neither` : ''}. ${guess}.</p>
+  $('.on-sum').innerHTML = `<p>Played on ${data.games.length} times by MCTS for both sides: <b class="good">I win ${data.won}</b>, <b class="bad">it wins ${data.lost}</b>${rest ? `, ${rest} neither` : ''}. ${guess}.${guessed(data)}</p>
     <div class="on-games"><span>Game</span>${data.games.map((x, k) => button({do: 'game', i: k}, k + 1, {cls: result(x), on: k === L.game, title: `${WORD[result(x)]} after ${times(x.turns.length, 'turn')}${k === data.first ? ' · the most typical' : ''}`})).join('')}<span>${WORD[result(g)]} after ${times(g.turns.length, 'turn')}${L.game === data.first ? ' · the most typical' : ''}</span></div>`;
   $('.on-turns').innerHTML = `${g.turns.map((x, i) => button({do: 'turn', i}, g.turns.length > 9 ? x.turn : `Turn ${x.turn}`, {on: i === L.turn, title: `Turn ${x.turn}`})).join('')}<span class="on-end ${result(g)}">${WORD[result(g)]}</span>${button({do: 'again'}, '↻ Play again', {cls: 'again'})}`;
   const T = prepTurn(t), rows = T.steps.map((st, n) => stepRow(T, st, n));

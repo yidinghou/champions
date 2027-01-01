@@ -795,3 +795,16 @@ Decided by the owner, 2027-01-01: bring 071's judging to ★ Best four (035), "1
 
   So it is ahead, but by little: about 51% to 54%. Two a side the same change won 58%.
 - **MCTS's own four vs Engine is unchanged,** and so are its saved games.
+
+## 077 · A watched game knows my four, and its matrix squares open too
+
+Asked for by the owner, 2027-01-01: "MCTS from my perspective should know my team and my moves, the switches should be to specific
+Pokémon", and a click on a square "I was expecting a pop up".
+
+- **What was wrong.** The four I picked at team preview set only my leads. MCTS played my team file's order for the back two, and showed
+  them as "?", so it could weigh a switch to one I hadn't brought.
+- **The rule now:** my four go with the leads, and their back ones are never guesses. Picking them is still optional; Start says
+  what it gives. If I lead with one that isn't in my four, who stayed home isn't known, so both are "?" again.
+- **Their back two stay "?"** until seen, in the matrix as before.
+- **The squares open** (049 had left watched games out, as their sets are guesses). Each game draws their sets, as the search does, and the
+  pop-up names the Pokémon that are guesses.
