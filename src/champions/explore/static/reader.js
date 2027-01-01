@@ -70,6 +70,7 @@ export function hpOf(tok, mine) {
   if (tok in HPWORD) return {kind: 'pct', v: HPWORD[tok], rough: tok !== 'full'};
   return null;
 }
+const ownSaid = o => !!o.hp || o.extras.some(x => x.what === 'ko');
 const isNumberish = tok => /^[-~]?\d/.test(tok) || tok in HPWORD;
 
 // ---- the turn ----
@@ -94,7 +95,7 @@ function readOnce(text, turn) {
   let typing = toks[toks.length - 1];             // the word being typed ('' after a space)
   const done = toks.slice(0, -1).filter(Boolean);
   if (typing && /^[-~]?\d/.test(typing)) { done.push(typing); typing = ''; }      // a number fills its slot as it's typed
-  const out = {who: null, guess: false, alt: null, move: null, mega: false, comer: null, kind: turn.end ? 'end' : null, targets: [], loose: [], extras: [],
+  const out = {who: null, guess: false, alt: null, move: null, mega: false, comer: null, kind: turn.end ? 'end' : null, targets: [], own: null, loose: [], extras: [],
     reveals: [], protect: null, skipped: [], refused: null, parts: [], want: turn.end ? 'Enter logs it' : 'who moved?'};
   const st = {side: null, current: null, pending: null};
   // 041: choosing against the engine (choosing.js): only what I do is said, never what comes of it. sending: who fainted
@@ -152,7 +153,9 @@ function readOnce(text, turn) {
       const cur = st.current || out.targets[out.targets.length - 1];
       const foe = cur && field.find(m => m.side === cur.side && m.slot === cur.slot);
       const reveal = foe ? [...foe.items.map(x => ({name: x.name, what: 'item', x, m: foe})), ...foe.abilities.map(x => ({name: x.name, what: 'ability', x, m: foe}))] : [];
-      return [...tg, ...['miss', 'crit', 'immune', 'ko'].map(n => ({name: n, what: 'extra'})), ...(w.megaOk && !out.mega ? megas(w) : []), ...reveal];
+      // who moved, once its target is said: what its recoil left it (078)
+      const own = !out.move.self && sideOk(w) && !(out.move.single && !out.targets.length && field.filter(m => m.hp !== 0 && m.side !== w.side).length > 1) ? [{name: w.name, what: 'own', m: w}] : [];
+      return [...tg, ...own, ...['miss', 'crit', 'immune', 'ko'].map(n => ({name: n, what: 'extra'})), ...(w.megaOk && !out.mega ? megas(w) : []), ...reveal];
     }
     return [];
   }
@@ -166,6 +169,7 @@ function readOnce(text, turn) {
     if (!out.move && !out.kind) return 'did what?';
     if (out.move && out.move.single && !out.targets.length) return 'whom?';
     if (out.stubs && out.stubAt >= 0) return `${tag(out.stubs[out.stubAt])} −?`;
+    if (out.own && !ownSaid(out.own)) return `${tag(out.own)}: what’s left?`;
     return out.move ? 'Enter logs it' : '';
   }
 
@@ -293,6 +297,10 @@ function readOnce(text, turn) {
       st.bySlot = false;
       if (raw.endsWith(':')) t.slotted = true;
       out.parts.push({word: raw, as: o.name, what: 'target'});
+    } else if (o.what === 'own') {
+      if (st.pending) { out.loose.push(st.pending); st.pending = null; }      // a number before its name is a target's
+      st.current = out.own ||= {side: o.m.side, slot: o.m.slot, name: o.m.name, species: o.m.species, mine: o.m.side === 0, hp: null, extras: []};
+      out.parts.push({word: raw, as: o.name, what: 'own'});
     } else if (o.what === 'extra') return 0;
     st.side = null;
     return span.length;
@@ -369,7 +377,7 @@ function readOnce(text, turn) {
 // A part of a line, staged by Enter (the owner, 2026-12-30): the words just typed, with each loose number under the name of
 // the slot it filled, so a name typed in a later part can't take it ("eq", "-10", then "fari -20"). The colon says the
 // slot was named here, not by me: a ko after it is the next one's, but "fari -30 ko" is all Farigiraf's
-const sayName = t => { const [, side, name] = t.match(/^((?:my|opp) )?(.*)$/i); return (side || '').toLowerCase() + letters(name); };
+export const sayName = t => { const [, side, name] = t.match(/^((?:my|opp) )?(.*)$/i); return (side || '').toLowerCase() + letters(name); };
 const typedParts = (ev, typed) => {                // the parts those last words were read as, or null
   let n = typed.trim().split(/\s+/).filter(Boolean).length, i = ev.parts.length;
   while (n > 0 && i > 0) n -= ev.parts[--i].word.split(' ').length;
@@ -401,5 +409,6 @@ export function ready(ev) {
   if (ev.kind === 'switch' && !ev.comer) return `say who came in for ${ev.who.name}`;
   if (['flinched', 'stuck', 'reveal', 'mega', 'illusion'].includes(ev.kind)) return '';
   if (!ev.move && !ev.kind) return `say what ${ev.who.name} did`;
+  if (ev.own && !ownSaid(ev.own)) return `${ev.tag(ev.own)}: what has it left? a number, or ko`;
   return '';
 }

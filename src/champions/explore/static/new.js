@@ -14,7 +14,7 @@ import * as Closed from './closed.js';
 import * as PlayOn from './playon.js';
 import {startLog, newGameLog, logLine, hush} from './keylog.js';
 import {startWalk} from './walk.js';
-import {read as readLine, ready as lineReady, staged, unread, hpText, hpOf, stoneName, baseName} from './reader.js';
+import {read as readLine, ready as lineReady, staged, unread, sayName, hpText, hpOf, stoneName, baseName} from './reader.js';
 import {SWITCH, MEGA, END, placeAt, spots, moved} from './order.js';
 import {chooseTurn, optionOf, replaceTurn, replaceIndex} from './choosing.js';
 
@@ -1677,7 +1677,7 @@ const suggested = ev => (G.box.cur == null && ev.sideless ? null : chosen(ev));
 const isPick = (o, t) => o.what === 'target' && o.m.side === t.side && o.m.slot === t.slot;
 function suggestHtml(o, ev) {
   const mon = (m, side, name) => `<span class="mchip ent side${side} sugg">${m.species ? sprite(m.species) : ''}${sideSpan(side, name)}</span>`;
-  if (o.what === 'who' || o.what === 'target') return mon(o.m, o.m.side, ev.tag(o.m));
+  if (['who', 'target', 'own'].includes(o.what)) return mon(o.m, o.m.side, ev.tag(o.m));
   if (o.what === 'comer') return mon(o.c, ev.who.side, o.name);
   if (o.what === 'move') return (ev.who ? '' : mon(o.m, o.m.side, ev.tag(o.m))) + moveChip({move: o.mv.name, type: o.mv.type, cat: o.mv.cat, bp: o.mv.bp}, 'act sugg');
   if (o.what === 'item') return `<span class="itm sugg">${Closed.itemIcon(o.x.id, o.x.name)}${esc(o.x.name)}</span>`;
@@ -1710,6 +1710,7 @@ function lineHtml(ev, step) {                     // the line above the box: wha
     const loose = ev.loose.map(l => res(l.tok || (l.x && l.x.what)));
     if (each.length || loose.length) out += arrow + each.join('') + loose.join('');
   }
+  if (ev.own) out += `<span class="stub ent side${ev.own.side} ${ev.own.hp || ev.own.extras.length ? 'filled' : 'now'}">${sprite(ev.own.species)}<span class="nm">${esc(ev.tag(ev.own))}</span>${ev.own.hp ? `<b class="hpv">${esc(hpText(ev.own.hp))}</b>` : ev.own.extras.length ? '' : '<b class="hpv ask">?</b>'}${ev.own.extras.map(tag).join('')}</span>`;
   if (ev.choose && ev.kind !== 'switch' && ev.comer) out += `${arrow}<span class="ent side0">${sprite(ev.comer.species)}${esc(ev.comer.name)}</span>`;
   out += ev.reveals.map(x => (x.kind === 'ability' ? Closed.abilityTag(x.name) : `<span class="itm">${Closed.itemIcon(x.id, x.name)}${esc(x.name)}</span>`)).join('');
   const pick = suggested(ev);
@@ -1753,7 +1754,7 @@ function offerRows(ev, step) {
     if (step.ask === 'card') head = mons.length ? 'If an HP was different' : ''; else if (ev.who) head = 'At whom';
     rows = [...mons.map(o => row(o.m, o.m.side, ev.tag(o.m), o)), ...users.map(m => row(m, m.side, ev.tag(m), null))];
   } else {                                        // the one the line is about first, the others dim
-    const named = ev.stubs && (ev.stubs[ev.stubAt] || ev.stubs.filter(t => t.named).pop()), on = (top && top.m) || named || ev.who;
+    const named = ev.stubs && (ev.stubs[ev.stubAt] || ev.stubs.filter(t => t.named).pop()), on = (top && top.m) || ev.own || named || ev.who;
     const all = ev.mons.filter(m => m.hp !== 0);
     head = 'On the field';
     rows = [...all.filter(m => same(m, on)), ...all.filter(m => !same(m, on))].map(m => row(m, m.side, ev.tag(m), offered(m), same(m, on) ? 'on' : 'dim'));
@@ -1972,6 +1973,7 @@ function tookHp(card, m, h) {                     // a number said about one tar
 const FIELDS = ['said', 'mega', 'order', 'hand', 'told', 'fixes', 'done', 'ended', 'switched', 'asked', 'stage', 'coming', 'sends', 'placed', 'kept', 'after'];
 const snapOf = r => JSON.stringify(Object.fromEntries(FIELDS.map(k => [k, r[k] ?? null])));
 class Refused extends Error {}
+class AskOwn extends Refused {}                  // who moved would be knocked out by its own move, and that rests on a guess (078)
 const refuse = why => { throw new Refused(why); };
 // what a line shows of theirs goes on its sheet, once, before the line finds its place; ev.showed: what Esc puts back
 async function sheetSays(ev) {
@@ -2005,7 +2007,7 @@ async function applyLine(ev, text, step) {
       recChanged(); return;
     }
     if (!(r.lines || []).length && !r.done && !r.ended) Object.assign(r, {base: snap, placed: [], kept: '{}'});        // the turn's first line
-    const line = {id: Math.max(0, ...(r.placed || []).map(x => x.id)) + 1, ev: slim(ev)};
+    const line = {id: Math.max(0, ...(r.placed || []).map(x => x.id)) + 1, ev: slim(ev), fresh: true};
     await sheetSays(ev);
     const at = await lateSpot(ev, line, step);
     if (at == null) {
@@ -2019,7 +2021,10 @@ async function applyLine(ev, text, step) {
 async function stopLine(e, snap) {
   if (!(e instanceof Refused)) console.error(e);
   Object.assign(G.rec, JSON.parse(snap)); G.applying = false; G.rec.stay = true; await recExpect();      // stay: the reason is read before anything answers itself
-  if (G.entryOn && G.box) G.box.msg = `✕ ${e.message}`; else G.error = `✕ ${e.message}`;
+  if (G.entryOn && G.box) {
+    G.box.msg = `✕ ${e.message}`;
+    if (e instanceof AskOwn) Object.assign(G.box, {text: `${G.box.text.trimEnd()} ${e.say} `.trimStart(), only: null});      // its name is in the box: a number or ko is all that's left to type
+  } else G.error = `✕ ${e.message}`;
   render();
 }
 // ---- 044: the lines in the order they happened ----
@@ -2028,7 +2033,7 @@ async function stopLine(e, snap) {
 // with the lines in the new order: "-30" is off what the target had by then.
 const slim = ev => {                             // what playing a line needs, without the menu it was read with
   const who = ev.who && {side: ev.who.side, slot: ev.who.slot, name: ev.who.name, species: ev.who.species, stones: ev.who.stones, tag: ev.tag(ev.who)};
-  return JSON.parse(JSON.stringify({who, kind: ev.kind, move: ev.move, mega: ev.mega, stone: ev.stone, comer: ev.comer, targets: ev.targets, loose: ev.loose, reveals: ev.reveals, protect: ev.protect}));
+  return JSON.parse(JSON.stringify({who, kind: ev.kind, move: ev.move, mega: ev.mega, stone: ev.stone, comer: ev.comer, targets: ev.targets, own: ev.own, loose: ev.loose, reveals: ev.reveals, protect: ev.protect}));
 };
 const lineKey = x => (x.ev.who ? keyOf([x.ev.who.side, x.ev.who.slot]) : 'end');
 // every line of the turn is one I can place again, and nothing was changed by hand since
@@ -2088,7 +2093,7 @@ async function playRest(list) {
     if (x.ev.who && x.ev.move && r.order.some(o => keyOf(o) === lineKey(x))) refuse(`not in that order: ${x.ev.who.name} flinched before ${lineName(x)}`);
     const gone = x.ev.targets.find(t => { const m = before ? monAt(before, [t.side, t.slot]) : actors().find(m => same(m, [t.side, t.slot])); return x.ev.move && !t.implicit && (!m || m.hp <= 0 || baseName(m.name) !== baseName(t.name)); });
     if (gone) refuse(`not in that order: ${gone.name} isn't there for ${lineName(x)}`);
-    try { await playLine(x.ev, x, true); await recExpect(); } catch (e) { throw e instanceof Refused ? new Refused(`not in that order: ${lineName(x)}: ${e.message}`) : e; }
+    try { await playLine(x.ev, x, true); await recExpect(); } catch (e) { throw e instanceof AskOwn ? e : e instanceof Refused ? new Refused(`not in that order: ${lineName(x)}: ${e.message}`) : e; }
     if (r.coming != null) {
       const open = switches(cardOf(lineKey(x))).findIndex(d => r.told[d.key] == null);
       if (open < 0) { r.coming = null; r.done++; } else { r.coming = open; r.after = list.slice(i + 1); break; }        // asked first, then the rest
@@ -2200,6 +2205,7 @@ async function playLine(ev, line, again = false) {
     loose.push({...l, m});
   }
   const said = [...named.map(([t, m]) => ({m, hp: t.hp, extras: t.extras || []})), ...loose.map(l => ({m: l.m, tok: l.tok, extras: l.x ? [l.x] : []}))];
+  if (ev.own) { const m = card.mons.find(x => x.side === ev.own.side && x.slot === ev.own.slot); if (m) said.push({m, hp: ev.own.hp, extras: ev.own.extras}); }
   // the outcomes first: they change what the engine plays
   for (const s of said) for (const x of s.extras) {
     const ref = s.m.ref;
@@ -2225,6 +2231,7 @@ async function playLine(ev, line, again = false) {
       if (x.stat) fix(r, card, m.ref, 'boosts', {[x.stat[0]]: Math.max(-6, Math.min(6, (m.was.boosts[x.stat[0]] || 0) + x.stat[1]))});
     }
   }
+  if (line.fresh && ev.move && !ev.own && ev.who.side === 1) await askOwn(ev);
   if (ev.kind === 'end') r.ended = true;
   else if (switches(card).length) r.coming = 0;           // U-turn and the like: who came in is asked next
   else {
@@ -2241,6 +2248,14 @@ async function playLine(ev, line, again = false) {
   }
   kept();
 }
+// Theirs, knocked out by its own recoil: its HP is a share of a guess, so a sliver left and none look the same. I say which
+async function askOwn(ev) {
+  await recExpect();
+  const card = cardOf(keyOf([ev.who.side, ev.who.slot])), m = card && card.mons.find(x => x.side === ev.who.side && x.slot === ev.who.slot);
+  if (!m || m.hp > 0 || m.was.hp <= 0 || !card.lines.some(l => l.startsWith(`${m.name} (P2) is down to 0%`))) return;
+  const name = ev.who.tag || ev.tag(ev.who);
+  throw Object.assign(new AskOwn(`its own move may have knocked ${name} out: type what % it has left, or ko`), {say: sayName(name)});
+}
 function keptLine(ev, text) {                     // a line logged: into the key log and the words I use; as it was read then, for an entry note later
   const b = G.box || {}, keys = {keys: b.keys || 0, tabs: b.tabs || 0, dels: b.dels || 0, clicks: b.clicks || 0}, words = wordsOf(b, ev);
   logLine('logged', text, text, JSON.stringify(ev.parts.map(p => [p.word, p.as, p.what])), keys);
@@ -2252,7 +2267,8 @@ function keptLine(ev, text) {                     // a line logged: into the key
 function lineDone(ev, text, snap, line) {
   const r = G.rec;
   (r.lines ||= []).push({snap, ...keptLine(ev, text), ...(ev.showed ? {showed: ev.showed} : {})});
-  G.held = null;
+  G.held = null; line.fresh = false;
+  for (const x of r.placed || []) if (x.id === line.id) x.fresh = false;
   r.logged = ev.kind === 'mega' ? `${ev.tag(ev.who)}’s Mega Evolution` : ev.kind === 'end' ? 'the end of turn' : ev.kind === 'reveal' ? `${ev.tag(ev.who)}: ${ev.reveals.map(x => x.name).join(', ')}` : `${ev.tag(ev.who)}’s line`;
   if ((ev.autoFlinch || []).length) r.logged += ` · ${ev.autoFlinch.join(', ')} flinched`;
   if (line.late) {

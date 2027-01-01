@@ -808,3 +808,16 @@ Pokémon", and a click on a square "I was expecting a pop up".
 - **Their back two stay "?"** until seen, in the matrix as before.
 - **The squares open** (049 had left watched games out, as their sets are guesses). Each game draws their sets, as the search does, and the
   pop-up names the Pokémon that are guesses.
+
+## 078 · Recoil doesn't knock out one of theirs until I say so
+
+- **What went wrong.** The owner's Skarmory was at 13% and used Brave Bird. The logger fainted it from recoil; in the real game it lived.
+  Its HP on a closed sheet is a guess (142, where it could be 140 to 172), and 13% is rounded, so the HP it had left was off by a few
+  points. Recoil came to about the same few points.
+- **The rule now:** when a move of theirs would leave its own user at 0 (recoil, Life Orb, Rough Skin), the line doesn't log yet. Its name goes
+  in the box, and I type what % it has left, or `ko`.
+- **Or say it up front:** who moved, named again after its targets, takes an HP of its own: `skarmory brave bird kingambit 147 skarmory 1`.
+  This works for mine too, in exact HP.
+- **Mine is never asked about:** its HP is known exactly.
+- **It asks for every such faint,** also one no HP in range could survive; then the answer is `ko`. A line already logged isn't asked
+  about again when the lines change order.
