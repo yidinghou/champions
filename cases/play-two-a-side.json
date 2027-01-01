@@ -1,0 +1,97 @@
+{
+ "mode": "play",
+ "title": "Two against two: a search small enough to follow, and a matrix I can page through",
+ "seed": 1,
+ "team_name": "LexiconVGC",
+ "team": [
+  {
+   "species": "charizard",
+   "ability": "blaze",
+   "item": "charizarditey",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "flamethrower",
+    "protect",
+    "weatherball",
+    "solarbeam"
+   ]
+  },
+  {
+   "species": "grimmsnarl",
+   "ability": "prankster",
+   "item": "lightclay",
+   "nature": "careful",
+   "sp": "32/0/19/0/15/0",
+   "moves": [
+    "lightscreen",
+    "reflect",
+    "partingshot",
+    "fakeout"
+   ]
+  },
+  {
+   "species": "pelipper",
+   "ability": "drizzle",
+   "item": "focussash",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "hurricane",
+    "weatherball",
+    "tailwind",
+    "wideguard"
+   ]
+  },
+  {
+   "species": "archaludon",
+   "ability": "stalwart",
+   "item": "leftovers",
+   "nature": "modest",
+   "sp": "32/0/0/1/29/4",
+   "moves": [
+    "electroshot",
+    "protect",
+    "dracometeor",
+    "snarl"
+   ]
+  },
+  {
+   "species": "basculegion-male",
+   "ability": "adaptability",
+   "item": "choicescarf",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "flipturn",
+    "protect",
+    "psychicfangs",
+    "headsmash"
+   ]
+  },
+  {
+   "species": "venusaur",
+   "ability": "chlorophyll",
+   "item": "lifeorb",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "sludgebomb",
+    "protect",
+    "sleeppowder",
+    "gigadrain"
+   ]
+  }
+ ],
+ "vs": "teams/meta/04-beedrillvgc.json",
+ "bring_size": 2,
+ "think_iterations": 400000,
+ "look_for": [
+  "Team preview asks for two: 'Bring 2 more', two lead slots and no back. Theirs are Charizard and Sinistcha. Press 1 and 2 for Charizard and Grimmsnarl, then Enter.",
+  "Press ⌃M at once: a bar counts up to 400,000 iterations. From 100,000 the Matrix shows both sides' top moves so far, and they change as it goes on. When the bar goes, after about 10 seconds, the corner reads 'Rows 1–6 of 84' and 'Columns 1–6 of 70'. The top row is Charizard (Mega) Weather Ball → Charizard + Grimmsnarl Fake Out → Charizard, 48%; their top column is Charizard (Mega) Protect + Sinistcha Protect, 55%, and the cell where they meet reads +0.67 over 47460 tries.",
+  "The top four rows score +0.77, +0.77, +0.77, +0.75 and have 48%, 27%, 14%, 7.8%: plays about as good as each other all keep a share. Press Space for 'Rows 7–12 of 84'; ⇧Space goes back.",
+  "Press ]: 'Columns 7–12 of 70'. [ goes back. The ▲ ▼ ◀ ▶ buttons in the corner do the same.",
+  "Make the window small: the arrow keys scroll the matrix down and right, and both sides' options stay put. The keys are listed along the bottom.",
+  "Press Esc. Type charizard flamethrower sinistcha, Enter, grimmsnarl reflect, Enter, Enter. Nobody can be switched in all game. Once the turn has played, ⌃M then ⇧← shows turn 1 again: my pick and theirs are outlined, and stay in sight on every page."
+ ]
+}

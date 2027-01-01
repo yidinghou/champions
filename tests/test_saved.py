@@ -8,16 +8,18 @@ from unittest import mock
 
 from champions.explore import play, saved
 from tests.rust_support import needs_rust
+from tests.test_play import pick
 
 
-def won_game(directory, iterations=300):
-    """Play save-a-win's first turn with a pair that wins, saving into `directory`."""
+def won_game(directory, iterations=20_000):
+    """Play save-a-win's one turn, at the case's own iterations, with the pair it names, saving into `directory`. The pair
+    isn't read from the hint: a win now and a win later score the same, so the hint's first row needn't end the game."""
     with mock.patch.object(saved, "RUNS", Path(directory)):
         s = play.make_play(case="save-a-win")
         s.iterations = iterations
         game = s.start({"bring": [2, 3, 0, 1]})["game"]
-        best = s.hint({})["options"][0]["picks"]
-        reply = s.lock({"picks": best})["game"]
+        wins = pick(game, (0, "Hurricane", "Charizard", False), (1, "Draco Meteor", "Farigiraf", False))
+        reply = s.lock({"picks": wins})["game"]
     return s, reply
 
 
@@ -41,7 +43,7 @@ class Saving(unittest.TestCase):
             for key in ("turn", "value", "iterations", "seconds", "stopped_by", "played_p", "p1", "p2", "played", "mine", "best", "table"):
                 self.assertIn(key, a)
             self.assertEqual(len(a["p1"]), 3)
-            self.assertEqual(a["iterations"], 300)
+            self.assertEqual(a["iterations"], 20_000)
             s.drop()
 
     def test_a_game_is_saved_once(self):

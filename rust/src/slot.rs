@@ -176,8 +176,7 @@ impl Node {
     /// Pokémon and at most one Mega Evolves.
     fn pick(&mut self, explore: f64, rnd: &mut Random, picks: &mut Picks, out: &mut Vec<Choice>, mask: Option<&Mask>) {
         for side in 0..2 {
-            let mut switched: Few<usize> = Few::new();
-            let mut evolving = false;
+            let mut taken = Taken::default();
             for (k, st) in self.sides[side].iter_mut().enumerate() {
                 let strat = strategy(&st.regret);
                 for (a, (sum, p)) in st.strategy.iter_mut().zip(&strat).enumerate() {
@@ -185,80 +184,99 @@ impl Node {
                         *sum += p; // an option the draw can't play is not counted in the mix
                     }
                 }
-                let even = explore / strat.len() as f64;
-                let allowed: Vec<bool> = st
-                    .options
-                    .iter()
-                    .enumerate()
-                    .map(|(a, c)| {
-                        Mask::allows(mask, side, k, a)
-                            && match c {
-                                Choice::Switch { to, .. } => !switched.contains(to),
-                                Choice::Move { mega, .. } => !(*mega && evolving),
-                            }
-                    })
-                    .collect();
-                let weights: Vec<f64> =
-                    strat.iter().zip(&allowed).map(|(p, ok)| if *ok { (1.0 - explore) * p + even } else { 0.0 }).collect();
-                let total: f64 = weights.iter().sum();
-                let at = if total > 0.0 {
-                    let x = rnd.random() * total;
-                    let mut acc = 0.0;
-                    let mut found = None;
-                    for (a, w) in weights.iter().enumerate() {
-                        acc += w;
-                        if *w > 0.0 {
-                            found = Some(a);
-                            if x < acc {
-                                break;
-                            }
+                let open = taken.open(&st.options, side, k, mask);
+                let Some((_, chance)) = odds(&strat, &open, explore) else { continue };
+                let x = rnd.random();
+                let mut acc = 0.0;
+                let mut at = 0;
+                for (a, p) in chance.iter().enumerate() {
+                    acc += p;
+                    if *p > 0.0 {
+                        at = a;
+                        if x < acc {
+                            break;
                         }
                     }
-                    found
-                } else {
-                    let open: Vec<usize> = (0..allowed.len()).filter(|a| allowed[*a]).collect();
-                    (!open.is_empty()).then(|| open[rnd.choice_index(open.len())])
-                };
-                let Some(a) = at else { continue };
-                match st.options[a] {
-                    Choice::Switch { to, .. } => switched.push(to),
-                    Choice::Move { mega, .. } => evolving |= mega,
                 }
-                picks[side][k] = a as u8;
-                out.push(st.options[a]);
+                taken.add(&st.options[at]);
+                picks[side][k] = at as u8;
+                out.push(st.options[at]);
             }
         }
     }
 
-    /// Credit the turn's result to the options picked, and move each slot's regrets: its other options against the
-    /// one it played, on what each has averaged (an option not yet tried counts as the node's average).
-    fn update(&mut self, picks: &Picks, v: f64, mask: Option<&Mask>) {
+    /// Credit the turn's result to the options picked, and move each slot's regrets. A slot's options are compared on
+    /// what each is worth against what the others play now, not on their averages: those come from different times, when
+    /// the others played differently. The estimate is the option's average, corrected for the one played by how far the
+    /// result was from it over the chance of playing it, which is right on average whatever the average was.
+    fn update(&mut self, picks: &Picks, v: f64, explore: f64, mask: Option<&Mask>) {
+        let base = if self.visits != 0 { self.sum_v / self.visits as f64 } else { 0.0 };
         self.visits += 1;
         self.sum_v += v;
-        let base = self.sum_v / self.visits as f64;
         for side in 0..2 {
+            let mut taken = Taken::default();
             for (k, st) in self.sides[side].iter_mut().enumerate() {
                 if picks[side][k] == NONE {
                     continue;
                 }
                 let a = picks[side][k] as usize;
-                st.total[a] += v;
-                st.n[a] += 1;
-                let mean = |st: &SlotStats, i: usize| if st.n[i] != 0 { st.total[i] / st.n[i] as f64 } else { base };
-                let here = mean(st, a);
-                for i in 0..st.options.len() {
-                    if !Mask::allows(mask, side, k, i) {
-                        continue; // its regret is left as it was
-                    }
-                    let gain = mean(st, i) - here;
+                let open = taken.open(&st.options, side, k, mask);
+                taken.add(&st.options[a]);
+                let Some((plays, chance)) = odds(&strategy(&st.regret), &open, explore) else { continue };
+                let mut worth: Vec<f64> =
+                    st.n.iter().zip(&st.total).map(|(n, total)| if *n != 0 { total / *n as f64 } else { base }).collect();
+                worth[a] += (v - worth[a]) / chance[a];
+                let now: f64 = plays.iter().zip(&worth).map(|(p, w)| p * w).sum();
+                for i in (0..worth.len()).filter(|i| open[*i]) {
+                    let gain = worth[i] - now; // an option that wasn't open keeps its regret
                     st.regret[i] += if side == 0 { gain } else { -gain };
                 }
+                st.total[a] += v;
+                st.n[a] += 1;
             }
         }
     }
 }
 
-fn strategy(regret: &[f64]) -> Vec<f64> {
+/// What the slots of a side that have picked leave closed to the next one.
+#[derive(Default)]
+struct Taken {
+    switched: Few<usize>,
+    evolving: bool,
+}
+
+impl Taken {
+    fn open(&self, options: &[Choice], side: usize, k: usize, mask: Option<&Mask>) -> Vec<bool> {
+        let free = |c: &Choice| match c {
+            Choice::Switch { to, .. } => !self.switched.contains(to),
+            Choice::Move { mega, .. } => !(*mega && self.evolving),
+        };
+        options.iter().enumerate().map(|(a, c)| Mask::allows(mask, side, k, a) && free(c)).collect()
+    }
+    fn add(&mut self, c: &Choice) {
+        match c {
+            Choice::Switch { to, .. } => self.switched.push(*to),
+            Choice::Move { mega, .. } => self.evolving |= mega,
+        }
+    }
+}
+
+/// A slot's strategy over its open options, and the chance it picks each: the strategy with a share `explore` spread
+/// evenly. None when nothing is open.
+pub fn odds(strat: &[f64], open: &[bool], explore: f64) -> Option<(Vec<f64>, Vec<f64>)> {
+    let count = open.iter().filter(|ok| **ok).count();
+    if count == 0 {
+        return None;
+    }
+    let even = 1.0 / count as f64;
+    let total: f64 = strat.iter().zip(open).filter(|(_, ok)| **ok).map(|(p, _)| p).sum();
+    let share = |(p, ok): (&f64, &bool)| if !*ok { 0.0 } else if total > 0.0 { p / total } else { even };
+    let plays: Vec<f64> = strat.iter().zip(open).map(share).collect();
+    let chance = plays.iter().zip(open).map(|(p, ok)| if *ok { (1.0 - explore) * p + explore * even } else { 0.0 }).collect();
+    Some((plays, chance))
+}
+
+pub fn strategy(regret: &[f64]) -> Vec<f64> {
     let positive: Vec<f64> = regret.iter().map(|r| r.max(0.0)).collect();
     let total: f64 = positive.iter().sum();
     if total > 0.0 {
@@ -274,11 +292,25 @@ fn cell(picks: &Picks) -> u32 {
     side(&picks[0]) << 16 | side(&picks[1])
 }
 
+/// In the index: a position met once, whose tables aren't built yet.
+const MET: usize = usize::MAX;
+/// How many positions met once take the room of one with its tables: about 2.4 KB measured, against 13 KB, and some margin.
+const MET_PER_NODE: usize = 5;
+
 struct Tree {
+    /// The positions with tables. Most positions are met once and never again, so a position gets its tables the second
+    /// time it is met. Building them draws nothing, so when it happens changes no number.
     nodes: Vec<Node>,
     index: Map<Vec<u8>, usize>,
     /// how often each pair of mine met each pair of its at the root, and what it came to
     cells: Map<u32, (u64, f64)>,
+}
+
+impl Tree {
+    /// The tree's size against its cap, in nodes with tables.
+    fn size(&self) -> usize {
+        self.nodes.len() + (self.index.len() - self.nodes.len()) / MET_PER_NODE
+    }
 }
 
 /// Nobody on the other side sees where a charge is aimed (spec 022): at the root, each iteration draws the aim of every
@@ -340,11 +372,16 @@ fn iterate(battle: &Battle, tree: &mut Tree, s: &Settings, rnd: &mut Random, dra
             break result(&b);
         }
         let key = node_key(&b);
-        match tree.index.get(&key) {
-            Some(next) => node = *next,
+        match tree.index.get_mut(&key) {
+            Some(next) => {
+                if *next == MET {
+                    *next = tree.nodes.len();
+                    tree.nodes.push(Node::new(&b));
+                }
+                node = *next;
+            }
             None => {
-                tree.index.insert(key, tree.nodes.len());
-                tree.nodes.push(Node::new(&b));
+                tree.index.insert(key, MET);
                 played = true;
                 break playout(&mut b, s.policy, rnd)?;
             }
@@ -356,7 +393,7 @@ fn iterate(battle: &Battle, tree: &mut Tree, s: &Settings, rnd: &mut Random, dra
         at.1 += v;
     }
     for (i, (node, picks)) in path.iter().enumerate() {
-        tree.nodes[*node].update(picks, v, if i == 0 { mask.as_ref() } else { None });
+        tree.nodes[*node].update(picks, v, s.explore, if i == 0 { mask.as_ref() } else { None });
     }
     Ok((path.len(), played))
 }
@@ -376,6 +413,13 @@ pub struct Part {
     drawn: Option<usize>,
 }
 
+impl Part {
+    /// My mean result over the search.
+    pub fn value(&self) -> f64 {
+        if self.visits != 0 { self.sum_v / self.visits as f64 } else { self.sum_v }
+    }
+}
+
 fn part(tree: &Tree, iterations: u64, max_depth: usize, playouts: u64, drawn: Option<usize>) -> Part {
     let root = &tree.nodes[0];
     Part {
@@ -385,7 +429,7 @@ fn part(tree: &Tree, iterations: u64, max_depth: usize, playouts: u64, drawn: Op
         visits: root.visits,
         sum_v: root.sum_v,
         iterations,
-        nodes: tree.nodes.len(),
+        nodes: tree.index.len(),
         max_depth,
         playouts,
     }
@@ -425,11 +469,15 @@ fn grow(battle: &Battle, s: &Settings, iterations: Option<u64>, seed: u64, draws
                     mcts::stop_now(mcts::BY_STOP);
                     break;
                 }
-                if tree.nodes.len() >= s.max_nodes {
+                if tree.size() >= s.max_nodes {
                     mcts::stop_now(mcts::BY_NODES);
                     break;
                 }
-                if started.elapsed() >= budget {
+                if iterations.is_some_and(|target| done >= target) {
+                    mcts::stop_now(mcts::BY_COUNT); // a fixed count that can be peeked at on the way (070)
+                    break;
+                }
+                if iterations.is_none() && started.elapsed() >= budget {
                     mcts::stop_now(mcts::BY_BUDGET);
                     break;
                 }
@@ -621,7 +669,7 @@ pub fn line(found: &Part, seconds: f64, reason: Option<&str>) -> Json {
                 .collect(),
         )
     };
-    let value = if found.visits != 0 { found.sum_v / found.visits as f64 } else { found.sum_v };
+    let value = found.value();
     let mut out = vec![
         ("engine", Json::Str("slot".into())),
         ("value", Json::Num(value)),
@@ -685,5 +733,55 @@ mod tests {
     fn regret_matching_plays_what_has_paid() {
         assert_eq!(strategy(&[0.0, 3.0, 1.0]), vec![0.0, 0.75, 0.25]);
         assert_eq!(strategy(&[-1.0, -2.0]), vec![0.5, 0.5]);
+    }
+
+    /// Search a one-turn game with a known answer, one slot a side: `pay[i][j]` is my mean result, met as a win or a
+    /// loss. Returns each side's mix.
+    fn learn(pay: &[Vec<f64>], iterations: usize, seed: u64) -> [Vec<f64>; 2] {
+        let options = |side: usize, n: usize| (0..n).map(|to| Choice::Switch { side, slot: 0, to }).collect();
+        let sides = [vec![SlotStats::new(0, options(0, pay.len()))], vec![SlotStats::new(0, options(1, pay[0].len()))]];
+        let mut node = Node { sides, visits: 0, sum_v: 0.0 };
+        let mut rnd = Random::new(seed);
+        for _ in 0..iterations {
+            let (mut picks, mut out) = ([[NONE; 2]; 2], Vec::new());
+            node.pick(0.2, &mut rnd, &mut picks, &mut out, None);
+            let p = pay[usize::from(picks[0][0])][usize::from(picks[1][0])];
+            let v = if rnd.random() < (p + 1.0) / 2.0 { 1.0 } else { -1.0 };
+            node.update(&picks, v, 0.2, None);
+        }
+        [mix(&node.sides[0][0]), mix(&node.sides[1][0])]
+    }
+
+    /// How far a pair of mixes is from equilibrium: what both sides could gain by best replying. 0 is exact.
+    fn gap(pay: &[Vec<f64>], [x, y]: &[Vec<f64>; 2]) -> f64 {
+        let row = |i: usize| y.iter().enumerate().map(|(j, q)| q * pay[i][j]).sum::<f64>();
+        let col = |j: usize| x.iter().enumerate().map(|(i, p)| p * pay[i][j]).sum::<f64>();
+        (0..x.len()).map(row).fold(f64::MIN, f64::max) - (0..y.len()).map(col).fold(f64::MAX, f64::min)
+    }
+
+    #[test]
+    fn it_solves_rock_paper_scissors() {
+        let pay = vec![vec![0.0, -1.0, 1.0], vec![1.0, 0.0, -1.0], vec![-1.0, 1.0, 0.0]];
+        for seed in 1..=5 {
+            let found = learn(&pay, 50_000, seed);
+            println!("rps seed {seed}: gap {:.3} mixes {found:.3?}", gap(&pay, &found));
+            assert!(gap(&pay, &found) < 0.15, "seed {seed}: {found:?}");
+        }
+    }
+
+    #[test]
+    fn it_comes_near_equilibrium_in_random_games() {
+        let mut rnd = Random::new(5);
+        for size in [5, 12] {
+            let gaps: Vec<f64> = (0..10)
+                .map(|k| {
+                    let pay: Vec<Vec<f64>> = (0..size).map(|_| (0..size).map(|_| rnd.random() * 2.0 - 1.0).collect()).collect();
+                    gap(&pay, &learn(&pay, 50_000, k))
+                })
+                .collect();
+            let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
+            println!("random {size}x{size}: mean gap {mean:.3}");
+            assert!(mean < 0.2, "{size} options: {gaps:?}");
+        }
     }
 }

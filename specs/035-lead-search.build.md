@@ -1,5 +1,8 @@
 # 035 A closed sheet's start screen searches my best bring against their six: build file
 
+**Since 076** it judges by short turn searches and shows its results while it goes on: see 035 and DECISIONS 076. What follows is
+the first build.
+
 ## Plan
 
 - **`explore/closed.py`:**

@@ -73,7 +73,7 @@ export function stepRow(T, st, n, more = '') {
     for (const t of st.notes) if (!implied(t)) read(t);
     for (const e of st.effects || []) read(e.text, e.mon);
     const boxes = hits.map(h => {
-      const subs = [...(h.crit ? ['crit'] : []), ...(h.why ? [cause(h.why)] : []), ...(about.get(String(h.mon)) || [])];
+      const subs = [...(h.rolled && h.out === 'hit' ? ['hit'] : []), ...(h.crit ? ['crit'] : []), ...(h.why ? [cause(h.why)] : []), ...(about.get(String(h.mon)) || [])];
       const value = h.ko ? val('KO', 'ko') : h.out !== 'hit' ? val(OUT[h.out] || h.out, 'dim') : h.dmg ? val(`−${share(h.mon, h.dmg)}`) : h.heal ? val(`+${share(h.mon, h.heal)}`, 'up') : subs.length ? val(subs.shift(), 'dim') : '';
       return [h.mon[0] === st.user[0], box(h.mon, value, subs, st.user)];
     });

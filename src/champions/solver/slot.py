@@ -2,19 +2,19 @@
 the measuring scripts all use it."""
 import random
 
-CONTENDING = 0.5        # a pair within this fraction of the top pair's share is a contender
+KEEPS = 0.5        # a pair within this fraction of the top pair's share is a contender
 
 
-def contenders(shares):
-    """The indexes of the pairs the engine may play: its top pair, and every pair with at least half its share."""
+def contenders(shares, keeps=KEEPS):
+    """The indexes of the pairs the engine may play: its top pair, and every pair with at least `keeps` of its share."""
     top = max(shares)
-    return [k for k, p in enumerate(shares) if p >= top * CONTENDING]
+    return [k for k, p in enumerate(shares) if p >= top * keeps]
 
 
-def plays(shares, seed):
-    """(the pair the engine plays, how many contended). Its top pair when no other has half its share; else a draw among
+def plays(shares, seed, keeps=KEEPS):
+    """(the pair the engine plays, how many contended). Its top pair when no other has `keeps` of its share; else a draw among
     the contenders by share, with the turn's seed: the first whose running share passes the seed's first random number."""
-    chosen = contenders(shares)
+    chosen = contenders(shares, keeps)
     total = sum(shares[k] for k in chosen)
     x, run = random.Random(seed).random() * total, 0.0
     for k in chosen:

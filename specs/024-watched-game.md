@@ -8,6 +8,8 @@ in", and then: "replace real game. HP make it be % only not value. MCTS keep it 
 
 - **Where Pokémon are picked, player 2 comes first** (leads, switches and Megas, send-ins), as in the game.
 - **Start asks nothing but who each side led with.** Neither side's four is picked; each side's other two stay "?".
+  **If I picked my four at team preview, my back two are known** (077): they show on my bench, and MCTS names who I switch to.
+  Leading with one that isn't in it leaves my back two "?".
 - **No lock-in.** A turn opens on its record. First "Before anyone moved": who switched out and who came in, and who
   Mega Evolved. Then, for either side, 023's questions: who moved, what it used, at whom, and its panes.
 - **A move that switches its user out** (U-turn, Parting Shot) asks at whom, then, on its own screen, who came in.
@@ -44,7 +46,7 @@ None.
 ## Contracts
 
 - **`start`** with `real: true` takes no `bring`; `now` is {`kind`: "leads"}. **`leads`** {`leads`: [two of side 1's six,
-  two of side 2's]} opens turn 1. The game's `unseen` is a list per side. `lock` and `unlock` don't apply.
+  two of side 2's], `four`?: up to four of my six, whose back ones are then never guesses} opens turn 1. The game's `unseen` is a list per side. `lock` and `unlock` don't apply.
 - **`now`** in a turn is {`kind`: "record", `turn`, `menu`: per side, {slot: options}}. An option is {`choice`, `view`},
   with `reveal`: species when it names one not seen yet (its choice then lacks the team index).
 - **`now`** after a faint is {`kind`: "sends", `turn`, `sends` [{`side`, `slot`, `for`, `options`}]}. **`send`**

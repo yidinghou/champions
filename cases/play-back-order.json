@@ -2,11 +2,12 @@
   "mode": "play",
   "title": "Play against the engine: I choose who comes in when mine faints, and the panel sits over the field",
   "look_for": [
-    "Before turn 1 the window you choose in sits under the field, covering none of the Pokémon; the last-turn card, the Matrix and the log are in the column beside it.",
-    "Turn 1: Grimmsnarl Light Screen, Charizard Protect, no Mega. Lock in. The field replays the turn (MCTS plays Charizard (Mega) Flamethrower -> Grimmsnarl + Farigiraf Thunderbolt -> Grimmsnarl, its top pick, 50.1%): Grimmsnarl faints (it had 1 HP). Then the panel asks 'Who comes in for Grimmsnarl?' with two buttons: Archaludon (197/197) and Basculegion Male (197/197). There's no Lock in, and the engine's side doesn't change while I choose.",
-    "Click Archaludon: it enters Grimmsnarl's slot (one switch-in on the field, 'replaces the fainted Pokémon'). The last-turn card reads 'Archaludon comes in for Grimmsnarl' and the turn-1 log ends with it. The next panel asks 'What will Archaludon do?', then Charizard; Basculegion Male is on the bench.",
-    "'What MCTS was thinking' reads 'Your pick scores +0.41 against its mix; the best reply it found for you, Grimmsnarl Light Screen + Charizard (Mega) Weather Ball -> Charizard, scores +0.42.' The value is +0.23.",
-    "Reload and play the same turn 1, but click Basculegion Male: it comes in for Grimmsnarl, and Archaludon is the one left on the bench (the engine's draw and the turn's rolls are unchanged, since my pick comes after them)."
+    "Open the 'vs Engine' tab (http://127.0.0.1:8003/open?sheet=engine). Bring Grimmsnarl, Charizard, Archaludon and Basculegion Male (2, 1, 4, 5) and press Enter. Grimmsnarl is poisoned with 1 HP. The turn entry sits under the field, covering none of the Pokémon.",
+    "Turn 1: type grim, light, char, protect, with Enter after each: Grimmsnarl Light Screen, Charizard Protect, no Mega. Enter locks both in. MCTS plays Charizard (Mega) Weather Ball -> Charizard + Farigiraf Thunderbolt -> Charizard, its top pick (29%): Charizard protects itself from both. Then the poison takes Grimmsnarl's last HP.",
+    "The entry asks 'Who comes in for Grimmsnarl?' and offers Archaludon and Basculegion Male. There is no Lock in, and the engine's side doesn't change while I choose.",
+    "Type archa and Enter: Archaludon (197/197) stands in Grimmsnarl's place, turn 2 asks for Archaludon or Charizard. Basculegion Male is on the bench.",
+    "Press ⌃M, then ⇧←, for turn 1's Matrix: my row, Light Screen + Protect, is marked, and so is the column it played, at 29%.",
+    "Start again and play the same turn 1, but type basc: Basculegion Male comes in for Grimmsnarl and Archaludon is on the bench. The engine's play and the turn's rolls are the same, since my pick comes after them."
   ],
   "seed": 1,
   "team_name": "LexiconVGC",
@@ -37,7 +38,8 @@
         "partingshot",
         "fakeout"
       ],
-      "hp": 1
+      "hp": 1,
+      "status": "psn"
     },
     {
       "species": "pelipper",

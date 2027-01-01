@@ -69,6 +69,8 @@ their screenshots (1.13.49 and 1.14.06) in this merge too, for every game, with 
     - Numbers: mine in exact HP (`112`, `-40`, `112/155`, `full`), theirs in % (`50`, `-30`, `40%`); rough reads
       `~70`, `60-75`, `70+`, `half`, `green`, `yellow`, `red`. A number goes to the target named just before or just
       after it (`fari -30 chomp -10`, `-30 chomp`); the rest go in screen order.
+    - Who moved, named again after its targets, takes an HP of its own: `skarmory brave bird kingambit 147 skarmory 1` is
+      1% left after recoil; `ko` if it fainted. Theirs knocked out by its own move is asked about before the line logs (078).
     - Extras on the line: `miss`/`m`, `crit`, `immune`, `ko`, `brn` `par` `slp` `frz` `psn` `tox`, `atk-1`…, `flinch`.
       A loose crit or status goes with the number before it (`-10 -30 crit`).
     - Their item or ability on the line (`fari -60 sitrus`), or alone (`chomp rough skin`), on a closed sheet.

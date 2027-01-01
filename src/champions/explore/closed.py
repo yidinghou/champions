@@ -39,7 +39,8 @@ STAT_NAME = {"hp": "HP", "attack": "Attack", "defense": "Defense", "special-atta
 SHORT = {"attack": "atk", "defense": "def", "special-attack": "spa", "special-defense": "spd", "speed": "spe"}
 ROUNDING = 0.01         # the page shows HP to 1%, so an entered share may be off by this much
 CAT = {"Physical": "physical", "Special": "special", "Status": "status"}
-LEAD_SECONDS = 30.0     # the lead search (035) thinks as long as the engine's own bring does (017)
+LEAD_SHOW = 15.0        # the lead search (035) shows what it has from here on (076), once it has looked beyond its shortlist
+LEAD_SECONDS = 90.0     # and goes on improving it until then, as long as team preview lasts
 LEAD_MINE, LEAD_THEIRS = 5, 3   # it shows my top 5 brings and their top 3 lead pairs
 
 
@@ -810,8 +811,8 @@ def _pct(p):
 
 
 def lead_result(result):
-    """The lead search's answer as the page shows it: my top brings by share, each {bring, p, value} with my value from -1
-    to +1, and their top lead pairs, each {leads, p}, summed over the brings that lead with that pair."""
+    """The lead search's answer as the page shows it: my top brings by share, each {bring, p, value} with my result
+    against their mix, from -1 to +1, and their top lead pairs, each {leads, p}, summed over the brings that lead with it."""
     mine = sorted(result.rows, key=lambda r: -r.p)[:LEAD_MINE]
     pairs = {}
     for c in result.cols:
@@ -819,8 +820,7 @@ def lead_result(result):
         pairs[pair] = pairs.get(pair, 0.0) + c.p
     theirs = sorted(pairs.items(), key=lambda kv: (-kv[1], kv[0]))[:LEAD_THEIRS]
     return {"iterations": result.iterations, "seconds": round(result.seconds, 1),
-            "mine": [{"bring": list(r.bring), "p": round(r.p, 4), "value": round(r.score, 3) if r.score is not None else None}
-                     for r in mine],
+            "mine": [{"bring": list(r.bring), "p": round(r.p, 4), "value": round(r.worth, 3)} for r in mine],
             "theirs": [{"leads": list(k), "p": round(v, 4)} for k, v in theirs]}
 
 
@@ -846,37 +846,42 @@ class ClosedMixin:
 
     def lead_search(self, request):
         """Start (or keep) the preview search (017) on my six against their named six's stand-ins. Replies at once with
-        `left`, and once done with `result`: my top brings and their likeliest leads. {stop: true} stops it."""
+        `done`, 1 once it has ended, `part`, how near it is to showing, and `searches`; and from LEAD_SHOW seconds on, once
+        it has looked beyond its shortlist, with `result` as it stands: my top brings and their likeliest leads.
+        {stop: true} stops it."""
         if request.get("stop"):
             self._lead_stop()
-            return {"left": None}
+            return {"done": None}
         names = request.get("species")
         if not isinstance(names, list):
             raise api.ApiError("name the opponent's six")
         names = [str(n).strip() for n in names if str(n).strip()]
         if not 4 <= len(names) <= 6:
             raise api.ApiError("name four to six of the opponent's Pokémon")
-        entry = getattr(self, "_leads", None)
-        if not entry or entry["key"] != names:
+        entry, asked = getattr(self, "_leads", None), json.dumps([self.team["team"], names], sort_keys=True)
+        if not entry or entry["key"] != asked:
             self._lead_stop()
             theirs = ClosedSheet(names, "Opponent").specs()
             iterations = (self.case or {}).get("lead_iterations")
             try:
                 search = previewing.PreviewSearch(self.team["team"], theirs, budget=LEAD_SECONDS, iterations=iterations,
-                                                  seed=api.SEARCH_SEED)
+                                                  seed=api.SEARCH_SEED, judge="grow")
             except (Unsupported, rustbin.RustUnavailable) as e:
                 raise api.ApiError(str(e)) from None
-            entry = self._leads = {"key": names, "search": search, "born": time.monotonic(), "names": names}
+            entry = self._leads = {"key": asked, "search": search, "born": time.monotonic()}
         search = entry["search"]
-        if search.result is None and search.proc.poll() is None:
-            left = LEAD_SECONDS - (time.monotonic() - entry["born"])
-            return {"left": round(max(left, 0.5), 1)}
         try:
-            result = search.wait()
+            done, searches = search.progress()
         except (Unsupported, rustbin.RustUnavailable) as e:
-            self._leads = None
+            if self._leads is entry:                # not one that other names started meanwhile
+                self._leads = None
             raise api.ApiError(str(e)) from None
-        return {"left": 0, "result": lead_result(result)}
+        part = done if search.iterations else (time.monotonic() - entry["born"]) / LEAD_SHOW
+        show = done >= 1 or not search.iterations and part >= 1 and search.latest.widened > 0       # a fixed count shows when it is done
+        out = {"done": done, "part": 1.0 if show else min(part, .99), "searches": searches}
+        if show:
+            out["result"] = lead_result(search.latest)
+        return out
 
     def _lead_stop(self):
         entry = getattr(self, "_leads", None)

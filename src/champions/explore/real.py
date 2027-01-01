@@ -70,9 +70,15 @@ def masked(board, unseen):
 
 def _step(step, unseen):
     """A step of the animation: unseen ones masked, and its words without HP numbers."""
-    out = dict(step)
+    out = percent_step(step)
     if step.get("board"):
         out["board"] = masked(step["board"], unseen)
+    return out
+
+
+def percent_step(step):
+    """A step with no HP numbers in its words."""
+    out = dict(step)
     if step.get("notes"):
         out["notes"] = [in_percent(note) for note in step["notes"]]
     if step.get("effects"):
@@ -414,17 +420,24 @@ class RealMixin:
         picked = request.get("leads")
         if not (isinstance(picked, list) and len(picked) == 2):
             raise api.ApiError("say which two each side led with")
+        four = request.get("four") or []
+        if not (isinstance(four, list) and len(four) <= 4 and len(set(map(str, four))) == len(four)
+                and all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(self._data(0)["team"]) for i in four)):
+            raise api.ApiError("my four are up to four different Pokémon of my six")
         teams, brings = [], []
         for side, two in enumerate(picked):
             six = self._data(side)["team"]
             if (not isinstance(two, list) or len(two) != 2 or len(set(map(str, two))) != 2
                     or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(six) for i in two)):
                 raise api.ApiError("say which two each side led with")
-            guess = [i for i in [*brought(self._data(side)), *range(len(six))] if i not in two]
+            back = [i for i in four if i not in two] if side == 0 else []
+            if side == 0:                                         # a lead that isn't one of my four: then I can't say who stayed home
+                g.known = set(range(2, 2 + len(back))) if len(back) <= 2 else set()
+            guess = [i for i in [*back, *brought(self._data(side)), *range(len(six))] if i not in two]
             brings.append([*two, *dict.fromkeys(guess)][:4])
             teams.append([dict(six[i]) for i in brings[side]])
         g.bring, g.vs_bring, g.stage = brings[0], brings[1], "play"
-        g.unseen = [set(range(2, len(t))) for t in teams]
+        g.unseen = [set(range(2, len(teams[0]))) - g.known, set(range(2, len(teams[1])))]
         for spec in teams[1]:
             if spec["species"] in (self.case or {}).get("vs_hp", {}):
                 spec["hp"] = self.case["vs_hp"][spec["species"]]
@@ -550,7 +563,7 @@ class RealMixin:
         if g.entry:
             g.entry["search"].kill()
         g.nodes, g.snaps, g.entry, g.stage = [], [], None, "leads"
-        g.teams, g.bring, g.vs_bring, g.unseen = [[], []], [], [], [set(), set()]
+        g.teams, g.bring, g.vs_bring, g.unseen, g.known = [[], []], [], [], [set(), set()], set()
         g.record["teams"] = g.teams
         g.record.pop("told", None)
         if self.is_closed:
@@ -585,7 +598,7 @@ class RealMixin:
         for side in (0, 1):
             boards = [b for n in g.nodes for b in [n["board"], n.get("before"), *[st["board"] for st in n.get("steps", [])]] if b]
             seen = {i for b in boards for i, m in enumerate(b[side]) if m.get("active")}
-            out.append(set(range(len(g.teams[side]))) - seen - set(keep[side]))
+            out.append(set(range(len(g.teams[side]))) - seen - set(keep[side]) - (g.known if side == 0 else set()))
         return out
 
     @staticmethod
@@ -1031,7 +1044,7 @@ class RealMixin:
         _was_illusion({"real": {"entered": body}}, side, was, name, index, shown, ratio)
         for held in [g.unseen, *(n["unseen"] for n in g.nodes[since:] if n.get("unseen"))]:
             stay = set(held[side]) - {placed if since else shown}
-            stay |= set() if seen_before else {hidden}
+            stay |= set() if seen_before or side == 0 and hidden in g.known else {hidden}
             held[side] = stay if held is g.unseen else sorted(stay)
         try:
             if getattr(g, "closed", False) and side == 1:

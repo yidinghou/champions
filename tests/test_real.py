@@ -124,6 +124,27 @@ class Flow(unittest.TestCase):
             self.s.lock({"picks": [0, 0]})
         self.assertIsNotNone(self.s.value({})["value"])                       # MCTS is thinking meanwhile
 
+    def test_my_back_two_are_known_when_i_name_my_four(self):
+        self.s = real_game()
+        lead = lambda **kw: self.s.leads({"leads": [[1, 0], [0, 1]], **kw})["game"]
+        game = lead(four=[1, 0, 5, 3])
+        six = [m["species"] for m in self.s.team["team"]]
+        self.assertEqual(game["unseen"], [[], [2, 3]])
+        self.assertEqual([m["species"] for m in game["nodes"][0]["board"][0]], [six[i] for i in (1, 0, 5, 3)])
+        switches = [o for o in game["now"]["menu"][0]["0"] if o["view"].get("switch")]
+        self.assertEqual({(o["view"]["to"], o["choice"]["switch"]) for o in switches}, {(six[5], 2), (six[3], 3)})
+        rows = [v for r in self.s.value({})["table"]["rows"] for v in r["view"] if v.get("switch")]
+        self.assertNotIn("?", [v["switch"] for v in rows])
+        self.assertEqual(self.s.release({"keep": [[], []]})["game"]["unseen"], [[], [2, 3]])        # still not a guess
+        self.s.relead({})
+        self.assertEqual(lead(four=[1, 2, 5, 3])["unseen"], [[2, 3], [2, 3]])      # I led with one not in it: who stayed home isn't known
+        self.s.relead({})
+        self.assertEqual(lead(four=[1, 0, 5])["unseen"], [[3], [2, 3]])
+        self.s.relead({})
+        for bad in ([1, 1], [9], "x", [0, 1, 2, 3, 4]):
+            with self.assertRaisesRegex(api.ApiError, "my four"):
+                lead(four=bad)
+
     def test_mcts_names_nobody_it_only_guesses(self):
         self.open()
         table = self.s.value({})["table"]

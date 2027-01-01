@@ -11,17 +11,18 @@ import {fix, hitDraw, setDraw, flinchAt, critDraw, cardHtml, cardKey, edit, setH
 import {pickKey, paintPicks, clearTyped} from './pick.js';
 import {watchScreen as turnScreen, part, PARTS} from './watch.js';
 import * as Closed from './closed.js';
+import * as PlayOn from './playon.js';
 import {startLog, newGameLog, logLine, hush} from './keylog.js';
 import {startWalk} from './walk.js';
-import {read as readLine, ready as lineReady, staged, unread, hpText, hpOf, stoneName, baseName} from './reader.js';
+import {read as readLine, ready as lineReady, staged, unread, sayName, hpText, hpOf, stoneName, baseName} from './reader.js';
 import {SWITCH, MEGA, END, placeAt, spots, moved} from './order.js';
 import {chooseTurn, optionOf, replaceTurn, replaceIndex} from './choosing.js';
 
 const SEED_NEXT = 1;
-const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
-  picks: [], said: [], chosen: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, ending: false, sends: {}};
+const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, vsBring: null, starting: false, knows: D.knows,
+  picks: [], said: [], chosen: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, ending: false, sends: {}, mxAt: {rows: 0, cols: 0}};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
-if (new URLSearchParams(location.search).get('sheet') === 'engine') G.real = false;     // a case with pre-played turns (042)
+if (new URLSearchParams(location.search).get('sheet') === 'engine' || D.size === 2) G.real = false;     // a case with pre-played turns (042), two a side (048)
 if (D.closed_page) G.real = true;              // /closed-sheet: a closed-sheet game (027), always a real one
 // their six start empty at /closed-sheet; a case fills them from its opponent file unless it says blank (033)
 const caseFills = D.case && !D.case.blank;
@@ -43,13 +44,14 @@ const SHEETS = [['closed', 'Closed sheet', 'A game I watch where I know only the
 const LOOKS = [['classic', 'Classic'], ['soft', 'Soft paper'], ['dusk', 'Dusk']];
 const segs = (rows, on, act, rate) => `<span class="oppos" data-rate="${rate}">${rows.map(([v, label, title]) =>
   `<button class="${v === on ? 'on' : ''}" data-act="${act}" data-v="${v}" ${title ? `title="${esc(title)}"` : ''}>${esc(label)}</button>`).join('')}</span>`;
-const sheetSwitch = () => segs(SHEETS, sheet(), 'sheet', 'sheet switch');
+const sheetSwitch = () => D.size === 2 ? '' : segs(SHEETS, sheet(), 'sheet', 'sheet switch');
 const lookSwitch = () => segs(LOOKS, document.documentElement.dataset.look || 'dusk', 'look', 'look');
 function savedMenu(side) {                      // Load a team…: one of the files under teams/ as this side's six
   return `<select class="saved" data-saved="${side}" title="Load a team file as ${side ? 'their' : 'my'} six" ${G.busy ? 'disabled' : ''}>
     <option value="">Load a team…</option>${(D.saved || []).map(t => `<option value="${esc(t.path)}">${esc(t.name)}</option>`).join('')}</select>`;
 }
 async function loadTeam(side, path) {
+  unstart();
   if (!path) return;
   G.error = '';
   try {
@@ -59,11 +61,11 @@ async function loadTeam(side, path) {
       const names = out.vs.cards.map(c => c.name).slice(0, 6);
       G.closedForm = {name: out.vs.name, species: [0, 1, 2, 3, 4, 5].map(i => names[i] || '')};
     }
-    G.game = null; forgetRecord(); resetTurn(); G.view = null; G.lead = null; clearInterval(poll);
+    G.game = null; forgetRecord(); resetTurn(); G.view = null; leadDrop(); clearInterval(poll);
     G.bring = [...D.team.bring]; G.four = [];
     G.note = `Loaded ${side ? out.vs.name : out.team.name} as ${side ? 'their' : 'my'} six.`;
   } catch (e) { G.error = e.message; }
-  render();
+  render(); leadAuto();
   searchBring().then(render);
 }
 
@@ -107,20 +109,65 @@ Closed.closed.game = G.game;
 function toggleBring(i) {
   const at = G.bring.indexOf(i);
   if (at >= 0) G.bring.splice(at, 1);
-  else if (G.bring.length < 4) G.bring.push(i);
+  else if (G.bring.length < D.size) G.bring.push(i);
+  if (!unstart()) render();
+}
+// two a side, MCTS begins when I press Start (the owner, 2027-01-01): the game opens when it has chosen, or when I press again
+const afterStart = () => D.size === 2 && D.vs.hidden && !G.real;
+const tooSoon = () => afterStart() && !G.starting;
+// the switch (072): MCTS is told my two, and answers them; off, it weighs every pair I could bring
+const knowing = () => (afterStart() && G.knows ? {knows: true, bring: G.bring} : {});
+function unstart() {                           // back to choosing mine: its search ends, and starts afresh on the next Start
+  if (!G.starting || G.busy) return false;
+  G.starting = false; G.vsBring = null; clearTimeout(bringPoll);
+  api('/api/play/preview', {stop: true}).catch(() => {});
   render();
+  return true;
 }
 async function searchBring() {                 // the engine chooses its four by search while I choose mine
-  if (!D.vs.hidden || G.real || D.team.problems.length || D.team.sets.length < 4) return;
+  if (!D.vs.hidden || G.real || D.team.problems.length || D.team.sets.length < 4 || tooSoon()) return;
   try {
-    const r = await api('/api/play/preview', {});
-    G.previewEnd = r.left == null ? 0 : Date.now() + r.left * 1000;
-  } catch (e) { G.error = e.message; }
+    const r = await api('/api/play/preview', knowing());
+    if (tooSoon()) return;                     // I went back to choosing while it answered
+    G.vsBring = r.done == null ? null : r;
+  } catch (e) { G.error = e.message; G.vsBring = null; if (G.starting) { G.starting = false; render(); } }
+  clearTimeout(bringPoll);
+  if (G.starting && !G.busy && G.vsBring && G.vsBring.done >= 1) { begin(); return; }
+  if (G.vsBring && G.vsBring.done < 1) bringPoll = setTimeout(async () => { if (!G.game && !G.busy) { await searchBring(); paintBring(); } }, 400);
 }
-const waiting = () => {
-  const left = Math.ceil((G.previewEnd - Date.now()) / 1000);
-  return G.busy === 'Starting…' && D.vs.hidden && left > 0 ? ` · MCTS is still choosing its four (${left} s)` : '';
-};
+let bringPoll = null;
+// how far MCTS is with its bring, redrawn alone so that nothing else on the screen moves (069)
+function bringHtml() {
+  if (tooSoon()) {
+    const side = (on, name, what) => `<button role="radio" aria-checked="${!!G.knows === on}" data-act="knows" data-on="${on ? 1 : ''}"><b>${name}</b><span>${what}</span></button>`;
+    return `<div><p class="t-say">MCTS chooses its two when you press Start. Does it know yours?</p><div class="t-knows" role="radiogroup" aria-label="MCTS knows my two">${
+      side(true, 'Knows my two', 'It answers the pair you picked')}${side(false, 'Doesn’t know', 'It weighs every pair you could bring')}</div></div>`;
+  }
+  const r = G.vsBring || {done: 0, games: 0}, pct = Math.floor(r.done * 100), two = SIZES[D.size], n = r.games.toLocaleString('en-US');
+  const did = r.of ? `${n} of ${r.of.toLocaleString('en-US')} short searches` : `${n} games played out`;      // two a side it judges each pairing by searching it (071)
+  return `<div class="t-how"><p class="t-say">${r.done < 1 ? `MCTS is choosing its ${two}${G.knows && afterStart() ? ', knowing yours' : ''}.` : `MCTS has chosen its ${two}.`}</p>
+    <div class="t-bar" role="progressbar" aria-label="MCTS choosing its ${two}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${r.done * 100}%"></i></div>
+    <p class="tag">${r.done < 1 ? `${pct}% · ${did}. ${G.starting ? 'Start now to go with what it has, or Esc to change yours.' : 'Start any time: it goes with what it has.'}` : `${did}.`}</p></div><div class="t-top">${topHtml(r)}</div>`;
+}
+// its three likeliest pairs as they stand: each one's share, and my mean result against it
+function topHtml(r) {
+  if (!r.top || !r.games) return '';
+  const who = i => `${sprite(D.vs.cards[i].species)}${esc(D.vs.cards[i].name)}`;
+  return `<p class="tag">Its top ${r.top.length} so far · how often it would play it · my result against it${G.knows ? ' with these two' : ''}, −1 to +1</p>${
+    r.top.map(c => `<div><b>${Math.round(c.p * 100)}%</b><span>${c.bring.map(who).join(' + ')}</span><i>${c.value < 0 ? '−' : '+'}${Math.abs(c.value).toFixed(2)}</i></div>`).join('')}`;
+}
+function paintBring() {
+  const box = $('#vsBring');
+  if (!box) return;
+  if (!box.querySelector('.t-bar')) { box.innerHTML = bringHtml(); return; }
+  const next = document.createElement('div'); next.innerHTML = bringHtml();
+  box.querySelector('.t-bar i').style.width = next.querySelector('.t-bar i').style.width;      // the same bar, so it glides
+  box.querySelector('.t-bar').setAttribute('aria-valuenow', next.querySelector('.t-bar').getAttribute('aria-valuenow'));
+  const now = next.querySelectorAll('.t-how p');
+  box.querySelectorAll('.t-how p').forEach((p, k) => { p.textContent = now[k].textContent; });
+  box.querySelector('.t-top').innerHTML = next.querySelector('.t-top').innerHTML;
+}
+const SIZES = {2: 'two', 4: 'four'};           // how many a side brings (048)
 const STAT = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
 function natureText(nature) {                  // the nature's name, then the stat it raises and the one it lowers
   const ud = D.catalog.natures[nature], st = k => ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'][k];
@@ -142,46 +189,65 @@ function keepFocus() {                         // redraw the start screen, and k
 }
 // ---- the lead search (035): my best bring against their six, run from the closed sheet's start screen ----
 const leadNames = () => G.closedForm.species.filter(Boolean);
+const sameBring = (a, b) => !!a && !!b && a.join() === b.join();
 function leadBox() {
-  const L = G.lead, names = leadNames(), mine = D.team.cards;
-  const searching = L && !L.result && !L.error;
-  const left = searching ? Math.max(0, Math.ceil((L.end - Date.now()) / 1000)) : 0;
+  const L = G.lead, names = leadNames(), mine = D.team.cards, R = L && L.result;
+  const searching = L && !L.error && L.done < 1, n = L ? L.searches.toLocaleString('en-US') : 0;
   const can = names.length >= 4 && names.length <= 6 && !searching && !G.busy;
-  const btn = `<button class="btn ghost" data-act="leadsearch" ${can ? '' : 'disabled'} title="${names.length < 4 ? 'Put in four to six of theirs first' : 'Search my best bring against their six, for 30 s'}">${searching ? `Searching… ${left} s` : '★ Best four'}</button>`;
-  if (!L || !L.result) return `<div class="lbar">${btn}${L && L.error ? `<span class="err">${esc(L.error)}</span>` : ''}</div>`;
-  const R = L.result, theirs = L.names;
-  const signed = v => (v == null ? '–' : `${v > 0 ? '+' : ''}${v.toFixed(2)}`);
-  const row = (b, k) => `<button class="lrow ${L.use === k ? 'on' : ''}" data-act="leaduse" data-k="${k}" title="${esc(b.bring.map(i => mine[i].name).join(', '))}: leads, then the back two in the order they come in">
+  const btn = `<button class="btn ghost" data-act="leadsearch" ${can ? '' : 'disabled'} title="${names.length < 4 ? 'Put in four to six of theirs first' : 'Search my best bring against their six: shown from 15 s, and better for up to 90 s'}">${searching ? 'Searching…' : '★ Best four'}</button>`;
+  if (!L || L.error) return `<div class="lbar">${btn}${L ? `<span class="err">${esc(L.error)}</span>` : ''}</div>`;
+  const pct = Math.floor(L.part * 100);
+  if (!R) return `<div class="lbar">${btn}<div class="t-bar" role="progressbar" aria-label="Searching my best four" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${L.part * 100}%"></i></div>
+    <span class="tag">${L.searches ? `${pct}% · ${n} short searches` : `${pct}% · quick games, for a shortlist`}</span></div>`;
+  const signed = v => `${v > 0 ? '+' : ''}${v.toFixed(2)}`;
+  const row = b => `<button class="lrow ${sameBring(L.use, b.bring) ? 'on' : ''}" data-act="leaduse" data-bring="${b.bring}" title="${esc(b.bring.map(i => mine[i].name).join(', '))}: leads, then the back two in the order they come in">
       <span class="lmons">${b.bring.slice(0, 2).map(i => sprite(mine[i].species)).join('')}<i>|</i>${b.bring.slice(2).map(i => sprite(mine[i].species)).join('')}</span>
-      <span class="lnum">${pctText(b.p)}</span><span class="lnum ${b.value > 0 ? 'up' : 'down'}">${signed(b.value)}</span></button>`;
-  const pair = l => `<span class="lpair">${l.leads.map(i => esc(theirs[i])).join(' + ')} <i>${pctText(l.p)}</i></span>`;
-  return `<div class="lbar">${btn}<span class="tag">${R.iterations.toLocaleString()} games · ${R.seconds} s</span></div>
+      <span class="lnum">${b.p == null ? '–' : pctText(b.p)}</span><span class="lnum ${b.value > 0 ? 'up' : 'down'}">${b.value == null ? '–' : signed(b.value)}</span></button>`;
+  const rows = L.use && !R.mine.some(b => sameBring(L.use, b.bring)) ? [...R.mine, {bring: L.use, p: null, value: null}] : R.mine;      // mine stays listed once it is out of the top
+  const pair = l => `<span class="lpair">${l.leads.map(i => esc(L.names[i])).join(' + ')} <i>${pctText(l.p)}</i></span>`;
+  return `<div class="lbar">${btn}<span class="tag">${searching ? 'Still improving · ' : ''}${n} short searches · ${Math.round(R.seconds)} s</span></div>
     <div class="lres"><div class="lhead"><span>My bring: leads | back</span><span>share</span><span>value</span></div>
-      ${R.mine.map(row).join('')}
+      ${rows.map(row).join('')}
       <div class="ltheirs"><span class="tag">Their likeliest leads</span>${R.theirs.map(pair).join('')}</div>
-      <p class="tag">${L.use == null ? 'Click one to have its leads picked once the game starts.' : 'Its leads will be picked once the game starts.'}</p></div>`;
+      <p class="tag">${L.use ? 'Its leads will be picked once the game starts.' : 'Click one to have its leads picked once the game starts.'}</p></div>`;
 }
-const paintLead = () => { const b = $('#leadbox'); if (b) b.innerHTML = leadBox(); };
+function paintLead() {
+  const b = $('#leadbox');
+  if (!b || b.matches(':active')) return;          // a press on a row would be lost if it were redrawn under the pointer
+  const bar = b.querySelector('.t-bar'), next = document.createElement('div'); next.innerHTML = leadBox();
+  const to = next.querySelector('.t-bar');
+  if (bar && to) {                               // the same bar, so it glides
+    bar.querySelector('i').style.width = to.querySelector('i').style.width;
+    bar.setAttribute('aria-valuenow', to.getAttribute('aria-valuenow'));
+    b.querySelector('.lbar .tag').textContent = next.querySelector('.lbar .tag').textContent;
+    return;
+  }
+  const at = b.contains(document.activeElement) && document.activeElement.dataset.bring;
+  b.innerHTML = next.innerHTML;
+  const again = at && b.querySelector(`[data-bring="${at}"]`);      // the list moves on under me: keep my place by the bring
+  if (again) again.focus({preventScroll: true});
+}
 async function leadSearch() {
   const names = leadNames(), key = names.join('|');
-  const lead = G.lead = {key, names, end: Date.now() + 30000, result: null, error: '', use: null};
+  const lead = G.lead = {key, names, done: 0, part: 0, searches: 0, result: null, error: '', use: null};
   paintLead();
-  const tick = setInterval(() => (G.lead === lead ? paintLead() : clearInterval(tick)), 1000);
   try {
-    for (;;) {
+    while (lead.done < 1) {
       const r = await api('/api/play/lead-search', {species: names});
       if (G.lead !== lead) return;                 // their six changed, or the game started: this search is gone
-      if (r.result) { lead.result = r.result; break; }
-      lead.end = Date.now() + r.left * 1000;
-      await new Promise(ok => setTimeout(ok, 1000));
+      Object.assign(lead, {done: r.done, part: r.part, searches: r.searches}, r.result ? {result: r.result} : {});
+      paintLead();
+      if (lead.done < 1) await new Promise(ok => setTimeout(ok, lead.result ? 1000 : 400));
+      if (G.lead !== lead) return;
     }
-  } catch (e) { if (G.lead === lead) lead.error = e.message; }
-  clearInterval(tick);
-  if (G.lead === lead) paintLead();
+  } catch (e) { if (G.lead === lead) { lead.error = e.message; paintLead(); } }
+}
+function leadAuto() {                            // their six are in: my best four is searched without a click (079)
+  if (D.closed_page && !G.game && !G.lead && !theirsShort()) leadSearch();
 }
 function leadDrop() {                            // their six changed: what was searched no longer matches the slots
   if (!G.lead) return;
-  if (!G.lead.result && !G.lead.error) api('/api/play/lead-search', {stop: true}).catch(() => {});
+  if (G.lead.done < 1 && !G.lead.error) api('/api/play/lead-search', {stop: true}).catch(() => {});
   G.lead = null;
 }
 function closedScreen() {                      // /closed-sheet (033): theirs found in the middle, my four searched with ★ Best four (035)
@@ -197,13 +263,13 @@ function closedPicked(what) {                  // after the picker changed somet
   if (what === 'paint') { Closed.paintPicker(G.closedForm, D.closed_page.species); return true; }
   render();
   const box = $('[data-closed-search]');
-  if (what === 'full') { if (document.activeElement) document.activeElement.blur(); }
+  if (what === 'full') { if (document.activeElement) document.activeElement.blur(); leadAuto(); }
   else if (box) box.focus();
   return true;
 }
 // ---- team preview (040): my six | the middle | their six ----
 function myTiles() {                           // mine: click to bring (vs Engine) or to name an optional four (a watched game)
-  const four = G.real ? G.four : G.bring, full = four.length >= 4;
+  const four = G.real ? G.four : G.bring, full = four.length >= (G.real ? 4 : D.size);
   return D.team.cards.map((m, i) => {
     const n = four.indexOf(i) + 1;
     return teamTile(m, {badge: `<span class="t-n ${n ? 'on' : ''}">${n ? (n < 3 ? 'lead' : 'back') : i + 1}</span>`, cls: `me ${n ? 'in' : full ? 'out' : ''} ${m.broken ? 'brokenmon' : ''}`, attr: `data-s="0" data-i="${i}"`});
@@ -217,17 +283,17 @@ function prevScreen(mid, theirs, count) {      // the console's screen: both six
       <div class="t-row me"><div class="t-lab"><b>My six</b><span class="tag">${D.team.cards.length}/6</span>${savedMenu(0)}</div>${myTiles()}</div></div>
     <section class="s-now w-log">${problems}${fourBox()}${early}</section>
     <section class="w-entry">${mid}</section>
-    ${footHtml([['1–6', G.real ? 'my four, if I like' : 'my four'], ['↵', D.closed_page && count < 6 ? 'add' : 'start']], [['menu', G.menu, 'Menu', 'K']])}</div>`;
+    ${footHtml([['1–6', G.real ? 'my four, if I like' : `my ${SIZES[D.size]}`], ['↵', D.closed_page && count < 6 ? 'add' : 'start']], [['menu', G.menu, 'Menu', 'K']])}</div>`;
 }
 function fourBox() {                           // My four, as lead lead back back, and Start
-  const four = G.real ? G.four : G.bring, opt = G.real;
-  const slots = ['lead', 'lead', 'back', 'back'].map((label, k) => {
+  const four = G.real ? G.four : G.bring, opt = G.real, size = opt ? 4 : D.size;
+  const slots = ['lead', 'lead', 'back', 'back'].slice(0, size).map((label, k) => {
     const m = D.team.cards[four[k]];
     return `<span class="t-slot ${m ? 'on' : ''}">${m ? sprite(m.species) : ''}<i>${label}</i></span>`;
   }).join('');
-  const ready = !theirsShort() && (opt || (four.length === 4 && !D.team.problems.length && D.team.sets.length >= 4));
-  const why = G.busy || (theirsShort() ? `${6 - theirsShort()} of their six named` : opt || four.length === 4 ? '' : `Bring ${4 - four.length} more`);
-  return `<div class="t-four">${slots}<button class="btn" data-act="start" ${ready && !G.busy ? '' : 'disabled'}>Start ▸${esc(waiting())}</button></div>
+  const ready = !theirsShort() && (opt || (four.length === size && !D.team.problems.length && D.team.sets.length >= 4));
+  const why = G.busy || (theirsShort() ? `${6 - theirsShort()} of their six named` : opt && four.length < 4 ? 'Pick my four, and MCTS knows who I can switch to' : opt || four.length === size ? '' : `Bring ${size - four.length} more`);
+  return `<div class="t-four">${slots}<button class="btn" data-act="start" ${ready && !G.busy ? '' : 'disabled'}>${G.starting ? 'Start now' : 'Start'} ▸</button></div>
     <p class="tag">${esc(why)}</p><p class="err">${esc(G.error)}</p>`;
 }
 function toggleFour(i) {
@@ -243,7 +309,7 @@ function teamScreen() {
     const n = D.vs.hidden ? 0 : D.vs.bring.indexOf(i) + 1;
     return teamTile(m, {badge: n ? `<span class="t-n on">${n < 3 ? 'lead' : 'back'}</span>` : '', cls: `foe ${n || D.vs.hidden ? '' : 'out'}`});
   }).join('');
-  const mid = `<p class="t-say">${D.vs.hidden ? 'MCTS is choosing its four.' : `${esc(D.vs.name)} brings the four marked.`}</p>${noteHtml()}`;
+  const mid = `${D.vs.hidden ? `<div id="vsBring">${bringHtml()}</div>` : `<p class="t-say">${esc(D.vs.name)} brings the ${SIZES[D.size]} marked.</p>`}${noteHtml()}`;
   return prevScreen(mid, theirs, D.vs.cards.length);
 }
 // a closed sheet starts only with all six of theirs named (owner, 2026-12-29: starting with five was a bug)
@@ -251,21 +317,23 @@ const theirsShort = () => (D.closed_page ? 6 - Closed.filled(G.closedForm) : 0);
 async function begin() {
   if (theirsShort()) { G.error = `Name all six of theirs first (${6 - theirsShort()}/6).`; render(); return; }
   G.error = '';
+  if (afterStart() && !G.starting) { G.starting = true; G.vsBring = null; render(); searchBring().then(paintBring); return; }
   const tick = setInterval(() => { if (!G.game) render(); }, 1000);
   G.busy = 'Starting…'; render();
   try {
     const closed = D.closed_page ? {closed: {name: G.closedForm.name, species: G.closedForm.species.filter(Boolean)}} : {};
-    const out = await api('/api/play/start', {bring: G.bring, seed: G.seed, real: G.real, ...closed});
+    const out = await api('/api/play/start', {bring: G.bring, seed: G.seed, real: G.real, ...knowing(), ...closed});
     if (out.vs) D.vs = out.vs;                  // a closed sheet: the six named, with the stand-ins the engine plays
     apply(out);
     G.busy = '';
     resetTurn();
     G.shown = null; G.leads = [[], []];
     const L = G.lead;                           // a closed sheet: the bring I chose from the lead search (035) has its leads picked
-    if (D.closed_page && L && L.result && L.use != null) G.leads[0] = L.result.mine[L.use].bring.slice(0, 2);
+    if (D.closed_page && L && L.use) G.leads[0] = L.use.slice(0, 2);
     else if (G.real && G.four.length >= 2) G.leads[0] = G.four.slice(0, 2);       // my optional four: the first two lead (040)
     G.lead = null;
   } catch (e) { G.error = e.message; G.busy = ''; }
+  G.starting = false;
   clearInterval(tick);
   if (G.game) shown = {nodes: 0, count: 0, sent: false};       // a new game: its leads are played
   render(); syncLive();
@@ -370,11 +438,11 @@ function screenData() {
     const team = board[s] || [], on = new Set(team.filter(m => m.slot != null).map(m => m.species));
     return (s ? roster.sides[1] : mine).filter(sp => !on.has(sp)).map(sp => {
       const m = team.find(x => x.species === sp), seen = s === 0 || roster.seen[1].has(sp);
-      if (!seen && roster.seen[1].size >= 4) return null;          // four have shown: the rest stayed home
+      if (!seen && roster.seen[1].size >= D.size) return null;          // all they brought have shown: the rest stayed home
       return {species: sp, down: !!m && m.hp <= 0, unseen: !seen, label: (m || cards(s).find(c => c.species === sp) || {}).name || sp};
     }).filter(Boolean);
   });
-  const v = {marks, gold, back, unseen: Math.max(0, 4 - roster.seen[1].size), used: usedBefore(nodes().length)};
+  const v = {marks, gold, back, unseen: Math.max(0, D.size - roster.seen[1].size), used: usedBefore(nodes().length)};
   const out = {turn: now().turn, v, P, cur, count};
   recorded = count == null ? null : out;
   return out;
@@ -389,13 +457,26 @@ function inParts(steps, rows, shown, sentIn) {
   while (mid < post && mid > 0 && own(steps[mid - 1])) mid--;             // what the first mover did just before its move, as Stance Change
   return part(PARTS[0], rows.slice(0, mid)) + part(PARTS[1], [...rows.slice(mid, post), ...shown]) + part(PARTS[2], rows.slice(post), false, sentIn ? '' : '–');
 }
+// what MCTS drew its choice from that turn (050), shown once it has drawn again, or with the turn's lines
+// how each move that can miss came out over the rerolls: of the times it was used on that target (075)
+function rollsHtml(rolls) {
+  if (!rolls || !rolls.length) return '';
+  return '<p class="s-rolls">Moves that can miss</p>' + rolls.map(r => { const all = r.hit + r.missed; return `<div><span class="s-roll">${sprite(r.species[0])}${esc(r.move)} → ${sprite(r.species[1])}</span><i>hit ${r.hit} of ${all} · ${Math.round(r.hit / all * 100)}%</i></div>`; }).join('');
+}
+function mixOf(n, open) {
+  if (!n.mix) return null;
+  const {options, played} = n.mix, draws = options.reduce((k, o) => k + o.drawn, 0);
+  const html = draws < 2 && !open ? '' : `<div class="s-mix" data-rate="turn log: its mix"><p>${options.length === 1 ? `MCTS had one choice worth playing${draws > 1 ? ` · rolled ${draws} times` : ''}` : `MCTS draws between ${options.length}${draws > 1 ? ` · drawn ${draws} times${G.same === n.turn ? ', the same choice again' : ''}` : ''}`}</p>${
+    options.map((o, k) => `<div class="${k === played ? 'on' : ''}" title="${esc(rowText(o))}"><b>${Math.round(o.odds * 100)}%</b><span class="on-pair foe">${pics(o)}</span>${draws > 1 ? `<i title="Times drawn">${o.drawn}×</i>` : ''}</div>`).join('')}${draws > 1 ? rollsHtml(n.mix.rolls) : ''}</div>`;
+  return {one: options.length === 1, html};
+}
 function pastTurns() {                          // every finished turn (and the leads), as the log's rows; a click on a line plays it again
   const rows = part => { const T = prepTurn(part); return T.steps.map((st, i) => stepRow(T, st, i)); };
   const out = nodes().map((n, i) => ({n, i})).filter(({n, i}) => (n.mine || !i) && n.steps).map(({n, i}) => {
     Closed.setTurn(n.turn);
     const open = G.openTurns.has(i), start = n.mine || !n.steps.length ? n.before : n.steps[n.steps.length - 1].board, mx = turns().indexOf(n);
     const main = open ? rows(n) : [], then = open && n.replaced ? rows(n.replaced) : [];
-    return {i, turn: n.turn, open, count: [n.steps, n.replaced ? n.replaced.steps : []].reduce((k, all) => k + all.filter((_, x) => !unseen(all, x)).length, 0), mx: mx < 0 ? null : mx, mxOn: G.mx && G.view === mx,
+    return {i, turn: n.turn, open, count: [n.steps, n.replaced ? n.replaced.steps : []].reduce((k, all) => k + all.filter((_, x) => !unseen(all, x)).length, 0), mx: mx < 0 ? null : mx, mxOn: G.mx && G.view === mx, back: !watching() && !!n.mine && !n.preplayed, roll: mixOf(n, open),
       sprites: [1, 0].flatMap(s => start[s].filter(m => m.active).map(m => m.look || m.species)),
       lines: [`<div data-at="${i}" data-part="main">${open ? inParts(n.steps, main, Closed.shownRows(n.turn, [...main, ...then]), then.length) : ''}</div>`, then.length ? `<div data-at="${i}" data-part="in">${then.join('')}</div>` : '']};
   });
@@ -461,7 +542,27 @@ function playOpen() {                            // the open turn's lines so far
   queue = [{turn: {before: G.exp.before, arena_before: G.exp.arena_before, steps: G.exp.steps.slice(0, screen.count)}, v: screen.v, hold: 700, rows: () => document.querySelectorAll('.w-log .w-cur .step[data-n]')}];
   nextPlay();
 }
-function resetTurn() { Object.assign(G, {picks: [], said: [], chosen: null, box: null, error: ''}); }
+async function changeLine(path, body) {                // an earlier turn, or a line set aside (050): the board as it stands there
+  if (G.busy) return;
+  G.busy = 'Going back'; G.error = ''; render();
+  try {
+    apply(await api(path, body));
+    standStill(); resetTurn(); G.live = null; G.view = null; G.openTurns.clear();
+  } catch (e) { G.error = e.message; }
+  G.busy = ''; render(); syncLive();
+}
+async function reroll(turn) {                     // MCTS draws again, on new dice (050, 075): the board plays the turn from its start
+  if (G.busy) return;
+  G.busy = 'Rerolling'; G.error = '';
+  try {
+    const drew = () => nodes().find(n => n.mix && n.turn === turn).mix.played, was = drew();
+    apply(await api('/api/play/reroll', {turn}));
+    standStill(); resetTurn(); G.same = drew() === was ? turn : null; G.live = null; G.view = null;
+    shown = {nodes: nodes().length - 1, sent: false, count: null};
+  } catch (e) { G.error = e.message; }
+  G.busy = ''; render(); syncLive();
+}
+function resetTurn() { Object.assign(G, {picks: [], said: [], chosen: null, box: null, error: '', same: null}); }
 
 // ---- the thinking line and the open matrix ----
 let poll = null, asked = 0;                     // asked: an answer about a search that was dropped meanwhile isn't shown
@@ -473,16 +574,16 @@ function syncLive() {
   if (G.game && now().kind === 'sends') paintLive();
   if (!live()) return;
   const read = async () => {
-    if (!live() || G.busy) return;
+    if (!live() || (G.busy && G.busy !== 'Locking in')) return;
     let now_;
-    try { now_ = await api('/api/play/value', {}); } catch (e) { return; }
+    try { now_ = await api('/api/play/value', {live: true}); } catch (e) { return; }
     if (mine !== asked) return;
     G.live = now_;
     paintLive();
     if (G.live.stopped_by === 'fixed' || G.live.stopped_by === 'nodes' || G.live.stopped_by === 'budget') clearInterval(poll);
   };
   setTimeout(read, D.think.iterations ? 50 : D.think.floor * 1000 + 50);
-  poll = setInterval(read, 1000);
+  poll = setInterval(read, D.think.iterations ? 500 : 1000);
 }
 const valueNow = () => (over() ? ({0: 1, 1: -1}[now().winner] ?? 0) : G.live ? G.live.value : null);
 function topBar() {
@@ -501,7 +602,7 @@ function topBar() {
 }
 function lookBack(by) {                         // the open matrix, a turn back or forward; past the last one is the turn I'm in
   const n = turns().length, to = Math.max(0, Math.min(n, (G.view ?? n) + by));
-  G.view = to === n ? null : to; render();
+  G.view = to === n ? null : to; render(); toPlayed();
 }
 // the keys along the foot: what the plain keys do here, then what opens with ⌃
 const footHtml = (tips, keys) => `<footer class="s-foot"><span class="s-tips">${tips.map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('')}</span>${
@@ -512,12 +613,28 @@ function thinkText() {
   if (now().kind === 'replace') return 'MCTS paused: choose who comes in';
   if (now().kind === 'sends') return 'MCTS waits to hear who came in';
   if (D.think.iterations && !G.live) return `MCTS searching ${D.think.iterations.toLocaleString('en-US')} iterations…`;
+  if (D.think.iterations && G.live.stopped_by === 'peek') return `MCTS searching · ${G.live.value == null ? 'no reading yet' : `reads ${num(G.live.value)} so far`}`;
   if (D.think.iterations) return `MCTS thought for ${D.think.iterations.toLocaleString('en-US')} iterations (this case fixes it)${G.live ? ` · reads ${num(G.live.value)}` : ''}`;
   if (!G.live) return 'MCTS thinking…';
   return `MCTS thinking · ${Math.round(G.live.seconds)} s · ${G.live.iterations.toLocaleString('en-US')} iterations · reads ${num(G.live.value)}`;
 }
+// how far a fixed count has got (070): over the Matrix while I choose, and under 'Locked in' while I wait for it
+function progressHtml(waiting) {
+  const of = D.think.iterations, r = G.live;
+  if (!of || (r && r.stopped_by !== 'peek') || (!waiting && G.view != null) || !G.game || over()) return '';
+  const at = r ? r.iterations : 0, pct = Math.floor(at / of * 100);
+  return `<div class="t-bar" role="progressbar" aria-label="MCTS searching" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${at / of * 100}%"></i></div><p class="tag">${pct}% · ${at.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} iterations</p>`;
+}
 function paintLive() {
   const t = $('#think'); if (t && G.view == null) t.textContent = thinkText();
+  document.querySelectorAll('[data-progress]').forEach(el => {
+    const next = document.createElement('div'); next.innerHTML = progressHtml(el.dataset.progress === 'lock');
+    const was = el.querySelector('.t-bar i'), to = next.querySelector('.t-bar i');
+    if (!was || !to) { el.replaceChildren(...next.childNodes); return; }
+    was.style.width = to.style.width;            // the same bar, so it glides
+    was.parentNode.setAttribute('aria-valuenow', to.parentNode.getAttribute('aria-valuenow'));
+    el.querySelector('.tag').textContent = next.querySelector('.tag').textContent;
+  });
   const mx = $('#mxbody'); if (mx && G.view == null && last()) mx.innerHTML = matrixBody();
 }
 
@@ -550,7 +667,7 @@ const chooseData = () => (now().kind === 'replace' ? replaceTurn(now(), last().b
   : chooseTurn(now(), last().board, menu().map((_, s) => s).filter(s => G.picks[s] != null), habits()));
 function choicePanel() {
   const step = chooseStep(), data = chooseData();
-  if (!data || G.busy) return `<p class="tag">${esc(G.busy === 'Locking in' ? 'Locked in. MCTS is choosing…' : 'Sending in…')}</p>`;
+  if (!data || G.busy) return `<p class="tag">${esc(G.busy === 'Locking in' ? 'Locked in. MCTS is choosing…' : 'Sending in…')}</p>${G.busy === 'Locking in' ? `<div data-progress="lock">${progressHtml(true)}</div>` : ''}`;
   G.entryOn = true;
   const only = data.sending ? (data.sending.comers.length === 1 ? data.sending.comers[0] : null) : data.left.length === 1 ? data.mons.find(m => m.slot === data.left[0][1]) : null;
   step.start = only ? `${only.name.toLowerCase()} ` : '';                    // the last one left: put in the box, logged on Enter
@@ -634,9 +751,10 @@ function leadBack() {                            // the last one named: theirs w
   render();
 }
 async function begin2() {
+  if (G.leads[0].some(i => !G.four.includes(i)) && G.four.length > 2) G.four = [];      // I led with another: my four wasn't what I picked
   G.busy = 'Starting…'; G.error = ''; render();
   try {
-    apply(await api('/api/play/leads', {leads: G.leads}));
+    apply(await api('/api/play/leads', {leads: G.leads, four: G.four}));      // my back two are known, so MCTS names my switches (077)
     G.busy = ''; G.leads = [[], []];
   } catch (e) { G.error = e.message; G.busy = ''; }
   render(); syncLive();
@@ -1562,7 +1680,7 @@ const suggested = ev => (G.box.cur == null && ev.sideless ? null : chosen(ev));
 const isPick = (o, t) => o.what === 'target' && o.m.side === t.side && o.m.slot === t.slot;
 function suggestHtml(o, ev) {
   const mon = (m, side, name) => `<span class="mchip ent side${side} sugg">${m.species ? sprite(m.species) : ''}${sideSpan(side, name)}</span>`;
-  if (o.what === 'who' || o.what === 'target') return mon(o.m, o.m.side, ev.tag(o.m));
+  if (['who', 'target', 'own'].includes(o.what)) return mon(o.m, o.m.side, ev.tag(o.m));
   if (o.what === 'comer') return mon(o.c, ev.who.side, o.name);
   if (o.what === 'move') return (ev.who ? '' : mon(o.m, o.m.side, ev.tag(o.m))) + moveChip({move: o.mv.name, type: o.mv.type, cat: o.mv.cat, bp: o.mv.bp}, 'act sugg');
   if (o.what === 'item') return `<span class="itm sugg">${Closed.itemIcon(o.x.id, o.x.name)}${esc(o.x.name)}</span>`;
@@ -1595,6 +1713,7 @@ function lineHtml(ev, step) {                     // the line above the box: wha
     const loose = ev.loose.map(l => res(l.tok || (l.x && l.x.what)));
     if (each.length || loose.length) out += arrow + each.join('') + loose.join('');
   }
+  if (ev.own) out += `<span class="stub ent side${ev.own.side} ${ev.own.hp || ev.own.extras.length ? 'filled' : 'now'}">${sprite(ev.own.species)}<span class="nm">${esc(ev.tag(ev.own))}</span>${ev.own.hp ? `<b class="hpv">${esc(hpText(ev.own.hp))}</b>` : ev.own.extras.length ? '' : '<b class="hpv ask">?</b>'}${ev.own.extras.map(tag).join('')}</span>`;
   if (ev.choose && ev.kind !== 'switch' && ev.comer) out += `${arrow}<span class="ent side0">${sprite(ev.comer.species)}${esc(ev.comer.name)}</span>`;
   out += ev.reveals.map(x => (x.kind === 'ability' ? Closed.abilityTag(x.name) : `<span class="itm">${Closed.itemIcon(x.id, x.name)}${esc(x.name)}</span>`)).join('');
   const pick = suggested(ev);
@@ -1638,7 +1757,7 @@ function offerRows(ev, step) {
     if (step.ask === 'card') head = mons.length ? 'If an HP was different' : ''; else if (ev.who) head = 'At whom';
     rows = [...mons.map(o => row(o.m, o.m.side, ev.tag(o.m), o)), ...users.map(m => row(m, m.side, ev.tag(m), null))];
   } else {                                        // the one the line is about first, the others dim
-    const named = ev.stubs && (ev.stubs[ev.stubAt] || ev.stubs.filter(t => t.named).pop()), on = (top && top.m) || named || ev.who;
+    const named = ev.stubs && (ev.stubs[ev.stubAt] || ev.stubs.filter(t => t.named).pop()), on = (top && top.m) || ev.own || named || ev.who;
     const all = ev.mons.filter(m => m.hp !== 0);
     head = 'On the field';
     rows = [...all.filter(m => same(m, on)), ...all.filter(m => !same(m, on))].map(m => row(m, m.side, ev.tag(m), offered(m), same(m, on) ? 'on' : 'dim'));
@@ -1857,6 +1976,7 @@ function tookHp(card, m, h) {                     // a number said about one tar
 const FIELDS = ['said', 'mega', 'order', 'hand', 'told', 'fixes', 'done', 'ended', 'switched', 'asked', 'stage', 'coming', 'sends', 'placed', 'kept', 'after'];
 const snapOf = r => JSON.stringify(Object.fromEntries(FIELDS.map(k => [k, r[k] ?? null])));
 class Refused extends Error {}
+class AskOwn extends Refused {}                  // who moved would be knocked out by its own move, and that rests on a guess (078)
 const refuse = why => { throw new Refused(why); };
 // what a line shows of theirs goes on its sheet, once, before the line finds its place; ev.showed: what Esc puts back
 async function sheetSays(ev) {
@@ -1890,7 +2010,7 @@ async function applyLine(ev, text, step) {
       recChanged(); return;
     }
     if (!(r.lines || []).length && !r.done && !r.ended) Object.assign(r, {base: snap, placed: [], kept: '{}'});        // the turn's first line
-    const line = {id: Math.max(0, ...(r.placed || []).map(x => x.id)) + 1, ev: slim(ev)};
+    const line = {id: Math.max(0, ...(r.placed || []).map(x => x.id)) + 1, ev: slim(ev), fresh: true};
     await sheetSays(ev);
     const at = await lateSpot(ev, line, step);
     if (at == null) {
@@ -1904,7 +2024,10 @@ async function applyLine(ev, text, step) {
 async function stopLine(e, snap) {
   if (!(e instanceof Refused)) console.error(e);
   Object.assign(G.rec, JSON.parse(snap)); G.applying = false; G.rec.stay = true; await recExpect();      // stay: the reason is read before anything answers itself
-  if (G.entryOn && G.box) G.box.msg = `✕ ${e.message}`; else G.error = `✕ ${e.message}`;
+  if (G.entryOn && G.box) {
+    G.box.msg = `✕ ${e.message}`;
+    if (e instanceof AskOwn) Object.assign(G.box, {text: `${G.box.text.trimEnd()} ${e.say} `.trimStart(), only: null});      // its name is in the box: a number or ko is all that's left to type
+  } else G.error = `✕ ${e.message}`;
   render();
 }
 // ---- 044: the lines in the order they happened ----
@@ -1913,7 +2036,7 @@ async function stopLine(e, snap) {
 // with the lines in the new order: "-30" is off what the target had by then.
 const slim = ev => {                             // what playing a line needs, without the menu it was read with
   const who = ev.who && {side: ev.who.side, slot: ev.who.slot, name: ev.who.name, species: ev.who.species, stones: ev.who.stones, tag: ev.tag(ev.who)};
-  return JSON.parse(JSON.stringify({who, kind: ev.kind, move: ev.move, mega: ev.mega, stone: ev.stone, comer: ev.comer, targets: ev.targets, loose: ev.loose, reveals: ev.reveals, protect: ev.protect}));
+  return JSON.parse(JSON.stringify({who, kind: ev.kind, move: ev.move, mega: ev.mega, stone: ev.stone, comer: ev.comer, targets: ev.targets, own: ev.own, loose: ev.loose, reveals: ev.reveals, protect: ev.protect}));
 };
 const lineKey = x => (x.ev.who ? keyOf([x.ev.who.side, x.ev.who.slot]) : 'end');
 // every line of the turn is one I can place again, and nothing was changed by hand since
@@ -1973,7 +2096,7 @@ async function playRest(list) {
     if (x.ev.who && x.ev.move && r.order.some(o => keyOf(o) === lineKey(x))) refuse(`not in that order: ${x.ev.who.name} flinched before ${lineName(x)}`);
     const gone = x.ev.targets.find(t => { const m = before ? monAt(before, [t.side, t.slot]) : actors().find(m => same(m, [t.side, t.slot])); return x.ev.move && !t.implicit && (!m || m.hp <= 0 || baseName(m.name) !== baseName(t.name)); });
     if (gone) refuse(`not in that order: ${gone.name} isn't there for ${lineName(x)}`);
-    try { await playLine(x.ev, x, true); await recExpect(); } catch (e) { throw e instanceof Refused ? new Refused(`not in that order: ${lineName(x)}: ${e.message}`) : e; }
+    try { await playLine(x.ev, x, true); await recExpect(); } catch (e) { throw e instanceof AskOwn ? e : e instanceof Refused ? new Refused(`not in that order: ${lineName(x)}: ${e.message}`) : e; }
     if (r.coming != null) {
       const open = switches(cardOf(lineKey(x))).findIndex(d => r.told[d.key] == null);
       if (open < 0) { r.coming = null; r.done++; } else { r.coming = open; r.after = list.slice(i + 1); break; }        // asked first, then the rest
@@ -2085,6 +2208,7 @@ async function playLine(ev, line, again = false) {
     loose.push({...l, m});
   }
   const said = [...named.map(([t, m]) => ({m, hp: t.hp, extras: t.extras || []})), ...loose.map(l => ({m: l.m, tok: l.tok, extras: l.x ? [l.x] : []}))];
+  if (ev.own) { const m = card.mons.find(x => x.side === ev.own.side && x.slot === ev.own.slot); if (m) said.push({m, hp: ev.own.hp, extras: ev.own.extras}); }
   // the outcomes first: they change what the engine plays
   for (const s of said) for (const x of s.extras) {
     const ref = s.m.ref;
@@ -2110,6 +2234,7 @@ async function playLine(ev, line, again = false) {
       if (x.stat) fix(r, card, m.ref, 'boosts', {[x.stat[0]]: Math.max(-6, Math.min(6, (m.was.boosts[x.stat[0]] || 0) + x.stat[1]))});
     }
   }
+  if (line.fresh && ev.move && !ev.own && ev.who.side === 1) await askOwn(ev);
   if (ev.kind === 'end') r.ended = true;
   else if (switches(card).length) r.coming = 0;           // U-turn and the like: who came in is asked next
   else {
@@ -2126,6 +2251,14 @@ async function playLine(ev, line, again = false) {
   }
   kept();
 }
+// Theirs, knocked out by its own recoil: its HP is a share of a guess, so a sliver left and none look the same. I say which
+async function askOwn(ev) {
+  await recExpect();
+  const card = cardOf(keyOf([ev.who.side, ev.who.slot])), m = card && card.mons.find(x => x.side === ev.who.side && x.slot === ev.who.slot);
+  if (!m || m.hp > 0 || m.was.hp <= 0 || !card.lines.some(l => l.startsWith(`${m.name} (P2) is down to 0%`))) return;
+  const name = ev.who.tag || ev.tag(ev.who);
+  throw Object.assign(new AskOwn(`its own move may have knocked ${name} out: type what % it has left, or ko`), {say: sayName(name)});
+}
 function keptLine(ev, text) {                     // a line logged: into the key log and the words I use; as it was read then, for an entry note later
   const b = G.box || {}, keys = {keys: b.keys || 0, tabs: b.tabs || 0, dels: b.dels || 0, clicks: b.clicks || 0}, words = wordsOf(b, ev);
   logLine('logged', text, text, JSON.stringify(ev.parts.map(p => [p.word, p.as, p.what])), keys);
@@ -2137,7 +2270,8 @@ function keptLine(ev, text) {                     // a line logged: into the key
 function lineDone(ev, text, snap, line) {
   const r = G.rec;
   (r.lines ||= []).push({snap, ...keptLine(ev, text), ...(ev.showed ? {showed: ev.showed} : {})});
-  G.held = null;
+  G.held = null; line.fresh = false;
+  for (const x of r.placed || []) if (x.id === line.id) x.fresh = false;
   r.logged = ev.kind === 'mega' ? `${ev.tag(ev.who)}’s Mega Evolution` : ev.kind === 'end' ? 'the end of turn' : ev.kind === 'reveal' ? `${ev.tag(ev.who)}: ${ev.reveals.map(x => x.name).join(', ')}` : `${ev.tag(ev.who)}’s line`;
   if ((ev.autoFlinch || []).length) r.logged += ` · ${ev.autoFlinch.join(', ')} flinched`;
   if (line.late) {
@@ -2249,25 +2383,59 @@ function slotPic(v) {
 }
 const pics = r => r.view.map(slotPic).join('');
 const shade = v => (v == null ? '' : `style="background:color-mix(in srgb, ${v >= 0 ? 'var(--good)' : 'var(--red)'} ${Math.round(Math.min(1, Math.abs(v)) * 55)}%, transparent)"`);
-function matrixTable(t) {
-  const {row, col} = t.played;
+// the matrix shows six of each side's options at a time (048), biggest share first; my pick and its stay in sight on every page
+const PAGE = 6, WAS = ' <i class="was">played</i>';
+const pages = (all, at, kept) => {              // the numbers of the options on this page, and the played one if it's on another
+  const n = Math.max(1, Math.ceil(all.length / PAGE)), p = Math.min(at, n - 1);
+  const on = all.map((_, i) => i).slice(p * PAGE, (p + 1) * PAGE);
+  return {n, p, on: kept == null || on.includes(kept) ? on : [kept, ...on]};          // first, so it's never under the fold
+};
+function pager(which, name, p, all, tried) {
+  const from = p.p * PAGE + 1, to = Math.min(all.length, from + PAGE - 1), keys = which === 'rows' ? ['PgUp or ⇧Space', 'PgDn or Space', '▲', '▼'] : ['[', ']', '◀', '▶'];
+  const step = (by, i, off) => `<button data-act="mxpage" data-which="${which}" data-by="${by}" ${off ? 'disabled' : ''} title="${by < 0 ? 'The six before' : 'The next six'} (${keys[i]})">${keys[i + 2]}</button>`;
+  return `<span class="mxpage">${step(-1, 0, !p.p)}${step(1, 1, p.p >= p.n - 1)}<span title="${tried} tried so far, biggest share first${tried > all.length ? `; the first ${all.length} can be shown` : ''}">${name} ${from}–${to} of ${tried}</span></span>`;
+}
+function turnPage(which, by) {
+  const t = openTable(); if (!t) return;
+  const p = pages(t[which], G.mxAt[which], t.played[which === 'rows' ? 'row' : 'col']), to = Math.max(0, Math.min(p.n - 1, p.p + by));
+  if (to === p.p) return;
+  G.mxAt[which] = to;
+  const box = $('#mxbody'); box.innerHTML = matrixBody(); box.scrollTo(which === 'rows' ? {top: 0} : {left: 0});
+}
+function matrixTable(all) {
+  const r = pages(all.rows, G.mxAt.rows, all.played.row), c = pages(all.cols, G.mxAt.cols, all.played.col);
+  const tried = all.tried || [all.rows.length, all.cols.length];
+  const at = (on, i) => (i == null ? null : on.indexOf(i)), cut = grid => r.on.map(i => c.on.map(j => grid[i][j]));
+  const t = {rows: r.on.map(i => all.rows[i]), cols: c.on.map(j => all.cols[j]), cells: cut(all.cells), tries: cut(all.tries), played: {row: at(r.on, all.played.row), col: at(c.on, all.played.col)}};
+  const corner = pager('rows', 'Rows', r, all.rows, tried[0]) + pager('cols', 'Columns', c, all.cols, tried[1]);
+  const {row, col} = t.played, r_ = i => r.on[i];      // which option a row on this page is
   // in a closed-sheet game, how often each of their choices was in the set the search drew (029)
   const theirs = c => (c.in_set ? c.view.map((v, k) => `${slotPic(v)}<span class="inset">${Math.round(c.in_set[k] * 100)}% in set</span>`).join('') : pics(c));
-  const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}</b>${theirs(c)}</th>`).join('');
-  const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th title="${esc(rowText(r))}"><b class="pct">${share(r.p)}</b>${pics(r)}</th>${
-    t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
-  return `<div class="mxwrap"><table class="mx" style="--cols:${t.cols.length}"><colgroup><col class="opt0">${t.cols.map(() => '<col>').join('')}</colgroup><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  const head = t.cols.map((c, j) => `<th class="${j === col ? 'played' : ''}" title="${esc(rowText(c))}"><b class="pct">${share(c.p)}${j === col ? WAS : ''}</b>${theirs(c)}</th>`).join('');
+  const body = t.rows.map((r, i) => `<tr class="${i === row ? 'mine' : ''}"><th title="${esc(rowText(r))}"><b class="pct">${share(r.p)}${i === row ? WAS : ''}</b>${pics(r)}</th>${
+    t.cells[i].map((v, j) => `<td class="${j === col ? 'played' : ''}" data-act="playon" data-r="${r_(i)}" data-c="${c.on[j]}" title="Play it on: what tends to follow" ${shade(v)}>${v == null ? '·' : num(v)}<i>${t.tries[i][j] || ''}</i></td>`).join('')}</tr>`).join('');
+  return `<div class="mxwrap"><table class="mx" style="--cols:${t.cols.length}"><colgroup><col class="opt0">${t.cols.map(() => '<col>').join('')}</colgroup><thead><tr><th class="corner">${corner}</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function openTable() {                          // the matrix on screen: a past turn's, the last one's, or the running search's
+  if (G.view != null) return turns()[G.view]?.analysis?.table;
+  if (over()) return turns().at(-1)?.analysis?.table;
+  return G.game.now.kind === 'sends' ? null : G.live?.table;
+}
+function playOn({r, c}) {                       // a cell clicked (049): what tends to follow that pair
+  const t = openTable(), row = t && t.rows[r], col = t && t.cols[c];
+  if (!row || !col) return;
+  const view = G.view ?? (over() ? turns().length - 1 : null), k = view == null ? last().turn + 1 : turns()[view].turn;
+  PlayOn.open({cell: {row, col, score: t.cells[r][c], tries: t.tries[r][c], view}, title: `What tends to follow · turn ${k}`, still: G.still, pics, ask: body => api('/api/play/play_on', body)});
 }
 function matrixBody() {
-  if (G.view != null) {
-    const n = turns()[G.view];
-    return n ? matrixTable(n.analysis.table) : '<p class="tag">That state is the one you are choosing in.</p>';
-  }
-  if (over()) { const t = turns(); return t.length ? matrixTable(t[t.length - 1].analysis.table) : ''; }
+  const t = openTable();
+  if (t) return matrixTable(t);
+  if (G.view != null) return '<p class="tag">That state is the one you are choosing in.</p>';
+  if (over()) return '';
   if (G.game.now.kind === 'sends') return '<p class="tag">MCTS waits to hear who came in.</p>';
-  if (!G.live) return '<p class="tag">MCTS is still thinking…</p>';
-  return matrixTable(G.live.table);
+  return `<p class="tag">MCTS is still thinking… ${D.think.iterations ? `Its top moves show here ${D.think.iterations > SHOW_FROM ? `from ${SHOW_FROM.toLocaleString('en-US')} iterations` : 'when it is done'}.` : ''}</p>`;
 }
+const SHOW_FROM = 100000;                      // as the server's (070)
 const EARLY = '<p class="tag">Nothing to search yet: name all four leads first.</p>';
 function matrixCard() {
   if (!G.game) return '';
@@ -2276,8 +2444,8 @@ function matrixCard() {
   const title = early ? 'What MCTS thinks' : G.view != null ? `What MCTS thought · turn ${k}` : over() ? 'What MCTS thought · last turn' : `What MCTS thinks · turn ${k} (searching)`;
   const who = watching() ? `<p class="tag">Rows: ${sideSpan(0, sideName(0))} · columns: ${sideSpan(1, sideName(1))} · values for ${esc(short(0))}</p>` : '';
   const n = turns().length, at = G.view ?? n;
-  const flip = n ? `<span class="s-flip"><button data-act="mxturn" data-by="-1" ${at ? '' : 'disabled'} title="The turn before (←)">←</button><button data-act="mxturn" data-by="1" ${at < n ? '' : 'disabled'} title="The turn after (→)">→</button></span>` : '';
-  return `<div class="card mxcard" data-rate="matrix panel"><div class="mxhead"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null && !early ? thinkText() : ''}</span>${who}${G.view == null && !early && ['record', 'choose'].includes(now().kind) ? '<button class="btn ghost sm mxagain" data-act="research" title="Forget this search and think about the turn again from nothing">↻ Restart search</button>' : ''}<button class="btn sm mxclose" data-act="ask" title="Back to the game (Esc or ⌃M)">✕ Close</button></div><div id="mxbody">${early ? EARLY : matrixBody()}</div></div>`;
+  const flip = n ? `<span class="s-flip"><button data-act="mxturn" data-by="-1" ${at ? '' : 'disabled'} title="The turn before (⇧←)">←</button><button data-act="mxturn" data-by="1" ${at < n ? '' : 'disabled'} title="The turn after (⇧→)">→</button></span>` : '';
+  return `<div class="card mxcard" data-rate="matrix panel"><div class="mxhead"><h2>${title}</h2>${flip}<span class="s-think" data-rate="thinking line" id="think">${G.view == null && !early ? thinkText() : ''}</span>${who}${G.view == null && !early && ['record', 'choose'].includes(now().kind) ? '<button class="btn ghost sm mxagain" data-act="research" title="Forget this search and think about the turn again from nothing">↻ Restart search</button>' : ''}<button class="btn sm mxclose" data-act="ask" title="Back to the game (Esc or ⌃M)">✕ Close</button></div>${early ? '' : `<div class="mxprog" data-progress="matrix">${progressHtml()}</div>`}<div id="mxbody">${early ? EARLY : matrixBody()}</div>${early ? '' : `<p class="mxkeys">${[...(G.game.real ? [] : [['Click', 'a square: what tends to follow']]), ['↑ ↓ ← →', 'scroll'], ['Space', 'next six rows'], ['⇧ Space', 'back'], ['[ ]', 'six columns back, on'], ...(n ? [['⇧← ⇧→', 'turn before, after']] : []), ['Esc', 'back to the game']].map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('')}</p>`}</div>`;
 }
 function thoughtLine(t) {
   if (t.stopped_by === 'fixed') return `MCTS thought for ${t.iterations.toLocaleString('en-US')} iterations (this case fixes it)`;
@@ -2316,7 +2484,7 @@ function render() {
   screen = screenData();
   const p = $('#mxbody'), kept = p && [p.scrollTop, p.scrollLeft];       // a key typed in the logger leaves the open panel where it was read to
   const was = $('.s-log'), read = was && was.scrollHeight - was.scrollTop - was.clientHeight > 30 ? was.scrollTop : null;      // and the log, if I scrolled up in it
-  $('#view').innerHTML = turnScreen({past: pastTurns(), cur: screen.cur, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : '', log: !G.noLog, canPlay: !!screen.count, foot: footHtml([['Tab', 'pick'], ['↵', watching() ? 'log' : 'keep'], ['esc', 'back']], [['ask', G.mx, 'Matrix', 'M'], ['turnlog', !G.noLog, 'Turns', 'L'], ['menu', G.menu, 'Menu', 'K']])});
+  $('#view').innerHTML = turnScreen({past: pastTurns(), aside: G.game.lines, cur: screen.cur, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : '', log: !G.noLog, canPlay: !!screen.count, foot: footHtml([['Tab', 'pick'], ['↵', watching() ? 'log' : 'keep'], ['esc', 'back']], [['ask', G.mx, 'Matrix', 'M'], ['turnlog', !G.noLog, 'Turns', 'L'], ['menu', G.menu, 'Menu', 'K']])});
   const log = $('.s-log'); if (log) log.scrollTop = read ?? log.scrollHeight;
   if (kept) { const el = $('#mxbody'); if (el) [el.scrollTop, el.scrollLeft] = kept; }
   $('#board').replaceWith(field.el);
@@ -2331,13 +2499,14 @@ async function again() {
   G.seed += SEED_NEXT;
   newGameLog();
   await api('/api/play/new', {});
-  G.game = null; resetTurn(); forgetRecord(); G.view = null; clearInterval(poll);
+  G.game = G.vsBring = null; G.starting = false; G.bring = []; G.four = []; resetTurn(); forgetRecord(); G.view = null; clearInterval(poll);
   render(); searchBring().then(render);
 }
 async function toTeams() {
   newGameLog();                                 // a game's log ends with it: the next starts at its team screen
+  if (D.size === 2 && !watching()) G.seed += SEED_NEXT;      // two a side, its bring is drawn afresh (071)
   await api('/api/play/new', {});
-  G.game = null; forgetRecord(); clearInterval(poll); render(); searchBring().then(render);
+  G.game = G.vsBring = null; G.starting = false; G.bring = []; G.four = []; forgetRecord(); clearInterval(poll); render(); searchBring().then(render);
 }
 
 // ---- ratings: 👍 or 👎 and a why on any part ----
@@ -2452,7 +2621,8 @@ addEventListener('keydown', e => {
 
 // ---- events ----
 const act = {
-  mxturn: d => lookBack(+d.by),
+  knows: d => { G.knows = !!d.on; render(); }, reroll: d => reroll(+d.turn), goback: d => changeLine('/api/play/go_back', {turn: +d.turn}), takeline: d => changeLine('/api/play/take_line', {line: +d.k}),
+  playon: d => (d.do ? PlayOn.act(d) : playOn(d)), mxturn: d => lookBack(+d.by), mxpage: d => turnPage(d.which, +d.by),
   async research() {                               // the search again, from nothing; the keys go back to the page
     document.activeElement.blur?.();
     clearInterval(poll); G.live = null; paintLive();
@@ -2476,7 +2646,7 @@ const act = {
   turnlog: () => showLog(!!G.noLog), menu() { G.menu = !G.menu; render(); if (G.menu) { const b = $('.s-menu button'); if (b) b.focus(); } },
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
   leadsearch: () => leadSearch(),
-  leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; G.four = G.lead.use == null ? [] : G.lead.result.mine[G.lead.use].bring.slice(); render(); } },
+  leaduse({bring}) { if (G.lead) { const b = bring.split(',').map(Number), L = G.lead; L.use = sameBring(L.use, b) ? null : b; G.four = L.use ? [...b] : []; render(); } },
   start: begin, again, teams: toTeams, lock, begin: begin2, download, stepback: stepBack, sendback: sendBack, tracepick: tracePick, traceback: () => entryBack(), lineback: () => entryBack(),
   closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value),
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i);
@@ -2519,7 +2689,11 @@ document.addEventListener('click', e => {
   if (card && !G.busy && card.dataset.s === '0') { if (G.real) toggleFour(+card.dataset.i); else toggleBring(+card.dataset.i); }
 });
 // ⌃M the matrix over the whole screen (Esc goes back), ⌃L the turn log on or off, ⌃K the menu. From anywhere
-function showMatrix(on, view = null) { G.view = view; G.mx = on; render(); field.fx.reset(); drawBoard(); }
+function showMatrix(on, view = null) { PlayOn.close(); if (!G.mx) G.mxAt = {rows: 0, cols: 0}; G.view = view; G.mx = on; render(); toPlayed(); field.fx.reset(); drawBoard(); }
+function toPlayed() {                          // a past turn's matrix opens on the square that happened
+  const box = $('#mxbody'), at = G.view != null && box && box.querySelector('tr.mine > td.played');
+  if (at) at.scrollIntoView({block: 'nearest', inline: 'nearest'});
+}
 function showLog(on) { G.noLog = !on; try { localStorage.setItem('turnLogHidden', on ? '0' : '1'); } catch (e) { /* no storage */ } render(); field.fx.reset(); drawBoard(); }
 addEventListener('keydown', e => {
   const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -2529,12 +2703,18 @@ addEventListener('keydown', e => {
     take(); if (e.repeat) return;
     return k === 'm' ? showMatrix(!G.mx) : showLog(!!G.noLog);
   }
+  if (PlayOn.isOpen()) {                           // on top of the matrix (049): its keys are its own; a button of it keeps Tab and Enter
+    if (e.metaKey || e.ctrlKey || k === 'tab' || k === 'enter') return e.stopImmediatePropagation();
+    take(); return PlayOn.key(e);
+  }
   if (G.menu) { if (k === 'escape') { take(); G.menu = false; render(); } else if (['tab', 'enter', ' '].includes(k)) e.stopImmediatePropagation(); return; }      // Tab and Enter are the menu's
   if (!G.game || !open) return;
   if (k === 'escape') { take(); return showMatrix(false); }
-  if (G.mx && turns().length && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) { take(); return lookBack(k === 'arrowleft' ? -1 : 1); }
+  if (G.mx && turns().length && e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) { take(); return lookBack(k === 'arrowleft' ? -1 : 1); }
   const by = {arrowdown: [0, 80], arrowup: [0, -80], arrowright: [160, 0], arrowleft: [-160, 0]}[k];
   if (by && !e.shiftKey) { take(); $('#mxbody').scrollBy(...by); return; }
+  const page = {pagedown: ['rows', 1], pageup: ['rows', -1], ' ': ['rows', e.shiftKey ? -1 : 1], ']': ['cols', 1], '[': ['cols', -1]}[k];
+  if (page && !e.metaKey && !e.ctrlKey && !e.altKey) { take(); return turnPage(...page); }
   if (e.metaKey || e.ctrlKey || e.target.closest?.('.s-panel button')) return;
   if (/^[a-z0-9-]$/i.test(e.key) && !e.altKey) showMatrix(false);      // it covers the entry: a letter goes back to it and starts my line
   else if (k !== 'shift') take();                                  // nothing is logged or moved where I can't see it
@@ -2551,7 +2731,8 @@ addEventListener('keydown', e => {
   if (!G.game) {
     if (G.real) { if (e.key === 'Enter' && !G.busy) begin(); else if (/^[1-6]$/.test(e.key) && +e.key <= D.team.cards.length) toggleFour(+e.key - 1); return; }
     if (/^[1-6]$/.test(e.key) && +e.key <= D.team.sets.length) toggleBring(+e.key - 1);
-    else if (e.key === 'Enter' && G.bring.length === 4 && !G.busy && !D.team.problems.length) begin();
+    else if (e.key === 'Escape') unstart();
+    else if (e.key === 'Enter' && G.bring.length === D.size && !G.busy && !D.team.problems.length) begin();
     return;
   }
   if (watching() && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'Enter')) {       // Enter alone picks; with Shift it goes on
@@ -2599,7 +2780,7 @@ document.addEventListener('input', e => {             // and while it is dragged
   const el = e.target.closest('input.hpr');
   if (el) el.nextElementSibling.textContent = `${el.value}%`;
 });
-addEventListener('resize', () => { if (G.game && field.el.isConnected) { field.fx.reset(); drawBoard(); } });
+addEventListener('resize', () => { PlayOn.resized(); if (G.game && field.el.isConnected) { field.fx.reset(); drawBoard(); } });
 
 (async () => {
   try {
@@ -2614,5 +2795,5 @@ addEventListener('resize', () => { if (G.game && field.el.isConnected) { field.f
     startWalk(D.case.walk, {idle, over() { G.walking = false; hush(false); }});
     return;
   }
-  if (G.game) syncLive(); else searchBring().then(render);
+  if (G.game) syncLive(); else { leadAuto(); searchBring().then(render); }
 })();

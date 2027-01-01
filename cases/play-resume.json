@@ -2,10 +2,9 @@
   "mode": "play",
   "title": "Reload at any point: before a turn, while asked who comes in, and after a hint",
   "look_for": [
-    "Bring Grimmsnarl, Charizard, Archaludon and Basculegion Male. Start. Reload the page before choosing: it opens on turn 1 with the field as it was, the same menu, and MCTS's search still running (the top bar reads 'MCTS thought for 20,000 iterations (this case fixes it)').",
-    "Press H for a hint, then reload: the hint's rows are gone (they are the page's), but pick Light Screen and Protect and lock in, and the battle log's turn 1 still ends with 'hint': the server kept that you read one.",
-    "Turn 1: Grimmsnarl (poisoned, 1 HP) faints to Farigiraf's Thunderbolt (MCTS plays Charizard Protect + Farigiraf Thunderbolt -> Grimmsnarl, its top pick, 60.8%). The panel asks 'Who comes in for Grimmsnarl?' with Archaludon and Basculegion Male. Reload now: it asks the same question, with no Lock in.",
-    "Click Archaludon: turn 2 opens for Archaludon and Charizard. Press Play again at the end of a game: reloading then opens the team screen."
+    "Open the 'vs Engine' tab (http://127.0.0.1:8003/open?sheet=engine). Bring Grimmsnarl, Charizard, Archaludon and Basculegion Male (2, 1, 4, 5) and press Enter. Reload the page before choosing: it opens on turn 1 with the field as it was, and ⌃M still reads 'MCTS thought for 20,000 iterations (this case fixes it) · reads +0.22'.",
+    "Turn 1: type grim, light, char, protect, with Enter after each, then Enter to lock in. MCTS plays Charizard (Mega) Weather Ball -> Charizard + Farigiraf Thunderbolt -> Charizard, its top pick (29%), and Grimmsnarl (poisoned, 1 HP) faints at the end of the turn. The entry asks 'Who comes in for Grimmsnarl?' with Archaludon and Basculegion Male. Reload now: it asks the same question, with no Lock in.",
+    "Type archa and Enter: turn 2 opens for Archaludon and Charizard."
   ],
   "seed": 1,
   "team_name": "LexiconVGC",

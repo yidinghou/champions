@@ -52,7 +52,7 @@ def replays_to_the_same_end(record, final_snap, early=False):
     opening, _ = real.open_recorded(record["teams"], turn_seed(record["seed"], 0), record.get("told"), "the record")
     battle = opening.battle
     for turn in record["turns"]:
-        reply = real.play_recorded(battle, turn, turn_seed(record["seed"], battle.turn + 1))
+        reply = real.play_recorded(battle, turn, turn["seed"])
         if reply.get("replace") is not None:
             if "replace" not in turn:
                 return False
@@ -96,7 +96,7 @@ def data_of(play, game, ended):
                  "preview": game.preview, "floor": play.floor, "cap_mb": play.cap_mb, "iterations": play.iterations,
                  "commit": _commit(), "started": started.isoformat(timespec="seconds"),
                  "ended": datetime.datetime.now().isoformat(timespec="seconds"), "winner": winner,
-                 "result": _result(winner, ended), "ended_early": bool(ended), "turns": len(record["turns"]),
+                 "result": _result(winner, ended), "ended_early": bool(ended), "went_back": list(getattr(game, "went_back", [])), "turns": len(record["turns"]),
                  "each_turn": [{"replace": t.get("replace"), "hints": t.get("hints", []),
                                 "preplayed": bool(t.get("preplayed")), "log": n["log"]}
                                for t, n in zip(record["turns"], [n for n in game.nodes if n.get("mine")])]}}
@@ -127,8 +127,11 @@ def save(play, game, directory=None):
         out = Path(directory) if directory else RUNS
         out.mkdir(parents=True, exist_ok=True)
         path = out / name
+        before, n = getattr(game, "filed", None), 1
+        while path.exists() and path != before:             # another game that began in the same minute, or the one I went back from
+            n += 1
+            path = out / name.replace(".json", f"-{n}.json")
         path.write_text(json.dumps(data, ensure_ascii=False))
-        before = getattr(game, "filed", None)
         if before and before != path:
             before.unlink(missing_ok=True)                  # a turn was redone: this file replaces the one it was in
         game.filed = path
@@ -200,7 +203,8 @@ def report(directory=None, replay=False, out=print):
     out(f"{len(games)} games: {won} won, {lost} lost, {len(games) - won - lost - open_} drawn" + (f", {open_} unfinished" if open_ else ""))
     for path, data in order:
         p = data["play"]
-        out(f"\n{path.name}  ({p['result']}, {p['turns']} turns, {p['team']} vs {p['vs']})")
+        out(f"\n{path.name}  ({p['result']}, {p['turns']} turns, {p['team']} vs {p['vs']})"
+            + (f"  went back to turn {', '.join(map(str, p['went_back']))}" if p.get("went_back") else ""))
         marks = surprises(data)
         for turn, before, after in marks:
             a = next(x for x in data["analysis"] if x and x["turn"] == turn)

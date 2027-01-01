@@ -600,11 +600,35 @@ which this entry kept, went in 067.*
 - **The priority comes from the engine,** as each action began, so Prankster and Gale Wings need no rule in the page.
 - **A new order plays the lines again** from the turn's start. An order that can't be is refused by the same checks as a line.
 
+## 065 · A slot's regrets compare options against what the others play now, and a position gets its tables the second time
+
+Decided by the owner, 2027-01-01, after asking "why would we ever Power Gem Charizard?" It was built on `worktree-slot-regret-fix`
+(numbered 064 there); only the search, its tests and its cases were brought over.
+
+- **What was wrong.** A slot moved its regrets on the difference between its options' averages. Those come from different times, when
+  the other slots played differently, so in a guessing game it chased old results. In rock-paper-scissors it settled on mixes like
+  81/17/2. On turn 1 of `play-far-behind`, 400,000 iterations gave Power Gem into an expected Protect 2% to 92% of the share, by the
+  seed alone.
+- **The rule now** (`slot.rs`, `Node::update`): each open option is worth its average, and the one played is corrected by how far the
+  result was from that average over the chance of playing it. That is right on average whatever the average was. The regret is each
+  worth less what the slot's current strategy is worth.
+- **Checked by games with known answers,** as unit tests in `slot.rs`: rock-paper-scissors (gap from equilibrium 1.10 before, 0.01 to
+  0.06 after) and random 5x5 and 12x12 games (0.10 after).
+- **Checked on real turns,** 5 seeds each at 400,000 iterations. How much the engine's mix differs from seed to seed: 72% before and
+  12% after on `play-far-behind`, 74% and 35% on `play-coin-flip`. What its mix gives up against the replies it expects: 0.28 to 0.03,
+  and 0.52 to 0.27.
+- **Four a side it plays better:** 93–67 at 1 s a move and 28–20 at 10 s. **Two a side it isn't shown to:** 165–154 with 1 neither, at 10,000
+  iterations a move with seats swapped, which is level.
+- **It needs time to settle.** At 50,000 iterations Power Gem still has about 27%. The two-a-side cases think for 400,000, about 10 s.
+- **Two slots still learn apart,** so a side can settle on a worse pair than the best one.
+- **Tables on the second visit.** Nearly every iteration ends at a position never met again, so a position's tables are built when it is
+  met a second time. That changes no number. A 30 s search peaks near 650 MB, where the 2,000 MB cap used to end it early.
+- **Games saved before this drift** when replayed with `champions games --replay`, as any change to the search makes them.
+
 ## 066 · AlphaZero, and what it must do before it replaces the per-slot search
 
-Decided by the owner, 2027-01-01. The spec is 047; its first two checks are done, and both passed. 065 is kept for the corrected regret rule on
-branch `worktree-slot-regret-fix` (numbered 064 there). It beat today's search 93–67 at 1 s a move, but it isn't merged: if
-AlphaZero wins, the search it fixes goes. AlphaZero must beat it too, and if AlphaZero stalls, it is worth merging.
+Decided by the owner, 2027-01-01. The spec is 047; its first two checks are done, and both passed. Both were
+measured against the per-slot search as it was before 065's rule, which AlphaZero uses too and must now beat.
 
 - **From the original AlphaZero:** a net that starts from random weights, self-play, and training on the search's own results. The net
   scores a position in place of a playout, and suggests which choices to try first.
@@ -654,3 +678,155 @@ Decided by the owner, 2027-01-01, and done the same day.
   error.
 - **Play is unchanged:** six per-slot searches and one preview search at fixed counts reply the same, byte for byte apart from
   the time taken, before and after.
+
+## 068 · At team preview, a game against an exploring pick teaches less
+
+Decided by the owner, 2027-01-01: bring the regret fix to the preview search, starting two a side with open sheets.
+
+- **065's rule was tried and not used.** The preview search already compared averages for the same pairing, which don't go stale.
+  With 065's rule its mix came out no nearer to the right one.
+- **What was wrong.** One pick in five is drawn evenly, to explore. Each side learned from those games as if the other side meant
+  them, so it learned to beat an opponent who brings a random pair a fifth of the time.
+- **The rule now** (`preview.rs`, `Table::learn`): a game counts by how much of the other side's chance of that bring came from its
+  strategy, and regret is measured against what the side's own strategy is worth.
+- **Measured two a side,** where the 225 pairings can each be played 4,000 times and the right answer is known to about 0.02. What both sides'
+  best replies would gain, added up, over four matchups and 8 seeds each, at 200,000 games: 0.094 before, 0.104 to 0.120 with two
+  forms of 065's rule, 0.029 now.
+- **Measured four a side** by playing each rule's brings against the other's over four matchups, with the same quick games: the new rule
+  is ahead by 0.008 a game on average (from -0.013 to +0.032). That is about level.
+- **Not shown:** that the quick games judge a bring as the turn search would. They mostly use each Pokémon's strongest attack.
+- **The turn search explores the same way** and may have the same flaw. It hasn't been measured.
+- **Games saved before this** may be reported as drifted when replayed, since the engine's bring is searched again.
+
+## 069 · Start doesn't wait for the engine's bring
+
+Asked for by the owner, 2027-01-01: a progress bar at team preview, "and if we start before it finishes we should go with what is there".
+
+- **Start stops the search** and draws from the mix as it stands. It waits only until the search has had `--floor` seconds (1), as a
+  turn's search does.
+- **A game still replays.** It keeps how many games the search had played, and a search stopped at N games gives what a search of N
+  games gives.
+- **Two a side, the search starts when I press Start,** so it doesn't run while I am still choosing. The game opens when it is done; Start
+  now goes with what it has, and Esc goes back to choosing. It is not told my two. Four a side it starts when team preview opens, as before.
+- **The bar** shows the share of the 30 seconds gone, or of a case's fixed count, and how many games have been played out.
+- **A case's bring holds only if I let the bar fill.** Its look-for lines say so.
+
+## 070 · A fixed count shows how far it is, and its moves from 100,000 iterations
+
+Asked for by the owner, 2027-01-01. The two-a-side cases think for 400,000 iterations, about 10 s, and the page said only "still thinking".
+
+- **The matrix has a bar,** and from 100,000 iterations it shows both sides' options as they stand. Before that the shares are mostly
+  noise. A case with a smaller count shows them when it is done, as before.
+- **Locking in early still waits for the whole count,** with the same bar, so a case's look-for lines hold. This is unlike team preview (069).
+- **The moves stay in the matrix,** not beside my choices: I see them only if I open it.
+- **Looking changes nothing:** a count read on its way ends with the same numbers as one that isn't.
+- **A count I abandon now stops.** It used to run to its end in the background.
+
+## 071 · Two a side, MCTS judges each pairing by short real searches
+
+Decided by the owner, 2027-01-01, after Blaziken + Latios kept meeting Charizard + Venusaur, a pairing it wins with Detect.
+
+- **What was wrong.** The preview search judged pairings by quick games where each Pokémon uses its strongest attack nine times in ten.
+  For Blaziken + Latios against each of 15 pairs they agreed with the turn search's own games (60 each) at a correlation of 0.22.
+- **The rule now** (`preview.rs`, `judge`): every pairing gets a turn search from its opening, of 300 iterations, then 1,000, then 3,000; the last
+  one's value is the verdict. Correlations: 0.69, 0.77 and 0.81. At 100,000 it is 0.84, for 30 times the work.
+- **Then the mix** is solved on the whole table of 225 verdicts, in place of learning it game by game (068).
+- **Four threads,** 9 to 16 s in all, and a whole first round within about a second. Stopped after N searches it replays as N searches.
+- **It plays better:** choosing for each side in turn over six matchups, 60 real games a side each, new 419, old 300. It lost one matchup, 49–71.
+- **Two a side it draws among the pairs with a tenth of the top share,** not half (016). Half left one pair to draw from in the owner's
+  matchup, 55% against 25%, so it brought that one every time. The mix is now solved rather than sampled, so its small shares mean more.
+- **Charizard + Venusaur stays its top pair** against that team: it beats the Primarina and Farigiraf pairs in real games. So the test
+  asks that it sees Blaziken + Latios winning and doesn't always bring the same two, not that it drops the pair.
+- **Four a side is unchanged:** 32,400 pairings are too many to search.
+- **Two-a-side games saved before this** are reported as drifted when replayed.
+
+## 072 · A switch lets MCTS know my two
+
+Asked for by the owner, 2027-01-01: "let's assume the MCTS opponent knows my pair, or toggle this on when I test the play bring two".
+
+- **Two a side only, and off by default.** In a real game both sides choose blind, and off it still does. `play-bring-two` turns it on.
+- **Told my two, it searches only its 15 pairs** against them, five rounds up to 30,000 iterations, about 8 to 11 s.
+- **It then has one best answer,** so the same two usually get the same pair. It draws only when two are level.
+- **The saved game keeps what it was told** (`known`), so it replays.
+
+## 073 · play-bring-two starts each run on new dice
+
+Decided by the owner, 2027-01-01, after Garchomp's Draco Meteor missed on turn 1 every time.
+
+- **What was wrong.** The case had seed 1, so every run rolled the same dice and the same moves gave the same turn. The move itself is right:
+  one recorded turn on 3,000 seeds missed 11%.
+- **The rule now:** a case may say `"seed": "random"`, and `play-bring-two` does. Other cases keep their fixed seed, which their look-for
+  lines depend on.
+- **Saved games still replay,** since each keeps its seed. Going back to a turn keeps its dice, so two moves compare under the same luck.
+
+## 074 · The turn log says Hit for a move that could have missed
+
+Asked for by the owner, 2027-01-01. A target of a move that rolled for accuracy reads "Hit" with what it did, beside the "Missed" there
+already was. A move that can't miss says nothing. The recorder marks the roll, so the page needs no rule of its own.
+
+## 075 · Reroll rolls new dice too
+
+Decided by the owner, 2027-01-01: "a reroll should affect miss hit". Replaces 050's "the dice stay".
+
+- **A reroll is MCTS's choice drawn again, and new dice** for hits, crits and damage. What I chose and what it thought stay.
+- **It is never greyed out** for want of a second choice: with one, the dice still change.
+- **Under the draws it counts the dice:** for each move that can miss, how often it hit, of the times it was used on that target. A move not
+  used (its user fainted or flinched, or MCTS chose another) isn't counted.
+- **Back keeps the turn's first dice,** so two of my moves still compare under the same luck.
+- **The last turn rerolled is replaced,** not set aside, or the log would gain a line each press. What came after an earlier turn is set
+  aside as before, and so is the turn that ended a game.
+- **Saved games replay from each turn's own seed,** which every saved game already holds.
+- **The draw is fair:** a 56% choice came up 7 times running (about 1 in 60), and over 5,000 games it came up 56.1% of the time. The log now
+  says when it is the same choice again.
+
+## 076 · The closed sheet's Best four judges by short real searches, and shows from 15 seconds
+
+Decided by the owner, 2027-01-01: bring 071's judging to ★ Best four (035), "15 s minimum and keep going if we have more time".
+
+- **What was wrong.** As in 071, quick games mostly use each Pokémon's strongest attack. On `play-closed-leads` they said +0.54 for me;
+  short searches say about +0.15.
+- **The rule now** (`preview.rs`, `grow`): 32,400 pairings are too many, so 40,000 quick games choose 10 brings a side, and their pairings get
+  1,000 iterations. Then every other bring gets 300 against the other side's likeliest three, and up to five a side that do better join. It goes
+  round again, with the likeliest six a side searched for 3,000 iterations, then 10,000 and 30,000.
+- **Results show from 15 s,** once every bring has been tried, and go on improving to 90 s.
+- **Is the choice better?** Six matchups, new (1,250 searches, about 15 s) against old (30 s), seats swapped, each bring drawn from its mix:
+  - games by 1,000-iteration searches: new 645, old 552;
+  - games by 4,000-iteration searches, two runs: new 978, old 932, which could be luck.
+
+  So it is ahead, but by little: about 51% to 54%. Two a side the same change won 58%.
+- **MCTS's own four vs Engine is unchanged,** and so are its saved games.
+
+## 077 · A watched game knows my four, and its matrix squares open too
+
+Asked for by the owner, 2027-01-01: "MCTS from my perspective should know my team and my moves, the switches should be to specific
+Pokémon", and a click on a square "I was expecting a pop up".
+
+- **What was wrong.** The four I picked at team preview set only my leads. MCTS played my team file's order for the back two, and showed
+  them as "?", so it could weigh a switch to one I hadn't brought.
+- **The rule now:** my four go with the leads, and their back ones are never guesses. Picking them is still optional; Start says
+  what it gives. If I lead with one that isn't in my four, who stayed home isn't known, so both are "?" again.
+- **Their back two stay "?"** until seen, in the matrix as before.
+- **The squares open** (049 had left watched games out, as their sets are guesses). Each game draws their sets, as the search does, and the
+  pop-up names the Pokémon that are guesses.
+
+## 078 · Recoil doesn't knock out one of theirs until I say so
+
+- **What went wrong.** The owner's Skarmory was at 13% and used Brave Bird. The logger fainted it from recoil; in the real game it lived.
+  Its HP on a closed sheet is a guess (142, where it could be 140 to 172), and 13% is rounded, so the HP it had left was off by a few
+  points. Recoil came to about the same few points.
+- **The rule now:** when a move of theirs would leave its own user at 0 (recoil, Life Orb, Rough Skin), the line doesn't log yet. Its name goes
+  in the box, and I type what % it has left, or `ko`.
+- **Or say it up front:** who moved, named again after its targets, takes an HP of its own: `skarmory brave bird kingambit 147 skarmory 1`.
+  This works for mine too, in exact HP.
+- **Mine is never asked about:** its HP is known exactly.
+- **It asks for every such faint,** also one no HP in range could survive; then the answer is `ko`. A line already logged isn't asked
+  about again when the lines change order.
+
+## 079 · The closed sheet's Best four starts by itself
+
+Asked for by the owner, 2027-01-01: "the best four should start as soon as I am done with inputting opp team".
+
+- **The rule now:** the search starts when all six of theirs are in: the sixth is picked, a saved team is loaded, or the page opens with six.
+  Changing one of theirs stops it, and it starts again when the sixth is back.
+- **The button stays** for searching with only four or five in, and for a new game against the same six, where it doesn't start by itself: I'm
+  usually about to put in another team.

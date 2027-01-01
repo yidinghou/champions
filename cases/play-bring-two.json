@@ -1,0 +1,100 @@
+{
+ "mode": "play",
+ "title": "Two against two: I pick my two, and MCTS, told which, picks the two that answer them",
+ "look_for": [
+  "The page opens on 'vs Engine' with both sixes and all their sets shown. The box under mine has two slots, lead and lead, and no back. The line reads 'MCTS chooses its two when you press Start. Does it know yours?', over two choices side by side: 'Knows my two', filled in, and 'Doesn’t know'.",
+  "Pick two with the number keys: 3 and 4 for Pelipper and Archaludon. Press Enter: 'MCTS is choosing its two, knowing yours.' shows, with a bar that fills in about 10 seconds, counting to 75 short searches: its 15 pairs, five times each, longer each time. Beside it are its top three, best answer first, each with my result against it. Press Esc: I can change my two, or whether it knows them. Press Enter again and let it fill: the game opens by itself.",
+  "The field opens against Charizard and Sylveon, which it reads at -0.65 for me.",
+  "Load Scraftita as my six, pick Blaziken and Latios (1 and 2), and Start: it brings Garchomp and Incineroar, the one pair of its 15 that beat them in real games.",
+  "Menu (⌃K), Restart: the team screen comes back with nothing picked. The same two get the same answer, or one as good.",
+  "Click 'Doesn’t know', which fills in instead, and Start with 3 and 4: it weighs all 225 pairings, 675 short searches, and brings Charizard and Venusaur (81%) or Charizard and Garchomp (18%), whichever two I pick. Restart draws again.",
+  "Each run starts on new dice, so the same moves on turn 1 can go another way: Draco Meteor misses about 1 time in 10. Back keeps a turn's dice. Reroll gives it new ones, and draws MCTS's choice again."
+ ],
+ "seed": "random",
+ "team_name": "LexiconVGC",
+ "team": [
+  {
+   "species": "charizard",
+   "ability": "blaze",
+   "item": "charizarditey",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "flamethrower",
+    "protect",
+    "weatherball",
+    "solarbeam"
+   ]
+  },
+  {
+   "species": "grimmsnarl",
+   "ability": "prankster",
+   "item": "lightclay",
+   "nature": "careful",
+   "sp": "32/0/19/0/15/0",
+   "moves": [
+    "lightscreen",
+    "reflect",
+    "partingshot",
+    "fakeout"
+   ]
+  },
+  {
+   "species": "pelipper",
+   "ability": "drizzle",
+   "item": "focussash",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "hurricane",
+    "weatherball",
+    "tailwind",
+    "wideguard"
+   ]
+  },
+  {
+   "species": "archaludon",
+   "ability": "stalwart",
+   "item": "leftovers",
+   "nature": "modest",
+   "sp": "32/0/0/1/29/4",
+   "moves": [
+    "electroshot",
+    "protect",
+    "dracometeor",
+    "snarl"
+   ]
+  },
+  {
+   "species": "basculegion-male",
+   "ability": "adaptability",
+   "item": "choicescarf",
+   "nature": "adamant",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "flipturn",
+    "protect",
+    "psychicfangs",
+    "headsmash"
+   ]
+  },
+  {
+   "species": "venusaur",
+   "ability": "chlorophyll",
+   "item": "lifeorb",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "sludgebomb",
+    "protect",
+    "sleeppowder",
+    "gigadrain"
+   ]
+  }
+ ],
+ "vs": "02-joeux9",
+ "think_iterations": 400000,
+ "preview_iterations": 675,
+ "bring_size": 2,
+ "knows_my_two": true
+}

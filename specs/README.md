@@ -28,9 +28,9 @@ updates its row here. The spec itself keeps the one sentence that says why.
 | The engine, playing against you | The per-slot search, over every legal option, for both sides. It is the only engine in play. | Two 40-game screens against the joint search, at 20,000 iterations a decision, didn't show it losing. With seats swapped it was even, per-slot 19 and joint 20. With one team on both sides, per-slot won 26–12. | [016](016-one-engine.md) |
 | What the engine plays | Its top pair. When other pairs have at least half its share, it draws among those, by share, with the turn's seed. | Drawing from the whole mix played pairs under 2% of it on 5 of 8 seeds. Solving the table exactly gave a pure answer in 1 of 24 runs, and chased noise in thin cells. | [016](016-one-engine.md) |
 | A play case's search | 20,000 iterations a turn, fixed, so its look-for lines hold. | At 4,000 the per-slot search drew among its top 5 to 13 pairs. | [016](016-one-engine.md) |
-| How long the engine thinks | At least 1 s (the floor), then until you lock in. Its search tree is capped at 2,000 MB, about 8 s. It runs one tree. | A search stopped at N iterations is exactly an N-iteration search, so the record replays whenever you lock in. The floor gives a turn locked in at once a real search. | [011](011-play-vs-engine.md), [016](016-one-engine.md) |
+| How long the engine thinks | At least 1 s (the floor), then until you lock in. Its search tree is capped at 2,000 MB, more than 30 s. It runs one tree. | A search stopped at N iterations is exactly an N-iteration search, so the record replays whenever you lock in. The floor gives a turn locked in at once a real search. | [011](011-play-vs-engine.md), [016](016-one-engine.md) |
 | The hint | None on the page since c9f1e03: the Hint button and card went, and the live Matrix panel below the field shows that table (019). `POST /api/play/hint` still answers. | The owner, 2026-11-30: nothing unasked while I choose; then 2026-12-04, overriding it for the Matrix: "I can't see the MCTS matrix". | [015](015-hint-while-choosing.md), [016](016-one-engine.md), [019](019-play-page-new.md) |
-| The engine's bring | A 30-second search at team preview, hidden from you until Start (`--preview 30`). `--preview 0` brings the team file's four, shown. | In a 40-game screen, with seats swapped and both sides using the same search for their turns, the searched bring beat the team file's bring 26–14. | [017](017-preview-bring.md) |
+| The engine's bring | A 30-second search at team preview, hidden from you until Start (`--preview 30`). Start stops it early and uses what it has. `--preview 0` brings the team file's four, shown. | In a 40-game screen, with seats swapped and both sides using the same search for their turns, the searched bring beat the team file's bring 26–14. | [017](017-preview-bring.md) |
 | The live evaluation and the live Matrix | On. After the floor, the top bar and the turn's Matrix read the running search once a second, and the thinking line ticks the time and iterations. | The owner, 2026-12-02 and 2026-12-04, overriding "no running numbers" for these. A read costs 0.6 ms and changes nothing the engine does. | [019](019-play-page-new.md) |
 | Saving a game | Every finished game, to `runs/play/`, which git ignores. | The owner, 2026-12-02: "when I beat the computer we should write the history". | [020](020-saved-games.md) |
 | A surprise, in `champions games` | The value moved toward you by 0.3 or more over one turn. | The report's one flag. | [020](020-saved-games.md) |
@@ -45,7 +45,7 @@ updates its row here. The spec itself keeps the one sentence that says why.
 | A closed-sheet stand-in's item | None until one is seen, except a Mega Stone at 10% or more. | An item it doesn't have can't make the replay show recoil or healing nobody saw; the stone lets a Mega Evolution be logged. | [027](027-closed-sheet.md) |
 | Their six at /closed-sheet | Empty (a case may fill them in), with the picker's list sorted by share of tournament teams. | The owner, 2026-12-08: "we don't know the opponent's pokemon ahead of time". | [033](033-closed-sheet-picker.md) |
 | A closed sheet's lead search: their sets | Each one's likeliest set, the stand-in Start makes. | The owner, 2026-12-09, over drawing sets each iteration, which the preview search doesn't do. | [035](035-lead-search.md) |
-| A closed sheet's lead search: how long | 30 seconds, from "Best leads". | As the engine's own bring (017). | [035](035-lead-search.md) |
+| A closed sheet's lead search: how long | Shown from 15 seconds, then improving up to 90. | The owner, 2027-01-01: "15 s minimum and keep going if we have more time". | [035](035-lead-search.md) |
 | The page's Look | Dusk; the browser keeps the last one picked. | The owner played every logged game on Dusk and made it the default on the 2026-12-29 walk. | [040](040-look-sheets-keylog.md) |
 | The key and click log | On, to `runs/keys/`, one file per game. | What's never clicked is how later cuts are chosen. | [040](040-look-sheets-keylog.md) |
 
@@ -101,6 +101,9 @@ place, and 019 removes the explorer.
 | [045](045-simpler-turn-log.md) | A simpler turn log: who, the move, each target in a box of its side's colour | 041, 044 |
 | [046](046-matrix-overlay.md) | The matrix over the whole screen | 040, 045 |
 | [047](047-alphazero.md) | AlphaZero: a net trained by self-play guides the search | 016, 029 |
+| [048](048-two-a-side.md) | Two against two, and a matrix I can page through | 016, 017, 046 |
+| [049](049-play-on.md) | Click a square, and watch what tends to follow | 041, 046, 048 |
+| [050](050-go-back.md) | Go back to a turn, or let MCTS choose again | 020, 040, 045 |
 
 ## Template
 

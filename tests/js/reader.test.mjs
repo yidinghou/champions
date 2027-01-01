@@ -51,6 +51,22 @@ check('4 rough HP', () => {
   assert.equal(t(r('zard overheat fari 70+'), 'Farigiraf').hp.v, 85);
   assert.equal(t(r('zard overheat fari red'), 'Farigiraf').hp.v, 12);
 });
+check('078 who moved takes an HP of its own, after its target', () => {
+  const ev = r('chomp rs zard 112 grimm -40 chomp 1');
+  assert.deepEqual(ev.own.hp, {kind: 'pct', v: 1}); assert.equal(t(ev, 'Charizard').hp.v, 112); assert.equal(t(ev, 'Grimmsnarl').hp.v, 40);
+  assert.deepEqual(ev.skipped, []); assert.equal(ready(ev), '');
+  assert.equal(r('fari psychic grimm 100 fari ko').own.extras[0].what, 'ko');
+  assert.deepEqual(r('zard overheat chomp 40 zard 120').own.hp, {kind: 'exact', v: 120});
+  assert.match(ready(r('fari psychic grimm 100 fari')), /Farigiraf: what has it left/);
+  assert.equal(r('fari psychic grimm 100').own, null);
+  const loose = r('zard heat wave -10 -20 zard 50');                       // the numbers before it stay the targets'
+  assert.deepEqual([loose.stubs.map(s => s.hp.v), loose.own.hp.v], [[10, 20], 50]);
+});
+check('078b with the same one on both sides, a bare name is still the target', () => {
+  const both = turn(); both.mons[1] = mon(0, 1, 'Farigiraf', [mv('psychic', 'Psychic')]);
+  const ev = read('opp fari psychic fari 50 opp fari 1 ', both);
+  assert.deepEqual([ev.targets.map(x => [x.side, x.hp.v]), ev.own.side, ev.own.hp.v], [[[0, 50]], 1, 1]);
+});
 check('5 a target is named, before or after its number', () => {
   const ev = r('zard he fari -30 chomp -10');
   assert.equal(t(ev, 'Farigiraf').hp.v, 30);
