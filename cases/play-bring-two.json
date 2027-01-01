@@ -2,11 +2,12 @@
  "mode": "play",
  "title": "Two against two: I pick my two, and MCTS picks its two from its six without seeing mine",
  "look_for": [
-  "The page opens on 'vs Engine' with both sixes and all their sets shown. The box under mine has two slots, lead and lead, and no back. The line reads 'MCTS is choosing its two.', and none of theirs is marked.",
-  "Pick two with the number keys: 3 and 4 for Pelipper and Archaludon. Enter starts. If MCTS isn't done (200,000 games, about 8 seconds), Start says so.",
+  "The page opens on 'vs Engine' with both sixes and all their sets shown. The box under mine has two slots, lead and lead, and no back. The line reads 'MCTS chooses its two when you press Start. It isn't told yours.', and none of theirs is marked.",
+  "Pick two with the number keys: 3 and 4 for Pelipper and Archaludon. Nothing is searched yet. Press Enter: 'MCTS is choosing its two.' shows, with a bar that fills over about 8 seconds, counting the games played out. Beside it are its top three pairs so far, each with its share and my result against it. The button reads Start now. Press Esc: the bar goes, and I can change my two. Press Enter again and let it fill: the game opens by itself.",
   "The field opens against Charizard and Garchomp, with nobody in the back on either side. Its mix: Charizard + Sylveon (33%), Charizard + Incineroar (30%), Charizard + Garchomp (23%) and Garchomp + Sylveon (10%). It draws among the first three; the last has under half the top share.",
-  "Start again and pick any other two: it brings the same pair. It searches my six and never sees my two.",
-  "At the end, Play again uses the next seed. MCTS draws again from the same mix: on seed 2 it brings Charizard + Sylveon."
+  "Start again, let the bar fill, and pick any other two: it brings the same pair. It searches my six and never sees my two.",
+  "Start again and press 3, 4, Enter, Enter: the game opens about a second in, with the pair it draws from what it has so far, which may be another one.",
+  "Menu (⌃K), Restart: the team screen comes back with nothing picked. At the end of a game, Play again does too, and uses the next seed. MCTS draws again from the same mix: on seed 2 it brings Charizard + Sylveon."
  ],
  "seed": 1,
  "team_name": "LexiconVGC",

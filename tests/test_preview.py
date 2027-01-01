@@ -1,6 +1,7 @@
 """Team preview (spec 017): the list of brings, the preview search's own properties, and what play does with it."""
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -104,6 +105,55 @@ class InPlay(unittest.TestCase):
         self.assertEqual(thought["played"]["contenders"], contending)
         self.assertEqual(thought["played"]["p"], again.cols[k].p)
 
+    def test_starting_early_goes_with_what_it_has_and_still_replays(self):
+        s = session(preview_iterations=50_000_000)                 # hours of games
+        s.floor = .3
+        self.addCleanup(s.drop)
+        first, began = s.preview({}), time.monotonic()
+        self.assertLess(first["done"], .01)
+        time.sleep(.1)
+        self.assertGreater(s.preview({})["games"], first["games"])
+        thought = s.start({"bring": [1, 0, 3, 4], "seed": 1})["game"]["preview"]
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertGreater(thought["iterations"], 100)
+        again = preview.solve_preview(*thought["teams"], iterations=thought["iterations"], seed=thought["seed"])
+        k, _ = slot.plays([c.p for c in again.cols], 1)
+        self.assertEqual(thought["played"]["p"], again.cols[k].p)
+
+    def test_going_back_to_choosing_ends_the_search(self):
+        s = session(preview_iterations=50_000_000)
+        s.preview({})
+        process = s._preview["search"].session.proc
+        self.assertEqual(s.preview({"stop": True}), {"done": None})
+        self.assertIsNotNone(process.returncode)
+        self.assertIsNone(s._preview)
+        self.assertEqual(s.preview({"stop": True}), {"done": None})            # nothing to stop
+
+    def test_a_finished_search_says_so(self):
+        s = session(preview_iterations=100)
+        self.addCleanup(lambda: s._preview["search"].kill())
+        s._ensure_preview(SIX)["search"].wait()
+        self.assertEqual(s.preview({"sets": SIX}), {"done": 1.0, "games": 100})            # four a side: its plan stays hidden
+
+    def test_two_a_side_it_shows_its_top_three_as_it_goes(self):
+        s = play.make_play(case="play-bring-two")
+        self.addCleanup(s.preview, {"stop": True})
+        s.preview_iterations = 50_000_000
+        s.preview({})
+        time.sleep(.3)
+        out = s.preview({})
+        self.assertEqual([len(c["bring"]) for c in out["top"]], [2, 2, 2])
+        shares = [c["p"] for c in out["top"]]
+        self.assertEqual(shares, sorted(shares, reverse=True))
+        self.assertTrue(all(-1 <= c["value"] <= 1 for c in out["top"]))
+
+    def test_asking_how_far_it_is_changes_nothing(self):
+        asked = preview.PreviewSearch(SIX, THEIRS, iterations=20_000, seed=1, size=2)
+        while asked.progress()[0] < 1:
+            pass
+        plain = preview.solve_preview(SIX, THEIRS, iterations=20_000, seed=1, size=2)
+        self.assertEqual([(c.p, c.worth) for c in asked.result.cols], [(c.p, c.worth) for c in plain.cols])
+
     def test_it_searches_my_six_never_my_bring(self):
         a, b = session(), session()
         one = a.start({"bring": [1, 0, 3, 4], "seed": 1})["game"]
@@ -115,7 +165,7 @@ class InPlay(unittest.TestCase):
         s = session(preview_iterations=100)
         first = s._ensure_preview(SIX)
         self.assertIs(s._ensure_preview(SIX), first)
-        self.assertEqual(s.preview({"sets": SIX})["left"] in (0, 1), True)
+        self.assertLessEqual(s.preview({"sets": SIX})["done"], 1)
         other = s._ensure_preview(SIX[:5])
         self.assertIsNot(other, first)
         self.assertIsNone(s._ensure_preview(SIX[:5])["search"].result)         # a new search, not yet read

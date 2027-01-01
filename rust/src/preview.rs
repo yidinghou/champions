@@ -3,16 +3,38 @@
 //! learns a mix over its brings against a mix over mine by regret matching, playing each pairing out from its opening.
 //! Rust only (constitution 2): the same seed and count give the same result.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::game::{self, battle_of, build_mon};
 use crate::json::Json;
-use crate::mcts::{playout, Policy};
+use crate::mcts::{playout, Policy, ENDED, STOP};
 use crate::rng::Random;
 use crate::slot::strategy;
 use crate::state::Mon;
 
 const EXPLORE: f64 = 0.2;
+
+/// Stop mode: this process runs a preview search, so a peek asks this file and not the turn search.
+pub static RUNNING: AtomicBool = AtomicBool::new(false);
+/// A peek waits for the search to leave its result so far here, between two games.
+static WANTED: AtomicBool = AtomicBool::new(false);
+static LEFT: Mutex<Option<Json>> = Mutex::new(None);
+
+/// A peek's line: the search as it stands. None once it has ended, whose final reply answers the peek.
+pub fn peek() -> Option<Json> {
+    WANTED.store(true, Ordering::SeqCst);
+    loop {
+        if let Some(line) = LEFT.lock().ok()?.take() {
+            return Some(line);
+        }
+        if ENDED.load(Ordering::SeqCst) {
+            return None;
+        }
+        std::thread::sleep(Duration::from_micros(200));
+    }
+}
 
 /// What each bring of mine has come to against each of its, and the mix each side has learned.
 struct Table {
@@ -76,6 +98,45 @@ impl Table {
             }
         }
     }
+
+    /// A side's brings: each one's share of the mix, how often it was played and what it came to, and its worth: my mean
+    /// result with it against the other side's mix.
+    fn shares(&self, side: usize) -> Json {
+        let (own, other) = (&self.mix[side], &self.mix[1 - side]);
+        let (all, others) = (own.iter().sum::<f64>(), other.iter().sum::<f64>());
+        let base = if self.visits != 0 { self.sum_v / self.visits as f64 } else { 0.0 };
+        let share = |k: usize| {
+            let (mut count, mut sum, mut worth) = (0u64, 0.0, 0.0);
+            for (o, weight) in other.iter().enumerate() {
+                let at = if side == 0 { k * self.m + o } else { o * self.m + k };
+                count += self.tries[at];
+                sum += self.total[at];
+                worth += weight * if self.tries[at] != 0 { self.total[at] / self.tries[at] as f64 } else { base };
+            }
+            Json::Obj(vec![
+                ("p".into(), Json::Num(if all > 0.0 { own[k] / all } else { 1.0 / own.len() as f64 })),
+                ("n".into(), Json::Int(count as i64)),
+                ("total".into(), Json::Num(sum)),
+                ("worth".into(), Json::Num(if others > 0.0 { worth / others } else { base })),
+            ])
+        };
+        Json::Arr((0..own.len()).map(share).collect())
+    }
+
+    fn line(&self, done: u64, seconds: f64, peek: bool) -> Json {
+        let mut out = vec![
+            ("engine".into(), Json::Str("preview".into())),
+            ("value".into(), Json::Num(if self.visits != 0 { self.sum_v / self.visits as f64 } else { 0.0 })),
+            ("rows".into(), self.shares(0)),
+            ("cols".into(), self.shares(1)),
+            ("iterations".into(), Json::Int(done as i64)),
+            ("seconds".into(), Json::Num(seconds)),
+        ];
+        if peek {
+            out.push(("stopped_by".into(), Json::Str("peek".into())));
+        }
+        Json::Obj(out)
+    }
 }
 
 /// How likely a bring is to be played, given its share of the strategy.
@@ -123,7 +184,11 @@ pub fn run(item: &Json) -> Result<(Json, u64), String> {
     let (n, m) = (lists[0].len(), lists[1].len());
     let mut table = Table::new(n, m);
     let mut done = 0u64;
+    let until_stopped = item.some("until_stopped").and_then(Json::as_bool) == Some(true);
     loop {
+        if until_stopped && done >= 1 && STOP.load(Ordering::Relaxed) {
+            break; // the same numbers as a search of this many games
+        }
         match iterations {
             Some(target) if done >= target => break,
             None if done >= 1 && started.elapsed() >= budget => break,
@@ -138,37 +203,13 @@ pub fn run(item: &Json) -> Result<(Json, u64), String> {
         let v = playout(&mut b, Policy::Greedy, &mut rnd)?;
         done += 1;
         table.learn(i, j, v);
+        if until_stopped && WANTED.swap(false, Ordering::Relaxed) {
+            if let Ok(mut left) = LEFT.lock() {
+                *left = Some(table.line(done, started.elapsed().as_secs_f64(), true));
+            }
+        }
     }
-    let Table { total, tries, mix, visits, sum_v, .. } = table;
-    let shares = |side: usize, len: usize| -> Json {
-        let all: f64 = mix[side].iter().sum();
-        Json::Arr(
-            (0..len)
-                .map(|k| {
-                    let (count, sum) = if side == 0 {
-                        (0..m).fold((0u64, 0.0), |(c, s), j| (c + tries[k * m + j], s + total[k * m + j]))
-                    } else {
-                        (0..n).fold((0u64, 0.0), |(c, s), i| (c + tries[i * m + k], s + total[i * m + k]))
-                    };
-                    Json::Obj(vec![
-                        ("p".into(), Json::Num(if all > 0.0 { mix[side][k] / all } else { 1.0 / len as f64 })),
-                        ("n".into(), Json::Int(count as i64)),
-                        ("total".into(), Json::Num(sum)),
-                    ])
-                })
-                .collect(),
-        )
-    };
-    let seconds = started.elapsed().as_secs_f64();
-    let line = Json::Obj(vec![
-        ("engine".into(), Json::Str("preview".into())),
-        ("value".into(), Json::Num(if visits != 0 { sum_v / visits as f64 } else { 0.0 })),
-        ("rows".into(), shares(0, n)),
-        ("cols".into(), shares(1, m)),
-        ("iterations".into(), Json::Int(done as i64)),
-        ("seconds".into(), Json::Num(seconds)),
-    ]);
-    Ok((line, done))
+    Ok((table.line(done, started.elapsed().as_secs_f64(), false), done))
 }
 
 #[cfg(test)]

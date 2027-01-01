@@ -868,7 +868,7 @@ class ClosedMixin:
                 raise api.ApiError(str(e)) from None
             entry = self._leads = {"key": names, "search": search, "born": time.monotonic(), "names": names}
         search = entry["search"]
-        if search.result is None and search.proc.poll() is None:
+        if search.progress()[0] < 1 or search.result is None:
             left = LEAD_SECONDS - (time.monotonic() - entry["born"])
             return {"left": round(max(left, 0.5), 1)}
         try:

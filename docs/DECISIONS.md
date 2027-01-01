@@ -697,3 +697,16 @@ Decided by the owner, 2027-01-01: bring the regret fix to the preview search, st
 - **Not shown:** that the quick games judge a bring as the turn search would. They mostly use each Pokémon's strongest attack.
 - **The turn search explores the same way** and may have the same flaw. It hasn't been measured.
 - **Games saved before this** may be reported as drifted when replayed, since the engine's bring is searched again.
+
+## 069 · Start doesn't wait for the engine's bring
+
+Asked for by the owner, 2027-01-01: a progress bar at team preview, "and if we start before it finishes we should go with what is there".
+
+- **Start stops the search** and draws from the mix as it stands. It waits only until the search has had `--floor` seconds (1), as a
+  turn's search does.
+- **A game still replays.** It keeps how many games the search had played, and a search stopped at N games gives what a search of N
+  games gives.
+- **Two a side, the search starts when I press Start,** so it doesn't run while I am still choosing. The game opens when it is done; Start
+  now goes with what it has, and Esc goes back to choosing. It is not told my two. Four a side it starts when team preview opens, as before.
+- **The bar** shows the share of the 30 seconds gone, or of a case's fixed count, and how many games have been played out.
+- **A case's bring holds only if I let the bar fill.** Its look-for lines say so.

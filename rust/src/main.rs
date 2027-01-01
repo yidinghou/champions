@@ -177,10 +177,21 @@ fn load_data() -> Result<(), String> {
 
 /// A "peek" line: write the search as it stands, as a result line, and carry on. Nothing after the search has ended.
 fn peek() {
+    if preview::RUNNING.load(std::sync::atomic::Ordering::SeqCst) {
+        if let Some(line) = preview::peek() {
+            answer(&line.text());
+        }
+        return;
+    }
     let id = mcts::PEEKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let started = search::STARTED.get().copied().unwrap_or_else(Instant::now);
     let Some(found) = slot::peek(id) else { return };
     let text = slot::line(&found, started.elapsed().as_secs_f64(), Some("peek")).text();
+    answer(&text);
+}
+
+/// Write a peek's line, unless the final reply has gone out.
+fn answer(text: &str) {
     let _guard = mcts::OUT.lock();
     if !mcts::ENDED.load(std::sync::atomic::Ordering::SeqCst) {
         let stdout = std::io::stdout();
@@ -206,6 +217,8 @@ fn read_input(file: &str, search: bool) -> Result<String, String> {
         let items = parsed.as_ref().and_then(Json::as_arr);
         let stops = items.is_some_and(|items| items.iter().any(|i| i.some("until_stopped").and_then(Json::as_bool) == Some(true)));
         if stops {
+            let preview = items.is_some_and(|items| items.iter().any(|i| i.some("engine").and_then(Json::as_str) == Some("preview")));
+            preview::RUNNING.store(preview, std::sync::atomic::Ordering::SeqCst);
             std::thread::spawn(|| {
                 for line in std::io::stdin().lock().lines() {
                     let Ok(text) = line else { break };

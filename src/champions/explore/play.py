@@ -366,30 +366,49 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         return self._preview
 
     def preview(self, request):
-        """Start (or keep) the engine's bring search on my six as they are. Replies at once with the seconds left."""
+        """Start (or keep) the engine's bring search on my six as they are. Replies at once with how far it is:
+        `done`, 0 to 1, and the `games` it has played. `done` is null when the file's bring is used.
+        Two a side, where it runs only after Start, also its `top` three: {bring, p, value: my mean result against it}.
+        {stop: true} ends the search and forgets it."""
+        if request.get("stop"):
+            entry, self._preview = self._preview, None
+            if entry:
+                entry["search"].kill()
+            return {"done": None}
         sets = request.get("sets", self.team["team"])
         if not (isinstance(sets, list) and all(isinstance(s, dict) for s in sets)):
             raise api.ApiError("send the sets as a list")
         if not self.searching:
-            return {"left": None}
+            return {"done": None}
         problems = edit.team_problems(sets, self.team["team"])
         if problems:
             raise api.ApiError(problems[0])
         entry = self._ensure_preview(sets)
-        if self.preview_iterations:
-            return {"left": 0 if entry["search"].result else 1}
-        return {"left": max(0.0, self.preview_seconds - (time.monotonic() - entry["born"]))}
+        try:
+            done, games = entry["search"].progress()
+        except (Unsupported, rustbin.RustUnavailable) as e:
+            self._preview = None
+            raise api.ApiError(str(e)) from None
+        out = {"done": done, "games": games}
+        if self.size == 2:                          # four a side it runs while I choose, and this would give its plan away
+            top = sorted(entry["search"].latest.cols, key=lambda c: -c.p)[:3]
+            out["top"] = [{"bring": c.bring, "p": c.p, "value": c.worth} for c in top]
+        return out
 
     def _engine_bring(self, sets, seed):
-        """(the engine's four in bring order, what the search thought), or the file's four and None."""
+        """(the engine's four in bring order, what the search thought), or the file's four and None. A search still
+        running is stopped once it has had the floor's seconds, and its choice is made from what it has (069)."""
         if not self.searching:
             return [dict(self.vs["team"][i]) for i in brought(self.vs, self.size)], None
         entry = self._ensure_preview(sets)
         try:
-            result = entry["search"].wait()
+            while entry["search"].progress()[0] < 1 and time.monotonic() - entry["born"] < self.floor:
+                time.sleep(.02)
+            result = entry["search"].stop()
         except (Unsupported, rustbin.RustUnavailable) as e:
             raise api.ApiError(str(e)) from None
-        self._preview = None
+        finally:
+            self._preview = None
         k, contending = slot.plays([c.p for c in result.cols], seed)
         top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:SHOWN]
         six = self.vs["team"]

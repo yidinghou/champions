@@ -19,7 +19,7 @@ import {SWITCH, MEGA, END, placeAt, spots, moved} from './order.js';
 import {chooseTurn, optionOf, replaceTurn, replaceIndex} from './choosing.js';
 
 const SEED_NEXT = 1;
-const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, previewEnd: 0,
+const G = {seed: D.seed, bring: [...D.team.bring], error: '', busy: '', game: D.game || null, vsBring: null, starting: false,
   picks: [], said: [], chosen: null, live: null, shown: null, view: null, ratings: {}, rec: null, exp: null, leads: [[], []], four: [], note: '', real: false, redo: null, ending: false, sends: {}, mxAt: {rows: 0, cols: 0}};
 try { G.real = localStorage.getItem('newPageReal') === '1'; } catch (e) { /* no storage */ }
 if (new URLSearchParams(location.search).get('sheet') === 'engine' || D.size === 2) G.real = false;     // a case with pre-played turns (042), two a side (048)
@@ -51,6 +51,7 @@ function savedMenu(side) {                      // Load a team…: one of the fi
     <option value="">Load a team…</option>${(D.saved || []).map(t => `<option value="${esc(t.path)}">${esc(t.name)}</option>`).join('')}</select>`;
 }
 async function loadTeam(side, path) {
+  unstart();
   if (!path) return;
   G.error = '';
   try {
@@ -109,20 +110,57 @@ function toggleBring(i) {
   const at = G.bring.indexOf(i);
   if (at >= 0) G.bring.splice(at, 1);
   else if (G.bring.length < D.size) G.bring.push(i);
+  if (!unstart()) render();
+}
+// two a side, MCTS begins when I press Start (the owner, 2027-01-01): the game opens when it has chosen, or when I press again
+const afterStart = () => D.size === 2 && D.vs.hidden && !G.real;
+const tooSoon = () => afterStart() && !G.starting;
+function unstart() {                           // back to choosing mine: its search ends, and starts afresh on the next Start
+  if (!G.starting || G.busy) return false;
+  G.starting = false; G.vsBring = null; clearTimeout(bringPoll);
+  api('/api/play/preview', {stop: true}).catch(() => {});
   render();
+  return true;
 }
 async function searchBring() {                 // the engine chooses its four by search while I choose mine
-  if (!D.vs.hidden || G.real || D.team.problems.length || D.team.sets.length < 4) return;
+  if (!D.vs.hidden || G.real || D.team.problems.length || D.team.sets.length < 4 || tooSoon()) return;
   try {
     const r = await api('/api/play/preview', {});
-    G.previewEnd = r.left == null ? 0 : Date.now() + r.left * 1000;
-  } catch (e) { G.error = e.message; }
+    if (tooSoon()) return;                     // I went back to choosing while it answered
+    G.vsBring = r.done == null ? null : r;
+  } catch (e) { G.error = e.message; G.vsBring = null; if (G.starting) { G.starting = false; render(); } }
+  clearTimeout(bringPoll);
+  if (G.starting && !G.busy && G.vsBring && G.vsBring.done >= 1) { begin(); return; }
+  if (G.vsBring && G.vsBring.done < 1) bringPoll = setTimeout(async () => { if (!G.game && !G.busy) { await searchBring(); paintBring(); } }, 400);
+}
+let bringPoll = null;
+// how far MCTS is with its bring, redrawn alone so that nothing else on the screen moves (069)
+function bringHtml() {
+  if (tooSoon()) return `<p class="t-say">MCTS chooses its two when you press Start. It isn't told yours.</p>`;
+  const r = G.vsBring || {done: 0, games: 0}, pct = Math.floor(r.done * 100), two = SIZES[D.size];
+  return `<div class="t-how"><p class="t-say">${r.done < 1 ? `MCTS is choosing its ${two}.` : `MCTS has chosen its ${two}.`}</p>
+    <div class="t-bar" role="progressbar" aria-label="MCTS choosing its ${two}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${r.done * 100}%"></i></div>
+    <p class="tag">${r.done < 1 ? `${pct}% · ${r.games.toLocaleString('en-US')} games played out. ${G.starting ? 'Start now to go with what it has, or Esc to change yours.' : 'Start any time: it goes with what it has.'}` : `${r.games.toLocaleString('en-US')} games played out.`}</p></div><div class="t-top">${topHtml(r)}</div>`;
+}
+// its three likeliest pairs as they stand: each one's share, and my mean result against it
+function topHtml(r) {
+  if (!r.top || !r.games) return '';
+  const who = i => `${sprite(D.vs.cards[i].species)}${esc(D.vs.cards[i].name)}`;
+  return `<p class="tag">Its top ${r.top.length} so far · how often it would play it · my result against it, −1 to +1</p>${
+    r.top.map(c => `<div><b>${Math.round(c.p * 100)}%</b><span>${c.bring.map(who).join(' + ')}</span><i>${c.value < 0 ? '−' : '+'}${Math.abs(c.value).toFixed(2)}</i></div>`).join('')}`;
+}
+function paintBring() {
+  const box = $('#vsBring');
+  if (!box) return;
+  if (!box.querySelector('.t-bar')) { box.innerHTML = bringHtml(); return; }
+  const next = document.createElement('div'); next.innerHTML = bringHtml();
+  box.querySelector('.t-bar i').style.width = next.querySelector('.t-bar i').style.width;      // the same bar, so it glides
+  box.querySelector('.t-bar').setAttribute('aria-valuenow', next.querySelector('.t-bar').getAttribute('aria-valuenow'));
+  const now = next.querySelectorAll('.t-how p');
+  box.querySelectorAll('.t-how p').forEach((p, k) => { p.textContent = now[k].textContent; });
+  box.querySelector('.t-top').innerHTML = next.querySelector('.t-top').innerHTML;
 }
 const SIZES = {2: 'two', 4: 'four'};           // how many a side brings (048)
-const waiting = () => {
-  const left = Math.ceil((G.previewEnd - Date.now()) / 1000);
-  return G.busy === 'Starting…' && D.vs.hidden && left > 0 ? ` · MCTS is still choosing its ${SIZES[D.size]} (${left} s)` : '';
-};
 const STAT = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
 function natureText(nature) {                  // the nature's name, then the stat it raises and the one it lowers
   const ud = D.catalog.natures[nature], st = k => ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'][k];
@@ -229,7 +267,7 @@ function fourBox() {                           // My four, as lead lead back bac
   }).join('');
   const ready = !theirsShort() && (opt || (four.length === size && !D.team.problems.length && D.team.sets.length >= 4));
   const why = G.busy || (theirsShort() ? `${6 - theirsShort()} of their six named` : opt || four.length === size ? '' : `Bring ${size - four.length} more`);
-  return `<div class="t-four">${slots}<button class="btn" data-act="start" ${ready && !G.busy ? '' : 'disabled'}>Start ▸${esc(waiting())}</button></div>
+  return `<div class="t-four">${slots}<button class="btn" data-act="start" ${ready && !G.busy ? '' : 'disabled'}>${G.starting ? 'Start now' : 'Start'} ▸</button></div>
     <p class="tag">${esc(why)}</p><p class="err">${esc(G.error)}</p>`;
 }
 function toggleFour(i) {
@@ -245,7 +283,7 @@ function teamScreen() {
     const n = D.vs.hidden ? 0 : D.vs.bring.indexOf(i) + 1;
     return teamTile(m, {badge: n ? `<span class="t-n on">${n < 3 ? 'lead' : 'back'}</span>` : '', cls: `foe ${n || D.vs.hidden ? '' : 'out'}`});
   }).join('');
-  const mid = `<p class="t-say">${D.vs.hidden ? `MCTS is choosing its ${SIZES[D.size]}.` : `${esc(D.vs.name)} brings the ${SIZES[D.size]} marked.`}</p>${noteHtml()}`;
+  const mid = `${D.vs.hidden ? `<div id="vsBring">${bringHtml()}</div>` : `<p class="t-say">${esc(D.vs.name)} brings the ${SIZES[D.size]} marked.</p>`}${noteHtml()}`;
   return prevScreen(mid, theirs, D.vs.cards.length);
 }
 // a closed sheet starts only with all six of theirs named (owner, 2026-12-29: starting with five was a bug)
@@ -253,6 +291,7 @@ const theirsShort = () => (D.closed_page ? 6 - Closed.filled(G.closedForm) : 0);
 async function begin() {
   if (theirsShort()) { G.error = `Name all six of theirs first (${6 - theirsShort()}/6).`; render(); return; }
   G.error = '';
+  if (afterStart() && !G.starting) { G.starting = true; G.vsBring = null; render(); searchBring().then(paintBring); return; }
   const tick = setInterval(() => { if (!G.game) render(); }, 1000);
   G.busy = 'Starting…'; render();
   try {
@@ -268,6 +307,7 @@ async function begin() {
     else if (G.real && G.four.length >= 2) G.leads[0] = G.four.slice(0, 2);       // my optional four: the first two lead (040)
     G.lead = null;
   } catch (e) { G.error = e.message; G.busy = ''; }
+  G.starting = false;
   clearInterval(tick);
   if (G.game) shown = {nodes: 0, count: 0, sent: false};       // a new game: its leads are played
   render(); syncLive();
@@ -2393,13 +2433,13 @@ async function again() {
   G.seed += SEED_NEXT;
   newGameLog();
   await api('/api/play/new', {});
-  G.game = null; resetTurn(); forgetRecord(); G.view = null; clearInterval(poll);
+  G.game = G.vsBring = null; G.starting = false; G.bring = []; G.four = []; resetTurn(); forgetRecord(); G.view = null; clearInterval(poll);
   render(); searchBring().then(render);
 }
 async function toTeams() {
   newGameLog();                                 // a game's log ends with it: the next starts at its team screen
   await api('/api/play/new', {});
-  G.game = null; forgetRecord(); clearInterval(poll); render(); searchBring().then(render);
+  G.game = G.vsBring = null; G.starting = false; G.bring = []; G.four = []; forgetRecord(); clearInterval(poll); render(); searchBring().then(render);
 }
 
 // ---- ratings: 👍 or 👎 and a why on any part ----
@@ -2624,6 +2664,7 @@ addEventListener('keydown', e => {
   if (!G.game) {
     if (G.real) { if (e.key === 'Enter' && !G.busy) begin(); else if (/^[1-6]$/.test(e.key) && +e.key <= D.team.cards.length) toggleFour(+e.key - 1); return; }
     if (/^[1-6]$/.test(e.key) && +e.key <= D.team.sets.length) toggleBring(+e.key - 1);
+    else if (e.key === 'Escape') unstart();
     else if (e.key === 'Enter' && G.bring.length === D.size && !G.busy && !D.team.problems.length) begin();
     return;
   }

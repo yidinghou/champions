@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
-import subprocess
+import threading
 
 from .. import rustbin
 from ..engine.errors import Unsupported
@@ -27,10 +27,12 @@ def brings(count, size=4):
 
 
 class PreviewPair:
-    __slots__ = ("bring", "p", "n", "total")
+    """A bring: its share of the mix, how often it was played and what it came to, and its `worth`, my mean result with it
+    against the other side's mix."""
+    __slots__ = ("bring", "p", "n", "total", "worth")
 
-    def __init__(self, bring, p, n, total):
-        self.bring, self.p, self.n, self.total = bring, p, n, total
+    def __init__(self, bring, p, n, total, worth):
+        self.bring, self.p, self.n, self.total, self.worth = bring, p, n, total, worth
 
     @property
     def score(self):
@@ -45,38 +47,54 @@ class PreviewResult:
 
 
 class PreviewSearch:
-    """A preview search running in its own process, for `budget` seconds or `iterations`. `wait()` gives its result."""
+    """A preview search running in its own process, for `budget` seconds or `iterations`, or until `stop`. `wait()` and
+    `stop()` give its result; stopped after N games it is what a search of N games gives."""
 
     def __init__(self, my_sets, its_sets, budget=60.0, iterations=None, seed=0, binary=None, size=4):
         self.mine, self.theirs = brings(len(my_sets), size), brings(len(its_sets), size)
         item = {"engine": "preview", "teams": [my_sets, its_sets], "brings": [self.mine, self.theirs], "budget": budget,
-                "iterations": iterations, "mcts_seed": seed}
+                "iterations": iterations, "mcts_seed": seed, "until_stopped": True}
         self.budget, self.iterations, self.result = budget, iterations, None
-        try:
-            self.proc = subprocess.Popen([str(binary or rustbin.BINARY), "mcts", "-"], stdin=subprocess.PIPE,
-                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        except OSError as e:
-            raise rustbin.RustUnavailable(f"champions-rs can't be run ({e.strerror or e}): build it with "
-                                          "python3 -m champions.rustbin") from None
-        self.proc.stdin.write(json.dumps([item]) + "\n")
-        self.proc.stdin.close()
-        self.proc.stdin = None      # communicate() and kill() flush a set stdin, and Python 3.12 refuses a closed one (017)
+        self.latest = None                          # the result as it stood when last asked how far it was
+        self._one = threading.Lock()                # the page asks how far it is while Start may be stopping it
+        self.session = rustbin.Session("mcts", item, binary or rustbin.BINARY)
 
-    def wait(self):
-        if self.result is None:
-            out, err = self.proc.communicate()
-            if self.proc.returncode:
-                raise rustbin.RustUnavailable(f"champions-rs failed (exit {self.proc.returncode}): {err.strip()[-300:]}")
-            line = json.loads(out.strip().splitlines()[-1])
-            if "error" in line:
-                raise Unsupported(line["error"])
-            self.result = PreviewResult(line, self.mine, self.theirs)
+    def _finish(self, line):
+        if line is None:
+            raise rustbin.RustUnavailable("champions-rs ended without a result")
+        if "error" in line:
+            raise Unsupported(line["error"])
+        self.result = self.latest = PreviewResult(line, self.mine, self.theirs)
         return self.result
 
+    def progress(self):
+        """(how much of it is done, 0 to 1, and the games played so far)."""
+        with self._one:
+            if self.result is None:
+                line, seconds = self.session.peek()
+                if line.get("stopped_by") == "peek":
+                    self.latest = PreviewResult(line, self.mine, self.theirs)
+                    done = line["iterations"] / self.iterations if self.iterations else seconds / self.budget
+                    return min(done, 1.0), line["iterations"]
+                self._finish(self.session.stop()[0])
+            return 1.0, self.result.iterations
+
+    def stop(self):
+        """Its result as it stands now."""
+        with self._one:
+            return self.result or self._finish(self.session.stop()[0])
+
+    def wait(self):
+        with self._one:
+            if self.result is None:
+                text = self.session.proc.stdout.readline()
+                self.session.final = json.loads(text) if text.strip() else None
+                self._finish(self.session.stop()[0])
+            return self.result
+
     def kill(self):
-        if self.proc.returncode is None:
-            self.proc.kill()
-            self.proc.communicate()
+        if self.result is None:
+            self.session.kill()
 
 
 def solve_preview(my_sets, its_sets, budget=60.0, iterations=None, seed=0, size=4):

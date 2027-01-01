@@ -12,7 +12,13 @@ engine's plan away, and its four should be chosen, "maybe 1 minute".
     first (2).
   - The search learns a mix over its brings against a mix over mine, playing each pairing out from its opening.
 - **It searches my six as they are, never my bring.** Other sixes start it again.
-- **If I press Start early, the button counts down:** "Start · MCTS is still choosing its four (23 s)".
+- **Two a side it starts when I press Start** (048), and the game opens when it is done. Start now goes with what it has; Esc or one of
+  my cards goes back to choosing. Four a side it starts when team preview opens. Either way it isn't told my bring.
+- **Two a side, its top three pairs show while it searches:** each one's share, and my mean result against it given how I would mix
+  mine. Four a side they don't, since I am still choosing then.
+- **Restart and Play again clear my picks** (the owner, 2027-01-01), even ones a case had filled in.
+- **A bar shows how far it is,** with the games played out so far.
+- **If I press Start early, it goes with what it has,** once it has had 1 second (069).
 - **It plays its choice by 016's rule,** with the game's seed.
 - **What it thought is kept with the game:** its top brings, and the one it brought.
 
@@ -44,8 +50,9 @@ search fixed at 50,000 iterations. Its look-for lines are in `cases/play-preview
 ## Contracts
 
 - **`POST /api/play/preview`** {`sets`} starts the preview search on my six as they are. It replies at once with
-  `left`, the seconds left, or null when there is no search. The same six keep their search; other sixes drop it.
-- **`POST /api/play/start`** waits for that search's budget, starting it on my six if nothing asked first, then plays
+  `done`, 0 to 1 (null when there is no search), and `games`, how many it has played out.
+  Two a side also `top`: three of {`bring`, `p`, `value`}. {`stop`: true} ends the search. The same six keep their search; other sixes drop it.
+- **`POST /api/play/start`** stops that search, starting it on my six if nothing asked first, then plays
   the engine's bring by 016's rule. The game keeps what it thought as `preview`:
   - `iterations`, `seconds` and `seed`;
   - `top`: its 6 brings with the biggest shares;
