@@ -14,7 +14,7 @@ from champions.explore import play as P
 from champions.explore import saved
 
 SIX = ["Toxtricity Amped", "Staraptor", "Excadrill", "Garchomp", "Incineroar", "Sylveon"]
-MISSING = "overdrive"
+MISSING = "uproar"
 
 
 def started(folder=None, case="play-real"):
@@ -53,12 +53,12 @@ class LogAnything(unittest.TestCase):
         self.assertFalse(self.post("seen", {"species": "toxtricity-amped", "move": MISSING})["playable"])
         fixes = {"1,0": {"move": {"id": MISSING}, "0:0": {"hp": 50, "status": "par"}}}
         out = self.post("expect", body(fixes=fixes))
-        step = next(s for s in out["steps"] if s["k"] == "move" and s["move"]["move"] == "Overdrive")
+        step = next(s for s in out["steps"] if s["k"] == "move" and s["move"]["move"] == "Uproar")
         self.assertTrue(step["unmodeled"])
         self.assertEqual(step["hits"][0]["dmg"], mine["hp"] - 50)
         self.assertEqual([m["hp"] for m in out["cards"][0]["mons"] if m["side"] == 0][1], self.game["nodes"][-1]["board"][0][1]["hp"])
         done = self.post("record", body(fixes=fixes))["game"]["nodes"][-1]
-        self.assertEqual(done["engine"]["view"][0]["move"], "Overdrive")
+        self.assertEqual(done["engine"]["view"][0]["move"], "Uproar")
         self.assertIsNone(done["engine"]["p"])
         self.assertEqual(self.after().mon(0, 0).status, "par")
 
@@ -122,8 +122,8 @@ class LogAnything(unittest.TestCase):
 
     def test_sleep_talk_and_snore_do_not_wake_their_user(self):
         self.post("record", body(fixes={**IDLE, "1,0": {"move": {"id": None}, "1:0": {"status": "slp"}}}))
-        for move, status in (("sleeptalk", "slp"), ("snore", "slp"), ("overdrive", None)):
-            if move == "overdrive" or moves_data().get(move):
+        for move, status in (("sleeptalk", "slp"), ("snore", "slp"), (MISSING, None)):
+            if move == MISSING or moves_data().get(move):
                 out = self.post("expect", body(fixes={**IDLE, "1,0": {"move": {"id": move}}}))
                 self.assertEqual(next(m for m in out["cards"][0]["mons"] if m["ref"] == "1:0")["status"], status, move)
 
@@ -159,7 +159,7 @@ class LogAnything(unittest.TestCase):
         self.assertIsNone(self.pl.game.analysis[-1]["mine"])
 
     def test_what_it_refuses(self):
-        for fix in ({"move": {"id": "nosuchmove"}}, {"move": "overdrive"}, {"field": {"weather": "fog"}}, {"field": {"sides": [{"x": True}]}},
+        for fix in ({"move": {"id": "nosuchmove"}}, {"move": MISSING}, {"field": {"weather": "fog"}}, {"field": {"sides": [{"x": True}]}},
                     {"0:0": {"item": "leek"}}, {"0:0": {"item": "nosuchitem"}}):
             with self.assertRaises(api.ApiError, msg=str(fix)):
                 self.post("expect", body(fixes={"1,0": fix}))

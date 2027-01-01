@@ -14,7 +14,8 @@ In both engines, by Showdown's rules:
    - **Body Slam** paralyzes 30% of the time.
 2. **The cheap moves:** an effect the engine already has, with new numbers. Discharge, Sludge Wave, Lava Plume, Pyro Ball,
    Torch Song, Acid Spray, the fangs, Flame Charge, Slack Off, Agility, Amnesia, Screech, Glare, Giga Impact, Temper
-   Flare and the others like them.
+   Flare and the others like them: 88 in all. With them, two more rules the engine got wrong: a powder move does nothing
+   to a Grass type or Overcoat, and Flame Charge speeds its user up even into a Substitute.
 3. **Moves that knock out their user:** Final Gambit, Explosion, Self-Destruct, Misty Explosion, Memento and Healing Wish.
    Damp then has something to stop, so it stops being listed as doing nothing.
 4. **Moves one Pokémon is built on:** Glaive Rush, Double Shock, Aura Wheel, Gigaton Hammer, Revival Blessing and the
@@ -37,7 +38,9 @@ No new setting. The numbers are Showdown's, at the commit our move data comes fr
 
 - **`play-quiet-abilities`** (`python3 -m champions play --case play-quiet-abilities`): step 1. Taunt and Perish Song do
   nothing to Gholdengo, Cursed Body disables Knock Off, and Body Slam paralyzes.
-- Steps 2 to 4 each add their own.
+- **`play-cheap-moves-2`**: step 2. Sleep Powder does nothing to Rillaboom; Flame Charge, Torch Song, Discharge, Decorate
+  and First Impression.
+- Steps 3 and 4 each add their own.
 
 ## Contracts
 

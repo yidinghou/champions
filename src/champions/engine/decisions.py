@@ -109,12 +109,17 @@ def good_as_gold(user, target):
 
 
 def immunity(user, move, target, effects=None):
-    """Why `target` is immune to this move: "goodasgold", "bulletproof", "telepathy", "ungrounded" or "type", else None.
-    Good as Gold apart, a status move is checked only if its effects say the type chart applies to it (Thunder Wave)."""
+    """Why `target` is immune to this move: "goodasgold", "powder", "overcoat", "bulletproof",
+    "telepathy", "ungrounded" or "type", else None. Good as Gold and powder apart, a status move is checked only if its effects say the type chart applies to it (Thunder Wave)."""
     if target is user:
         return None
     if move["category"] == "Status" and move["target"] != "foeSide" and good_as_gold(user, target):
         return "goodasgold"                   # not a hazard sent back by Magic Bounce: that lands on the side (051)
+    if "powder" in move["flags"]:
+        if "grass" in target.types:
+            return "powder"                   # Sleep Powder and the like do nothing to a Grass type (051)
+        if target.ability == "overcoat" and not breaks(user, target):
+            return "overcoat"
     if (move["category"] == "Status" or not move["base_power"]) and not (effects or {}).get("type_immunity"):
         return None
     broken = breaks(user, target)

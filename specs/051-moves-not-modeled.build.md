@@ -3,7 +3,7 @@
 ## Plan
 
 Four steps, in the spec's order, each Python first, then Rust, then a parity rule set, its tests, catalogue entry and case.
-Step 1 is built. Steps 2 to 4 are not started.
+Steps 1 and 2 are built. Steps 3 and 4 are not started.
 
 ## Choices (step 1)
 
@@ -17,6 +17,16 @@ Step 1 is built. Steps 2 to 4 are not started.
   extra effect, so it uses Hyper Voice now.
 - **The log names the ability** ("Good as Gold keeps Taunt off it"); Limber, Telepathy and the others in that line too.
 
+## Choices (step 2)
+
+- **The entries were generated** from Showdown's move definitions at our pinned commit, with the Champions changes over them
+  (Toxic Thread takes 2 Speed stages there), not typed from the short descriptions. Seven needed a hand: Temper Flare, Heat
+  Crash, Hard Press, Switcheroo, First Impression, Grav Apple and Block.
+- **Powder is asked at the immunity stage,** before the status-move exemption. Sleep Powder had been landing on Rillaboom.
+- **The user's own boost into a Substitute** has its own hook, `on_user_boost`; Meteor Mash and the like gain it too.
+- **Decorate is offered at the ally only,** as Heal Pulse is.
+- **A test reads each move's description:** one that promises "N% chance" must have that effect in the table.
+
 ## Measures (step 1)
 
 - Gate, run in parts side by side: Rust parity 1,450 games, restore parity 154 games, 0 mismatches each; 15 Rust tests.
@@ -24,9 +34,20 @@ Step 1 is built. Steps 2 to 4 are not started.
 - Catalogue: `quiet-abilities`, 8 runs, all passing.
 - Walked in the browser at 1440x900, against the engine. No page errors.
 
+## Measures (step 2)
+
+- Rust parity 1,550 games, 0 mismatches. In the four new rule sets, 40 games each, every new move lands at least 12 times.
+- Refused moves: 148 of 520 learnable, from 236. By M-D usage 0.56%, from 0.68%.
+- Sleep Powder at Rillaboom: never lands; before, 81 of 100.
+- Catalogue: `cheap-moves-2`, 6 runs, all passing.
+
 ## Gaps
 
 - Rules were read from Showdown's source, not checked against Champions itself.
 - **The play page's plates don't show Disabled or a perish count;** the turn log does. That was so before this spec.
 - The log says a move "is disabled" without naming Cursed Body, as it doesn't name Flame Body for a burn.
+- Milk Drink (Gogoat only) is left: it needs a target kind, "ally or self", the engine doesn't have. Snipe Shot needs
+  "can't be redirected". Both go with step 4.
+- Grav Apple's extra power in Gravity isn't there, as Gravity isn't.
+- Decorate and Spicy Extract can be aimed at anyone in the game; here the first goes to the ally, the second to a foe.
 - Win rates weren't measured: MCTS plays by the new rules, and how much that changes its choices isn't known.

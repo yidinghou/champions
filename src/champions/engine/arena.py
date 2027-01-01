@@ -142,7 +142,7 @@ def marked(move, effects):
         marks["atk_stat"] = effects["attack_stat"]
     if effects.get("defense_stat"):
         marks["def_stat"] = effects["defense_stat"]
-    if effects.get("power") in ("weight_ratio", "target_hp"):
+    if effects.get("power") in ("weight_ratio", "target_hp", "target_hp_100"):
         marks["target_power"] = effects["power"]
     if marks.get("weight_power") or marks.get("target_power"):
         marks["base_power"] = 20                       # a placeholder: the real power comes with the target (`against`)
@@ -190,9 +190,10 @@ def against(move, user, target):
     if move.get("target_power") == "weight_ratio":
         ratio = weight(user.species) / weight(target.species)
         return {**move, "base_power": 120 if ratio >= 5 else 100 if ratio >= 4 else 80 if ratio >= 3 else 60 if ratio >= 2 else 40}
-    if move.get("target_power") == "target_hp":                   # Crush Grip, in Showdown's rounding
+    if move.get("target_power") in ("target_hp", "target_hp_100"):    # Crush Grip (to 120) and Hard Press (to 100), in Showdown's rounding
         part = target.hp * 4096 // target.max_hp
-        return {**move, "base_power": (120 * (100 * part) + 2047) // 4096 // 100 or 1}
+        most = 120 if move["target_power"] == "target_hp" else 100
+        return {**move, "base_power": (most * (100 * part) + 2047) // 4096 // 100 or 1}
     if move.get("rising") and is_grounded(target):
         return {**move, "base_power": move["base_power"] * 2}
     if move.get("weight_power"):

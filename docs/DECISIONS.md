@@ -842,6 +842,15 @@ Approved by the owner, 2027-01-01, as the first step of 051.
 - **Cursed Body draws its 30% for each hit** until a move is disabled, and not when the attacker has fainted or already has one disabled.
 - **The list of abilities with no effect still holds four that have one:** Pressure, Quick Feet, Merciless and Anger Point. The table says so now.
 
+## 081 · 88 more moves, and powder does nothing to a Grass type
+
+The second step of 051, approved by the owner, 2027-01-01.
+
+- **The entries come from Showdown's own definitions,** by script, so no chance or stage is typed by hand.
+- **What was wrong:** nothing kept powder off Grass types or Overcoat. Sleep Powder put Rillaboom (47.5% of teams) to sleep 81 times in 100.
+- **Also wrong:** a Substitute swallowed the user's own boost (Meteor Mash, Fiery Dance, now Flame Charge). Showdown lets it happen.
+- **A test now holds the table to each move's description,** so a move can't sit there without the chance it promises, as Body Slam did.
+
 ## 084 · What the engine doesn't have is logged as doing nothing, plus what I saw
 
 Asked for by the owner, 2027-01-01.

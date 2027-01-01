@@ -126,7 +126,7 @@ def run(ctx):
                     if broke:
                         target.remove_volatile("substitute")
                     ctx.current = target
-                    fire(b, "on_hit", ctx, ["effect:self_drop"] if "self_drop" in ctx.effects else [])   # the user's own drop still happens
+                    fire(b, "on_user_boost", ctx, ["effect:secondary"] if "secondary" in ctx.effects else [])    # Flame Charge still speeds its user up (051)
                     continue
             if ctx.absorbed:
                 forms.bust(b, target)                        # the Disguise takes this hit whole (042)

@@ -85,6 +85,14 @@ pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies
     if mv.is_status() && mv.target != "foeSide" && good_as_gold(user, target) {
         return Some("goodasgold"); // not a hazard sent back by Magic Bounce: that lands on the side (051)
     }
+    if !std::ptr::eq(user, target) && mv.flag("powder") {
+        if target.has_type("grass") {
+            return Some("powder"); // Sleep Powder and the like do nothing to a Grass type (051)
+        }
+        if target.ability == "overcoat" && !breaks(user, target) {
+            return Some("overcoat");
+        }
+    }
     if std::ptr::eq(user, target) || (!mv.damaging() && !type_immunity) {
         return None;
     }
@@ -333,7 +341,7 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     mv.freeze_dry = m.effects.freeze_dry;
     mv.atk_stat = m.effects.attack_stat;
     mv.def_stat = m.effects.defense_stat;
-    mv.target_power = m.effects.power.filter(|p| *p == "weight_ratio" || *p == "target_hp");
+    mv.target_power = m.effects.power.filter(|p| matches!(*p, "weight_ratio" | "target_hp" | "target_hp_100"));
     if mv.weight_power || mv.target_power.is_some() {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
     }
@@ -438,9 +446,10 @@ pub fn against(user: &Mon, target: &Mon, mv: &Used) -> Used {
         let ratio = weigh(user) / weigh(target);
         return with_power(if ratio >= 5.0 { 120 } else if ratio >= 4.0 { 100 } else if ratio >= 3.0 { 80 } else if ratio >= 2.0 { 60 } else { 40 });
     }
-    if mv.target_power == Some("target_hp") {
+    if let Some(rule @ ("target_hp" | "target_hp_100")) = mv.target_power {
+        let most = if rule == "target_hp" { 120 } else { 100 }; // Crush Grip, Hard Press
         let part = target.hp * 4096 / target.max_hp;
-        return with_power(((120 * (100 * part) + 2047) / 4096 / 100).max(1));
+        return with_power(((most * (100 * part) + 2047) / 4096 / 100).max(1));
     }
     if mv.rising && is_grounded(target, None) {
         return with_power(mv.base_power * 2);

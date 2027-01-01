@@ -196,7 +196,7 @@ def _describe(e):
     if k == "skillswap":
         return f"{mon_name(d['mon'])} swapped abilities with {mon_name(d['target'])}: it has {d['got']} now, " \
                f"{mon_name(d['target'])} has {d['gave']}"
-    if k == "immune" and d.get("ability") in ("telepathy", "leafguard", "magmaarmor", "limber", "goodasgold"):
+    if k == "immune" and d.get("ability") in ("telepathy", "leafguard", "magmaarmor", "limber", "goodasgold", "overcoat"):
         from .labels import ability_name
         return f"{mon_name(d['mon'])}'s {ability_name(d['ability'])} keeps {move_name(d['move'])} off it"
     if k == "ability" and "types" not in d:

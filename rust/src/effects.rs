@@ -476,6 +476,20 @@ fn shed_tail(b: &mut Battle, ctx: &mut Ctx) {
     ctx.shed_hp = cost / 2;
 }
 
+/// The hit went into a Substitute: only what the move gives its own user still happens (051).
+pub fn own_boosts(b: &mut Battle, ctx: &Ctx) {
+    let (user, id) = (ctx.user, ctx.mv.id);
+    let Some(all) = ctx.fx.secondary.as_ref().filter(|_| !ctx.no_secondary) else { return };
+    let label = if b.record { format!("secondary:{id}") } else { String::new() };
+    for sec in all.iter().filter(|s| !s.self_boost.is_empty()) {
+        if !b.mon(user).fainted() && b.chance(sec.chance, &label) {
+            for (stat, n) in &sec.self_boost {
+                change_stat(b, user, *stat, *n, Some(user), Cause::Own);
+            }
+        }
+    }
+}
+
 fn secondary(b: &mut Battle, ctx: &mut Ctx) {
     let (user, target, id) = (ctx.user, ctx.current, ctx.mv.id);
     if target == user {

@@ -9,7 +9,7 @@ from .items import CHOICE_ITEMS, _item_data, item_name
 from .pretty import move_name
 from .hazards import HAZARDS
 from .screens import SIDE_WORDS
-from .teams import DATA, key
+from .teams import DATA, key, moves_data
 
 TRICK_ROOM_NAME = "Trick Room"
 MEGA_USED_NAME = "Mega used"
@@ -35,6 +35,8 @@ CAUSE_WORDS = {"brn": "burn", "psn": "poison", "tox": "poison", "recoil": "recoi
 def cause_label(cause):
     if cause in CAUSE_WORDS:
         return CAUSE_WORDS[cause]
+    if cause in moves_data() and cause not in _item_data() and cause not in _abilities():
+        return move_name(cause)                                          # Slack Off, Life Dew
     return (item_name(cause) if cause in _item_data() else ability_name(cause)).lower()
 
 

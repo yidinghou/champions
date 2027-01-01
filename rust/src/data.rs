@@ -363,7 +363,7 @@ fn effects(v: &Json) -> Result<Effects, String> {
             "thaws" => e.thaws = true,
             "heal" => e.heal = Some(pair(value)?),
             "power" => {
-                let rules = ["user_hp", "facade", "acrobatics", "last_respects", "weight_ratio", "target_hp", "rising_voltage", "rage_fist"];
+                let rules = ["user_hp", "facade", "acrobatics", "last_respects", "weight_ratio", "target_hp", "target_hp_100", "rising_voltage", "rage_fist"];
                 e.power = Some(known("power", text(value)?, &rules)?);
             }
             "attack_stat" => e.attack_stat = stage_index(text(value)?),

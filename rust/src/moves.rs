@@ -523,7 +523,7 @@ fn stage_immunity(b: &mut Battle, ctx: &mut Ctx) {
     for t in ctx.targets {
         match immunity(b.mon(ctx.user), &ctx.mv, b.mon(t), ctx.fx.type_immunity, ctx.user.0 == t.0) {
             Some(why) => {
-                let ability = matches!(why, "goodasgold" | "bulletproof" | "telepathy").then(|| b.mon(t).ability);
+                let ability = matches!(why, "goodasgold" | "overcoat" | "bulletproof" | "telepathy").then(|| b.mon(t).ability);
                 immune(b, t, Some(ctx.mv.id), ability);
             }
             None => kept.push(t),
@@ -753,6 +753,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                         b.remove_volatile(target, "substitute");
                     }
                     ctx.current = target;
+                    effects::own_boosts(b, ctx); // Flame Charge still speeds its user up (051)
                     continue;
                 }
                 if ctx.absorbed {

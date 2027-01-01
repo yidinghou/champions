@@ -1,0 +1,89 @@
+{
+  "name": "Cheap moves II, theirs",
+  "bring": [
+    "venusaur",
+    "cinderace",
+    "jolteon",
+    "gyarados"
+  ],
+  "team": [
+    {
+      "species": "venusaur",
+      "ability": "overgrow",
+      "item": "leftovers",
+      "nature": "calm",
+      "sp": "32/0/0/2/32/0",
+      "moves": [
+        "sleeppowder",
+        "gigadrain",
+        "sludgebomb",
+        "protect"
+      ]
+    },
+    {
+      "species": "cinderace",
+      "ability": "blaze",
+      "item": "lumberry",
+      "nature": "careful",
+      "sp": "32/2/0/0/32/0",
+      "moves": [
+        "pyroball",
+        "flamecharge",
+        "uturn",
+        "protect"
+      ]
+    },
+    {
+      "species": "jolteon",
+      "ability": "voltabsorb",
+      "item": "sitrusberry",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "discharge",
+        "thunderfang",
+        "shadowball",
+        "protect"
+      ]
+    },
+    {
+      "species": "gyarados",
+      "ability": "intimidate",
+      "item": "sitrusberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "waterfall",
+        "icefang",
+        "dragondance",
+        "protect"
+      ]
+    },
+    {
+      "species": "arbok",
+      "ability": "intimidate",
+      "item": "focussash",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "acidspray",
+        "glare",
+        "firefang",
+        "protect"
+      ]
+    },
+    {
+      "species": "snorlax",
+      "ability": "thickfat",
+      "item": "chopleberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "gigaimpact",
+        "bodyslam",
+        "protect",
+        "earthquake"
+      ]
+    }
+  ]
+}

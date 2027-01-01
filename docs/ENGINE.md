@@ -298,6 +298,8 @@ unchanged. Tests: `tests/test_going_back.py`.
 Spec 051, step 1, gave Good as Gold, Cursed Body and Body Slam their effects (decision 080). `decisions.good_as_gold` is
 asked by `decisions.immunity`, Perish Song and Heal Bell; Cursed Body is an `on_damaging_hit` handler in
 `handlers/abilities.py`. Tests: `tests/test_quiet_abilities.py`.
+Step 2 added 88 moves as table entries (decision 081), powder immunity in `decisions.immunity`, and the `on_user_boost` hook for a
+hit that goes into a Substitute. Tests: `tests/test_cheap_moves.py`.
 
 ## Deferred
 

@@ -1,0 +1,279 @@
+{
+  "mode": "play",
+  "title": "Cheap moves II: powder, Torch Song, Discharge, Decorate, First Impression (051)",
+  "seed": 1,
+  "team_name": "Cheap moves II",
+  "team": [
+    {
+      "species": "rillaboom",
+      "ability": "grassysurge",
+      "item": "sitrusberry",
+      "nature": "careful",
+      "sp": "32/2/0/0/32/0",
+      "moves": [
+        "grassyglide",
+        "woodhammer",
+        "fakeout",
+        "protect"
+      ]
+    },
+    {
+      "species": "skeledirge",
+      "ability": "unaware",
+      "item": "leftovers",
+      "nature": "calm",
+      "sp": "32/0/0/2/32/0",
+      "moves": [
+        "torchsong",
+        "slackoff",
+        "earthpower",
+        "protect"
+      ]
+    },
+    {
+      "species": "alcremie",
+      "ability": "noability",
+      "item": "rockyhelmet",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "decorate",
+        "dazzlinggleam",
+        "acidarmor",
+        "protect"
+      ]
+    },
+    {
+      "species": "sirfetchd",
+      "ability": "scrappy",
+      "item": "focussash",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "firstimpression",
+        "meteorassault",
+        "closecombat",
+        "protect"
+      ]
+    },
+    {
+      "species": "milotic",
+      "ability": "competitive",
+      "item": "mysticwater",
+      "nature": "modest",
+      "sp": "32/0/0/32/2/0",
+      "moves": [
+        "scald",
+        "icebeam",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "lumberry",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "bulldoze",
+        "dragonclaw",
+        "rockslide",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/051-cheap-moves.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Click Start: turns 1 to 5 are already in the turn log. Click an earlier turn's heading to unfold it, and a line to play just that step.",
+    "Turn 1. Venusaur's Sleep Powder does nothing to Rillaboom, a Grass type: its box says 'Immune'. Cinderace's Flame Charge gives it Spe +1, and Skeledirge's Torch Song gives it SpA +1.",
+    "Turn 3. Jolteon's Discharge hits Alcremie, Skeledirge and its own partner Cinderace. Alcremie's Decorate gives Skeledirge Atk +2 and SpA +2.",
+    "Turn 5. Sirfetchd came in on turn 4, so its First Impression works, and goes before Jolteon. Discharge paralyzes Skeledirge."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "grassyglide",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "torchsong",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "sleeppowder",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "flamecharge",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "earthpower",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "decorate",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "torchsong",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "discharge",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "flamecharge",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 3
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "flamecharge",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "firstimpression",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "slackoff",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "discharge",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    }
+  ]
+}
