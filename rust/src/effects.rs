@@ -21,7 +21,7 @@ pub const ABILITIES: [&str; 78] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 60] = [
+pub const MORE_ABILITIES: [&str; 62] = [
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
     "rockhead", "mirrorarmor", "unburden", "flashfire",
     "watercompaction", "specialorder",
@@ -33,6 +33,7 @@ pub const MORE_ABILITIES: [&str; 60] = [
     "marvelscale", "magmaarmor", "leafguard", "illuminate", "telepathy", "synchronize", "analytic", "magician",
     "emergencyexit", "moody",
     "limber", "disguise", "stancechange", "illusion",
+    "goodasgold", "cursedbody",
 ];
 
 // ---- on_switch_in ----
@@ -147,7 +148,12 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
             "cure_team" => {
                 for i in 0..b.sides[user.0].team.len() {
                     let who = (user.0, i);
-                    if !b.mon(who).fainted() && b.mon(who).status.is_some() {
+                    if b.mon(who).fainted() || b.mon(who).status.is_none() {
+                        continue;
+                    }
+                    if good_as_gold(b.mon(user), b.mon(who)) {
+                        immune(b, who, Some(id), Some("goodasgold"));
+                    } else {
                         b.cure_status(who);
                     }
                 }
@@ -703,6 +709,16 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
                 try_set_status(b, user, "brn", Some(target), Some(ctx.mv.id), false);
             }
         }
+        "cursedbody" => {
+            // for each hit, contact or not, even if it fainted: the move that hit it is disabled (051)
+            if !b.mon(user).fainted() && !b.mon(user).has_vol("disable") && b.chance(30.0, "cursedbody") {
+                let id = ctx.mv.id;
+                let m = b.mon(user);
+                if m.moves.iter().position(|x| *x == id).is_some_and(|i| m.pp[i] > 0) {
+                    b.add_volatile(user, "disable", Volatile::Timed { mv: id, turns: DISABLE_TURNS });
+                }
+            }
+        }
         "spicyspray" => {
             if !b.mon(user).fainted() {
                 try_set_status(b, user, "brn", Some(target), Some(ctx.mv.id), false);
@@ -923,13 +939,16 @@ fn magician(b: &mut Battle, ctx: &Ctx) {
 }
 
 /// Perish Song: every Pokémon on the field not already counting starts at 3 (4 here, counted down at the end of this
-/// turn); out of reach it is missed. It fails if nobody was touched.
+/// turn); out of reach it is missed, and Good as Gold is immune. It fails if nobody was touched.
 fn perish_song(b: &mut Battle, ctx: &mut Ctx) {
     let (user, id) = (ctx.user, ctx.mv.id);
     let mut touched = false;
     for who in b.all_active() {
         if let Some(why) = out_of_reach(user, Some(id), b, who) {
             b.log_mon("missed", who, [("move", V::S(id)), ("reason", V::S(why))]);
+            touched = true;
+        } else if good_as_gold(b.mon(user), b.mon(who)) {
+            immune(b, who, Some(id), Some("goodasgold"));
             touched = true;
         } else if !b.mon(who).has_vol("perishsong") {
             b.add_volatile(who, "perishsong", Volatile::Int(4));

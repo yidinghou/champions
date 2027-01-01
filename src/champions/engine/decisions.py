@@ -103,11 +103,18 @@ def absorbed_by(user, move, target):
     return entry[1] if entry and move["type"] == entry[0] else None
 
 
+def good_as_gold(user, target):
+    """Does Good as Gold keep `user`'s status moves, an ally's included, off `target` (051)?"""
+    return target is not user and target.ability == "goodasgold" and not breaks(user, target)
+
+
 def immunity(user, move, target, effects=None):
-    """Why `target` is immune to this move: "bulletproof", "telepathy", "ungrounded" or "type", else None.
-    A status move is checked only if its effects say the type chart applies to it (Thunder Wave)."""
+    """Why `target` is immune to this move: "goodasgold", "bulletproof", "telepathy", "ungrounded" or "type", else None.
+    Good as Gold apart, a status move is checked only if its effects say the type chart applies to it (Thunder Wave)."""
     if target is user:
         return None
+    if move["category"] == "Status" and move["target"] != "foeSide" and good_as_gold(user, target):
+        return "goodasgold"                   # not a hazard sent back by Magic Bounce: that lands on the side (051)
     if (move["category"] == "Status" or not move["base_power"]) and not (effects or {}).get("type_immunity"):
         return None
     broken = breaks(user, target)

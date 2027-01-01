@@ -831,9 +831,20 @@ Asked for by the owner, 2027-01-01: "the best four should start as soon as I am 
 - **The button stays** for searching with only four or five in, and for a new game against the same six, where it doesn't start by itself: I'm
   usually about to put in another team.
 
+## 080 · Good as Gold, Cursed Body and Body Slam do what they say
+
+Approved by the owner, 2027-01-01, as the first step of 051.
+
+- **What was wrong.** Good as Gold and Cursed Body were on the list of abilities with no effect, a list written when the engine had few
+  status moves, and Body Slam had no paralysis. Nothing refused them, so MCTS taunted and paralyzed Gholdengo.
+- **Good as Gold is one rule,** `decisions.good_as_gold`, asked at the immunity stage, and by Perish Song and Heal Bell, which reach Pokémon
+  they aren't aimed at. As in Showdown it keeps off an ally's help too.
+- **Cursed Body draws its 30% for each hit** until a move is disabled, and not when the attacker has fainted or already has one disabled.
+- **The list of abilities with no effect still holds four that have one:** Pressure, Quick Feet, Merciless and Anger Point. The table says so now.
+
 ## 084 · What the engine doesn't have is logged as doing nothing, plus what I saw
 
-Asked for by the owner, 2027-01-01. (080–083 are on the 051 branch.)
+Asked for by the owner, 2027-01-01.
 
 - **The rule now:** a move the engine doesn't have, or one I say failed, does nothing in the engine; the HP, status, item and field I type
   after it are what happened. Before, the line was refused, and I logged some other move in its place.

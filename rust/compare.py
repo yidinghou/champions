@@ -210,6 +210,16 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
       _spec("gengar", "cursedbody", "shadowball", "sludgebomb", "protect", "substitute"), _spec("zoroark", "illusion", "darkpulse", "uturn", "substitute", "protect")],
      [_spec("sylveon", "pixilate", "hypervoice", "quickattack", "protect", "calmmind"), _spec("corviknight", "pressure", "bravebird", "uturn", "roost", "protect"),
       _spec("zoroark", "illusion", "darkpulse", "nastyplot", "uturn", "protect", item="ejectbutton"), _spec("whimsicott", "prankster", "allyswitch", "tailwind", "partingshot", "protect")]),
+    ("051: good as gold",
+     [_spec("gholdengo", "goodasgold", "shadowball", "nastyplot", "stealthrock", "protect", status="par"), _spec("altaria", "naturalcure", "healbell", "perishsong", "helpinghand", "bodyslam"),
+      _spec("gholdengo", "goodasgold", "makeitrain", "thunderwave", "trick", "recover", status="psn"), _spec("milotic", "competitive", "lifedew", "coaching", "scald", "protect")],
+     [_spec("grimmsnarl", "prankster", "thunderwave", "taunt", "partingshot", "spiritbreak"), _spec("excadrill", "moldbreaker", "toxic", "swagger", "earthquake", "protect"),
+      _spec("hatterene", "magicbounce", "leechseed", "dazzlinggleam", "skillswap", "protect"), _spec("whimsicott", "prankster", "encore", "leechseed", "willowisp", "moonblast")]),
+    ("051: cursed body, body slam",
+     [_spec("froslass", "cursedbody", "icywind", "shadowball", "disable", "protect", item="focussash"), _spec("gengar", "cursedbody", "sludgebomb", "substitute", "willowisp", "protect"),
+      _spec("dragapult", "cursedbody", "dragondarts", "uturn", "bodyslam", "protect"), _spec("banette", "cursedbody", "shadowclaw", "suckerpunch", "knockoff", "protect")],
+     [_spec("regigigas", "slowstart", "bodyslam", "earthquake", "knockoff", "protect"), _spec("garchomp", "roughskin", "earthquake", "rockslide", "dragonclaw", "protect", item="choicescarf"),
+      _spec("maushold-family-of-four", "technician", "populationbomb", "bite", "superfang", "protect"), _spec("incineroar", "intimidate", "flareblitz", "knockoff", "uturn", "fakeout", item="mentalherb")]),
 ]
 
 

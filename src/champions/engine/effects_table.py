@@ -59,7 +59,7 @@ MOVES = {
     "poisonjab": {"secondary": [{"chance": 30, "status": "psn"}]},
     "sludgebomb": {"secondary": [{"chance": 30, "status": "psn"}]},
     "flamethrower": {"secondary": [{"chance": 10, "status": "brn"}]},
-    "bodyslam": {},
+    "bodyslam": {"secondary": [{"chance": 30, "status": "par"}]},
     "confuseray": {"volatile": "confusion"},
     "swagger": {"target_boost": {"atk": 2}, "volatile": "confusion"},
     "taunt": {"volatile": "taunt"},
@@ -316,9 +316,9 @@ MOVES = {
 
 # Abilities with modeled behaviour live in handlers/. These have none that matters for the mechanics
 # modeled so far (checked by hand); anything else raises Unsupported when a team uses it.
-INERT_ABILITIES = {"noability", "goodasgold", "levitate", "keeneye",
-                   # no effect on the status cases that use them (status is applied by moves only):
-                   "cursedbody", "quickfeet", "merciless", "pressure", "angerpoint",
+INERT_ABILITIES = {"noability", "levitate", "keeneye",      # Levitate is in calc/field.py
+                   # these do have an effect, which the engine doesn't play yet:
+                   "quickfeet", "merciless", "pressure", "angerpoint",
                    "damp"}                     # Damp stops only explosion moves, none modeled (037)
 MODELED_ABILITIES = {
     "intimidate", "innerfocus", "oblivious", "owntempo", "scrappy", "guarddog",
@@ -348,6 +348,8 @@ MODELED_ABILITIES = {
     "toxicdebris",
     # 042 (engine/forms.py, and Limber in status.py)
     "limber", "disguise", "stancechange", "illusion",
+    # 051
+    "goodasgold", "cursedbody",
 }
 
 

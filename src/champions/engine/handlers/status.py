@@ -26,9 +26,13 @@ def rest(battle, ctx):
 
 @on("on_hit", "effect:cure_team")
 def cure_team(battle, ctx):
+    from .. import decisions
     for mon in battle.sides[ctx.user.side].team:
         if not mon.fainted and mon.status:
-            mon.cure_status()
+            if decisions.good_as_gold(ctx.user, mon):
+                battle.log_event("immune", mon=mon.ref, move=ctx.move_id, ability=mon.ability)
+            else:
+                mon.cure_status()
 
 
 @on("on_hit", "effect:yawn")

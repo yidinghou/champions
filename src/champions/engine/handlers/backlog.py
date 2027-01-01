@@ -78,7 +78,7 @@ def imprison(battle, ctx):
 @on("on_hit", "effect:perish_song")
 def perish_song(battle, ctx):
     """Every Pokémon on the field not already counting starts at 3 (4 here, counted down at the end of this turn):
-    out of reach (inside a Dondozo, vanished) it is missed. It fails if nobody was touched."""
+    out of reach (inside a Dondozo, vanished) it is missed, and Good as Gold is immune. It fails if nobody was touched."""
     from .. import decisions
     touched = False
     for s in battle.sides:
@@ -86,6 +86,9 @@ def perish_song(battle, ctx):
             why = decisions.out_of_reach(ctx.user, ctx.move_id, m)
             if why:
                 battle.log_event("missed", mon=m.ref, move=ctx.move_id, reason=why)
+                touched = True
+            elif decisions.good_as_gold(ctx.user, m):
+                battle.log_event("immune", mon=m.ref, move=ctx.move_id, ability=m.ability)
                 touched = True
             elif "perishsong" not in m.volatiles:
                 m.add_volatile("perishsong", 4)

@@ -73,8 +73,18 @@ pub fn absorbed_by(user: &Mon, mv: &Used, target: &Mon) -> Option<Absorb> {
     mv.type_is(kind).then_some(effect)
 }
 
+pub const DISABLE_TURNS: i64 = 4; // counting the one it lands on
+
+/// Does Good as Gold keep `user`'s status moves, an ally's included, off `target` (051)?
+pub fn good_as_gold(user: &Mon, target: &Mon) -> bool {
+    !std::ptr::eq(user, target) && target.ability == "goodasgold" && !breaks(user, target)
+}
+
 /// `allies`: the two are on the same side (Telepathy).
 pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies: bool) -> Option<&'static str> {
+    if mv.is_status() && mv.target != "foeSide" && good_as_gold(user, target) {
+        return Some("goodasgold"); // not a hazard sent back by Magic Bounce: that lands on the side (051)
+    }
     if std::ptr::eq(user, target) || (!mv.damaging() && !type_immunity) {
         return None;
     }
@@ -725,7 +735,7 @@ pub fn apply_volatile(b: &mut Battle, target: Who, name: Id, user: Who, move_id:
                 fail(b, target, Some(move_id), "no_last_move");
                 return false;
             };
-            let turns = if name == "encore" { 3 } else { 4 };
+            let turns = if name == "encore" { 3 } else { DISABLE_TURNS };
             b.add_volatile(target, name, Volatile::Timed { mv: last, turns });
         }
         "leechseed" => {

@@ -295,6 +295,10 @@ Spec 043 lets a watched game say whose ability Trace copied (decision 063): with
 asks `rng.traced`, which only `TellingRng` and `OpeningRng` have. Every other battle draws as before, so Rust is
 unchanged. Tests: `tests/test_going_back.py`.
 
+Spec 051, step 1, gave Good as Gold, Cursed Body and Body Slam their effects (decision 080). `decisions.good_as_gold` is
+asked by `decisions.immunity`, Perish Song and Heal Bell; Cursed Body is an `on_damaging_hit` handler in
+`handlers/abilities.py`. Tests: `tests/test_quiet_abilities.py`.
+
 ## Deferred
 
 volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,

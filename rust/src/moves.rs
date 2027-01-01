@@ -523,7 +523,7 @@ fn stage_immunity(b: &mut Battle, ctx: &mut Ctx) {
     for t in ctx.targets {
         match immunity(b.mon(ctx.user), &ctx.mv, b.mon(t), ctx.fx.type_immunity, ctx.user.0 == t.0) {
             Some(why) => {
-                let ability = (why == "bulletproof" || why == "telepathy").then(|| b.mon(t).ability);
+                let ability = matches!(why, "goodasgold" | "bulletproof" | "telepathy").then(|| b.mon(t).ability);
                 immune(b, t, Some(ctx.mv.id), ability);
             }
             None => kept.push(t),
