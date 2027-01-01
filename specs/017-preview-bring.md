@@ -16,6 +16,7 @@ engine's plan away, and its four should be chosen, "maybe 1 minute".
   my cards goes back to choosing. Four a side it starts when team preview opens. Either way it isn't told my bring.
 - **Two a side it judges each of the 225 pairings by short turn searches** (071), three rounds of them, and four a side by quick games.
   It then draws among the pairs with at least a tenth of the top one's share; four a side, half.
+  The closed sheet's ★ Best four judges four a side by short turn searches too (035, 076); MCTS's own four doesn't.
 - **Two a side I can tell it my two** (072): a switch on the team screen, off unless a case sets `knows_my_two`. Told, it judges only its 15
   pairs against mine, each searched up to 30,000 iterations.
 - **Two a side, its top three pairs show while it searches:** each one's share, and my mean result against it given how I would mix

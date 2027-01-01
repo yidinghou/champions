@@ -46,6 +46,7 @@ class PreviewResult:
     def __init__(self, line, mine, theirs):
         self.value, self.iterations, self.seconds = line["value"], line["iterations"], line["seconds"]
         self.of = line.get("of")                    # two a side: how many short searches there are to do
+        self.widened = line.get("widened", 0)       # judged by "grow": how many times it has tried every bring off its list
         self.rows = [PreviewPair(b, **r) for b, r in zip(mine, line["rows"])]
         self.cols = [PreviewPair(b, **r) for b, r in zip(theirs, line["cols"])]
 
@@ -59,15 +60,17 @@ def plays(result, seed, size=4):
 class PreviewSearch:
     """A preview search running in its own process, for `budget` seconds or `iterations`, or until `stop`. Two a side it
     judges each pairing by short turn searches, which `iterations` then counts (071); four a side it plays quick games.
+    `judge` "grow" judges four a side by short turn searches too, on a shortlist that it widens (076).
     `known`: my bring, when the engine is told it (072); otherwise it weighs all that my six could bring. `wait()` and
     `stop()` give its result; stopped after N games it is what a search of N games gives."""
 
-    def __init__(self, my_sets, its_sets, budget=60.0, iterations=None, seed=0, binary=None, size=4, known=None):
+    def __init__(self, my_sets, its_sets, budget=60.0, iterations=None, seed=0, binary=None, size=4, known=None,
+                 judge=None):
         self.mine = [known] if known else brings(len(my_sets), size)
         self.theirs = brings(len(its_sets), size)
         item = {"engine": "preview", "teams": [my_sets, its_sets], "brings": [self.mine, self.theirs], "budget": budget,
                 "iterations": iterations, "mcts_seed": seed, "until_stopped": True,
-                "judge": "search" if size == 2 else None}
+                "judge": judge or ("search" if size == 2 else None)}
         self.budget, self.iterations, self.result = budget, iterations, None
         self.latest = None                          # the result as it stood when last asked how far it was
         self._one = threading.Lock()                # the page asks how far it is while Start may be stopping it

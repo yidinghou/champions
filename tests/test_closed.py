@@ -1,4 +1,5 @@
 """A closed-sheet game (027): the opponent's sets are guessed, what they show is logged, and the engine plays stand-ins."""
+import time
 import unittest
 
 from champions.explore import api
@@ -304,7 +305,7 @@ class LeadSearchTest(unittest.TestCase):
 
     def setUp(self):
         self.pl = P.make_play(case="play-closed-leads")
-        self.pl.case = {**self.pl.case, "lead_iterations": 3000}
+        self.pl.case = {**self.pl.case, "lead_iterations": 60}        # short searches (076)
         self.six = [c["name"] for c in self.pl.page_data()["vs"]["cards"]]
 
     def tearDown(self):
@@ -316,10 +317,11 @@ class LeadSearchTest(unittest.TestCase):
             out = self.pl.post("/api/play/lead-search", {"species": six or self.six})
             if "result" in out:
                 return out["result"]
+            time.sleep(.05)
 
     def test_five_of_my_brings_and_three_of_their_lead_pairs(self):
         got = self.search()
-        self.assertEqual(got["iterations"], 3000)
+        self.assertEqual(got["iterations"], 60)
         self.assertEqual(len(got["mine"]), C.LEAD_MINE)
         self.assertEqual([b["p"] for b in got["mine"]], sorted((b["p"] for b in got["mine"]), reverse=True))
         for b in got["mine"]:
@@ -353,6 +355,34 @@ class LeadSearchTest(unittest.TestCase):
         self.assertEqual(len(self.search(six)["mine"]), C.LEAD_MINE)
         self.pl.post("/api/play/start", {"seed": 1, "closed": {"species": six}})
         self.assertEqual(self.pl.vs["team"][0]["ability"], "commander")
+
+    def test_it_shows_what_it_has_at_fifteen_seconds_and_goes_on(self):
+        self.pl.case = {**self.pl.case, "lead_iterations": None}
+        ask = lambda: self.pl.post("/api/play/lead-search", {"species": self.six})
+        out = ask()
+        self.assertEqual((out["searches"], "result" in out), (0, False))
+        while not out["searches"]:
+            time.sleep(.1)
+            out = ask()
+        self.assertNotIn("result", out)                                 # it has some, but 15 s aren't up
+        self.assertTrue(0 < out["part"] < 1)
+        self.pl._leads["born"] -= C.LEAD_SHOW
+        early = ask()
+        self.assertNotIn("result", early)                               # nor has it looked beyond its shortlist
+        while "result" not in early:
+            time.sleep(.1)
+            early = ask()
+        self.assertTrue(early["done"] < 1 and early["part"] == 1)
+        self.assertEqual(len(early["result"]["mine"]), C.LEAD_MINE)
+        while ask()["searches"] <= early["searches"]:
+            time.sleep(.1)
+
+    def test_another_six_of_mine_starts_it_again(self):
+        self.pl.post("/api/play/lead-search", {"species": self.six})
+        was = self.pl._leads["search"]
+        self.pl.team = {**self.pl.team, "team": list(reversed(self.pl.team["team"]))}
+        self.pl.post("/api/play/lead-search", {"species": self.six})
+        self.assertIsNot(self.pl._leads["search"], was)
 
     def test_starting_the_game_stops_it(self):
         self.pl.post("/api/play/lead-search", {"species": self.six})

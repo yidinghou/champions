@@ -61,7 +61,7 @@ async function loadTeam(side, path) {
       const names = out.vs.cards.map(c => c.name).slice(0, 6);
       G.closedForm = {name: out.vs.name, species: [0, 1, 2, 3, 4, 5].map(i => names[i] || '')};
     }
-    G.game = null; forgetRecord(); resetTurn(); G.view = null; G.lead = null; clearInterval(poll);
+    G.game = null; forgetRecord(); resetTurn(); G.view = null; leadDrop(); clearInterval(poll);
     G.bring = [...D.team.bring]; G.four = [];
     G.note = `Loaded ${side ? out.vs.name : out.team.name} as ${side ? 'their' : 'my'} six.`;
   } catch (e) { G.error = e.message; }
@@ -189,46 +189,62 @@ function keepFocus() {                         // redraw the start screen, and k
 }
 // ---- the lead search (035): my best bring against their six, run from the closed sheet's start screen ----
 const leadNames = () => G.closedForm.species.filter(Boolean);
+const sameBring = (a, b) => !!a && !!b && a.join() === b.join();
 function leadBox() {
-  const L = G.lead, names = leadNames(), mine = D.team.cards;
-  const searching = L && !L.result && !L.error;
-  const left = searching ? Math.max(0, Math.ceil((L.end - Date.now()) / 1000)) : 0;
+  const L = G.lead, names = leadNames(), mine = D.team.cards, R = L && L.result;
+  const searching = L && !L.error && L.done < 1, n = L ? L.searches.toLocaleString('en-US') : 0;
   const can = names.length >= 4 && names.length <= 6 && !searching && !G.busy;
-  const btn = `<button class="btn ghost" data-act="leadsearch" ${can ? '' : 'disabled'} title="${names.length < 4 ? 'Put in four to six of theirs first' : 'Search my best bring against their six, for 30 s'}">${searching ? `Searching… ${left} s` : '★ Best four'}</button>`;
-  if (!L || !L.result) return `<div class="lbar">${btn}${L && L.error ? `<span class="err">${esc(L.error)}</span>` : ''}</div>`;
-  const R = L.result, theirs = L.names;
-  const signed = v => (v == null ? '–' : `${v > 0 ? '+' : ''}${v.toFixed(2)}`);
-  const row = (b, k) => `<button class="lrow ${L.use === k ? 'on' : ''}" data-act="leaduse" data-k="${k}" title="${esc(b.bring.map(i => mine[i].name).join(', '))}: leads, then the back two in the order they come in">
+  const btn = `<button class="btn ghost" data-act="leadsearch" ${can ? '' : 'disabled'} title="${names.length < 4 ? 'Put in four to six of theirs first' : 'Search my best bring against their six: shown from 15 s, and better for up to 90 s'}">${searching ? 'Searching…' : '★ Best four'}</button>`;
+  if (!L || L.error) return `<div class="lbar">${btn}${L ? `<span class="err">${esc(L.error)}</span>` : ''}</div>`;
+  const pct = Math.floor(L.part * 100);
+  if (!R) return `<div class="lbar">${btn}<div class="t-bar" role="progressbar" aria-label="Searching my best four" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${L.part * 100}%"></i></div>
+    <span class="tag">${L.searches ? `${pct}% · ${n} short searches` : `${pct}% · quick games, for a shortlist`}</span></div>`;
+  const signed = v => `${v > 0 ? '+' : ''}${v.toFixed(2)}`;
+  const row = b => `<button class="lrow ${sameBring(L.use, b.bring) ? 'on' : ''}" data-act="leaduse" data-bring="${b.bring}" title="${esc(b.bring.map(i => mine[i].name).join(', '))}: leads, then the back two in the order they come in">
       <span class="lmons">${b.bring.slice(0, 2).map(i => sprite(mine[i].species)).join('')}<i>|</i>${b.bring.slice(2).map(i => sprite(mine[i].species)).join('')}</span>
-      <span class="lnum">${pctText(b.p)}</span><span class="lnum ${b.value > 0 ? 'up' : 'down'}">${signed(b.value)}</span></button>`;
-  const pair = l => `<span class="lpair">${l.leads.map(i => esc(theirs[i])).join(' + ')} <i>${pctText(l.p)}</i></span>`;
-  return `<div class="lbar">${btn}<span class="tag">${R.iterations.toLocaleString()} games · ${R.seconds} s</span></div>
+      <span class="lnum">${b.p == null ? '–' : pctText(b.p)}</span><span class="lnum ${b.value > 0 ? 'up' : 'down'}">${b.value == null ? '–' : signed(b.value)}</span></button>`;
+  const rows = L.use && !R.mine.some(b => sameBring(L.use, b.bring)) ? [...R.mine, {bring: L.use, p: null, value: null}] : R.mine;      // mine stays listed once it is out of the top
+  const pair = l => `<span class="lpair">${l.leads.map(i => esc(L.names[i])).join(' + ')} <i>${pctText(l.p)}</i></span>`;
+  return `<div class="lbar">${btn}<span class="tag">${searching ? 'Still improving · ' : ''}${n} short searches · ${Math.round(R.seconds)} s</span></div>
     <div class="lres"><div class="lhead"><span>My bring: leads | back</span><span>share</span><span>value</span></div>
-      ${R.mine.map(row).join('')}
+      ${rows.map(row).join('')}
       <div class="ltheirs"><span class="tag">Their likeliest leads</span>${R.theirs.map(pair).join('')}</div>
-      <p class="tag">${L.use == null ? 'Click one to have its leads picked once the game starts.' : 'Its leads will be picked once the game starts.'}</p></div>`;
+      <p class="tag">${L.use ? 'Its leads will be picked once the game starts.' : 'Click one to have its leads picked once the game starts.'}</p></div>`;
 }
-const paintLead = () => { const b = $('#leadbox'); if (b) b.innerHTML = leadBox(); };
+function paintLead() {
+  const b = $('#leadbox');
+  if (!b || b.matches(':active')) return;          // a press on a row would be lost if it were redrawn under the pointer
+  const bar = b.querySelector('.t-bar'), next = document.createElement('div'); next.innerHTML = leadBox();
+  const to = next.querySelector('.t-bar');
+  if (bar && to) {                               // the same bar, so it glides
+    bar.querySelector('i').style.width = to.querySelector('i').style.width;
+    bar.setAttribute('aria-valuenow', to.getAttribute('aria-valuenow'));
+    b.querySelector('.lbar .tag').textContent = next.querySelector('.lbar .tag').textContent;
+    return;
+  }
+  const at = b.contains(document.activeElement) && document.activeElement.dataset.bring;
+  b.innerHTML = next.innerHTML;
+  const again = at && b.querySelector(`[data-bring="${at}"]`);      // the list moves on under me: keep my place by the bring
+  if (again) again.focus({preventScroll: true});
+}
 async function leadSearch() {
   const names = leadNames(), key = names.join('|');
-  const lead = G.lead = {key, names, end: Date.now() + 30000, result: null, error: '', use: null};
+  const lead = G.lead = {key, names, done: 0, part: 0, searches: 0, result: null, error: '', use: null};
   paintLead();
-  const tick = setInterval(() => (G.lead === lead ? paintLead() : clearInterval(tick)), 1000);
   try {
-    for (;;) {
+    while (lead.done < 1) {
       const r = await api('/api/play/lead-search', {species: names});
       if (G.lead !== lead) return;                 // their six changed, or the game started: this search is gone
-      if (r.result) { lead.result = r.result; break; }
-      lead.end = Date.now() + r.left * 1000;
-      await new Promise(ok => setTimeout(ok, 1000));
+      Object.assign(lead, {done: r.done, part: r.part, searches: r.searches}, r.result ? {result: r.result} : {});
+      paintLead();
+      if (lead.done < 1) await new Promise(ok => setTimeout(ok, lead.result ? 1000 : 400));
+      if (G.lead !== lead) return;
     }
-  } catch (e) { if (G.lead === lead) lead.error = e.message; }
-  clearInterval(tick);
-  if (G.lead === lead) paintLead();
+  } catch (e) { if (G.lead === lead) { lead.error = e.message; paintLead(); } }
 }
 function leadDrop() {                            // their six changed: what was searched no longer matches the slots
   if (!G.lead) return;
-  if (!G.lead.result && !G.lead.error) api('/api/play/lead-search', {stop: true}).catch(() => {});
+  if (G.lead.done < 1 && !G.lead.error) api('/api/play/lead-search', {stop: true}).catch(() => {});
   G.lead = null;
 }
 function closedScreen() {                      // /closed-sheet (033): theirs found in the middle, my four searched with ★ Best four (035)
@@ -310,7 +326,7 @@ async function begin() {
     resetTurn();
     G.shown = null; G.leads = [[], []];
     const L = G.lead;                           // a closed sheet: the bring I chose from the lead search (035) has its leads picked
-    if (D.closed_page && L && L.result && L.use != null) G.leads[0] = L.result.mine[L.use].bring.slice(0, 2);
+    if (D.closed_page && L && L.use) G.leads[0] = L.use.slice(0, 2);
     else if (G.real && G.four.length >= 2) G.leads[0] = G.four.slice(0, 2);       // my optional four: the first two lead (040)
     G.lead = null;
   } catch (e) { G.error = e.message; G.busy = ''; }
@@ -2610,7 +2626,7 @@ const act = {
   turnlog: () => showLog(!!G.noLog), menu() { G.menu = !G.menu; render(); if (G.menu) { const b = $('.s-menu button'); if (b) b.focus(); } },
   ratetoggle() { G.rateOn = !G.rateOn; try { localStorage.setItem('newPageRateOn', G.rateOn ? '1' : '0'); } catch (e) { /* no storage */ } if (!G.rateOn) closeRate(); render(); },
   leadsearch: () => leadSearch(),
-  leaduse({k}) { if (G.lead) { G.lead.use = G.lead.use === +k ? null : +k; G.four = G.lead.use == null ? [] : G.lead.result.mine[G.lead.use].bring.slice(); render(); } },
+  leaduse({bring}) { if (G.lead) { const b = bring.split(',').map(Number), L = G.lead; L.use = sameBring(L.use, b) ? null : b; G.four = L.use ? [...b] : []; render(); } },
   start: begin, again, teams: toTeams, lock, begin: begin2, download, stepback: stepBack, sendback: sendBack, tracepick: tracePick, traceback: () => entryBack(), lineback: () => entryBack(),
   closeduse: ({move}) => closedUse(move), closedshown: d => closedShown(d.species, d.kind, d.value),
   leadpick({side, i}) { const two = G.leads[+side], k = two.indexOf(+i); if (k >= 0) two.splice(k, 1); else if (two.length < 2) two.push(+i);

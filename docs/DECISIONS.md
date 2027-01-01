@@ -778,3 +778,20 @@ Decided by the owner, 2027-01-01: "a reroll should affect miss hit". Replaces 05
 - **Saved games replay from each turn's own seed,** which every saved game already holds.
 - **The draw is fair:** a 56% choice came up 7 times running (about 1 in 60), and over 5,000 games it came up 56.1% of the time. The log now
   says when it is the same choice again.
+
+## 076 · The closed sheet's Best four judges by short real searches, and shows from 15 seconds
+
+Decided by the owner, 2027-01-01: bring 071's judging to ★ Best four (035), "15 s minimum and keep going if we have more time".
+
+- **What was wrong.** As in 071, quick games mostly use each Pokémon's strongest attack. On `play-closed-leads` they said +0.54 for me;
+  short searches say about +0.15.
+- **The rule now** (`preview.rs`, `grow`): 32,400 pairings are too many, so 40,000 quick games choose 10 brings a side, and their pairings get
+  1,000 iterations. Then every other bring gets 300 against the other side's likeliest three, and up to five a side that do better join. It goes
+  round again, with the likeliest six a side searched for 3,000 iterations, then 10,000 and 30,000.
+- **Results show from 15 s,** once every bring has been tried, and go on improving to 90 s.
+- **Is the choice better?** Six matchups, new (1,250 searches, about 15 s) against old (30 s), seats swapped, each bring drawn from its mix:
+  - games by 1,000-iteration searches: new 645, old 552;
+  - games by 4,000-iteration searches, two runs: new 978, old 932, which could be luck.
+
+  So it is ahead, but by little: about 51% to 54%. Two a side the same change won 58%.
+- **MCTS's own four vs Engine is unchanged,** and so are its saved games.
