@@ -9,7 +9,7 @@ from collections import namedtuple
 
 from ..calc.abilities import breaks
 from ..calc.damage import damage
-from ..calc.field import is_grounded
+from ..calc.field import held_down, is_grounded, using
 from ..calc.typechart import effectiveness, is_immune, move_effectiveness
 from . import arena, forms
 from .effects_table import move_effects
@@ -90,8 +90,8 @@ def ignore_for(user, move, target=None):
     """The type immunities this hit ignores."""
     if user.ability == "scrappy" and move["type"] in ("Normal", "Fighting"):
         return SCRAPPY_HITS
-    if target is not None and target.item == "ironball" and move["type"] == "Ground":
-        return ("flying",)                                   # Iron Ball: a Flying type takes neutral Ground damage
+    if target is not None and move["type"] == "Ground" and held_down(target):
+        return ("flying",)                                   # Iron Ball, Gravity...: a Flying type takes neutral Ground damage
     return ()
 
 
@@ -162,12 +162,20 @@ def hidden(mon):
 
 def out_of_reach(user, move_id, target):
     """Why a move misses `target` before anything else is checked, or None: a Tatsugiri inside its Dondozo
-    ("commanding", 036), or a Pokémon hidden by Phantom Force ("vanished", 037; No Guard on either side reaches it)."""
+    ("commanding", 036), or a Pokémon hidden by Phantom Force ("vanished", 037; No Guard on either side reaches it, and so does
+    a move its user took aim with, 053)."""
+    if took_aim(user, target):
+        return None
     if inside_commander(user, move_id, target):
         return "commanding"
     if target is not user and hidden(target) and "noguard" not in (user.ability, target.ability):
         return "vanished"
     return None
+
+
+def took_aim(user, target):
+    """Lock-On (053): does everything `user` uses reach and hit `target`?"""
+    return user.volatiles.get("lockon", {}).get("by") == target.ref
 
 
 def smart_partner(battle, user, target):
@@ -300,13 +308,13 @@ def ally_hit_pays(battle, user, ally, move_id):
     raises = HIT_RAISES.get(ally.ability)
     if raises and ally.stages[raises[1]] >= 6:
         raises = None
-    if not raises and ally.item != "weaknesspolicy":
+    if not raises and using(ally) != "weaknesspolicy" or move_effects(move_id).get("pollen_puff"):
         return False
     move = move_used(battle, user, move_id)
     if move["category"] == "Status" or not move["base_power"] or move["target"] not in SINGLE_TARGET:
         return False
     pays = raises and (raises[0] is None or move[raises[0][0]] == raises[0][1])
-    if not pays and not (ally.item == "weaknesspolicy" and move_effectiveness(move, ally.types, ignore_for(user, move, ally)) > 1):
+    if not pays and not (using(ally) == "weaknesspolicy" and move_effectiveness(move, ally.types, ignore_for(user, move, ally)) > 1):
         return False
     hits = move["multihit"]
     hits = 1 if hits is None else hits if isinstance(hits, int) else 5

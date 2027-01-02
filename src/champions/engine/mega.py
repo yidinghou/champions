@@ -115,8 +115,10 @@ def evolve(battle, mon):
     mon.types = list(form["types"])
     mon.ability = form_ability(form_name)
     mon.mega = True
-    for name in ("illusion", "retyped", "own_stats", "own_ability"):     # the Mega's own types, stats and ability stand (051)
+    for name in ("illusion", "retyped", "addedtype", "own_stats", "own_ability"):     # the Mega's own types, stats and ability stand (051)
         mon.volatiles.pop(name, None)
+    if "gastroacid" in mon.volatiles:
+        mon.borrow_ability("noability")                       # Gastro Acid holds the new one down too (053)
     battle.sides[mon.side].mega_used = True
-    battle.log_event("mega", mon=mon.ref, form=form_name, ability=mon.ability, types="/".join(mon.types))
+    battle.log_event("mega", mon=mon.ref, form=form_name, ability=form_ability(form_name), types="/".join(mon.types))
     send_in_ability(battle, mon)

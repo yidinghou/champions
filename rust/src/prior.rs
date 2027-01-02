@@ -38,8 +38,8 @@ pub fn ally_hit_pays(b: &Battle, user: Who, ally: Who, id: Id) -> bool {
         _ => None,
     };
     let raises = raised.is_some_and(|stat| a.stages[stat] < 6);
-    let policy = a.item == Some("weaknesspolicy");
-    if !raises && !policy {
+    let policy = a.using() == Some("weaknesspolicy");
+    if (!raises && !policy) || checked(id).effects.keys.contains(&"pollen_puff") {
         return false;
     }
     let mv = move_used(b, user, id);

@@ -40,8 +40,8 @@ class Bridge(unittest.TestCase):
 
     def test_what_rust_does_not_know_is_unsupported_and_named(self):
         battle = position(0)
-        battle.sides[0].team[0].volatiles["smackdown"] = True
-        with self.assertRaisesRegex(Unsupported, "volatile not modeled: smackdown"):
+        battle.sides[0].team[0].volatiles["uproar"] = True
+        with self.assertRaisesRegex(Unsupported, "volatile not modeled: uproar"):
             native.solve_slot(battle, iterations=5)
 
     def test_a_bad_request_is_an_error_that_names_it(self):

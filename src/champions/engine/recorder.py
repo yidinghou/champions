@@ -10,6 +10,7 @@ from collections import namedtuple
 
 from . import forms, game, mega
 from .pretty import _describe, mon_name, move_name
+from .rooms import ROOMS
 from .rng import Rng
 from .told import Cards
 from .teams import build_battle
@@ -39,6 +40,7 @@ def frame_state(battle):
         sides.append({"active": list(side.active), "team": [mon_record(m, slots.get(i), side.team) for i, m in enumerate(side.team)]})
     return {"sides": sides, "arena": {"weather": _condition(battle, "weather"), "terrain": _condition(battle, "terrain"),
                                        "room": {"id": "trickroom", "left": room} if room else None,
+                                       "rooms": [{"id": name, "left": battle.arena[name]} for name in ROOMS if name in battle.arena],
                                        "sides": [{k: v for k, v in side.conditions.items() if v} for side in battle.sides]}}
 
 

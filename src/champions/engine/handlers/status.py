@@ -15,7 +15,7 @@ def rest(battle, ctx):
     if user.hp == user.max_hp or user.status == "slp":
         battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="full_hp" if user.hp == user.max_hp else "already_asleep")
         return
-    reason = arena.blocks_status(battle, user, "slp")
+    reason = "insomnia" if user.ability == "insomnia" else arena.blocks_status(battle, user, "slp")
     if reason:
         battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason=reason)
         return

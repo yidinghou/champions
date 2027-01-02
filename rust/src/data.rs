@@ -66,7 +66,7 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 108] = [
+const EFFECT_KEYS: &[&str] = &[
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
@@ -83,6 +83,10 @@ const EFFECT_KEYS: [&str; 108] = [
     "fixed", "hits_back", "all_out", "last_resort", "needs_berry", "curse", "clear_stages", "invert_stages", "swap_stages",
     "split_stats", "power_trick", "crit_up", "random_boost", "no_retreat", "minimize", "octolock", "magnetic_flux", "pain_split",
     "ko_boost", "sun_boost",
+    "sets_ability", "entrainment", "role_play", "gastro_acid", "conversion", "conversion2", "reflect_type", "adds_type", "electrify",
+    "flying_press", "raging_bull", "steals", "flings", "recycle", "corrosive_gas", "teatime", "stuff_cheeks", "wish", "pollen_puff",
+    "cures_burn", "stockpile", "swallow", "charge_up", "lock_on", "magnet_rise", "smack_down", "spite", "attract", "jaw_lock",
+    "side_arm", "destiny_bond", "defog", "tidy_up", "court_change", "room",
 ];
 /// The power rules that need the target (`rules::against`).
 const TARGET_POWER: [&str; 10] = [
@@ -106,6 +110,8 @@ pub struct Secondary {
     pub boost: Vec<(usize, i64)>,
     /// only on a target whose stages rose this turn (Alluring Voice, Burning Jealousy, 053)
     pub if_rose: bool,
+    /// PP the target's last move loses (Eerie Spell, 053)
+    pub spite: i64,
     /// what the user gains (Ancient Power)
     pub self_boost: Vec<(usize, i64)>,
 }
@@ -199,6 +205,14 @@ pub struct Effects {
     pub all_out: Option<f64>,
     /// Power Swap, Guard Swap, Power Split, Guard Split: the stats they take
     pub stats: Vec<usize>,
+    /// Soak, Magic Powder: the one type the target has after it. Trick-or-Treat, Forest's Curse: the one it has as well
+    pub new_type: Option<usize>,
+    /// Worry Seed, Simple Beam
+    pub sets_ability: Option<Id>,
+    /// Spite: the PP it takes
+    pub spite: i64,
+    /// Gravity and the like: which of `rooms::ROOMS`
+    pub room: Option<usize>,
     /// Fell Stinger
     pub ko_boost: Vec<(usize, i64)>,
     /// Growth in sun, instead of target_boost
@@ -248,6 +262,8 @@ pub struct Species {
     pub abilities: Vec<Id>,
     /// kilograms (Low Kick)
     pub weight: f64,
+    /// "F", "M", "N" (none), or none when it could be either (Attract)
+    pub gender: Option<Id>,
 }
 
 pub struct Data {
@@ -265,6 +281,8 @@ pub struct Data {
     pub modeled_items: Set<Id>,
     pub inert_items: Set<Id>,
     pub light_ball_species: Id,
+    /// Fling's power with each item, where it isn't 30
+    pub fling: Map<Id, i64>,
     /// nature -> (raised, lowered) as indexes into LONG_STATS, or none for a neutral one
     pub natures: Map<Id, Option<(usize, usize)>>,
 }
@@ -358,7 +376,7 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
             "first_turn_only" => e.first_turn_only = true,
             "volatile" => {
                 let name = text(value)?;
-                if !["confusion", "taunt", "encore", "disable", "leechseed"].contains(&name) {
+                if !["confusion", "taunt", "encore", "disable", "leechseed", "torment", "aquaring", "ingrain", "magnetrise"].contains(&name) {
                     return Err(format!("volatile not modeled by the Rust engine: {name}"));
                 }
                 e.volatile = Some(name);
@@ -376,7 +394,7 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
                 let mut all = Vec::new();
                 for sec in list(value)? {
                     for (k, _) in object(sec)? {
-                        if !["chance", "volatile", "status", "status_one_of", "boost", "self_boost", "if_rose"].contains(&k.as_str()) {
+                        if !["chance", "volatile", "status", "status_one_of", "boost", "self_boost", "if_rose", "spite"].contains(&k.as_str()) {
                             return Err(format!("secondary effect not modeled by the Rust engine: {k}"));
                         }
                     }
@@ -395,6 +413,7 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
                             .unwrap_or_default(),
                         boost: sec.some("boost").map(stages).transpose()?.unwrap_or_default(),
                         if_rose: sec.some("if_rose").is_some(),
+                        spite: sec.some("spite").and_then(Json::as_i64).unwrap_or(0),
                         self_boost: sec.some("self_boost").map(stages).transpose()?.unwrap_or_default(),
                     });
                 }
@@ -416,7 +435,7 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
             "heal" => e.heal = Some(pair(value)?),
             "power" => {
                 let rules = ["user_hp", "facade", "acrobatics", "last_respects", "misty_terrain", "rising_voltage", "rage_fist", "round",
-                    "low_hp", "dropped"];
+                    "low_hp", "dropped", "spit_up", "fling"];
                 let rule = text(value)?;
                 e.target_power = TARGET_POWER.contains(&rule).then_some(rule);
                 e.power = Some(if e.target_power.is_some() { rule } else { known("power", rule, &rules)? });
@@ -469,6 +488,13 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
             "all_out" => e.all_out = Some(value.as_f64().ok_or("a chance is a number")?),
             "swap_stages" | "split_stats" => {
                 e.stats = texts(value)?.iter().map(|s| stage_index(s).ok_or_else(|| format!("unknown stat: {s}"))).collect::<Result<_, _>>()?;
+            }
+            "soak" | "adds_type" => e.new_type = Some(type_of(text(value)?)?),
+            "sets_ability" => e.sets_ability = Some(text(value)?),
+            "spite" => e.spite = number(value)?,
+            "room" => {
+                let name = known("room", text(value)?, &crate::rooms::ROOMS)?;
+                e.room = crate::rooms::ROOMS.iter().position(|r| *r == name);
             }
             "ko_boost" => e.ko_boost = stages(value)?,
             "sun_boost" => e.sun_boost = stages(value)?,
@@ -569,6 +595,7 @@ fn build(root: &Json) -> Result<Data, String> {
                 stats,
                 abilities,
                 weight: field(s, "weight")?.as_f64().ok_or("a weight is a number")?,
+                gender: s.some("gender").map(text).transpose()?,
             },
         );
     }
@@ -586,6 +613,11 @@ fn build(root: &Json) -> Result<Data, String> {
         .iter()
         .map(|(k, v)| Ok((intern(k), number(v)?)))
         .collect::<Result<_, String>>()?;
+
+    let fling = match root.some("fling") {
+        Some(powers) => object(powers)?.iter().map(|(k, v)| Ok((intern(k), number(v)?))).collect::<Result<_, String>>()?,
+        None => Map::default(),
+    };
 
     let long = |v: &Json| -> Result<usize, String> {
         let name = text(v)?;
@@ -605,6 +637,7 @@ fn build(root: &Json) -> Result<Data, String> {
 
     Ok(Data {
         natures,
+        fling,
         moves,
         move_pp,
         species,

@@ -28,3 +28,35 @@ def arrive(battle, mon):
     else:
         side.conditions.pop(NAME)
     battle.log_event("field", effect="side", which=NAME, side=mon.side, end=True, mon=mon.ref, cause=NAME)
+
+
+# ---- Wish (053): at the end of the next turn, whoever stands at the place it was made from gets half its maker's max HP.
+# State: `conditions["wish0"]` or `["wish1"]`, by the place: ten times the HP it gives, plus the ends of turn still to come.
+
+def make(battle, mon):
+    """`mon` makes a wish at its place. Returns False if one is already waiting there."""
+    side = battle.sides[mon.side]
+    name = f"wish{side.active.index(mon.idx)}"
+    if name in side.conditions:
+        return False
+    side.conditions[name] = max(1, mon.max_hp // 2) * 10 + 2
+    battle.log_event("field", effect="side", which=name, side=mon.side, start=True, mon=mon.ref, cause="wish")
+    return True
+
+
+def come_true(battle):
+    """End of the turn, after the weather."""
+    for i, side in enumerate(battle.sides):
+        for slot in range(len(side.active)):
+            name = f"wish{slot}"
+            held = side.conditions.get(name)
+            if held is None:
+                continue
+            if held % 10 > 1:
+                side.conditions[name] = held - 1
+                continue
+            side.conditions.pop(name)
+            mon = side.mon_at(slot)
+            battle.log_event("field", effect="side", which=name, side=i, end=True, cause="wish", **({"mon": mon.ref} if mon else {}))
+            if mon is not None and not mon.fainted:
+                mon.heal(held // 10, cause="wish")

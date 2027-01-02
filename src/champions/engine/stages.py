@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from ..calc.abilities import breaks
+from ..calc.field import using
 from . import items
 from .hooks import fire
 from .status import veiled
@@ -33,10 +34,12 @@ def change_stat(battle, mon, stat, n, source=None, cause="self"):
     """Apply a stage change through on_try_boost. Returns the change actually applied (0 if blocked)."""
     if mon.ability == "contrary":
         n = -n                                     # inverted before blockers look at it
+    elif mon.ability == "simple":
+        n *= 2                                     # 053
     ctx = StatChange(mon, stat, n, source, cause)
     # a change from another Pokemon's ability says whose it was: two of them back to back can't be told apart otherwise
     by = {"by": source.ref} if source is not None and cause not in ("self", "foe") else {}
-    ignored = source is not None and breaks(source, mon)            # Mold Breaker: Clear Body and friends do nothing
+    ignored = source is not None and cause != "stickyweb" and breaks(source, mon)            # Mold Breaker: Clear Body and friends do nothing
     fire(battle, "on_try_boost", ctx, [] if ignored else [f"ability:{mon.ability}"])
     if cause != "self" and ctx.n < 0 and not ignored and veiled(battle, mon):
         ctx.blocked = True
@@ -58,6 +61,6 @@ def change_stat(battle, mon, stat, n, source=None, cause="self"):
 
 def _adrenaline(battle, mon):
     """Adrenaline Orb: used up for +1 Speed when its holder is Intimidated."""
-    if mon.item == "adrenalineorb" and not mon.fainted and mon.stages["spe"] < 6:
+    if using(mon) == "adrenalineorb" and not mon.fainted and mon.stages["spe"] < 6:
         items.consume(battle, mon, cause="orb")
         change_stat(battle, mon, "spe", 1, source=mon)

@@ -185,6 +185,10 @@ pub struct Mon {
 }
 
 impl Mon {
+    /// The item it has the use of: none in Magic Room, though it still holds it (053).
+    pub fn using(&self) -> Option<Id> {
+        self.item.filter(|_| !self.has_vol("magicroom"))
+    }
     pub fn fainted(&self) -> bool {
         self.hp <= 0
     }
@@ -214,7 +218,8 @@ impl Mon {
     }
     /// Fainted: only what it must still give back when it leaves stays, for Revival Blessing may bring it back (051).
     pub fn forget(&mut self) {
-        self.volatiles.retain(|(name, _)| ["protean", "roost", "retyped", "own_stats", "own_ability", "ateberry"].contains(name));
+        self.volatiles.retain(|(name, _)| ["protean", "roost", "retyped", "own_stats", "own_ability", "ateberry", "lastitem"].contains(name)
+            || crate::rooms::MARKS.contains(name));
     }
     /// This stat, not its stage, is its own until it leaves the field: Speed Swap, Power Split, Power Trick (053).
     pub fn restat(&mut self, stat: usize, value: i64) {
@@ -252,7 +257,7 @@ impl Mon {
             self.ability = ability;
         }
         self.stages = [0; 7];
-        self.volatiles.retain(|(name, _)| ["bonded", "ateberry"].contains(name)); // once a game: Battle Bond, Belch's berry
+        self.volatiles.retain(|(name, _)| ["bonded", "ateberry", "lastitem"].contains(name)); // once a game: Battle Bond, Belch's berry; Recycle's item
         self.facts = Facts::default();
         self.last_move = None;
         self.turns_out = 0;
@@ -304,6 +309,8 @@ pub struct Arena {
     pub terrain: Option<(Id, i64)>,
     /// turns left, 0 when not up
     pub trick_room: i64,
+    /// the same for each of `rooms::ROOMS`: Gravity, Magic Room, Wonder Room, Fairy Lock (053)
+    pub rooms: [i64; 4],
     /// refs of those that have moved this turn
     pub moved: Vec<Id>,
     /// actions still to come this turn, while one is being run
@@ -516,6 +523,7 @@ impl Battle {
             m.set_vol("retyped", Volatile::Types(own));
         }
         m.pop_vol("roost");
+        m.pop_vol("addedtype");
         m.types = types;
         let names: Vec<String> = m.types.iter().map(|t| data().type_name(*t).to_lowercase()).collect();
         self.log_mon("retype", who, [("types", V::Owned(names.join("/")))]);
@@ -597,6 +605,17 @@ impl Battle {
                     ("weather", condition(self.arena.weather)),
                     ("terrain", condition(self.arena.terrain)),
                     ("trick_room", if self.arena.trick_room != 0 { Json::Int(self.arena.trick_room) } else { Json::Null }),
+                    (
+                        "rooms",
+                        Json::Arr(
+                            crate::rooms::ROOMS
+                                .iter()
+                                .zip(self.arena.rooms)
+                                .filter(|(_, left)| *left != 0)
+                                .map(|(name, left)| Json::Arr(vec![text(name), Json::Int(left)]))
+                                .collect(),
+                        ),
+                    ),
                 ]),
             ),
             ("sides", Json::Arr(sides)),
@@ -623,7 +642,7 @@ mod tests {
     }"#;
 
     /// What engine/replay.digest gives for the same state.
-    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2},"sides":[{"active":[0],"conditions":[],"mega_used":false,"order":[0],"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]],"failed_last_turn":false,"times_attacked":0,"form":null}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"order":[0],"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[],"failed_last_turn":false,"times_attacked":0,"form":null}]}]}"#;
+    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2,"rooms":[]},"sides":[{"active":[0],"conditions":[],"mega_used":false,"order":[0],"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]],"failed_last_turn":false,"times_attacked":0,"form":null}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"order":[0],"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[],"failed_last_turn":false,"times_attacked":0,"form":null}]}]}"#;
 
     #[test]
     fn digests_a_fixed_state_as_python_does() {

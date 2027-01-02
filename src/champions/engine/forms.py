@@ -144,7 +144,10 @@ def take_illusion(battle, mon):
 @on("on_damaging_hit", "ability:illusion")
 def broken(battle, ctx):
     """An attack that damages it shows who it is."""
-    mon = ctx.current
+    show_itself(battle, ctx.current)
+
+
+def show_itself(battle, mon):
     if "illusion" in mon.volatiles:
         looked = battle.sides[mon.side].team[mon.volatiles.pop("illusion")]
         battle.log_event("illusion", mon=mon.ref, looked=looked.ref)

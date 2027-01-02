@@ -37,6 +37,10 @@ pub struct Ctx {
     pub absorbed: bool,
     /// Beat Up: the party members that hit, in team order (037)
     pub hitters: Vec<Who>,
+    /// it got as far as being used: its PP is spent (053)
+    pub used: bool,
+    /// the item Fling is throwing (053)
+    pub flung: Option<Id>,
 }
 
 fn put(list: &mut Vec<(Id, i64)>, who: Id, value: i64) {
@@ -51,7 +55,7 @@ fn lookup(list: &[(Id, i64)], who: Id) -> i64 {
 }
 
 /// The extra effects Sheer Force trades for power.
-const SHEER_KEYS: [&str; 3] = ["secondary", "lays", "shackles"];
+const SHEER_KEYS: [&str; 4] = ["secondary", "lays", "shackles", "cures_burn"];
 
 impl Ctx {
     fn new(user: Who, mv: Used, fx: &'static Effects) -> Ctx {
@@ -76,6 +80,8 @@ impl Ctx {
             spread: false,
             absorbed: false,
             hitters: Vec::new(),
+            used: false,
+            flung: None,
         }
     }
     /// The effects entry's keys, in order. They borrow the data, not this context, so handlers can change it.
@@ -90,6 +96,10 @@ impl Ctx {
     /// Damage dealt to targets and to their Substitutes: what recoil, drain, Shell Bell and Life Orb go by.
     pub fn dealt_total(&self) -> i64 {
         self.damage.iter().chain(&self.sub_damage).map(|(_, d)| d).sum()
+    }
+    /// Damage dealt to one target, its Substitute apart.
+    pub fn dealt(&self, who: Id) -> i64 {
+        lookup(&self.damage, who)
     }
     fn stop(&mut self) {
         self.stopped = true;
@@ -133,11 +143,27 @@ fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
 /// logged during it, or every target lost at the immunity or accuracy stage, and no damage dealt.
 pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) {
     let before = b.fails;
-    let ctx = use_move(b, user, id, chosen, pivot_to);
+    let mut ctx = use_move(b, user, id, chosen, pivot_to);
+    spent(b, &mut ctx);
     if b.mon(user).fainted() {
         b.mon_mut(user).pop_vol("helpinghand");
     }
     b.mon_mut(user).move_failed = ctx.dealt_total() == 0 && (b.fails > before || (ctx.lost > 0 && ctx.targets.is_empty()));
+}
+
+/// What a move uses up whether it lands or not (053): the item thrown, the stockpile spat, the charge behind an Electric move.
+fn spent(b: &mut Battle, ctx: &mut Ctx) {
+    let user = ctx.user;
+    if b.mon(user).fainted() {
+        return;
+    }
+    crate::held::throw(b, ctx);
+    if ctx.used && ctx.fx.power == Some("spit_up") {
+        crate::conditions::release(b, user);
+    }
+    if ctx.mv.type_is("Electric") && ctx.mv.id != "charge" && !b.mon(user).has_vol("charging") {
+        b.mon_mut(user).pop_vol("charge");
+    }
 }
 
 /// The move had a target and did nothing to it (missed, protected, immune): what that costs its user (051). High Jump
@@ -183,6 +209,27 @@ fn unmet(b: &Battle, ctx: &Ctx) -> Option<Id> {
     if needs("crit_up") && CRIT_UP.iter().any(|v| b.mon(ctx.targets[0]).has_vol(v)) {
         return Some("already_focusenergy");
     }
+    if ctx.fx.power == Some("fling") && crate::held::fling_power(user) == 0 {
+        return Some("nothing_to_throw"); // 053, step 2
+    }
+    if (ctx.fx.power == Some("spit_up") || needs("swallow")) && crate::conditions::stockpiled(user) == 0 {
+        return Some("nothing_stockpiled");
+    }
+    if needs("stuff_cheeks") && !crate::held::has_berry(user) {
+        return Some("no_berry");
+    }
+    if needs("magnet_rise") && (user.has_vol("smackdown") || user.has_vol("ingrain")) {
+        return Some("held_down");
+    }
+    if needs("lock_on") && user.has_vol("lockon") {
+        return Some("already_lockon");
+    }
+    if needs("pollen_puff") && user.has_vol("healblock") && ctx.targets[0].0 == ctx.user.0 {
+        return Some("heal_block");
+    }
+    if needs("destiny_bond") && user.has_vol("destinybond") {
+        return Some("already_destinybond");
+    }
     (needs("aura_wheel") && forms::hunger(user.species).is_none()).then_some("only_morpeko_can")
 }
 
@@ -201,6 +248,9 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
     let no_secondary = b.mon(user).ability == "sheerforce"
         && m.effects.keys.iter().any(|k| SHEER_KEYS.contains(k));
     b.remove_volatile(user, "glaiverush"); // it lasts until its user's next move, even one it can't make (051)
+    if id != "destinybond" {
+        b.mon_mut(user).pop_vol("destinybond"); // so does this, except that using it again fails (053)
+    }
     let mut mv = move_used(b, user, id);
     if no_secondary {
         mv.sheer = true;
@@ -218,6 +268,7 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
         }
         return ctx;
     }
+    ctx.used = true;
     forms::take_stance(b, user, &ctx.mv); // Aegislash (042)
     b.log_mon("move", user, [("move", V::S(id))]);
     b.mon_mut(user).last_move = Some(id);
@@ -226,11 +277,12 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
             let old = b.mon(user).types.clone();
             b.mon_mut(user).set_vol("protean", Volatile::Types(old));
             b.mon_mut(user).types = vec![kind];
+            b.mon_mut(user).pop_vol("addedtype");
             let name = crate::data::data().type_name(kind).to_lowercase();
             b.log_mon("ability", user, [("ability", V::S("protean")), ("types", V::Owned(name))]);
         }
     }
-    if b.mon(user).item.is_some_and(|i| CHOICE_ITEMS.contains(&i)) && !b.mon(user).has_vol("choicelock") {
+    if b.mon(user).using().is_some_and(|i| CHOICE_ITEMS.contains(&i)) && !b.mon(user).has_vol("choicelock") {
         b.add_volatile(user, "choicelock", Volatile::Name(id));
     }
     if releasing {
@@ -285,7 +337,7 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
     if !ctx.mv.is_status() {
         for t in ctx.targets {
             let m = b.mon(t);
-            if t != ctx.user && m.item.is_some() && !m.fainted() && lookup(&ctx.damage, m.id) != 0 && b.on_field(t) {
+            if t != ctx.user && m.using().is_some() && !m.fainted() && lookup(&ctx.damage, m.id) != 0 && b.on_field(t) {
                 ctx.current = t;
                 effects::on_after_hit_target(b, &mut ctx);
             }
@@ -451,9 +503,21 @@ fn stage_condition(b: &mut Battle, ctx: &mut Ctx) {
     if ctx.fx.power == Some("round") {
         sing_along(b);
     }
+    if ctx.mv.side_arm {
+        // Shell Side Arm: settled here, before any hit (053)
+        if side_arm(b.mon(ctx.user), b.mon(ctx.targets[0])).unwrap_or_else(|| b.chance(50.0, "shellsidearm")) {
+            (ctx.mv.category, ctx.mv.touches) = ("Physical", true);
+        }
+        ctx.mv.side_arm = false;
+    }
     if let Some(reason) = unmet(b, ctx) {
+        if reason == "already_destinybond" {
+            b.mon_mut(ctx.user).pop_vol("destinybond"); // the old one goes all the same
+        }
         fail(b, ctx.user, Some(ctx.mv.id), reason);
         ctx.stop();
+    } else if ctx.fx.power == Some("fling") {
+        ctx.flung = b.mon(ctx.user).item; // gone whether it lands or not (053)
     }
 }
 
@@ -631,6 +695,9 @@ pub fn final_accuracy(u: &Mon, t: &Mon, base: i64, weather: Option<Id>, target_m
     let mult = if s >= 0 { (3 + s) as f64 / 3.0 } else { 3.0 / (3 - s) as f64 };
     let acc = (base as f64 * mult) as i64;
     let mut value = 4096;
+    if t.has_vol("gravity") {
+        value = calc::chain(value, 6840); // x5/3 (053)
+    }
     let hides = match weather {
         Some("sand") => t.ability == "sandveil",
         Some("snow") => t.ability == "snowcloak",
@@ -639,13 +706,13 @@ pub fn final_accuracy(u: &Mon, t: &Mon, base: i64, weather: Option<Id>, target_m
     if hides && !breaks(u, t) {
         value = calc::chain(value, 3277);
     }
-    if u.item == Some("widelens") {
+    if u.using() == Some("widelens") {
         value = calc::chain(value, 4505);
     }
-    if u.item == Some("zoomlens") && target_moved {
+    if u.using() == Some("zoomlens") && target_moved {
         value = calc::chain(value, 4915);
     }
-    if t.item == Some("brightpowder") {
+    if t.using() == Some("brightpowder") {
         value = calc::chain(value, 3686);
     }
     if value != 4096 {
@@ -666,7 +733,8 @@ fn move_accuracy(b: &Battle, ctx: &Ctx) -> Option<i64> {
 
 /// One accuracy roll against `t`: the accuracy stage's, and each later hit's of a move that rolls per hit (034).
 fn lands(b: &mut Battle, ctx: &Ctx, t: Who, acc: i64) -> bool {
-    let sure = t == ctx.user || b.mon(ctx.user).ability == "noguard" || b.mon(t).ability == "noguard" || b.mon(t).has_vol("glaiverush");
+    let sure = t == ctx.user || b.mon(ctx.user).ability == "noguard" || b.mon(t).ability == "noguard" || b.mon(t).has_vol("glaiverush")
+        || took_aim(b.mon(ctx.user), b.mon(t));
     let flat = b.mon(t).has_vol("minimize") && ctx.mv.flag("minimize"); // 053
     sure || flat || {
         let label = if b.record { format!("accuracy:{}", ctx.mv.id) } else { String::new() };
@@ -750,7 +818,7 @@ fn hit_count(b: &mut Battle, ctx: &Ctx) -> i64 {
 pub const CRIT_UP: [&str; 2] = ["focusenergy", "dragoncheer"];
 
 fn crit_pct(b: &Battle, ctx: &Ctx) -> f64 {
-    let stage = ctx.fx.crit_stage + i64::from(b.mon(ctx.user).item == Some("scopelens"))
+    let stage = ctx.fx.crit_stage + i64::from(b.mon(ctx.user).using() == Some("scopelens"))
         + CRIT_UP.iter().map(|v| b.mon(ctx.user).vol(v).map_or(0, Volatile::int)).sum::<i64>();
     [100.0 / 24.0, 12.5, 50.0, 100.0][stage.clamp(0, 3) as usize]
 }
@@ -759,13 +827,18 @@ fn crit_pct(b: &Battle, ctx: &Ctx) -> f64 {
 fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
     let user = ctx.user;
     let id = ctx.mv.id;
+    if ctx.fx.keys.contains(&"pollen_puff") && ctx.targets[0].0 == user.0 {
+        ctx.mv.base_power = 0; // at an ally it heals (053)
+    }
     let damaging = ctx.mv.damaging();
     let spread = ctx.spread;
     let beat_up = ctx.fx.keys.contains(&"beat_up");
     if beat_up {
         ctx.hitters = beat_up_hitters(b, user);
     }
+    let mut bond = None;
     for target in ctx.targets {
+        let bound = target.0 != user.0 && b.mon(target).has_vol("destinybond");
         let (mut total, mut dealt) = (0i64, 0i64);
         let count = hit_count(b, ctx);
         let parental = b.mon(user).ability == "parentalbond" && ctx.mv.multihit.is_none() && count == 2;
@@ -838,7 +911,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                 let dmg = calc::damage(b.mon(user), b.mon(target), &against(b, user, target, b.mon(user), &ctx.mv), &hit);
                 if dmg != 0 && !ctx.absorbed && can_eat(b, target) {
                     let eff = move_effectiveness(&ctx.mv, &b.mon(target).types, ignore);
-                    if berry_halves(b.mon(target).item, ctx.mv.kind, eff) {
+                    if berry_halves(b.mon(target).using(), ctx.mv.kind, eff) {
                         consume(b, target, "weaken", Some(("move", V::S(id))));
                     }
                 }
@@ -909,7 +982,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                     try_set_status(b, target, "psn", Some(user), Some(id), false);
                 }
             }
-            if b.mon(user).item.is_some() && !ctx.mv.sheer {
+            if b.mon(user).using().is_some() && !ctx.mv.sheer {
                 effects::on_user_hit(b, ctx);
             }
             if ctx.absorbed && !b.mon(target).fainted() {
@@ -925,6 +998,14 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
         if damaging && hits > 0 && target != user {
             b.mon_mut(target).times_attacked += hits; // Rage Fist counts every hit, a Substitute's too (037)
         }
+        if bound && bond.is_none() && b.mon(target).fainted() {
+            bond = Some(target);
+        }
+    }
+    if let Some(by) = bond.filter(|_| !b.mon(user).fainted()) {
+        let by = V::S(b.mon(by).id);
+        b.log_mon("bond", user, [("by", by)]); // Destiny Bond (053)
+        b.faint(user);
     }
 }
 
@@ -991,7 +1072,8 @@ fn pivot(b: &mut Battle, ctx: &Ctx) {
             let volatiles = m
                 .volatiles
                 .iter()
-                .filter(|(n, _)| ["confusion", "leechseed", "substitute", "curse", "focusenergy", "dragoncheer", "octolock"].contains(n))
+                .filter(|(n, _)| ["confusion", "leechseed", "substitute", "curse", "focusenergy", "dragoncheer", "octolock", "aquaring", "ingrain",
+                                  "magnetrise", "charge", "gastroacid"].contains(n))
                 .cloned()
                 .collect();
             Some(game::Passing { stages: Some(m.stages), volatiles })
@@ -1013,7 +1095,9 @@ fn force_out(b: &mut Battle, ctx: &Ctx) {
         }
         let Some(slot) = b.slot_of(t) else { continue };
         let bench = switch_candidates(b, t.0);
-        if !bench.is_empty() {
+        if !bench.is_empty() && b.mon(t).has_vol("ingrain") {
+            log_move_event(b, "blocked", t, ctx.mv.id, vec![("reason", V::S("ingrain"))]); // rooted to the spot (053)
+        } else if !bench.is_empty() {
             let to = bench[b.choose(bench.len(), "forceswitch")];
             game::run_switch(b, t.0, slot, to, Some(ctx.mv.id), None);
         }

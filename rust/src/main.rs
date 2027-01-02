@@ -2,11 +2,14 @@
 //! One JSON line per input item, in order, and one timing line on standard error.
 
 mod calc;
+mod changes;
+mod conditions;
 mod data;
 mod effects;
 mod forms;
 mod few;
 mod game;
+mod held;
 mod json;
 mod mcts;
 mod moves;
@@ -15,6 +18,7 @@ mod preview;
 mod prior;
 mod restore;
 mod rng;
+mod rooms;
 mod rules;
 mod search;
 mod slot;

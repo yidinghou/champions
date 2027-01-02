@@ -5,6 +5,7 @@ use crate::data::{data, intern, stage_index, Id, LONG_STATS, STAGE_NAMES};
 use crate::game;
 use crate::json::Json;
 use crate::rng::Random;
+use crate::rooms;
 use crate::rules;
 use crate::state::{Arena, Battle, Facts, Mon, Side, Volatile, BROUGHT};
 
@@ -72,9 +73,10 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
         "choicelock" => Volatile::Name(move_id(v)?),
         "protect_chain" | "confusion" | "taunt" | "yawn" | "followme" | "ragepowder" | "helpinghand" | "throatchop" | "healblock"
         | "slowstart" | "switch_chain" | "illusion" | "commanding" | "commanded" | "mustrecharge" | "perishsong"
-        | "focusenergy" | "dragoncheer" | "used" => Volatile::Int(number(v, name)?),
+        | "focusenergy" | "dragoncheer" | "used" | "stockpile" | "magnetrise" => Volatile::Int(number(v, name)?),
         "glaiverush" | "saltcure" | "endure" | "flinch" | "unburden" | "flashfire" | "bonded" | "imprison"
-        | "curse" | "noretreat" | "minimize" | "ateberry" => Volatile::True,
+        | "curse" | "noretreat" | "minimize" | "ateberry" | "torment" | "aquaring" | "ingrain" | "gravity" | "magicroom"
+        | "wonderroom" | "charge" | "destinybond" | "smackdown" | "electrify" | "gastroacid" => Volatile::True,
         "encore" | "disable" => Volatile::Timed { mv: move_id(field(v, "move")?)?, turns: int(v, "turns")? },
         "leechseed" => {
             let (side, slot) = spot(field(v, "by")?, name)?.ok_or("bad state: leechseed has no seeder")?;
@@ -87,7 +89,7 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
             }
             Volatile::Stats(own)
         }
-        "trapped" | "octolock" | "syrupbomb" => Volatile::Trap {
+        "trapped" | "octolock" | "syrupbomb" | "lockon" | "attract" => Volatile::Trap {
             by: word(field(v, "by")?, name)?,
             turns: match field(v, "turns")? {
                 Json::Null => None,
@@ -97,7 +99,7 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
             band: v.some("band").and_then(Json::as_bool).unwrap_or(false),
         },
         "substitute" => Volatile::Substitute { hp: int(v, "hp")? },
-        "own_ability" => Volatile::Name(word(v, name)?),
+        "own_ability" | "addedtype" | "lastitem" => Volatile::Name(word(v, name)?),
         "protean" | "roost" | "retyped" => Volatile::Types(list(v, name)?.iter().map(type_index).collect::<Result<_, _>>()?),
         "charging" => Volatile::Charge { mv: move_id(field(v, "move")?)?, target: spot(field(v, "target")?, name)? },
         _ => return Err(format!("volatile not modeled: {name}")),
@@ -183,7 +185,7 @@ fn side(v: &Json) -> Result<Side, String> {
         .collect::<Result<_, String>>()?;
     let mut conditions = Vec::new();
     for (name, value) in pairs(field(v, "conditions")?, "conditions")? {
-        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) && !rules::HAZARDS.contains(&name.as_str()) && name != "healingwish" {
+        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) && !rules::HAZARDS.contains(&name.as_str()) && !rules::WISHES.contains(&name.as_str()) && name != "healingwish" {
             return Err(format!("side condition not modeled: {name}"));
         }
         conditions.push((intern(name), number(value, name)?));
@@ -208,7 +210,10 @@ fn arena(v: &Json) -> Result<Arena, String> {
             "moved" => {
                 out.moved = list(value, name)?.iter().map(|m| word(m, name)).collect::<Result<_, _>>()?;
             }
-            _ => return Err(format!("field setting not modeled: {name}")),
+            _ => match rooms::ROOMS.iter().position(|r| r == name) {
+                Some(room) => out.rooms[room] = number(value, name)?,
+                None => return Err(format!("field setting not modeled: {name}")),
+            },
         }
     }
     Ok(out)

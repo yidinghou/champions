@@ -309,11 +309,15 @@ Spec 053, step 1, added moves that read the situation (decision 085). `Mon.facts
 cleared as it ends. Power by the situation is in `arena` (`_user_power`, `against`), set damage in `calc.damage.fixed_damage`, the
 rest in `handlers/situations.py`. Ask for the weather through `arena.weather`: it is none under Cloud Nine.
 Tests: `tests/test_situations.py`.
+Step 2 added abilities, types, items and the field (decision 089): `handlers/changes.py`, `handlers/held.py`, `handlers/conditions.py`
+and `engine/rooms.py` (Gravity, Magic Room, Wonder Room, Fairy Lock). Ask `calc.field.using(mon)` for an item's effect and read
+`mon.item` only for who holds what: Magic Room takes the first away, not the second. `pipeline.spent` is what a move uses up even
+when it misses. A wish waits in `conditions["wish0"]` or `["wish1"]`, by its place. Tests: `tests/test_field_and_conditions.py`.
 
 ## Deferred
 
-volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,
+volatile-status leftovers (the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,
 counters on switch, Corrosion, Substitute interaction), Cloud Nine and Air Lock, Hydration, Dry Skin, Forecast, Dig, Fly, Dive and Bounce (they hide while charging), the other terrain moves (Terrain Pulse,
-Rising Voltage, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, Sticky Web, Rapid Spin, Defog, Court Change, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
+Rising Voltage, Steel Roller), Teleport, Spotlight, Flash Fire, Dry Skin, Earth Eater, Mist, Silk Trap, Burning Bulwark, Obstruct, the items in the catalogue's open lists (Metronome, Normal Gem, Leek), Tera (out of scope), Mirror Armor, Triple Axel per-hit
 accuracy, real residual effects, `verify` stubs that need a
 source check. Each `TODO(...)` comment in `src/` names the mechanic it belongs to.

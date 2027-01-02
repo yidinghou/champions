@@ -182,6 +182,7 @@ pub fn node_key(b: &Battle) -> Vec<u8> {
         put(&mut key, condition.map_or(0, |(_, turns)| turns));
     }
     put(&mut key, b.arena.trick_room);
+    b.arena.rooms.iter().for_each(|n| key.push(*n as u8));
     key.push(b.arena.moved.len() as u8);
     b.arena.moved.iter().for_each(|m| put_text(&mut key, m));
     put(&mut key, b.turn);

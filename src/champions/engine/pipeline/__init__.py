@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from .. import charge, decisions, forms, pivot
 from ..effects_table import move_effects
 from ..hooks import fire
+from ...calc.field import using
 from ..items import CHOICE_ITEMS
 from ..teams import moves_data
 from .. import arena
@@ -37,6 +38,8 @@ class MoveContext:
     shed_hp: int = 0                                          # Shed Tail: HP of the substitute the replacement gets
     hit_count: Dict[str, int] = field(default_factory=dict)
     lost: int = 0                   # targets lost at the immunity and accuracy stages (034)
+    used: bool = False              # it got as far as being used: its PP is spent (053)
+    flung: Optional[str] = None     # the item Fling is throwing (053)
     smart: bool = False             # Dragon Darts aimed at both foes, one hit each (037)
     hitters: List[Any] = field(default_factory=list)   # Beat Up: the party members that hit, in team order (037)
     stopped: bool = False
@@ -79,13 +82,29 @@ def run_move(battle, user, move_id, chosen=None, pivot_to=None):
     the immunity or accuracy stage, and no damage dealt. Protected, absorbed or bounced is no failure."""
     before = battle.fails
     ctx = _run_move(battle, user, move_id, chosen, pivot_to)
+    spent(ctx)
     if user.fainted:
         user.volatiles.pop("helpinghand", None)
     user.move_failed = not ctx.dealt_total() and (battle.fails > before or (ctx.lost > 0 and not ctx.targets))
     return ctx
 
 
-SHEER_KEYS = ("secondary", "lays", "shackles")       # the extra effects Sheer Force trades for power
+def spent(ctx):
+    """What a move uses up whether it lands or not (053): the item thrown, the stockpile spat, the charge behind an Electric move."""
+    from ..handlers.conditions import release
+    from ..handlers.held import throw
+    user = ctx.user
+    if user.fainted:
+        return
+    if ctx.flung:
+        throw(ctx)
+    if ctx.used and ctx.effects.get("power") == "spit_up":
+        release(ctx.battle, user)
+    if ctx.move["type"] == "Electric" and ctx.move_id != "charge" and decisions.CHARGING not in user.volatiles:
+        user.volatiles.pop("charge", None)
+
+
+SHEER_KEYS = ("secondary", "lays", "shackles", "cures_burn")       # the extra effects Sheer Force trades for power
 
 
 def fell_short(ctx):
@@ -104,6 +123,8 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
     effects = move_effects(move_id)
     sheer = user.ability == "sheerforce" and any(effects.get(k) for k in SHEER_KEYS)
     user.remove_volatile("glaiverush")                       # it lasts until its user's next move, even one it can't make (051)
+    if move_id != "destinybond":
+        user.volatiles.pop("destinybond", None)              # so does this, except that using it again fails (053)
     if sheer:
         effects = {k: v for k, v in effects.items() if k not in SHEER_KEYS}      # extra effects traded for x1.3 power
     move = arena.adjust_move(battle, moves_data()[move_id], effects, user)   # Weather Ball takes the weather's type
@@ -117,14 +138,16 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
         if locked:
             user.remove_volatile(decisions.CHARGING)         # a user that can't move loses its charge
         return ctx
+    ctx.used = True
     forms.take_stance(battle, user, move_id, move)           # Aegislash (042)
     battle.log_event("move", mon=user.ref, move=move_id)
     user.last_move = move_id
     if user.ability == "protean" and "protean" not in user.volatiles and move["type"]:
         user.volatiles["protean"] = list(user.types)         # remembered so it can be undone on switch-out
         user.types = [move["type"].lower()]
+        user.volatiles.pop("addedtype", None)
         battle.log_event("ability", mon=user.ref, ability="protean", types="/".join(user.types))
-    if user.item in CHOICE_ITEMS and "choicelock" not in user.volatiles:
+    if using(user) in CHOICE_ITEMS and "choicelock" not in user.volatiles:
         user.add_volatile("choicelock", move_id)
     if releasing:
         user.remove_volatile(decisions.CHARGING)             # its PP was spent on the charge turn
@@ -155,12 +178,12 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
             return ctx
     hit.run(ctx)
     berserk(ctx)
-    fire(battle, "on_after_all_hits", ctx, ctx.sources(user) + ([f"item:{user.item}"] if user.item else []))
+    fire(battle, "on_after_all_hits", ctx, ctx.sources(user) + ([f"item:{user.item}"] if using(user) else []))
     if ctx.effects.get("force_switch"):
         pivot.force_out(ctx)                          # Dragon Tail and Roar act before any Eject Button
     if ctx.move["category"] != "Status":
         for t in list(ctx.targets):                   # Eject Button and Red Card: the holder was hit and survived
-            if t is not user and t.item and not t.fainted and ctx.damage.get(t.ref) and battle.on_field(t):
+            if t is not user and using(t) and not t.fainted and ctx.damage.get(t.ref) and battle.on_field(t):
                 ctx.current = t
                 fire(battle, "on_after_hit_target", ctx, [f"item:{t.item}"])
     if pivot.emergency_exit_after_move(ctx):

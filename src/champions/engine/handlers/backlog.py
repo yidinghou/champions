@@ -1,6 +1,6 @@
 """The moves and abilities of 037 that need a handler of their own: Strength Sap, Heal Pulse, Ice Spinner, Magician."""
 from ...calc.damage import _stat
-from ...calc.field import modify
+from ...calc.field import modify, using
 from .. import arena, hazards, items, wish
 from ..hooks import on
 from ..stages import change_stat
@@ -17,7 +17,7 @@ def strength_sap(battle, ctx):
         return
     atk = _stat(t.stats["atk"], t.stages["atk"])
     dropped = change_stat(battle, t, "atk", -1, source=user, cause="foe")
-    amount = modify(atk, 5324) if user.item == "bigroot" else atk
+    amount = modify(atk, 5324) if using(user) == "bigroot" else atk
     healed = user.heal(amount, cause="strengthsap") if not user.fainted else 0
     if not dropped and not healed:
         battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="no_effect")
@@ -98,7 +98,7 @@ def perish_song(battle, ctx):
         ctx.failed = True
 
 
-NO_SWAP = ("battlebond", "commander", "illusion", "multitype", "neutralizinggas", "powerconstruct", "protosynthesis",
+NO_SWAP = ("noability", "battlebond", "commander", "illusion", "multitype", "neutralizinggas", "powerconstruct", "protosynthesis",
            "quarkdrive", "schooling", "shieldsdown", "stancechange", "wonderguard", "zenmode", "zerotohero",
            "disguise", "iceface", "comatose", "rkssystem", "hungerswitch", "asoneglastrier", "asonespectrier",
            "poisonpuppeteer", "terashift", "terashell", "teraformzero", "embodyaspectcornerstone",
@@ -133,7 +133,7 @@ def toxic_debris(battle, ctx):
 
 @on("on_after_all_hits", "effect:mortal_spin")
 def mortal_spin(battle, ctx):
-    """Mortal Spin (038): once it hit, the user's side loses its hazards, and the user its Leech Seed and binding.
+    """Mortal Spin (038), Rapid Spin (053): once it hit, the user's side loses its hazards, and the user its Leech Seed and binding.
     Not with Sheer Force. A hit on a Substitute counts only if the user still stands."""
     user = ctx.user
     if ctx.move.get("sheer") or not (any(ctx.damage.values()) or (any(ctx.sub_damage.values()) and not user.fainted)):

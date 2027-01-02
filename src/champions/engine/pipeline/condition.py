@@ -2,7 +2,7 @@
 (Sucker Punch is decided with its target, in the targets stage: `needs_attack`.)
 So are the moves that need something of their user, their target or the field (051): a type to spend, an item, a terrain,
 a fainted party member, a Morpeko."""
-from .. import arena, forms, volatiles
+from .. import arena, forms, items, volatiles
 
 
 def unmet(ctx):
@@ -26,6 +26,20 @@ def unmet(ctx):
         return "already_noretreat"
     if fx.get("crit_up") and any(v in ctx.targets[0].volatiles for v in volatiles.CRIT_UP):
         return "already_focusenergy"
+    if fx.get("power") == "fling" and not items.fling_power(user):                # 053, step 2
+        return "nothing_to_throw"
+    if (fx.get("power") == "spit_up" or fx.get("swallow")) and not arena.stockpiled(user):
+        return "nothing_stockpiled"
+    if fx.get("stuff_cheeks") and not (user.item or "").endswith("berry"):
+        return "no_berry"
+    if fx.get("magnet_rise") and ("smackdown" in user.volatiles or "ingrain" in user.volatiles):
+        return "held_down"
+    if fx.get("lock_on") and "lockon" in user.volatiles:
+        return "already_lockon"
+    if fx.get("pollen_puff") and "healblock" in user.volatiles and ctx.targets[0].side == user.side:
+        return "heal_block"
+    if fx.get("destiny_bond") and user.volatiles.pop("destinybond", None):
+        return "already_destinybond"
     return None
 
 
@@ -46,7 +60,12 @@ def check(ctx):
         return
     if ctx.effects.get("power") == "round":
         sing_along(ctx)
+    if ctx.effects.get("side_arm"):
+        toss = lambda: ctx.battle.rng.chance(50, "shellsidearm")
+        ctx.move = {**arena.side_arm(ctx.move, ctx.user, ctx.targets[0], toss), "side_arm": None}
     reason = unmet(ctx)
     if reason:
         ctx.battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason=reason)
         ctx.stop()
+    elif ctx.effects.get("power") == "fling":
+        ctx.flung = ctx.user.item                                # gone whether it lands or not (053)

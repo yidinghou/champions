@@ -26,7 +26,7 @@ In both engines, by Showdown's rules with Champions' numbers, the 115 learnable 
    Future Sight, Focus Punch, Beak Blast; Sleep Talk, Snore, Copycat, Instruct, Transform; Fissure, Guillotine, Horn
    Drill, Sheer Cold.
 
-Only step 1 is approved to build. Each later step waits for the owner's word.
+Steps 1 and 2 are approved to build. Step 3 waits for the owner's word.
 
 ## Why
 
@@ -43,12 +43,16 @@ No new setting. The numbers are Showdown's, at the commit our move data comes fr
 
 - **`play-situations`** (`python3 -m champions play --case play-situations`): step 1. Cloud Nine, Soundproof, Curse, Pain
   Split, Payback and Counter, then a Syrup Bomb that you play.
+- **`play-field-and-conditions`**: step 2. Gravity, Sticky Web, Wish, Stockpile and Court Change, then an Earthquake that you play
+  at a Corviknight held down by Gravity.
 
 ## Contracts
 
 - What happened to a Pokémon **this turn** (hurt, hit, raised, dropped) is forgotten as the turn ends, and is in
   neither the saved state nor the search key: between turns nothing reads it.
 - A stat changed by Power Split, Guard Split, Power Trick or Speed Swap is given back when its holder leaves the field.
+- An ability or a type given by a move goes when its holder leaves. Gastro Acid goes on with Baton Pass.
+- In Magic Room an item does nothing, but it is still held: it can be knocked off, stolen or swapped.
 - The two engines play draw for draw and event for event.
 
 ## Non-goals

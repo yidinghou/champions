@@ -13,7 +13,7 @@ from .teams import moves_data
 
 ENTRY_BOOSTS = ("intimidate",)                  # switch-in abilities whose stat changes make an ability step
 AIMS = {"allySide": "side", "allyTeam": "side", "foeSide": "foe", "all": "field"}     # a move aimed at no Pokemon, by its data
-SWAPPED = ("trick", "trick_gave", "knockoff", "magician", "magician_got", "told", "told_got")      # an item that moved, not one used up
+SWAPPED = ("trick", "trick_gave", "knockoff", "magician", "magician_got", "thief", "thief_got", "corroded", "told", "told_got")      # an item that moved, not one used up
 REACTIONS = ("defiant", "competitive")          # a boost these answer with belongs to the same ability step
 
 
@@ -49,6 +49,7 @@ def arena_view(arena):
                          "left": None if k in labels.LASTING else v}
     out = {kind: {"id": c["id"], "name": names[kind][c["id"]], "left": c["left"]} if (c := arena.get(kind)) else None
            for kind in names}
+    out["rooms"] = [{"id": r["id"], "name": labels.ROOM_NAMES[r["id"]], "left": r["left"]} for r in arena.get("rooms") or ()]      # 053
     return {**out, "sides": [[side(k, v) for k, v in conditions.items()] for conditions in arena.get("sides") or ({}, {})]}
 
 

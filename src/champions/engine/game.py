@@ -11,9 +11,10 @@ from .decisions import locked_move
 from .effects_table import check_ability, move_effects
 from .pretty import move_name
 from .items import check_item, update_all
+from .game_hooks import replaceable
 from .hooks import fire
 from .pipeline import run_move
-from . import commander, decisions, forms, hazards, mega, pivot, volatiles, wish
+from . import commander, decisions, forms, hazards, mega, pivot, rooms, volatiles, wish
 from .teams import build_battle, moves_data
 from .turn import order_actions, resort, run_residuals, speed
 
@@ -59,6 +60,7 @@ def send_in_ability(battle, mon):
 
 def send_in(battle, mon):
     mon.turns_out = 0
+    rooms.arrive(battle, mon)
     wish.arrive(battle, mon)                                 # before the hazards (051)
     hazards.on_entry(battle, mon)                            # before its ability (038)
     if not mon.fainted:
@@ -86,7 +88,8 @@ def legal_choices(battle, side):
             if moves_data()[mv]["target"] == "adjacentAllyOrSelf":
                 aims = [(side, slot), *allies]                                                # Acupressure (053)
             elif aims is foes:
-                aims = foes + [(side, a) for _, a in allies if decisions.ally_hit_pays(battle, mon, s.mon_at(a), mv)]
+                aims = foes + [(side, a) for _, a in allies if move_effects(mv).get("pollen_puff")
+                               or decisions.ally_hit_pays(battle, mon, s.mon_at(a), mv)]
             for aim in aims:
                 bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
                 named = bench if move_effects(mv).get("pivot") else \
@@ -173,6 +176,8 @@ def come_in(battle, act, cause=None, passing=None):
         new.stages.update(passing["stages"])
         for name, value in passing["volatiles"].items():
             new.add_volatile(name, value)
+        if "gastroacid" in passing["volatiles"]:             # the newcomer's ability is held down, if it can be (053)
+            new.borrow_ability("noability") if replaceable(new.ability) else new.remove_volatile("gastroacid")
     send_in(battle, new)
     update_all(battle)
 

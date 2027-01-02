@@ -2,7 +2,7 @@
 
 ## Plan
 
-Step 1 is built. Steps 2 and 3 wait for the owner's word.
+Steps 1 and 2 are built. Step 3 waits for the owner's word.
 
 ## Choices (step 1)
 
@@ -23,7 +23,28 @@ Step 1 is built. Steps 2 and 3 wait for the owner's word.
 - In 200 games of the new rule sets every one of the 44 moves lands at least 5 times.
 - Catalogue: `situations`, 10 runs.
 
+## Choices (step 2)
+
+- **Rooms mark each Pokémon on the field** (`rooms.py`), and whoever comes in, so a rule about one Pokémon asks only that Pokémon.
+- **`calc.field.using(mon)` is the item that works, `mon.item` the one that is held.** Magic Room parts the two.
+- **Gastro Acid leaves `noability`,** the same value a team without an ability has. So Role Play and the like fail on a target
+  under Gastro Acid, and for a user under it.
+- **Found while walking the case:** the log named who a wish healed twice. It now says "The wish came true" above the heal.
+
+## Measures (step 2)
+
+- Rust parity 2,100 games and restore parity 169, 0 mismatches and 0 errors; restore parity on the 053 rule sets, 427 games
+  cut partway, 0 mismatches.
+- In 390 random Python games every one of the 50 moves was used, with no error.
+- Speed, three runs each against the commit before: Python 0.38 ms a turn against 0.34, about 14% slower. Rust 7,300 to 8,700
+  games a second against 7,600 to 9,300, about 9% fewer on average, within the spread of the runs.
+- Catalogue: `field-and-conditions`, 11 runs.
+
 ## Gaps
+
+- Attract works on a species that can be either gender, since a team doesn't say which.
+- Torment together with a Choice item can leave no move to choose. Struggle comes in step 3.
+- Defog counts a screen or hazard removed as success, so it fails only if nothing changed.
 
 - Counter, Belch and the like stay choosable when they will fail, as Showdown has it for all but Belch.
 - Power Trick isn't passed on by Baton Pass; Showdown passes it.

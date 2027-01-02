@@ -9,7 +9,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from . import abilities, items
-from .field import field_bp_mod, modify, weather_damage_mod
+from .field import defending_stat, field_bp_mod, modify, using, weather_damage_mod
 from .typechart import move_effectiveness
 
 LEVEL = 50
@@ -62,6 +62,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
         chain = items.chain(chain, hit_mod)                # Parental Bond's second hit
         for _ in range(getattr(attacker, "volatiles", {}).get("helpinghand", 0)):
             chain = items.chain(chain, 6144)
+        if "charge" in getattr(attacker, "volatiles", ()) and move["type"] == "Electric":
+            chain = items.chain(chain, 8192)               # Charge (053)
     if move.get("bp_mod"):
         chain = items.chain(chain, move["bp_mod"])         # Knock Off's x1.5, Expanding Force's x1.5
     if chain != 4096:
@@ -70,7 +72,7 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     a_key, d_key = ("spa", "spd") if special else ("atk", "def")
     a_key, d_key = move.get("atk_stat", a_key), move.get("def_stat", d_key)      # Body Press, Psyshock
     a_stage, d_stage = attacker.stages[a_key], defender.stages[d_key]
-    a_base = attacker.stats[a_key]
+    a_base = defending_stat(attacker, a_key)
     if move.get("foul_play"):                  # Foul Play: the target's Attack, with its stages (037)
         a_base, a_stage = defender.stats["atk"], defender.stages["atk"]
     if held and defender.ability == "unaware":
@@ -85,13 +87,13 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     a = _stat(a_base, a_stage) * (items.attack_stat_mod(attacker) if own_attack else 1)
     if own_attack:
         a = abilities.attack_stat(a, attacker, defender, move, weather)
-    d = _stat(defender.stats[d_key], d_stage)
+    d = _stat(defending_stat(defender, d_key), d_stage)
     if held:
         if own_attack and special and charged and attacker.ability in abilities.CHARGED:
             a = modify(a, 6144)                # Plus, Minus (053)
-        if own_attack and attacker.item == ("choicespecs" if special else "choiceband"):
+        if own_attack and using(attacker) == ("choicespecs" if special else "choiceband"):
             a = modify(a, 6144)
-        if defender.item == "assaultvest" and d_key == "spd":
+        if using(defender) == "assaultvest" and d_key == "spd":
             d = modify(d, 6144)
         if defender.ability == "marvelscale" and defender.status and d_key == "def":
             d = modify(d, 6144)                # Marvel Scale: x1.5 Defense with a status (037)

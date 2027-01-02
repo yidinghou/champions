@@ -13,6 +13,7 @@ from .events import Event
 from .game import play_turn, start
 from .rng import Rng
 from .state import STAT_KEYS, Battle, Mon, Side
+from .rooms import ROOMS
 from .teams import build_battle
 
 REPLAY_VERSION = 1
@@ -111,7 +112,8 @@ def digest(b):
 
     return {"turn": b.turn, "winner": b.winner,
             "field": {"weather": condition("weather"), "terrain": condition("terrain"),
-                      "trick_room": b.arena.get("trick_room") or None},
+                      "trick_room": b.arena.get("trick_room") or None,
+                      "rooms": [[name, b.arena[name]] for name in ROOMS if name in b.arena]},
             "sides": [{"active": list(s.active),
                        "conditions": [[k, s.conditions[k]] for k in sorted(s.conditions) if s.conditions[k]],
                        "mega_used": s.mega_used, "order": list(s.order), "team": [mon(m) for m in s.team]} for s in b.sides]}

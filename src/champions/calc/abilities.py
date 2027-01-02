@@ -25,7 +25,7 @@ BREAKABLE = frozenset({            # defender abilities a Mold Breaker user's mo
     "hypercutter", "guarddog", "mirrorarmor", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive", "flashfire",
     "unaware", "immunity", "waterveil", "sturdy", "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
     "battlearmor", "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor", "limber", "disguise",
-    "goodasgold", "overcoat", "damp", "soundproof"})
+    "goodasgold", "overcoat", "damp", "soundproof", "insomnia", "simple"})
 CHARGED = ("plus", "minus")           # x1.5 Sp. Atk beside a partner with either (053)
 
 

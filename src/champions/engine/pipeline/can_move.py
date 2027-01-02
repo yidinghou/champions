@@ -11,10 +11,10 @@ def _stop(ctx, reason):
 def check(ctx):
     user = ctx.user
     told = getattr(ctx.battle.rng, "able", None)             # a real game answers this itself (spec 023)
-    hindered = told is not None and (user.status in status.HINDERS or "confusion" in user.volatiles)
+    hindered = told is not None and (user.status in status.HINDERS or "confusion" in user.volatiles or "attract" in user.volatiles)
     if hindered:
         able = told(user, status.likely_able(user))
-        reason = status.told_move(ctx.battle, user, able) or (None if able else volatiles.self_hit(ctx.battle, user))
+        reason = status.told_move(ctx.battle, user, able) or (None if able else volatiles.stuck(ctx.battle, user))
     else:
         reason = status.before_move(ctx.battle, user, ctx.move)
     if reason:

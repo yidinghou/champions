@@ -9,6 +9,8 @@ gen 9 values; Champions may differ (flagged `verify` in the catalogue).
 """
 from __future__ import annotations
 
+from ..calc.field import using
+
 SIDE_CONDITIONS = ("reflect", "lightscreen", "auroraveil", "safeguard", "tailwind")      # also the end-of-turn order
 DURATION = {"reflect": 5, "lightscreen": 5, "auroraveil": 5, "safeguard": 5, "tailwind": 4}
 CLAY = ("reflect", "lightscreen", "auroraveil")
@@ -16,9 +18,10 @@ SCREENS = CLAY
 CATEGORY = {"reflect": "Physical", "lightscreen": "Special"}     # Aurora Veil covers both
 SIDE_WORDS = {"reflect": "Reflect", "lightscreen": "Light Screen", "auroraveil": "Aurora Veil", "safeguard": "Safeguard", "tailwind": "Tailwind",
               "wideguard": "Wide Guard", "quickguard": "Quick Guard",
-              "stealthrock": "Stealth Rock", "spikes": "Spikes", "toxicspikes": "Toxic Spikes",       # hazards (038)
+              "stealthrock": "Stealth Rock", "spikes": "Spikes", "toxicspikes": "Toxic Spikes", "stickyweb": "Sticky Web",       # hazards (038, 053)
               "healingwish": "Healing Wish"}                                                          # engine/wish.py (051)
-LASTING = ("stealthrock", "spikes", "toxicspikes", "healingwish")        # no turns to count
+SIDE_WORDS["wish0"] = SIDE_WORDS["wish1"] = "Wish"                # one for each place (053)
+LASTING = ("stealthrock", "spikes", "toxicspikes", "stickyweb", "healingwish", "wish0", "wish1")        # no turns to count
 
 
 def active_screens(battle, side):
@@ -35,7 +38,7 @@ def set_condition(battle, side, name, setter=None, cause=None):
     from .arena import weather
     if name == "auroraveil" and weather(battle) != "snow":
         return "no_snow"
-    n = 8 if name in CLAY and setter is not None and setter.item == "lightclay" else DURATION[name]
+    n = 8 if name in CLAY and setter is not None and using(setter) == "lightclay" else DURATION[name]
     conds[name] = n
     battle.log_event("field", effect="side", which=name, side=side, start=True, turns=n,
                      mon=setter.ref if setter else None, cause=cause)

@@ -123,6 +123,14 @@ pub fn hunger_switch(b: &mut Battle, who: Who) {
 
 // ---- Illusion ----
 
+/// It is seen for who it is.
+pub fn show_itself(b: &mut Battle, who: Who) {
+    if let Some(Volatile::Int(i)) = b.mon_mut(who).pop_vol("illusion") {
+        let looked = V::S(b.mon((who.0, i as usize)).id);
+        b.log_mon("illusion", who, [("looked", looked)]);
+    }
+}
+
 /// Coming in: it looks like the last member of its party still standing, unless that is itself.
 pub fn take_illusion(b: &mut Battle, who: Who) {
     let m = b.mon(who);

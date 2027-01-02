@@ -7,6 +7,7 @@ The numbers are Showdown's; Champions may differ (flagged `verify` in the catalo
 from __future__ import annotations
 
 from ..calc.damage import damage
+from ..calc.field import modify, using
 from . import arena, forms
 from .effects_table import is_supported_move, move_effects
 from .items import CHOICE_ITEMS, item_name
@@ -17,6 +18,7 @@ TAUNT_TURNS = 3
 ENCORE_TURNS = 3
 DISABLE_TURNS = 4
 CRIT_UP = ("focusenergy", "dragoncheer")     # each holds the crit stages it adds (053)
+PLAIN = {"torment": True, "aquaring": True, "ingrain": True, "magnetrise": 5}      # laid with no more ado, and their value (053)
 TIMED = {"throatchop": 2, "healblock": 2}     # turns, counting the one it lands on
 SELF_HIT = {"base_power": 40, "category": "Physical", "type": None}     # typeless, never a crit
 
@@ -40,6 +42,8 @@ def apply(battle, target, name, user, move_id, announce=True):
         return announce and fail(battle, target, move_id, reason)
     if name == "confusion":
         target.add_volatile(name, battle.rng.randint(*CONFUSION_TURNS, "confusion_turns"))
+    elif name in PLAIN:
+        target.add_volatile(name, PLAIN[name])
     elif name == "taunt":
         target.add_volatile(name, TAUNT_TURNS)
     elif name in ("encore", "disable"):
@@ -67,7 +71,7 @@ def trap(battle, target, user, move_id, turns, dmg):
         return False
     n = battle.rng.randint(*turns, "trap_turns") if turns else None
     info = {"by": user.ref, "turns": n, "dmg": dmg}
-    if user.item == "bindingband":
+    if using(user) == "bindingband":
         info["band"] = True                  # 1/6 max HP a turn instead of 1/8
     target.add_volatile("trapped", info)
     return True
@@ -84,11 +88,29 @@ def self_hit(battle, mon):
     return "confused"
 
 
+def spite(battle, mon, move_id, n):
+    """Spite, Eerie Spell: up to `n` PP off the last move `mon` used. Returns what was lost (053)."""
+    last = mon.last_move
+    lost = min(n, mon.pp.get(last, 0)) if last else 0
+    if lost:
+        mon.pp[last] -= lost
+        battle.log_event("pp", mon=mon.ref, move=move_id, of=last, lost=lost, left=mon.pp[last])
+    return lost
+
+
+def stuck(battle, mon):
+    """A real game says it didn't move and no status explains it: confusion, or infatuation if that's all it has (053)."""
+    return self_hit(battle, mon) if "confusion" in mon.volatiles else "in_love"
+
+
 def before_move(battle, mon, move_id, move, confusion=True):
-    """Disable, Taunt and confusion can stop a move. Returns a reason if the mon cannot act, else None."""
+    """Disable, Gravity, Taunt, confusion and infatuation can stop a move. Returns a reason if the mon cannot act, else None.
+    confusion: False when a real game has already said whether those last two stopped it."""
     dis = mon.volatiles.get("disable")
     if dis and dis["move"] == move_id:
         return "disabled"
+    if "gravity" in mon.volatiles and "gravity" in move["flags"]:
+        return "gravity"
     if mon.volatiles.get("taunt") and move["category"] == "Status":
         return "taunted"
     if mon.volatiles.get("throatchop") and "sound" in move["flags"]:
@@ -101,6 +123,9 @@ def before_move(battle, mon, move_id, move, confusion=True):
             mon.remove_volatile("confusion")           # snaps out of it and acts
         elif battle.rng.chance(CONFUSION_SELF_HIT_PCT, "confusion_hit"):
             return self_hit(battle, mon)
+    if confusion and "attract" in mon.volatiles and _trapper_present(battle, mon.volatiles["attract"]["by"]) \
+            and battle.rng.chance(50, "attract"):
+        return "in_love"
     return None
 
 
@@ -113,7 +138,7 @@ def forced_move(mon, move_id):
 def choice_allows(mon, move_id):
     """A Choice item locks the holder into the first move it uses (until it switches out or loses the item)."""
     lock = mon.volatiles.get("choicelock")
-    return not (lock and mon.item in CHOICE_ITEMS and move_id != lock)
+    return not (lock and using(mon) in CHOICE_ITEMS and move_id != lock)
 
 
 def _cant_choose(mon, move_id, move):
@@ -123,13 +148,19 @@ def _cant_choose(mon, move_id, move):
     dis = mon.volatiles.get("disable")
     if dis and dis["move"] == move_id:
         return "Disable: this move is disabled"
+    if "gravity" in mon.volatiles and "gravity" in move["flags"]:
+        return "Gravity: it can't be used"
+    if "torment" in mon.volatiles and mon.last_move == move_id:
+        return "Torment: it can't use the same move twice in a row"
+    if move_id == "stuffcheeks" and not (mon.item or "").endswith("berry"):
+        return "It needs a berry to eat"
     if mon.volatiles.get("taunt") and move["category"] == "Status":
         return "Taunt: it can't use status moves"
     if mon.last_move == move_id and is_supported_move(move_id) and move_effects(move_id).get("not_twice"):
         return "It can't be used twice in a row"
     if move_id == "lastresort" and not others_used(mon):
         return "It must use all its other moves first"
-    if mon.item == "assaultvest" and move["category"] == "Status":
+    if using(mon) == "assaultvest" and move["category"] == "Status":
         return "Assault Vest: it can't use status moves"
     if mon.volatiles.get("throatchop") and "sound" in move["flags"]:
         return "Throat Chop: it can't use sound moves"
@@ -164,9 +195,9 @@ def is_trapped(mon, battle=None):
     from .commander import held
     if held(mon):
         return True
-    if "ghost" in mon.types or mon.item == "shedshell":
+    if "ghost" in mon.types or using(mon) == "shedshell":
         return False
-    if any(v in mon.volatiles for v in ("trapped", "octolock", "noretreat")):
+    if any(v in mon.volatiles for v in ("trapped", "octolock", "noretreat", "ingrain")) or (battle and "fairylock" in battle.arena):
         return True
     return bool(battle and mon.ability != "shadowtag"
                 and any(f.ability == "shadowtag" for _, f in battle.sides[1 - mon.side].alive_active()))
@@ -178,6 +209,24 @@ def _trapper_present(battle, ref):
             if i is not None and side.team[i].ref == ref and not side.team[i].fainted:
                 return True
     return False
+
+
+def update(battle):
+    """After every action (053): infatuation ends once its cause has gone, and Insomnia wakes its holder."""
+    for side in battle.sides:
+        for _, mon in side.alive_active():
+            if "attract" in mon.volatiles and not _trapper_present(battle, mon.volatiles["attract"]["by"]):
+                mon.remove_volatile("attract")
+            if mon.ability == "insomnia" and mon.status == "slp":
+                mon.cure_status()
+
+
+def soak_up(battle, mon):
+    """End of turn: Aqua Ring and Ingrain each give 1/16 of max HP, more with a Big Root (053)."""
+    for name in ("aquaring", "ingrain"):
+        if name in mon.volatiles and not mon.fainted:
+            amount = max(1, mon.max_hp // 16)
+            mon.heal(modify(amount, 5324) if using(mon) == "bigroot" else amount, cause=name)
 
 
 def _wears_down(battle, mon):
@@ -207,7 +256,7 @@ def residual(battle, mon):
         side, slot = seed["by"]
         seeder = battle.mon(side, slot)
         if seeder is not None and not seeder.fainted:
-            seeder.heal(dealt * 5324 // 4096 if seeder.item == "bigroot" else dealt, cause="leechseed")
+            seeder.heal(dealt * 5324 // 4096 if using(seeder) == "bigroot" else dealt, cause="leechseed")
     if "curse" in mon.volatiles and not mon.fainted and mon.ability != "magicguard":
         mon.take(max(1, mon.max_hp // 4), cause="curse")
     tr = mon.volatiles.get("trapped")
@@ -225,7 +274,7 @@ def residual(battle, mon):
         weak = "water" in mon.types or "steel" in mon.types
         mon.take(max(1, mon.max_hp // (8 if weak else 16)), cause="saltcure")          # Champions' numbers (051)
     _wears_down(battle, mon)
-    for name in ("taunt", "encore", "disable", "throatchop", "healblock"):
+    for name in ("taunt", "encore", "disable", "throatchop", "healblock", "magnetrise", "lockon"):
         v = mon.volatiles.get(name)
         if v is None or mon.fainted:
             continue

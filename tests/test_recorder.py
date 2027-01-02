@@ -73,7 +73,7 @@ class RecorderTests(unittest.TestCase):
             for f in frames:
                 self.assertEqual(set(f), FRAME_KEYS | ({"targets", "rolled"} if f["kind"] == "move" else set()))
                 self.assertEqual(set(f["state"]), {"sides", "arena"})
-                self.assertEqual(set(f["state"]["arena"]), {"weather", "terrain", "room", "sides"})
+                self.assertEqual(set(f["state"]["arena"]), {"weather", "terrain", "room", "rooms", "sides"})
                 for side in f["state"]["sides"]:
                     self.assertEqual(set(side), {"active", "team"})
                     for mon in side["team"]:

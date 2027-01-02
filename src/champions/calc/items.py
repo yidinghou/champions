@@ -5,6 +5,8 @@ Numbers are Showdown's gen 9 values; Champions may differ (flagged `verify` in t
 """
 from __future__ import annotations
 
+from .field import using
+
 TYPE_BOOST = {          # item -> type it boosts by x1.2 (4915/4096)
     "silkscarf": "Normal", "charcoal": "Fire", "mysticwater": "Water", "magnet": "Electric", "miracleseed": "Grass",
     "nevermeltice": "Ice", "blackbelt": "Fighting", "poisonbarb": "Poison", "softsand": "Ground", "sharpbeak": "Flying",
@@ -33,7 +35,7 @@ def chain(a, b):
 
 def base_power_mod(attacker, move):
     """Chained base-power modifier (4096 = none) from the attacker's item."""
-    item, mod = attacker.item, 4096
+    item, mod = using(attacker), 4096
     if TYPE_BOOST.get(item) == move["type"]:
         mod = chain(mod, TYPE_BOOST_MOD)
     if item == "muscleband" and move["category"] == "Physical":
@@ -62,15 +64,15 @@ def screen_mod(screens, move, crit, doubles):
 def final_mod(attacker, defender, move, eff, berry_ok=True, screen=4096):
     """Chained modifier on the final damage from Life Orb, Expert Belt, the defender's resist berry and screens."""
     mod = screen
-    if attacker.item == "lifeorb":
+    if using(attacker) == "lifeorb":
         mod = chain(mod, LIFE_ORB_MOD)
-    if attacker.item == "expertbelt" and eff > 1:
+    if using(attacker) == "expertbelt" and eff > 1:
         mod = chain(mod, EXPERT_BELT_MOD)
-    if berry_ok and berry_halves(defender.item, move["type"], eff):
+    if berry_ok and berry_halves(using(defender), move["type"], eff):
         mod = chain(mod, 2048)
     return mod
 
 
 def attack_stat_mod(attacker):
     """Light Ball doubles Pikachu's Attack and Sp. Atk."""
-    return 2 if attacker.item == "lightball" and attacker.species == LIGHT_BALL_SPECIES else 1
+    return 2 if using(attacker) == "lightball" and attacker.species == LIGHT_BALL_SPECIES else 1

@@ -920,3 +920,13 @@ Asked for by the owner, 2027-01-01.
 - **A Tatsugiri that was inside Dondozo has no action that turn,** even once Dondozo is knocked out, so the log doesn't wait for it. What I type
   for it is kept as a note, and the engine never plays it.
 - **One that has moved can still show an item or an ability.**
+
+## 089 · Abilities, types, items and the field
+
+The second of three steps of 053, approved by the owner, 2027-01-01.
+
+- **Added:** 50 moves, among them Gravity, Sticky Web, Defog, Rapid Spin, Wish, Fling, Destiny Bond and Worry Seed, and the
+  abilities Insomnia and Simple, in both engines. The spec lists them all.
+- **Gravity, Magic Room and Wonder Room mark each Pokémon on the field.** A rule about one Pokémon then needs only that Pokémon.
+- **Attract works unless the species rule it out.** A team doesn't give genders, so only species with one gender, or none, can fail it.
+- **Pollen Puff is offered at an ally,** to the player and to MCTS, since healing one is half of what it is for.

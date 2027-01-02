@@ -23,7 +23,8 @@ def _cp(v):
 
 # volatiles that hold what a Pokémon gets back when it leaves the field: its types, its stats, its ability
 BORROWED = ("protean", "roost", "retyped", "own_stats", "own_ability")
-KEPT = ("bonded", "ateberry")          # volatiles that outlast a switch: once a game (Battle Bond, Belch's berry)
+KEPT = ("bonded", "ateberry", "lastitem")      # volatiles that outlast a switch: once a game (Battle Bond, Belch's berry), Recycle's item (053)
+OVER_IT = ("magicroom", "wonderroom", "gravity")      # the marks of what lies over the field (rooms.py), on a fainted Pokémon too
 # causes of a stage change that set a stage rather than raise or lower it: no Mirror Herb, no Lash Out (053)
 SETS_STAGES = ("haze", "costar", "psychup", "topsyturvy", "clearsmog", "powerswap", "guardswap")
 PAID = ("substitute", "bellydrum", "clangoroussoul", "curse_cost", "painsplit", "told")       # HP given up, not damage taken: Assurance
@@ -96,7 +97,7 @@ class Mon:
 
     def _borrowed(self):
         """What it must still give back when it leaves, which a faint doesn't forget: Revival Blessing may bring it back (051)."""
-        return {k: v for k, v in self.volatiles.items() if k in BORROWED or k == "ateberry"}
+        return {k: v for k, v in self.volatiles.items() if k in BORROWED or k in OVER_IT or k in ("ateberry", "lastitem")}
 
     def struck(self, user, slot, category, dealt):
         """An attack got through to it: who did it, and if it was a foe, from which slot and how hard (053)."""
@@ -115,8 +116,14 @@ class Mon:
         v = self.volatiles
         v.setdefault("retyped", list(v.get("protean") or v.get("roost") or self.types))
         v.pop("roost", None)
+        v.pop("addedtype", None)
         self.types = list(types)
         self._emit("retype", types="/".join(self.types))
+
+    def add_type(self, new):
+        """Trick-or-Treat, Forest's Curse: one type on top of its own, the last one given (053)."""
+        self.retype([t for t in self.types if t != self.volatiles.get("addedtype")] + [new])
+        self.volatiles["addedtype"] = new
 
     def borrow_ability(self, ability):
         """It has this ability until it leaves the field: Trace, Skill Swap, Doodle (051)."""

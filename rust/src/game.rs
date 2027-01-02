@@ -7,6 +7,7 @@ use crate::json::Json;
 use crate::moves;
 use crate::prior;
 use crate::rng::Random;
+use crate::rooms;
 use crate::rules::{self, checked, locked_move};
 use crate::forms;
 use crate::state::{Arena, Battle, Facts, Mon, Side, Volatile, Who, BROUGHT, V};
@@ -273,6 +274,7 @@ fn forget_facts(b: &mut Battle) {
 
 fn send_in(b: &mut Battle, who: Who) {
     b.mon_mut(who).turns_out = 0;
+    rooms::arrive(b, who);
     rules::wish_arrives(b, who); // before the hazards (051)
     rules::hazards_on_entry(b, who); // before its ability (038)
     if !b.mon(who).fainted() {
@@ -322,7 +324,7 @@ pub fn speed(b: &Battle, who: Who) -> i64 {
     if m.has_vol("unburden") && m.item.is_none() && m.ability == "unburden" {
         s *= 2;
     }
-    let s = match m.item {
+    let s = match m.using() {
         Some("choicescarf") => s * 3 / 2,
         Some("ironball") => s / 2,
         _ => s,
@@ -360,6 +362,14 @@ pub fn come_in(b: &mut Battle, side: usize, slot: usize, to: usize, cause: Optio
         for (name, value) in passing.volatiles {
             b.add_volatile(new, name, value);
         }
+        if b.mon(new).has_vol("gastroacid") {
+            // the newcomer's ability is held down, if it can be (053)
+            if effects::NOT_REPLACED.contains(&b.mon(new).ability) {
+                b.remove_volatile(new, "gastroacid");
+            } else {
+                b.mon_mut(new).borrow_ability("noability");
+            }
+        }
     }
     send_in(b, new);
     rules::update_all(b);
@@ -393,7 +403,8 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
             // Heal Pulse: my ally (037)
             let us: Few<(usize, usize)>;
             let paying: Few<(usize, usize)> =
-                allies.into_iter().filter(|(s, a)| b.at(*s, *a).is_some_and(|w| prior::ally_hit_pays(b, who, w, mv))).collect();
+                allies.into_iter().filter(|(s, a)| b.at(*s, *a).is_some_and(|w| entry.effects.keys.contains(&"pollen_puff") || prior::ally_hit_pays(b, who, w, mv)))
+                    .collect();
             let aims = if entry.target == "adjacentAllyOrSelf" {
                 us = std::iter::once((side, slot)).chain(allies).collect(); // Acupressure (053)
                 &us
@@ -565,11 +576,16 @@ fn request_replacements(b: &mut Battle) {
 
 fn run_residuals(b: &mut Battle) {
     rules::weather_residual(b);
+    rules::wishes_come_true(b);
     rules::terrain_heal(b);
-    for who in rules::by_speed(b).into_iter().filter(|w| b.mon(*w).item.is_some()).collect::<Few<_>>() {
+    for who in rules::by_speed(b).into_iter().filter(|w| b.mon(*w).using().is_some()).collect::<Few<_>>() {
         effects::on_residual(b, who);
     }
-    for who in rules::by_speed(b) {
+    let mons = rules::by_speed(b);
+    for who in mons {
+        rules::soak_up(b, who);
+    }
+    for who in mons {
         if b.mon(who).fainted() {
             continue;
         }
@@ -605,7 +621,7 @@ fn run_residuals(b: &mut Battle) {
         if b.mon(who).vol("mustrecharge").is_some_and(|v| v.int() < b.turn) {
             b.remove_volatile(who, "mustrecharge"); // its recharge turn is over (037)
         }
-        let orb = match b.mon(who).item {
+        let orb = match b.mon(who).using() {
             Some("toxicorb") => Some("tox"),
             Some("flameorb") => Some("brn"),
             _ => None,
@@ -626,7 +642,7 @@ fn run_residuals(b: &mut Battle) {
         if let Some(Volatile::Types(types)) = b.mon_mut(who).pop_vol("roost") {
             b.mon_mut(who).types = types; // Roost's type loss lasts the turn
         }
-        for name in ["flinch", "protect", "endure", "followme", "ragepowder", "helpinghand"] {
+        for name in ["flinch", "protect", "endure", "followme", "ragepowder", "electrify", "helpinghand"] {
             b.mon_mut(who).pop_vol(name);
         }
     }
@@ -642,6 +658,7 @@ fn run_residuals(b: &mut Battle) {
             b.log("field", [("effect", V::S("trick_room")), ("end", V::B(true)), ("cause", V::S("expired"))]);
         }
     }
+    rooms::tick(b);
     rules::terrain_tick(b);
 }
 
