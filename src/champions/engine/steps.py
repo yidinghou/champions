@@ -7,13 +7,13 @@ Pokemon are [side, team index]. The page computes no battle rule: it only moves 
 from __future__ import annotations
 
 from . import decisions, labels
-from .effects_table import move_effects
+from .effects_table import is_supported_move, move_effects
 from .pretty import HIDDEN_VOLATILES, species_name
 from .teams import moves_data
 
 ENTRY_BOOSTS = ("intimidate",)                  # switch-in abilities whose stat changes make an ability step
 AIMS = {"allySide": "side", "allyTeam": "side", "foeSide": "foe", "all": "field"}     # a move aimed at no Pokemon, by its data
-SWAPPED = ("trick", "trick_gave", "knockoff", "magician", "magician_got", "told")      # an item that moved, not one used up
+SWAPPED = ("trick", "trick_gave", "knockoff", "magician", "magician_got", "told", "told_got")      # an item that moved, not one used up
 REACTIONS = ("defiant", "competitive")          # a boost these answer with belongs to the same ability step
 
 
@@ -131,7 +131,9 @@ class _Turn:
                              "hits": [], "self": [], "notes": [], "effects": []}, state)
             if aim := AIMS.get(moves_data()[data["move"]]["target"]):
                 step["aim"] = aim                               # the user's side, the foes' side or the whole field
-            if move_effects(data["move"]).get("protect") in decisions.SELF_SHIELDS:
+            if data.get("unmodeled"):
+                step["unmodeled"] = True                        # the engine doesn't have it: what it did is what I said (052)
+            if is_supported_move(data["move"]) and move_effects(data["move"]).get("protect") in decisions.SELF_SHIELDS:
                 step["guard"] = True                            # the page draws a shield
             self.move = {"step": step, "frame": frame, "faints": []}
         elif kind == "switch":

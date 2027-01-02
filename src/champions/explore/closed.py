@@ -212,6 +212,7 @@ class ClosedSheet:
             raise api.ApiError("a species is named twice")
         self.sheets = [Sheet(s, p) for s, p in slugs]
         self.events = []                    # {turn, species, kind: move|item|ability, value}, in the order logged
+        self.used = {}                      # {species: moves I logged for it}, as of the last turn recorded (052)
         self._clues = (None, [])            # (what they were worked out from, the speed and damage clues)
         self._hits = {}                     # per recorded turn: (what its damage clues were read from, the clues)
         for sh in self.sheets:
@@ -230,6 +231,10 @@ class ClosedSheet:
 
     def seen_moves(self, slug):
         return list(dict.fromkeys(e["value"] for e in self.seen(slug, "move")))
+
+    def shown_moves(self, slug):
+        """Every move it has shown: noted on its sheet, or used in a turn I logged (052)."""
+        return list(dict.fromkeys(self.seen_moves(slug) + self.used.get(slug, [])))
 
     def seen_one(self, slug, kind):
         got = self.seen(slug, kind)
@@ -365,9 +370,12 @@ class ClosedSheet:
         seen = [m for m in self.seen_moves(sh.slug) if S.move_ok(m)]
         keep = [] if fresh else [m for m in old.get("moves", []) if m not in seen and S.move_ok(m)]
         likely = [m for m, _ in sorted(incl.items(), key=lambda t: -t[1]) if S.move_ok(m)]
-        moves = list(dict.fromkeys(seen + keep + likely))[:4]
+        used = [m for m in self.used.get(sh.slug, []) if S.move_ok(m)]      # played in a turn: it can't lose it (052)
+        moves = list(dict.fromkeys(seen + used + keep + likely))[:4]
         item = self.seen_one(sh.slug, "item")
-        if item is None:
+        if item is not None and not S.item_ok(item):
+            item = None                                          # on the sheet, but the engine can't play it (052)
+        elif item is None:
             m = b.marginals()
             stones = {i: p for i, p in m["items"].items() if i and R.is_mega_stone(i)}
             stone = max(stones, key=stones.get) if stones else None
@@ -824,6 +832,19 @@ def lead_result(result):
             "theirs": [{"leads": list(k), "p": round(v, 4)} for k, v in theirs]}
 
 
+def _used(game, sheet):
+    """{species: the moves I said it used, first used first}, from the turns recorded (052)."""
+    out, slugs = {}, [sh.slug for sh in sheet.sheets]
+    for turn, before in zip(game.record["turns"], game.nodes):
+        for spot, said in ((turn.get("real") or {}).get("entered") or {}).get("said", {}).items():
+            side, slot = (int(x) for x in spot.split(","))
+            mon = before["board"][side][slot] if side == 1 and slot < len(before["board"][side]) else None
+            slug = mon and next((x for x in slugs if mon["species"] == x or mon["species"].startswith(x + "-mega")), None)
+            if slug and said.get("move") and said["move"] not in out.setdefault(slug, []):
+                out[slug].append(said["move"])
+    return out
+
+
 class ClosedMixin:
     """The closed-sheet half of `Play`: starting one, logging what theirs showed, and keeping the stand-ins in the game."""
 
@@ -964,6 +985,7 @@ class ClosedMixin:
         """After a turn is played, a send-in said or a turn reopened: what was seen after a reopened turn goes, and the
         order I entered teaches the guess about Speed."""
         g = self.game
+        self.closed.used = _used(g, self.closed)
         if name == "reopen":
             self.closed.drop_after(request.get("turn"))
         new, changed = self.closed.work_out_clues(g)

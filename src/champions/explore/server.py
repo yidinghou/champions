@@ -97,7 +97,7 @@ class Server:
         if not isinstance(events, list) or len(events) > MAX_EVENTS or not all(isinstance(e, dict) for e in events):
             raise api.ApiError(f"send events: a list of at most {MAX_EVENTS} objects")
         keep = {"t", "screen", "sheet", "kind", "turn", "want", "box", "sel", "key", "mods", "act", "label", "i", "typed",
-                "msg", "after", "how", "text", "menu", "read", "keys", "tabs", "dels", "clicks"}
+                "msg", "after", "how", "text", "menu", "read", "keys", "tabs", "dels", "clicks", "secs", "skipped", "unmodeled"}
         lines = []
         for e in events:
             one = {}

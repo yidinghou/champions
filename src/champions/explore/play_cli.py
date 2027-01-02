@@ -4,7 +4,7 @@ import sys
 import webbrowser
 
 from .. import rustbin
-from . import cases, play
+from . import cases, entered, play
 from .server import Server, serve
 
 
@@ -48,6 +48,7 @@ def main(argv=None):
                                  preview=args.preview, size=args.bring)
         if session.size != play.BRING and args.closed_sheet:
             ap.error("two a side is only played vs Engine, not on a closed sheet")
+        session.entered_dir = entered.FOLDER
         app = Server(session)
         rustbin.build()                         # the engine thinks in Rust: don't open a page where it can only fail
         server = serve(app, args.port)

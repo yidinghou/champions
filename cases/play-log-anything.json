@@ -1,0 +1,145 @@
+{
+ "mode": "play",
+ "title": "Log anything I saw: a move the engine doesn't have, any item, the field (052)",
+ "seed": 1,
+ "team_name": "Log anything",
+ "team": [
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "lifeorb",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragonclaw",
+    "earthquake",
+    "rockslide",
+    "protect"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "leftovers",
+   "nature": "careful",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  },
+  {
+   "species": "whimsicott",
+   "ability": "prankster",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "tailwind",
+    "moonblast",
+    "encore",
+    "protect"
+   ]
+  },
+  {
+   "species": "dragapult",
+   "ability": "clearbody",
+   "item": "choiceband",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragondarts",
+    "uturn",
+    "suckerpunch",
+    "phantomforce"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "blackglasses",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "suckerpunch",
+    "ironhead",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "primarina",
+   "ability": "liquidvoice",
+   "item": "mysticwater",
+   "nature": "modest",
+   "sp": "32/0/0/32/2/0",
+   "moves": [
+    "hypervoice",
+    "moonblast",
+    "icebeam",
+    "protect"
+   ]
+  }
+ ],
+ "vs": "teams/cases/052-log-anything.json",
+ "think_iterations": 10000,
+ "look_for": [
+  "It opens on the closed sheet with both sixes in. Click Start and name their leads tox, exca, then mine, garch, drag. (Run it with --walk and it does all of this itself.)",
+  "A move the engine doesn't have. Type tox overdrive garch -20 par drag -40: it logs as Overdrive with a tag, not modeled, and only what you typed happens.",
+  "Failed, after any move. Type drag dragon darts failed: it logs with no target and no damage.",
+  "Any item. Type exca focus sash: it goes on Excadrill's sheet. Then exca rock slide garch -10 drag -10 rain: rain starts.",
+  "A word it can't read. Type garch dragon claw toxt -30 zzz: it logs, and a warning naming zzz stays until the next line.",
+  "Load a team… under Their six lists the teams you entered before. A case adds none."
+ ],
+ "walk": [
+  {
+   "click": "start",
+   "note": "Start a watched game"
+  },
+  {
+   "type": "tox"
+  },
+  {
+   "type": "exca"
+  },
+  {
+   "type": "garch"
+  },
+  {
+   "type": "drag"
+  },
+  {
+   "type": "tox overdrive garch -20 par drag -40"
+  },
+  {
+   "check": "Logged under its own name, as not modeled",
+   "see": {
+    "moves": [
+     "overdrive not modeled"
+    ]
+   }
+  },
+  {
+   "type": "drag dragon darts failed"
+  },
+  {
+   "type": "exca focus sash"
+  },
+  {
+   "type": "exca rock slide garch -10 drag -10 rain"
+  },
+  {
+   "type": "garch dragon claw toxt -30 zzz"
+  },
+  {
+   "check": "All four are in, and the warning names the word it skipped",
+   "see": {
+    "moves": [
+     "dragon claw"
+    ]
+   }
+  }
+ ]
+}

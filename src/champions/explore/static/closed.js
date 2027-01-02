@@ -49,7 +49,7 @@ function sheetRows(species) {
   const few = list => list.filter((x, i) => x.id === seen.item || x.id === seen.ability || i < 2 || x.p >= FEW);
   const items = few(sh.items.filter(x => x.id)).slice(0, 4), abilities = few(sh.abilities).slice(0, 3);
   if (seen.item && !items.some(x => x.id === seen.item)) items.unshift({id: seen.item, name: sh.seen_names.item, p: 1});
-  return `<div class="crow"><span class="tag">Item</span>${items.map(x => chip('item', x)).join('')}<input class="cother" data-closed-other="item" data-species="${esc(species)}" placeholder="other item…"></div>
+  return `<div class="crow"><span class="tag">Item</span>${items.map(x => chip('item', x)).join('')}<input class="cother" data-closed-other="item" list="allitems" data-species="${esc(species)}" placeholder="other item…"></div>
     <div class="crow"><span class="tag">Ability</span>${abilities.map(x => chip('ability', x)).join('')}</div>`;
 }
 export function shownHtml(card) {

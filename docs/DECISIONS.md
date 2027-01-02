@@ -830,3 +830,13 @@ Asked for by the owner, 2027-01-01: "the best four should start as soon as I am 
   Changing one of theirs stops it, and it starts again when the sixth is back.
 - **The button stays** for searching with only four or five in, and for a new game against the same six, where it doesn't start by itself: I'm
   usually about to put in another team.
+
+## 084 · What the engine doesn't have is logged as doing nothing, plus what I saw
+
+Asked for by the owner, 2027-01-01. (080–083 are on the 051 branch.)
+
+- **The rule now:** a move the engine doesn't have, or one I say failed, does nothing in the engine; the HP, status, item and field I type
+  after it are what happened. Before, the line was refused, and I logged some other move in its place.
+- **Any item can be typed for any Pokémon,** and a word that can't be read is a warning, not a stop.
+- **The teams I enter are kept in `teams/regmd/entered/` and committed.** They stay out of vs Engine and the usage data, since their sets
+  are only what was seen.

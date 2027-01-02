@@ -114,6 +114,10 @@ def _describe(e):
         return f"{mon_name(d['mon'])}'s HP is {d['hp']} (as seen)"
     if k == "item" and d.get("cause") == "told":
         return f"{mon_name(d['mon'])}'s {item_name(d['item'])} is gone (as seen)"
+    if k == "item" and d.get("cause") == "told_got":
+        return f"{mon_name(d['mon'])} holds {item_name(d['item'])} (as seen)"
+    if k == "unknown":
+        return f"{mon_name(d['mon'])} " + ("used a move that failed" if d.get("failed") else "did something the engine doesn't have")
     if k == "damage" and d.get("cause") in ("stealthrock", "spikes"):                # hazards (038)
         return f"{mon_name(d['mon'])} is hurt by {SIDE_WORDS[d['cause']]} ({d['amount']}, {d['hp']})"
     if k == "damage":
@@ -146,7 +150,7 @@ def _describe(e):
         return f"{mon_name(d['mon'])}'s {stat} {word} by {abs(d['change'])} (stage {d['stage']:+d})"
     if k == "field" and d["effect"] == "trick_room":
         if d.get("start"):
-            return f"{mon_name(d['mon'])} twisted the dimensions! (Trick Room, {d['turns']} turns)"
+            return f"{mon_name(d['mon']) if d.get('mon') else 'Someone'} twisted the dimensions! (Trick Room, {d['turns']} turns)"
         return "The twisted dimensions returned to normal!"
     if k == "field" and d["effect"] == "weather":
         if d.get("start"):
@@ -299,7 +303,7 @@ def render_turn(events, show_rng=False):
                 style = KIND_COLORS.get(e.kind)
                 if e.kind == "boost":
                     style = "green" if d["change"] > 0 else "yellow" if d["change"] < 0 else "dim"
-                name = mon_name(d["mon"]) if "mon" in d else None
+                name = mon_name(d["mon"]) if d.get("mon") else None
                 if name and line.startswith(name):     # team-colored name, event-colored rest
                     line = paint(name, side_style(d["mon"])) + paint(line[len(name):], style)
                 else:

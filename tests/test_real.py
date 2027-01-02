@@ -433,7 +433,7 @@ class Flow(unittest.TestCase):
         with self.assertRaisesRegex(api.ApiError, "isn't one of its choices"):
             self.s.expect({"said": {"0,0": {"side": 0, "slot": 0, "move": "earthquake", "target": [1, 0]}}})
         for bad in ({"9,9": {}}, {"end": {"3:0": {"hp": 1}}}, {"end": {"1:0": {"hp": -1}}}, {"end": {"1:0": {"status": "sad"}}},
-                    {"end": {"1:0": {"boosts": {"atk": 9}}}}, {"end": {"1:0": {"item": "leftovers"}}}):
+                    {"end": {"1:0": {"boosts": {"atk": 9}}}}, {"end": {"1:0": {"item": "nosuchitem"}}}):
             with self.assertRaisesRegex(api.ApiError, "a correction"):
                 self.s.expect({"fixes": bad})
 

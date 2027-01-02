@@ -139,7 +139,7 @@ def catalog():
     for m in sorted({m for s in species for m in s["learn"]}):
         data = moves_data()[m]
         moves[m] = {"move": labels.move_name(m), "type": (data["type"] or "").lower(), "cat": data["category"].lower(),
-                    "bp": data["base_power"], "pp": data["pp"],
+                    "bp": data["base_power"], "pp": data["pp"], "target": data["target"],
                     "acc": True if data["accuracy"] is True else data["accuracy"], "desc": _description(data)}
     return {"species": species, "usage": usage, "pool": _pool(species, usage), "warnings": book.warnings,
             "moves": moves, "abilities": abilities,

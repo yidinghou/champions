@@ -11,6 +11,7 @@ import json
 import os
 import random
 import secrets
+import sys
 import threading
 import time
 from pathlib import Path
@@ -28,7 +29,7 @@ from ..engine.teams import build_mon, moves_data
 from ..solver import native, slot
 from ..solver import preview as previewing
 from ..solver.actions import refusal, slot_choices
-from . import api, board, cases, closed, edit, lines, playon, real, saved
+from . import api, board, cases, closed, edit, entered, lines, playon, real, saved
 
 RANDOM_SEEDS = 9999             # a case with "seed": "random" starts each run on one of these (073)
 SEED_STRIDE = 100               # turn t of a game with seed S uses seed S * 100 + t
@@ -326,6 +327,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         self.seed, self.floor, self.cap_mb, self.iterations = seed, floor, cap_mb, iterations
         self.case, self.size = case, size
         self.game = None
+        self.entered_dir = None                                 # where the six I enter are kept (052); the command sets it
         self.preview_seconds, self.preview_iterations = preview, preview_iterations
         self._preview = None                                    # {key, search, born}: the engine's bring, being searched
         self.fixed_search = search                              # a stand-in for a fixed count's search (tests)
@@ -342,7 +344,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
                        "bring": [] if self.searching else brought(vs, self.size), "hidden": self.searching,
                        "cards": cards_for(vs["team"], 1)},
                 "size": self.size, "knows": bool((self.case or {}).get("knows_my_two")), "players": list(PLAYERS), "arenas": {**ARENA_NAMES, "side": labels.SIDE_WORDS},
-                "saved": saved_teams(),
+                "saved": saved_teams(), "entered": entered.listed(self.entered_dir),
                 "closed": self.closed.who if self.closed else None,
                 "seed": self.seed, "case": {"title": self.case["title"], "look_for": self.case["look_for"], "blank": bool(self.case.get("blank")), "walk": self.case.get("walk") or []} if self.case else None,
                 "think": {"floor": self.floor, "cap_mb": self.cap_mb, "iterations": self.iterations}}
@@ -903,7 +905,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         """What MCTS thought, once the turn is locked: its mix, my pick's score, the best reply among my shown rows, and
         the Matrix."""
         order = self._top(result.rows)
-        row = next((i for i, r in enumerate(result.rows) if _same(r.choices, mine)), None)
+        row = next((i for i, r in enumerate(result.rows) if mine is not None and _same(r.choices, mine)), None)
         top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:LISTED]
         shown = top if played is None or played in top else top + [played]
         options = [{"choices": [c.to_dict() for c in result.cols[j].choices],
@@ -943,6 +945,12 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
             reply = getattr(self, name)(request)
             if name in ("record", "send", "reopen", "trace", "unsend") and self.is_closed:
                 reply = self._closed_after(name, request, reply)
+            if self.entered_dir and self.is_closed and not self.case and name not in ("expect", "hint", "value", "play_on"):
+                try:                                     # their six, with what they have shown (052)
+                    if entered.keep(self.closed, self.game, self.entered_dir):
+                        reply = {**reply, "entered": entered.listed(self.entered_dir)}
+                except OSError as e:
+                    print(f"couldn't keep the team you entered: {e}", file=sys.stderr)      # the game goes on
             return reply
         return None
 
