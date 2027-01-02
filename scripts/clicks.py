@@ -52,7 +52,7 @@ def main(path):
                     print()
                 trouble = []
             elif e.get("how") == "refused":
-                trouble.append(f"  refused: {e.get('msg', '')} · typed {e.get('typed') or ''!r}")
+                trouble.append(f"  refused: {e.get('read') or ''} · typed {e.get('typed') or ''!r}")
             elif e.get("how") == "undone":
                 totals["lines taken back"] += 1
                 trouble.append(f"  taken back: {e.get('text', '')}")
@@ -80,8 +80,9 @@ def everything(folder):
                 continue
             how = e.get("how") if e.get("kind") == "line" else None
             if how == "refused":
-                refused[plain(e.get("msg") or "")] += 1
-                samples.setdefault(plain(e.get("msg") or ""), []).append(e.get("typed") or "")
+                why = plain(e.get("read") or "")                    # a line's reason is in `read` (keylog.js)
+                refused[why] += 1
+                samples.setdefault(why, []).append(e.get("typed") or "")
             elif how == "logged":
                 lines += 1
                 skipped.update((e.get("skipped") or "").split())

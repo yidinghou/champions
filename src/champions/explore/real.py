@@ -860,8 +860,11 @@ class RealMixin:
         result = running.stop()
         mine, theirs = choices
         void = {key: fix["move"] for key, fix in fixes.items() if "move" in fix}         # what the engine has no move for (052)
-        col = None if any(key[0] == "1" for key in void) else next((j for j, c in enumerate(result.cols) if list(c.choices) == theirs), None)
-        reveal = self._reveal(entry["battle"], result, entry, mine, col)
+        # a side where a stand-in was played for what was really used has no row or column of its own. One that only failed has
+        played = [all(f"{c.side},{c.slot}" not in void or (isinstance(c, Move) and c.move == void[f"{c.side},{c.slot}"].get("id"))
+                      for c in side) for side in choices]
+        col = next((j for j, c in enumerate(result.cols) if list(c.choices) == theirs), None) if played[1] else None
+        reveal = self._reveal(entry["battle"], result, entry, mine if played[0] else None, col)
         stopped = {"stop": "you", "nodes": "cap", "budget": "cap", "fixed": "fixed"}[running.stopped_by]
         for side in (0, 1):
             g.unseen[side] -= {i for i in g.unseen[side] if reply["after"][side][i].get("active")}

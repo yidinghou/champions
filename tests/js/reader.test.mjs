@@ -1,5 +1,5 @@
 // The turn reader (040): one typed line per row of the owner's gap table. Run: node tests/js/reader.test.mjs
-import {dropTerm, read, ready, score, staged, unread} from '../../src/champions/explore/static/reader.js';
+import {dropTerm, read, ready, score, speciesIn, staged, unread} from '../../src/champions/explore/static/reader.js';
 import assert from 'node:assert/strict';
 
 const mv = (id, name, x = {}) => ({id, name, single: true, ...x});
@@ -390,6 +390,19 @@ check('052 the field after a move, and at the end', () => {
   assert.deepEqual(f('chomp item gone rain'), [['weather', 'rain', true, undefined]]);      // after an item too
   assert.match(any('tailwind', {end: true}).refused, /whose side/);
   assert.equal(any('fari trick room').move.id, 'trickroom');       // before a move it is the move
+});
+
+check('052 “sand” is Sandaconda until it has been named, and the weather after that', () => {
+  const base = turn(), mons = base.mons.map(m => (m.side === 1 && m.slot === 0 ? {...m, name: 'Sandaconda', species: 'sandaconda'} : m));
+  const ev = any('zard overheat sand -30', {mons});
+  assert.deepEqual([ev.field, t(ev, 'Sandaconda').hp.v, ready(ev)], [[], 30, '']);
+  assert.equal(t(any('zard overheat -30 sand', {mons}), 'Sandaconda').hp.v, 30);
+  for (const text of ['zard overheat sand -30 sand', 'zard overheat sand -30 sandstorm', 'zard overheat fari -30 sandstorm']) assert.deepEqual(any(text, {mons}).field.map(z => z.name), ['sand'], text);
+  assert.deepEqual(any('zard overheat chomp -30 sand').field.map(z => z.name), ['sand']);
+});
+check('052 a form goes by its own entry, and by its species when it has none', () => {
+  const list = [{id: 'ninetales'}, {id: 'ninetales-alola'}, {id: 'charizard'}];
+  assert.deepEqual(['ninetales', 'ninetales-alola', 'charizard-mega-y', 'mew'].map(id => (speciesIn(list, id) || {}).id), ['ninetales', 'ninetales-alola', 'charizard', undefined]);
 });
 
 check('052 delete takes back the last term, all its words', () => {

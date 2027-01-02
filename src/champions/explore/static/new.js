@@ -14,7 +14,7 @@ import * as Closed from './closed.js';
 import * as PlayOn from './playon.js';
 import {startLog, newGameLog, logLine, hush} from './keylog.js';
 import {startWalk} from './walk.js';
-import {read as readLine, ready as lineReady, staged, unread, sayName, hpText, hpOf, stoneName, baseName, score, dropTerm} from './reader.js';
+import {read as readLine, ready as lineReady, staged, unread, sayName, hpText, hpOf, stoneName, baseName, score, dropTerm, speciesIn} from './reader.js';
 import {SWITCH, MEGA, END, placeAt, spots, moved} from './order.js';
 import {chooseTurn, optionOf, replaceTurn, replaceIndex} from './choosing.js';
 
@@ -1665,7 +1665,7 @@ function reopenEnd(e) {
 // 052: any Pokémon can hold any item, and can have used a move that isn't in the set I know: that one is logged as not modeled
 const ALL_ITEMS = Object.entries(D.catalog.items).map(([id, x]) => ({id, name: x.name})), PLAYS_ITEM = new Set([...D.catalog.can.items, ...D.catalog.species.flatMap(s => Object.keys(s.stones))]);
 const AIMS = {normal: 'one', any: 'one', adjacentFoe: 'one', allAdjacentFoes: 'foes', allAdjacent: 'all'};
-const offSet = (species, seen) => ((D.catalog.species.find(s => species === s.id || species.startsWith(`${s.id}-`)) || {}).learn || []).filter(id => !seen.has(id)).map(id => {
+const offSet = (species, seen) => ((speciesIn(D.catalog.species, species) || {}).learn || []).filter(id => !seen.has(id)).map(id => {
   const m = D.catalog.moves[id], aim = AIMS[m.target];
   return {id, name: m.move, rare: true, unmodeled: true, single: aim === 'one', spread: ['foes', 'all'].includes(aim) ? aim : null, type: m.type, cat: m.cat, bp: m.bp, protect: false};
 });
@@ -2037,6 +2037,7 @@ function gearAndField(ev, card) {
     if (!m || (onSheet && !x.gone)) continue;
     if (x.gone) { if (m.item) fix(r, card, m.ref, 'item', false); continue; }
     if (!PLAYS_ITEM.has(x.id)) refuse(`the engine can't play ${x.name} yet`);
+    if (!x.set && m.was.item === x.id) continue;        // it showed as it was used up: “item …” says it still holds it
     if (m.item !== x.id) fix(r, card, m.ref, 'item', x.id);
   }
   for (const f of ev.field) {
@@ -2237,7 +2238,9 @@ async function playLine(ev, line, again = false) {
     } else if (ev.move && ev.move.unmodeled) {         // 052: nothing happens in the engine but what the line says
       if (ev.mega) r.mega[key] = true;
       r.order.push(o); r.hand.push(key); r.asked[key] = true;
-      if (ev.move.closed && ev.move.id && !again) await closedSeen({species: ev.who.species, move: ev.move.id});
+      if (ev.move.closed && ev.move.id && !again && !sheetOf(ev.who.species).seen.moves.includes(ev.move.id)) {
+        await closedSeen({species: ev.who.species, move: ev.move.id}); (ev.showed ||= []).push({species: ev.who.species, kind: 'move', id: ev.move.id});
+      }
       (r.fixes[key] ||= {}).move = {id: ev.move.id, ...(ev.protect === 'failed' ? {failed: true} : {})};
       await recExpect();
       card = cardOf(key);
@@ -2272,10 +2275,10 @@ async function playLine(ev, line, again = false) {
       if (pd) { if (!ev.protect) refuse(`${name} used ${ev.move.name} again: say worked or failed`); told(pd, ev.protect === 'worked'); }
     }
     if (!ev.move) {
-      if (ev.kind === 'reveal' && ev.reveals.some(x => x.kind === 'item' && (x.gone || x.set || !(Closed.on() && x.side === 1)))) {
+      if (ev.kind === 'reveal' && (ev.field.length || ev.reveals.some(x => x.kind === 'item' && (x.gone || x.set || !(Closed.on() && x.side === 1))))) {
         const last_ = r.done && cardOf(keyOf(r.order[r.done - 1]));      // it goes on what was logged last
-        if (!last_) refuse('say the item with a move, or after one is logged');
-        gearAndField({reveals: ev.reveals, field: []}, last_); await recExpect();
+        if (!last_) refuse(`say the ${ev.field.length ? 'field' : 'item'} with a move, or after one is logged`);
+        gearAndField(ev, last_); await recExpect();
       }
       return kept();
     }

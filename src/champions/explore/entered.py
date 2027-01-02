@@ -39,15 +39,26 @@ def _result(game):
     return {0: "won", 1: "lost"}.get(last.get("winner"), "open")
 
 
+def _read(path):
+    """The file as it stands, or an empty one when there is none yet. One that can't be read (a merge left its marks in it) is
+    an OSError, so that it is never written over: it holds games I can't get back."""
+    try:
+        was = json.loads(path.read_text())
+        if all(isinstance(g["started"], str) and "turns" in g and isinstance(g["team"], list) for g in was["games"]):
+            return was
+    except FileNotFoundError:
+        return {"games": []}
+    except (ValueError, KeyError, TypeError):
+        pass
+    raise OSError(f"{path} isn't a file of teams I entered: mend it, and the next change is kept in it")
+
+
 def keep(sheet, game, folder):
-    """Write the open game's six as they stand. Returns the file, or None when nothing changed."""
+    """Write the open game's six as they stand. Returns the file, or None when nothing changed. OSError: it couldn't."""
     folder = Path(folder)
     path = folder / ("-".join(sorted(sh.slug for sh in sheet.sheets)) + ".json")
     started = datetime.datetime.fromtimestamp(game.started).isoformat(timespec="seconds")
-    try:
-        was = json.loads(path.read_text())
-    except (OSError, ValueError):
-        was = {"games": []}
+    was = _read(path)
     one = {"started": started, "who": sheet.who, "result": _result(game), "turns": len(game.record["turns"]), "team": _shown(sheet)}
     # a game left before its first turn says nothing once there is another
     games = [g for g in was["games"] if g["started"] != started and g["turns"]] + [one]

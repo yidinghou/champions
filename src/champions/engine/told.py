@@ -21,6 +21,7 @@ CONFUSED_TURNS = 3
 STATUSES = ("brn", "par", "slp", "frz", "psn", "tox")
 STATS = ("atk", "def", "spa", "spd", "spe")
 ROOM_TURNS = 5
+ASLEEP = ("sleeptalk", "snore")          # used while asleep, and it sleeps on
 SIDE_KINDS = (*screens.SIDE_CONDITIONS, *hazards.HAZARDS)
 
 
@@ -29,22 +30,26 @@ def of_mons(fix):
     return {ref: f for ref, f in fix.items() if ref not in ("move", "field")}
 
 
-def apply_field(battle, said):
-    """The field as I saw it after an action. What already stands as said keeps its count."""
+def apply_field(battle, said, ended=False):
+    """The field as I saw it after an action. What already stands as said keeps its count. ended: the turn's end has counted
+    the field down already, so what starts now has this turn taken off its count."""
+    spent = 1 if ended else 0
     if "weather" in said:
         if said["weather"]:
-            arena.set_weather(battle, said["weather"], cause="told")
+            if arena.set_weather(battle, said["weather"], cause="told"):
+                battle.arena["weather_turns"] -= spent
         elif was := battle.arena.pop("weather", None):
             battle.arena.pop("weather_turns", None)
             battle.log_event("field", effect="weather", which=was, end=True, cause="told")
     if "terrain" in said:
         if said["terrain"]:
-            arena.set_terrain(battle, said["terrain"], cause="told")
+            if arena.set_terrain(battle, said["terrain"], cause="told"):
+                battle.arena["terrain_turns"] -= spent
         else:
             arena.end_terrain(battle, "told")
     if "room" in said and said["room"] != bool(battle.arena.get("trick_room")):
         if said["room"]:
-            battle.arena["trick_room"] = ROOM_TURNS
+            battle.arena["trick_room"] = ROOM_TURNS - spent
             battle.log_event("field", effect="trick_room", start=True, turns=ROOM_TURNS, mon=None, cause="told")
         else:
             battle.arena.pop("trick_room")
@@ -59,13 +64,13 @@ def apply_field(battle, said):
             elif name in hazards.HAZARDS:
                 hazards.lay(battle, side, name, None, "told")
             else:                                       # Aurora Veil too, whatever the weather: I saw it go up
-                conds[name] = screens.DURATION[name]
-                battle.log_event("field", effect="side", which=name, side=side, start=True, turns=conds[name], mon=None, cause="told")
+                conds[name] = screens.DURATION[name] - spent
+                battle.log_event("field", effect="side", which=name, side=side, start=True, turns=screens.DURATION[name], mon=None, cause="told")
 
 
-def apply(battle, fix):
+def apply(battle, fix, ended=False):
     if fix.get("field"):
-        apply_field(battle, fix["field"])
+        apply_field(battle, fix["field"], ended)
     for ref, f in of_mons(fix).items():
         side, idx = (int(x) for x in ref.split(":"))
         mon = battle.sides[side].team[idx]
@@ -170,7 +175,9 @@ class Cards:
         if said is None:
             return False
         move, modeled = said.get("id"), is_supported_move(said.get("id")) and said["id"] in mon.moves
-        if mon.status in ("slp", "frz"):
+        if mon.status == "slp" and move in ASLEEP:
+            mon.status_turns = max(1, mon.status_turns - 1)      # it moved in its sleep
+        elif mon.status in ("slp", "frz"):
             mon.cure_status()                            # it moved
         if move is None:
             battle.log_event("unknown", mon=mon.ref, failed=bool(said.get("failed")))
@@ -199,7 +206,7 @@ class Cards:
         if fix:
             if choice is not None:
                 survived(battle, choice, engine, fix)
-            apply(battle, fix)
+            apply(battle, fix, ended=choice is None)
             update_all(battle)              # a berry my numbers set off is used now, on this card ...
             apply(battle, {ref: {"hp": f["hp"]} for ref, f in of_mons(fix).items() if "hp" in f})      # ... and the HP I saw stands
         now = snapshot(battle)

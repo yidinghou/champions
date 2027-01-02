@@ -81,6 +81,9 @@ export function hpOf(tok, mine) {
   if (tok in HPWORD) return {kind: 'pct', v: HPWORD[tok], rough: tok !== 'full'};
   return null;
 }
+// a species' own entry, or the one its form goes by when the form has none ("charizard-mega-y"): its own first, since Alolan
+// Ninetales comes after Ninetales and learns other moves
+export const speciesIn = (list, id) => list.find(s => s.id === id) || list.filter(s => id.startsWith(`${s.id}-`)).sort((a, b) => b.id.length - a.id.length)[0] || null;
 const ownSaid = o => !!o.hp || !!o.shown || o.extras.length > 0;
 const isNumberish = tok => /^[-~]?\d/.test(tok) || tok in HPWORD;
 
@@ -261,7 +264,9 @@ function readOnce(text, turn) {
       } else if (st.last.what === 'field') st.last.on = false; else st.last.gone = true;
       st.last = null; out.parts.push({word: one, as: 'gone', what: 'item'}); return 1;
     }
-    const fx = !mine && (out.move || turn.end || (out.kind === 'reveal' && !offers().some(o => o.what === 'move' && letters(o.name) === letters(raw)))) && FIELD[letters(raw)];
+    // "sand" is Sandaconda too: the Pokémon while it can be named and hasn't been, the weather after that
+    const named = span.length === 1 && offers().some(o => o.what === 'target' && o.m.hp !== 0 && (score(raw, o.name) ?? 9) <= 1 && !out.targets.some(t => t.side === o.m.side && t.slot === o.m.slot));
+    const fx = !mine && !named && (out.move || turn.end || (out.kind === 'reveal' && !offers().some(o => o.what === 'move' && letters(o.name) === letters(raw)))) && FIELD[letters(raw)];
     if (fx) {
       const f = {what: 'field', kind: fx[0], name: fx[1], on: true};
       if (f.kind === 'side') {

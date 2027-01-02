@@ -20,6 +20,14 @@
 - **Typing after a turn had closed itself was dropped.**
 - **The key log never kept a ✕ message:** the event was copied before its answer came.
 
+## Found in review
+
+- **An item named as it was used up isn't given back.** `item focus sash` still says it holds one now.
+- **`sand` is Sandaconda until the line has named it,** and the weather after that; `sandstorm` is always the weather.
+- **What starts at the end of the turn has that turn taken off its count,** since the field has ticked by then.
+- **A file of entered teams that can't be read is left alone,** with a warning in the terminal.
+- **The review scores only what was really used:** a stand-in has no score, and a move that only failed keeps its own.
+
 ## Measures
 
 - `tests/test_log_anything.py`, and the 052 checks in `tests/js/reader.test.mjs`.

@@ -905,7 +905,7 @@ class Play(real.RealMixin, closed.ClosedMixin, lines.LinesMixin):
         """What MCTS thought, once the turn is locked: its mix, my pick's score, the best reply among my shown rows, and
         the Matrix."""
         order = self._top(result.rows)
-        row = next((i for i, r in enumerate(result.rows) if _same(r.choices, mine)), None)
+        row = next((i for i, r in enumerate(result.rows) if mine is not None and _same(r.choices, mine)), None)
         top = sorted(range(len(result.cols)), key=lambda j: (-result.cols[j].p, j))[:LISTED]
         shown = top if played is None or played in top else top + [played]
         options = [{"choices": [c.to_dict() for c in result.cols[j].choices],
