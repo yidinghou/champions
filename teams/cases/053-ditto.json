@@ -1,0 +1,86 @@
+{
+  "name": "Ditto, theirs",
+  "bring": [
+    "dragonite",
+    "excadrill",
+    "ditto",
+    "charizard"
+  ],
+  "team": [
+    {
+      "species": "dragonite",
+      "ability": "multiscale",
+      "item": "lumberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "dragonclaw",
+        "extremespeed",
+        "dragondance",
+        "protect"
+      ]
+    },
+    {
+      "species": "excadrill",
+      "ability": "sandrush",
+      "item": "softsand",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "earthquake",
+        "ironhead",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "ditto",
+      "ability": "imposter",
+      "item": "focussash",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "transform"
+      ]
+    },
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "heatwave",
+        "solarbeam",
+        "airslash",
+        "protect"
+      ]
+    },
+    {
+      "species": "gengar",
+      "ability": "cursedbody",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "shadowball",
+        "sludgebomb",
+        "icywind",
+        "protect"
+      ]
+    },
+    {
+      "species": "snorlax",
+      "ability": "thickfat",
+      "item": "leftovers",
+      "nature": "careful",
+      "sp": "32/2/0/0/32/0",
+      "moves": [
+        "bodyslam",
+        "crunch",
+        "rest",
+        "protect"
+      ]
+    }
+  ]
+}

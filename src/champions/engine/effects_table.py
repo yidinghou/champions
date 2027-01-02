@@ -610,7 +610,7 @@ MODELED_ABILITIES = {
     # 051
     "goodasgold", "cursedbody", "hungerswitch",
     # 053
-    "cloudnine", "soundproof", "plus", "minus", "insomnia", "simple",
+    "cloudnine", "soundproof", "plus", "minus", "insomnia", "simple", "imposter",
 }
 
 

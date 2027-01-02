@@ -24,7 +24,7 @@ pub const ABILITIES: [&str; 78] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 70] = [
+pub const MORE_ABILITIES: [&str; 71] = [
     "damp",
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
     "rockhead", "mirrorarmor", "unburden", "flashfire",
@@ -38,7 +38,7 @@ pub const MORE_ABILITIES: [&str; 70] = [
     "emergencyexit", "moody",
     "limber", "disguise", "stancechange", "illusion",
     "goodasgold", "cursedbody", "hungerswitch",
-    "cloudnine", "soundproof", "plus", "minus", "insomnia", "simple",
+    "cloudnine", "soundproof", "plus", "minus", "insomnia", "simple", "imposter",
 ];
 
 // ---- on_switch_in ----

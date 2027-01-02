@@ -47,6 +47,7 @@ No new setting. The numbers are Showdown's, at the commit our move data comes fr
   at a Corviknight held down by Gravity.
 - **`play-turn-rules`**: step 3. Future Sight, Outrage, Fly, Rest with Sleep Talk, and Transform, then a turn that you play with a
   Ditto that has Snorlax's moves.
+- **`play-ditto`**: Imposter, asked for after step 3. There is a Ditto on each side, and mine comes in twice, as two different foes.
 
 ## Contracts
 

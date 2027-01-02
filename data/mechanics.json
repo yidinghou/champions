@@ -1472,7 +1472,7 @@
         "Champions wording and numbers for Thermal Exchange, Spicy Spray, Aura Guard, Fire Mane, Fairy Aura, Mega Sol and Berserk (taken from data/abilities.json short_desc)",
         "Protean: once per entry (Showdown gen 9) versus every move (data short_desc)",
         "Mold Breaker does not ignore Lightning Rod's redirection here, only its absorbing; Sand Veil and Snow Cloak are ignored",
-        "Not modeled: Teravolt, Turboblaze (listed as Mold Breakers but no Mega form uses them), Aura Break, Libero, Imposter"
+        "Not modeled: Teravolt, Turboblaze (listed as Mold Breakers but no Mega form uses them), Aura Break, Libero"
       ]
     },
     {
@@ -1964,6 +1964,24 @@
         {"id": "fissure-sturdy", "group": "one hit", "kind": "control", "status": "ok", "setup": "Fissure at a Sturdy Garganacl", "expect": "it is immune", "run": {"teams": [[{"species": "snorlax", "ability": "thickfat", "moves": ["fissure"]}, {"species": "slowbro", "ability": "regenerator", "moves": ["protect", "scald"]}], [{"species": "garganacl", "ability": "sturdy", "moves": ["protect"]}, {"species": "slowbro", "ability": "regenerator", "moves": ["protect", "scald"]}]], "turns": [[{"side": 0, "slot": 0, "move": "fissure", "target": [1, 0]}]], "check": [{"event": "immune", "where": {"mon": "p2:garganacl"}, "count": 1}]}}
       ],
       "open": []
+    },
+    {
+      "id": "imposter",
+      "name": "Imposter (053)",
+      "type": "mechanic",
+      "rule": "Coming in, a Ditto with Imposter transforms at once into the foe across from it: the one in the same column of the board. What it takes is Transform's. It stays Ditto if nobody stands there, or if that foe is behind a Substitute, has an Illusion, or has transformed itself. Only coming in does it: an Imposter got from Skill Swap does nothing until then. A copy of a Mega looks and weighs like the Mega, but can't Mega Evolve itself. Disguise, Stance Change, Hunger Switch and Battle Bond don't work on a copy.",
+      "source": ["showdown at 362d3972f0: data/abilities.ts imposter and the notransform flags; sim/pokemon.ts transformInto", "repo: specs/053-the-rest-of-the-moves.md, DECISIONS.md 091"],
+      "data": ["abilities.imposter", "moves.transform"],
+      "depends_on": ["turn-rules"],
+      "needs": [],
+      "cases": [
+        {"id": "left", "group": "across", "kind": "positive", "status": "ok", "setup": "Ditto leads on the left", "expect": "it becomes the foe on the left", "run": {"teams": [[{"species": "ditto", "ability": "imposter", "moves": ["transform"]}, {"species": "slowbro", "ability": "regenerator", "moves": ["protect", "scald"]}], [{"species": "garchomp", "ability": "roughskin", "moves": ["dragonclaw", "protect"]}, {"species": "incineroar", "ability": "intimidate", "moves": ["fakeout"]}]], "turns": [], "check": [{"event": "transform", "where": {"mon": "p1:ditto", "target": "p2:garchomp"}, "count": 1}]}},
+        {"id": "right", "group": "across", "kind": "positive", "status": "ok", "setup": "Ditto leads on the right", "expect": "it becomes the foe on the right, and its Intimidate goes off", "run": {"teams": [[{"species": "slowbro", "ability": "regenerator", "moves": ["protect", "scald"]}, {"species": "ditto", "ability": "imposter", "moves": ["transform"]}], [{"species": "garchomp", "ability": "roughskin", "moves": ["dragonclaw", "protect"]}, {"species": "incineroar", "ability": "intimidate", "moves": ["fakeout"]}]], "turns": [], "check": [{"event": "transform", "where": {"mon": "p1:ditto", "target": "p2:incineroar"}, "count": 1}, {"event": "boost", "where": {"mon": "p2:garchomp", "stat": "atk"}, "count": 1}]}},
+        {"id": "limber", "group": "across", "kind": "control", "status": "ok", "setup": "A Ditto with Limber", "expect": "it stays Ditto", "run": {"teams": [[{"species": "ditto", "ability": "limber", "moves": ["transform"]}, {"species": "slowbro", "ability": "regenerator", "moves": ["protect", "scald"]}], [{"species": "garchomp", "ability": "roughskin", "moves": ["dragonclaw", "protect"]}, {"species": "incineroar", "ability": "intimidate", "moves": ["fakeout"]}]], "turns": [], "check": [{"event": "transform", "where": {}, "count": 0}]}},
+        {"id": "illusion", "group": "refused", "kind": "control", "status": "ok", "setup": "Ditto across from a disguised Zoroark", "expect": "it stays Ditto", "run": {"teams": [[{"species": "ditto", "ability": "imposter", "moves": ["transform"]}, {"species": "slowbro", "ability": "regenerator", "moves": ["protect", "scald"]}], [{"species": "zoroark", "ability": "illusion", "moves": ["nightdaze"]}, {"species": "incineroar", "ability": "intimidate", "moves": ["fakeout"]}]], "turns": [], "check": [{"event": "transform", "where": {}, "count": 0}]}},
+        {"id": "two-dittos", "group": "refused", "kind": "control", "status": "ok", "setup": "Two Dittos across from each other", "expect": "only the first transforms", "run": {"teams": [[{"species": "ditto", "ability": "imposter", "moves": ["transform"]}, {"species": "slowbro", "ability": "regenerator", "moves": ["protect", "scald"]}], [{"species": "ditto", "ability": "imposter", "moves": ["transform"]}, {"species": "incineroar", "ability": "intimidate", "moves": ["fakeout"]}]], "turns": [], "check": [{"event": "transform", "where": {}, "count": 1}]}}
+      ],
+      "open": ["Showdown numbers slots from each side's own left, so across is the other slot there; here both sides are numbered as the board shows them. Not checked in Champions itself."]
     }
   ]
 }

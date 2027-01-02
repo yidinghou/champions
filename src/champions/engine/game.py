@@ -63,7 +63,9 @@ def send_in(battle, mon):
     rooms.arrive(battle, mon)
     wish.arrive(battle, mon)                                 # before the hazards (051)
     hazards.on_entry(battle, mon)                            # before its ability (038)
-    if not mon.fainted:
+    if not mon.fainted and mon.ability == "imposter":
+        forms.imposter(battle, mon)                          # not when Skill Swap gives it (053)
+    elif not mon.fainted:
         send_in_ability(battle, mon)
 
 

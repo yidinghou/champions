@@ -941,3 +941,12 @@ The last of three steps of 053, approved by the owner, 2027-01-01.
   Struggle.
 - **Outrage and its like ask for no target.** The engine picks a foe at random. In a real game's log you say whom it hit.
 - **A game that reaches the 100-turn limit is saved, as a draw.** It had been refused for having no winner.
+
+## 091 · Ditto's Imposter
+
+Asked for by the owner, 2027-01-01: "Next let's model ditto".
+
+- **Added:** Imposter, in both engines. Ditto comes in as the foe across from it, which here is the one drawn in the same column.
+- **On a closed sheet:** my Ditto shows me what theirs knows. So any move that one could learn can be logged for my Ditto, and it
+  goes on that one's sheet. Their Ditto is offered my own Pokémon's moves. Neither one's Speed or damage is used as a clue, since
+  they aren't Ditto's.

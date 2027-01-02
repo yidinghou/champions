@@ -275,6 +275,67 @@ class Transformed(unittest.TestCase):
         self.assertNotIn("transformed", me(use(b, "transform")).volatiles)
 
 
+class Imposter(unittest.TestCase):
+    """Ditto comes in as the foe across from it: the one in the same slot."""
+    FOES = (mon("garchomp", "roughskin", "earthquake", "protect", item="garchompite"), mon("incineroar", "intimidate", "fakeout", "uturn"),
+            mon("corviknight", "pressure", "roost"))
+    DITTO = mon("ditto", "imposter", "transform", item="choicescarf")
+
+    def test_each_slot_copies_the_one_across(self):
+        b = fight([self.DITTO, dict(self.DITTO), BULK], self.FOES)
+        self.assertEqual([(m.volatiles["transformed"], m.ability, m.item) for _, m in b.sides[0].alive_active()],
+                         [("garchomp", "roughskin", "choicescarf"), ("incineroar", "intimidate", "choicescarf")])
+        self.assertEqual(me(b).pp, {"earthquake": 5, "protect": 5})
+        self.assertEqual(digest(restore(snapshot(b))), digest(b))
+        self.assertEqual([d["cause"] for d in kinds(b, "ability") if d.get("copied_from")], ["imposter"] * 2)
+
+    def test_a_copied_intimidate_starts(self):
+        b = fight([BULK, self.DITTO, BULK], self.FOES)
+        self.assertEqual([m.stages["atk"] for _, m in b.sides[1].alive_active()], [-1, -1])
+        self.assertEqual(b.mon(0, 1).stages["atk"], -1)                        # with its Scarf it came first, so Incineroar's reached it
+
+    def test_it_changes_back_and_copies_again(self):
+        b = turn(fight([BULK, BULK, self.DITTO], self.FOES), Switch(0, 0, 2))
+        ditto = b.mon(0, 0)
+        self.assertEqual(ditto.volatiles["transformed"], "garchomp")
+        turn(b, Switch(0, 0, 0))
+        self.assertEqual((ditto.ability, ditto.moves, ditto.types), ("imposter", ["transform"], ["normal"]))
+        turn(b, Switch(1, 0, 2))
+        turn(b, Switch(0, 0, 2))
+        self.assertEqual(ditto.volatiles["transformed"], "corviknight")
+
+    def test_a_mega_gives_its_looks_and_stats_and_ditto_cannot_evolve(self):
+        b = turn(fight([BULK, BULK, self.DITTO], self.FOES), Move(1, 0, "protect", mega=True))
+        turn(b, Switch(0, 0, 2))
+        ditto = b.mon(0, 0)
+        self.assertEqual((forms.look(ditto), ditto.stats["atk"], ditto.ability), ("garchomp-mega", foe(b).stats["atk"], "sandforce"))
+        self.assertFalse(any(getattr(c, "mega", False) for c in game.legal_choices(b, 0)))
+
+    def test_who_it_cannot_copy(self):
+        hidden = mon("zoroark", "illusion", "nightdaze")
+        b = fight([self.DITTO, BULK, BULK], [hidden, WALL, WALL])
+        self.assertNotIn("transformed", me(b).volatiles)
+        b = fight([BULK, BULK, self.DITTO], self.FOES)
+        foe(b).volatiles["substitute"] = {"hp": 20}
+        self.assertNotIn("transformed", turn(b, Switch(0, 0, 2)).mon(0, 0).volatiles)
+
+    def test_two_dittos(self):
+        b = fight([self.DITTO, BULK, BULK], [mon("ditto", "imposter", "transform"), WALL, WALL])
+        self.assertEqual((me(b).volatiles["transformed"], "transformed" in foe(b).volatiles), ("ditto", False))
+
+    def test_skill_swap_gives_it_without_starting_it(self):
+        b = fight([mon("whimsicott", "prankster", "skillswap"), BULK, BULK], [mon("ditto", "imposter", "transform"), WALL, WALL])
+        self.assertIn("transformed", foe(b).volatiles)                         # it has Prankster now, so nothing is left to give
+        foe(b).clear_on_switch()
+        use(b, "skillswap")
+        self.assertEqual((me(b).ability, "transformed" in me(b).volatiles), ("imposter", False))
+
+    def test_a_copied_disguise_does_nothing(self):
+        b = fight([self.DITTO, BULK, BULK], [mon("mimikyu-disguised", "disguise", "shadowclaw"), WALL, WALL])
+        self.assertEqual(me(b).ability, "disguise")
+        self.assertFalse(forms.disguised(me(b)))
+
+
 class OneHit(unittest.TestCase):
     def test_it_faints_or_misses(self):
         for name in ("fissure", "guillotine", "horndrill", "sheercold"):

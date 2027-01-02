@@ -60,6 +60,12 @@ All three steps are built.
   second against 8,500, about 8% fewer.
 - Catalogue: `turn-rules`, 12 runs.
 
+## Choices (Imposter)
+
+- **Called as a Pokémon comes in, not through the ability hook,** which Skill Swap fires too.
+- **A copy of a Mega is now the Mega's picture and weight.** Transform in step 3 took the base form's.
+- **Battle Bond no longer works on a copy.** Disguise, Stance Change and Hunger Switch already didn't, as in Showdown.
+
 ## Gaps
 
 - Attract works on a species that can be either gender, since a team doesn't say which.
@@ -68,6 +74,8 @@ All three steps are built.
 - Counter, Belch and the like stay choosable when they will fail, as Showdown has it for all but Belch.
 - Power Trick isn't passed on by Baton Pass; Showdown passes it.
 - Curse is offered at foes only.
+- "Across" follows the board as this app draws it, and Showdown's rule as it draws it. Not checked in Champions itself.
+- My Ditto's four moves are all on the screen in a real game. The log takes them one at a time, as Ditto uses them.
 - The board shows no sign that a Pokémon is confused. That was so before; Outrage makes it matter more.
 - Two runs of the same two-a-side game at a very small search can differ. That was so before step 3 too; the cause isn't known. A
   saved game still replays exactly.

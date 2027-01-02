@@ -319,6 +319,9 @@ Step 3 added new turn rules (decision 090), and with them every learnable move i
 `pipeline._run_move` with its `caller`. `handlers/turns.py`: Transform, Instruct, Struggle. `decisions.hidden` says where a charging
 Pokémon is, and a move's `reaches` which of those it gets to. Struggle is in `teams.moves_data`, not in the data files. Tests:
 `tests/test_turn_rules.py`.
+Imposter (decision 091) is called from `game.send_in`, not through `on_switch_in`: Skill Swap fires that too, and doesn't set it
+off. Transform and Imposter share `forms.become`. A board says whom a Pokémon `became`; `movesOf` in `new.js` finds the closed sheet
+its moves are on.
 
 ## Deferred
 

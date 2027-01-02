@@ -1,0 +1,202 @@
+{
+  "mode": "play",
+  "title": "Ditto's Imposter: it comes in as the foe across from it (053)",
+  "seed": 1,
+  "team_name": "Ditto",
+  "team": [
+    {
+      "species": "ditto",
+      "ability": "imposter",
+      "item": "choicescarf",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "transform"
+      ]
+    },
+    {
+      "species": "incineroar",
+      "ability": "intimidate",
+      "item": "sitrusberry",
+      "nature": "careful",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "fakeout",
+        "flareblitz",
+        "partingshot",
+        "protect"
+      ]
+    },
+    {
+      "species": "milotic",
+      "ability": "competitive",
+      "item": "leftovers",
+      "nature": "calm",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "scald",
+        "icebeam",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "yacheberry",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "dragonclaw",
+        "earthquake",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "sylveon",
+      "ability": "pixilate",
+      "item": "fairyfeather",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "hypervoice",
+        "moonblast",
+        "calmmind",
+        "protect"
+      ]
+    },
+    {
+      "species": "kingambit",
+      "ability": "defiant",
+      "item": "blackglasses",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "kowtowcleave",
+        "suckerpunch",
+        "ironhead",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/053-ditto.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Click Start: turns 1 to 3 are already in the turn log. Click an earlier turn's heading to unfold it, and a line to play just that step.",
+    "Turn 0. Ditto comes in as Dragonite, the foe above it on the board. It has Dragonite's moves with 5 PP each, and its Multiscale.",
+    "Turn 1. With its Choice Scarf, Ditto moves before Dragonite and hits it with its own Dragon Claw.",
+    "Turn 2. Milotic comes in for Ditto. Their Ditto comes in as my Incineroar, and its Intimidate goes off: Milotic's Competitive answers it.",
+    "Turn 3. My Ditto comes back, this time as Charizard, which took Dragonite's place.",
+    "Turn 4 is yours. Ditto has Charizard's moves. It can't Mega Evolve: it holds a Choice Scarf, not Charizard's stone."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "dragonclaw",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "fakeout",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "dragondance",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "rockslide",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "flareblitz",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "switch": 3
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "switch": 2
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 0
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "flareblitz",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "fakeout",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

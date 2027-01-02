@@ -4,7 +4,7 @@
 - **Stance Change** (Aegislash): Blade Forme as it uses an attack, Shield Forme as it uses King's Shield or leaves.
 - **Illusion** (Zoroark): it comes in looking like the last standing member of its party, until an attack damages it.
 
-- **Transform** (Ditto, 053): it becomes another Pokémon until it leaves. None of the above works on it then.
+- **Transform and Imposter** (Ditto, 053): it becomes another Pokémon until it leaves. None of the above works on it then.
 - **Hunger Switch** (Morpeko, 051): it changes between Full Belly and Hangry at the end of every turn.
 
 `Mon.form` is "busted", "blade", "shield", "fullbelly" or "hangry", or None for the form its species names. The species itself never changes,
@@ -162,7 +162,7 @@ def show_itself(battle, mon):
         battle.log_event("illusion", mon=mon.ref, looked=looked.ref)
 
 
-# ---- Transform (053) ----
+# ---- Transform and Imposter (053) ----
 
 def become(battle, user, t, **how):
     """Until it leaves, `user` has `t`'s types, stats, stages, ability and moves (5 PP each), and its looks and weight.
@@ -190,3 +190,13 @@ def become(battle, user, t, **how):
         battle.log_event("ability", mon=user.ref, ability=t.ability, **how, copied_from=t.ref)
         send_in_ability(battle, user)
     return True
+
+
+def imposter(battle, mon):
+    """Coming in, Ditto becomes the foe across from it: on the board, the one in the same column, which is the same slot.
+    (Showdown counts each side's slots from that side's own left, so there it is the other number.) Only coming in does it:
+    an Imposter got from Skill Swap waits for that. Nothing happens if nobody is there or a Substitute hides it."""
+    slot = battle.sides[mon.side].active.index(mon.idx)
+    t = battle.sides[1 - mon.side].mon_at(slot)
+    if t is not None and not t.fainted and "substitute" not in t.volatiles:
+        become(battle, mon, t, cause="imposter")

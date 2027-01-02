@@ -278,7 +278,9 @@ fn send_in(b: &mut Battle, who: Who) {
     rooms::arrive(b, who);
     rules::wish_arrives(b, who); // before the hazards (051)
     rules::hazards_on_entry(b, who); // before its ability (038)
-    if !b.mon(who).fainted() {
+    if !b.mon(who).fainted() && b.mon(who).ability == "imposter" {
+        crate::turns::imposter(b, who); // not when Skill Swap gives it (053)
+    } else if !b.mon(who).fainted() {
         effects::on_switch_in(b, who);
     }
 }

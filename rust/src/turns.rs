@@ -247,6 +247,16 @@ fn transform(b: &mut Battle, ctx: &mut Ctx) {
     }
 }
 
+/// Coming in, Ditto becomes the foe across from it: the one in the same slot. Only coming in does it, not Skill Swap.
+pub fn imposter(b: &mut Battle, who: Who) {
+    let Some(slot) = b.sides[who.0].active.iter().position(|i| *i == Some(who.1)) else { return };
+    let Some(idx) = b.sides[1 - who.0].active.get(slot).copied().flatten() else { return };
+    let t = (1 - who.0, idx);
+    if !b.mon(t).fainted() && !b.mon(t).has_vol("substitute") {
+        become_it(b, who, t, ("cause", V::S("imposter")));
+    }
+}
+
 /// Returns false if `key` isn't one of these.
 pub fn on_hit(b: &mut Battle, ctx: &mut Ctx, key: Id) -> bool {
     match key {
