@@ -3,7 +3,7 @@
 // past that. Nothing it types is kept in the key log, the typed-line log or the reader's habits.
 //
 // A step: {type: "incin"} (then Enter) · {press: "Escape", times: 3} · {press: "u", ctrl: true} · {draft: "op"} (no Enter)
-//   · {click: "start"} (a button's data-act) · {check: "what should be there", see: {line: "…"}, not: {theirs: "…"}}
+//   · {click: "start"} (a button's data-act) · {back: 2} (the Back button, twice) · {check: "what should be there", see: {line: "…"}, not: {theirs: "…"}}
 //   · {press: "ArrowUp", alt: true} · {drag: "rock slide", onto: "flare blitz"} (lines of the turn log, by their words)
 //   any of them can carry note: "…", the caption from there on
 const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
@@ -82,6 +82,13 @@ export function startWalk(steps, {idle, over}) {
         if (stopped) return;
         if (!button()) return stop(`There is no “${step.click}” button to press. Stopped here.`, 'bad');
         button().click(); continue;
+      }
+      for (let i = 0; i < (step.back || 0); i++) {      // going back has no key (054)
+        const button = () => document.querySelector('#choose [data-back]:not(:disabled)');
+        await nap('go'); await settle(idle, 15000); await settle(button, 15000);
+        if (stopped) return;
+        if (!button()) return stop('There is no Back button to press. Stopped here.', 'bad');
+        button().click();
       }
       for (const k of step.type || step.draft || '') { if (stopped) return; press(k); await nap('key'); }
       if (step.type) { await nap('go'); if (stopped) return; press('Enter'); }

@@ -90,7 +90,7 @@
     "As entered. Type op garch dragon claw incin ko, then me garch rock slide -20 -20. Both are priority 0, so they stay in the order you typed them, and each shows a handle (⠿) when you point at it.",
     "A late line. Incineroar is down, but it had moved first: clear the box with Ctrl U and type incin fake out drago -5. Fake Out goes to the top by itself, and has no handle: nothing shares its priority.",
     "Drag. Drag My Garchomp's Rock Slide above Opp Garchomp's Dragon Claw. The turn plays again in that order. Drag it above Fake Out: it won't go there.",
-    "Esc puts the order back, and Esc again takes back Fake Out, as you typed it. ⌥↑ and ⌥↓ move a line too.",
+    "The Back button puts the order back, and pressed again takes back Fake Out, as you typed it. ⌥↑ and ⌥↓ move a line too.",
     "An order that can't be. Type incin fake out op garch -5: it says Garchomp would have flinched before its Dragon Claw, and changes nothing.",
     "The box. Ctrl U clears it and Esc right after brings it back; Ctrl W takes one word; ↑ and ↓ pick a tile, Enter takes it. l and r aim at the left or right one, and hit is a word."
   ],
@@ -185,8 +185,8 @@
       }
     },
     {
-      "press": "Escape",
-      "note": "Esc takes the drag back"
+      "back": 1,
+      "note": "Back takes the drag back"
     },
     {
       "check": "Dragon Claw is second again",
@@ -211,9 +211,8 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 2,
-      "note": "Esc twice: the order, then Fake Out as I typed it"
+      "back": 2,
+      "note": "Back twice: the order, then Fake Out as I typed it"
     },
     {
       "check": "Fake Out is back in the box",

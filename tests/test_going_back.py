@@ -205,7 +205,7 @@ class TheWalk(unittest.TestCase):
         case = play.load_case("play-going-back")
         self.assertEqual((opens_at(case), opens_at(case, walk=True), opens_at({"preplay": [1]}, walk=True)),
                          ("", "?walk=1", "open?sheet=engine&walk=1"))
-        known = {"type", "draft", "press", "times", "ctrl", "click", "check", "see", "not", "note"}
+        known = {"type", "draft", "press", "times", "ctrl", "back", "click", "check", "see", "not", "note"}
         areas = {"line", "box", "tiles", "back", "log", "top", "theirs", "mine"}
         for step in case["walk"]:
             self.assertLessEqual(set(step), known)
