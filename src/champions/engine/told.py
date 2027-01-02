@@ -1,14 +1,18 @@
 """A real game's corrections (spec 023): after an action, what the player saw replaces what the engine had.
 
 Only a recording copy of a battle ever gets these; a played or searched battle never does.
-A fix is {"SIDE:TEAM INDEX": {hp, status, boosts {stat: stage}, item (False: gone), confused}}, each field optional.
+A fix is {"SIDE:TEAM INDEX": {hp, status, boosts {stat: stage}, item (False: gone, or the item it holds now), confused,
+flinched}}, each field optional. Beside the Pokémon it may hold two names of its own (052):
+  move   {id (None: a move I can't name), failed}: the action did nothing in the engine; what I saw is the rest of the fix
+  field  {weather, terrain (a kind, or None: over), room (bool), sides [{condition: bool}, ...]}
 """
 from __future__ import annotations
 
+from . import arena, hazards, screens
 from .actions import Move
 from .decisions import slot_now, target_kind
-from .effects_table import move_effects
-from .items import update_all
+from .effects_table import is_supported_move, move_effects
+from .items import CHOICE_ITEMS, update_all
 from .status import SLEEP_LONG, try_set_status
 from .turn import move_priority
 from .volatiles import TIMED
@@ -16,15 +20,62 @@ from .volatiles import TIMED
 CONFUSED_TURNS = 3
 STATUSES = ("brn", "par", "slp", "frz", "psn", "tox")
 STATS = ("atk", "def", "spa", "spd", "spe")
+ROOM_TURNS = 5
+SIDE_KINDS = (*screens.SIDE_CONDITIONS, *hazards.HAZARDS)
+
+
+def of_mons(fix):
+    """The part of a fix that is about Pokémon: {"SIDE:TEAM INDEX": fields}."""
+    return {ref: f for ref, f in fix.items() if ref not in ("move", "field")}
+
+
+def apply_field(battle, said):
+    """The field as I saw it after an action. What already stands as said keeps its count."""
+    if "weather" in said:
+        if said["weather"]:
+            arena.set_weather(battle, said["weather"], cause="told")
+        elif was := battle.arena.pop("weather", None):
+            battle.arena.pop("weather_turns", None)
+            battle.log_event("field", effect="weather", which=was, end=True, cause="told")
+    if "terrain" in said:
+        if said["terrain"]:
+            arena.set_terrain(battle, said["terrain"], cause="told")
+        else:
+            arena.end_terrain(battle, "told")
+    if "room" in said and said["room"] != bool(battle.arena.get("trick_room")):
+        if said["room"]:
+            battle.arena["trick_room"] = ROOM_TURNS
+            battle.log_event("field", effect="trick_room", start=True, turns=ROOM_TURNS, mon=None, cause="told")
+        else:
+            battle.arena.pop("trick_room")
+            battle.log_event("field", effect="trick_room", end=True, cause="told")
+    for side, kinds in enumerate(said.get("sides") or []):
+        conds = battle.sides[side].conditions
+        for name, on in kinds.items():
+            if on == bool(conds.get(name)):
+                continue
+            if not on:
+                screens.remove_condition(battle, side, name, "told")
+            elif name in hazards.HAZARDS:
+                hazards.lay(battle, side, name, None, "told")
+            else:                                       # Aurora Veil too, whatever the weather: I saw it go up
+                conds[name] = screens.DURATION[name]
+                battle.log_event("field", effect="side", which=name, side=side, start=True, turns=conds[name], mon=None, cause="told")
 
 
 def apply(battle, fix):
-    for ref, f in fix.items():
+    if fix.get("field"):
+        apply_field(battle, fix["field"])
+    for ref, f in of_mons(fix).items():
         side, idx = (int(x) for x in ref.split(":"))
         mon = battle.sides[side].team[idx]
         if f.get("item") is False and mon.item:
             battle.log_event("item", mon=mon.ref, item=mon.item, cause="told")
             mon.item = None
+        elif f.get("item") and f["item"] != mon.item:
+            mon.item = f["item"]
+            mon.remove_volatile("choicelock")
+            battle.log_event("item", mon=mon.ref, item=mon.item, cause="told_got")
         if "status" in f and f["status"] != mon.status:
             mon.cure_status()
             if f["status"]:
@@ -37,6 +88,8 @@ def apply(battle, fix):
                 mon.add_volatile("confusion", CONFUSED_TURNS)
             else:
                 mon.remove_volatile("confusion")
+        if f.get("flinched") and mon.ref not in battle.arena.get("moved", ()):
+            mon.add_volatile("flinch")
         if "hp" in f:                                      # last: a faint clears what came before it
             change = max(0, min(f["hp"], mon.max_hp)) - mon.hp
             if change < 0:
@@ -49,9 +102,9 @@ def survived(battle, choice, engine, fix):
     """One the engine had fainted but I say survived still takes the move's likely effects: the engine never rolled them."""
     user = battle.mon(choice.side, slot_now(battle, choice.side, choice.slot))
     effects = move_effects(choice.move).get("secondary", []) if isinstance(choice, Move) and user else []
-    if not effects:
+    if not effects or "move" in fix:
         return
-    for ref, f in fix.items():
+    for ref, f in of_mons(fix).items():
         side, idx = (int(x) for x in ref.split(":"))
         mon = battle.sides[side].team[idx]
         if side == choice.side or engine[ref]["hp"] > 0 or f.get("hp", 0) <= 0 or engine[ref]["slot"] is None:
@@ -105,9 +158,38 @@ class Cards:
         self.group = lambda: 0                          # the recorder's frame group now, so a card knows its steps
         self.last, self.draws, self.events = snapshot(battle), 0, len(battle.log)
         self.priority = {}                              # each move's priority as the action now playing began
+        self.key = None                                 # the action now playing
 
-    def begins(self, battle):
-        self.priority = priorities(battle)
+    def begins(self, battle, choice):
+        self.priority, self.key = priorities(battle), f"{choice.side},{choice.slot}"
+
+    def nothing(self, battle, mon):
+        """Did the action now playing do nothing in the engine: a move it doesn't have (or not in this set), or one I say failed (052)? Then it is
+        noted as used, and True."""
+        said = (self.fixes.get(self.key) or {}).get("move")
+        if said is None:
+            return False
+        move, modeled = said.get("id"), is_supported_move(said.get("id")) and said["id"] in mon.moves
+        if mon.status in ("slp", "frz"):
+            mon.cure_status()                            # it moved
+        if move is None:
+            battle.log_event("unknown", mon=mon.ref, failed=bool(said.get("failed")))
+        else:
+            battle.log_event("move", mon=mon.ref, move=move, **({} if modeled else {"unmodeled": True}))
+        if modeled:
+            mon.last_move = move
+            mon.pp[move] = max(0, mon.pp.get(move, 0) - 1)
+            if mon.item in CHOICE_ITEMS and "choicelock" not in mon.volatiles:
+                mon.add_volatile("choicelock", move)
+        if said.get("failed"):
+            if move is not None:
+                battle.log_event("fail", mon=mon.ref, move=move, reason="as_seen")
+            mon.move_failed = True
+        for chain in ("charging", "protect_chain", "switch_chain"):
+            mon.volatiles.pop(chain, None)
+        mon.turns_out += 1
+        battle.arena["moved"].append(mon.ref)
+        return True
 
     def __call__(self, battle, choice):
         """choice: the action that just resolved, or None for the end of the turn."""
@@ -119,7 +201,7 @@ class Cards:
                 survived(battle, choice, engine, fix)
             apply(battle, fix)
             update_all(battle)              # a berry my numbers set off is used now, on this card ...
-            apply(battle, {ref: {"hp": f["hp"]} for ref, f in fix.items() if "hp" in f})      # ... and the HP I saw stands
+            apply(battle, {ref: {"hp": f["hp"]} for ref, f in of_mons(fix).items() if "hp" in f})      # ... and the HP I saw stands
         now = snapshot(battle)
         draws = getattr(battle.rng, "draws", [])
         self.cards.append({"key": key, "choice": choice, "group": self.group(), "before": self.last, "engine": engine, "after": now,

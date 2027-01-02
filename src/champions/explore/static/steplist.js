@@ -54,7 +54,7 @@ export function stepRow(T, st, n, more = '') {
   const row = (left, mid, right = '', det = '') => `<div class="step lg ${left ? '' : 'wide'}" data-n="${n}">${left}<span class="lmid">${mid}</span>${right ? `<span class="lts">${right}</span>` : ''}${det || more ? `<div class="det">${det}${more}</div>` : ''}</div>`;
   const lines = groups => groups.filter(g => g.length).map(g => `<span class="ltr">${g.join('')}</span>`).join('');
   if (st.k === 'move') {
-    const mine = [], about = new Map(), hits = st.hits.filter(h => !is(h.mon, st.user));
+    const mine = st.unmodeled ? ['not modeled'] : [], about = new Map(), hits = st.hits.filter(h => !is(h.mon, st.user));
     // each thing that happened goes to the one it happened to: under its box, or under the move for the user
     const tell = (at, text) => { if (is(at, st.user)) mine.push(text); else if (hits.some(h => is(h.mon, at))) { const k = String(at); about.set(k, [...(about.get(k) || []), text]); } else mine.push(at ? `${name(at)} ${text}` : text); };
     const all = [0, 1].flatMap(s => N[s].map((m, i) => [s, i]));

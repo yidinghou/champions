@@ -166,6 +166,9 @@ def run_action(battle, act):
     mon = battle.mon(act.side, act.slot)
     if isinstance(act, Switch):
         return run_switch(battle, act)
+    told = getattr(battle, "after_action", None)
+    if told and told.nothing(battle, mon):            # a real game's move the engine doesn't have, or one that failed (052)
+        return
     target = tuple(act.target) if act.target else None
     move_id = act.move if locked_move(mon) else volatiles.forced_move(mon, act.move)     # a charge comes first
     run_move(battle, mon, move_id, target, getattr(act, "pivot_to", None))
@@ -288,7 +291,7 @@ def play_turn(battle, choices, hold=None):
             update_all(battle)
             continue                                  # its move comes later in the queue
         if after_action:
-            after_action.begins(battle)
+            after_action.begins(battle, c)
         run_action(battle, c if slot == c.slot else replace(c, slot=slot))
         update_all(battle)
         if after_action:

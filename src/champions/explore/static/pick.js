@@ -147,7 +147,7 @@ export function pickKey(e) {
     return true;
   } else if (!typed) return false;
   else if (e.key === 'Enter') { const b = matching()[cursor]; if (b) take(b); return true; }
-  else if (e.key === 'Backspace') { typed = typed.slice(0, -1); cursor = 0; }
+  else if (e.key === 'Backspace') { typed = e.shiftKey ? typed.slice(0, -1) : ''; cursor = 0; }      // the whole name, as in the entry box; Shift: one letter (052)
   else if (e.key === 'Escape') clear();                         // (Esc with nothing typed: see above)
   else {
     const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key];

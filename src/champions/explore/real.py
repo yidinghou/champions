@@ -11,7 +11,8 @@ from dataclasses import replace
 from ..engine import arena, labels
 from ..engine import told as told_marks
 from ..engine.actions import Move, Switch, from_dict
-from ..engine.effects_table import move_effects
+from ..engine.effects_table import is_supported_move, move_effects as effects_of
+from ..engine.items import _item_data, is_supported_item
 from ..engine.errors import Unsupported
 from ..engine.replay import restore
 from ..engine.recorder import record_start
@@ -30,6 +31,11 @@ HP_TEXTS = ((re.compile(r"takes \d+ damage \((\d+)/(\d+)\)"), "is down to {}"),
             (re.compile(r"HP is (\d+)/(\d+)"), "HP is {}"))
 ILLUSION_OF = re.compile(r": it had looked like .*")           # whom it copied is the engine's guess (042)
 HP_LOSSES = re.compile(r"(is hurt by recoil|The substitute took \d+ damage for [^(!]*?)\s*(?:\(\d+(?: left)?\))")
+
+
+def move_effects(move):
+    """The engine's entry for a move; nothing for one it doesn't have, which a card can name (052)."""
+    return effects_of(move) if is_supported_move(move) else {}
 
 
 def percent(hp, most):
@@ -171,6 +177,21 @@ ENTERED = ("said", "mega", "order", "told", "fixes", "sends")       # a record b
 CARD_FIELDS = ("hp", "status", "boosts", "item", "confused")
 
 
+def _move_said(v):
+    """A fix's `move` (052): {id: a move in the game's data or None, failed}."""
+    return isinstance(v, dict) and set(v) <= {"id", "failed"} and isinstance(v.get("failed", False), bool) \
+        and (v.get("id") is None or v["id"] in moves_data())
+
+
+def _field_said(v):
+    """A fix's `field` (052): {weather, terrain, room, sides}."""
+    return isinstance(v, dict) and set(v) <= {"weather", "terrain", "room", "sides"} \
+        and v.get("weather") in (None, *arena.WEATHER_WORDS) and v.get("terrain") in (None, *arena.TERRAIN_WORDS) \
+        and isinstance(v.get("room", False), bool) and isinstance(v.get("sides", []), list) and len(v.get("sides", [])) <= 2 \
+        and all(isinstance(s, dict) and all(k in told_marks.SIDE_KINDS and isinstance(on, bool) for k, on in s.items())
+                for s in v.get("sides", []))
+
+
 def _fixes(battle, said):
     """My corrections from a record body, checked: {action key: {"side:index": fields}}, or an ApiError in words."""
     def bad(what):
@@ -188,7 +209,10 @@ def _fixes(battle, said):
             bad(f"belongs to an action, not '{key}'")
         if not isinstance(fix, dict):
             bad("is a map from a Pokémon to what it shows")
-        for ref, f in fix.items():
+        for name, check in (("move", _move_said), ("field", _field_said)):
+            if name in fix and not (check(fix[name]) and not (name == "move" and key == "end")):
+                bad(f"can't set {name} to {fix[name]!r}")
+        for ref, f in told_marks.of_mons(fix).items():
             if ref not in refs or not isinstance(f, dict):
                 bad(f"names a Pokémon in the game, not '{ref}'")
             for name, v in f.items():
@@ -198,9 +222,13 @@ def _fixes(battle, said):
                     continue
                 if name == "boosts" and isinstance(v, dict) and all(k in told_marks.STATS and whole(n, -6, 6) for k, n in v.items()):
                     continue
-                if name == "item" and v is False:
+                if name == "item" and (v is False or isinstance(v, str) and v):
+                    if v and v not in _item_data():
+                        bad(f"can't set {name} to {v!r}")
+                    if v and not is_supported_item(v):
+                        raise api.ApiError(f"the engine can't play {labels.item_name(v)} yet")
                     continue
-                if name == "confused" and isinstance(v, bool):
+                if name in ("confused", "flinched") and isinstance(v, bool):
                     continue
                 bad(f"can't set {name} to {v!r}")
     return said
@@ -793,10 +821,17 @@ class RealMixin:
             out.append({"roll": roll, "hp": mon.hp if mon else None, "max": mon.max_hp if mon else None})
         return out
 
-    def _said_view(self, battle, choice):
-        """How a choice reads: a charge that starts this turn has no target, since nobody sees where it is aimed."""
+    def _said_view(self, battle, choice, void=None):
+        """How a choice reads: a charge that starts this turn has no target, since nobody sees where it is aimed. void: what
+        was really used where the engine played a stand-in (052)."""
         from .play import _view
         view = _view(battle, choice)
+        said = (void or {}).get(f"{choice.side},{choice.slot}")
+        if said and view.get("move"):
+            move = moves_data().get(said.get("id"))
+            view.update(move=move["name"] if move else "a move the engine doesn't have", type=(move["type"] or "").lower() if move else "", cat=move["category"].lower() if move else "", bp=move["base_power"] if move else 0)
+            if not is_supported_move(said.get("id")):
+                view.update(target=None, target_side=None, target_species=None, pivot=None)
         if starts_charge(battle, choice):
             view.update(target=None, target_side=None, target_species=None, charges=True)
         return view
@@ -824,7 +859,8 @@ class RealMixin:
         self._wait_floor(entry)
         result = running.stop()
         mine, theirs = choices
-        col = next((j for j, c in enumerate(result.cols) if list(c.choices) == theirs), None)
+        void = {key: fix["move"] for key, fix in fixes.items() if "move" in fix}         # what the engine has no move for (052)
+        col = None if any(key[0] == "1" for key in void) else next((j for j, c in enumerate(result.cols) if list(c.choices) == theirs), None)
         reveal = self._reveal(entry["battle"], result, entry, mine, col)
         stopped = {"stop": "you", "nodes": "cap", "budget": "cap", "fixed": "fixed"}[running.stopped_by]
         for side in (0, 1):
@@ -832,9 +868,9 @@ class RealMixin:
         best = reveal["best"]
         reveal = {**reveal, "table": mask_table(reveal["table"], g.unseen), "options": mask_pairs(reveal["options"], g.unseen),
                   "best": mask_pairs([best], g.unseen)[0] if best else None}
-        node = self._node(reply, mine={"choices": [c.to_dict() for c in mine], "view": [self._said_view(battle, c) for c in mine]},
+        node = self._node(reply, mine={"choices": [c.to_dict() for c in mine], "view": [self._said_view(battle, c, void) for c in mine]},
                           engine={"choices": [c.to_dict() for c in theirs],
-                                  "view": [self._said_view(battle, c) for c in theirs],
+                                  "view": [self._said_view(battle, c, void) for c in theirs],
                                   "p": result.cols[col].p if col is not None else None, "contenders": None,
                                   "real": True, "moved": col is not None},
                           thought={"seconds": running.seconds, "iterations": result.iterations, "tree_mb": running.tree_mb,

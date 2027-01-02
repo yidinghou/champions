@@ -1,5 +1,5 @@
 // The turn reader (040): one typed line per row of the owner's gap table. Run: node tests/js/reader.test.mjs
-import {read, ready, score, staged, unread} from '../../src/champions/explore/static/reader.js';
+import {dropTerm, read, ready, score, staged, unread} from '../../src/champions/explore/static/reader.js';
 import assert from 'node:assert/strict';
 
 const mv = (id, name, x = {}) => ({id, name, single: true, ...x});
@@ -334,4 +334,73 @@ check('044 one knocked out before its line was said can still be named', () => {
   assert.equal(ev.fell, 'Grimmsnarl'); assert.equal(ready(ev), '');
   assert.ok(r('fari psychic grimm', {mons, left: [[1, 1]]}).refused);
 });
+// ---- 052: what the owner typed and lost on 2027-01-01, and the rest of "log anything" ----
+const ITEMS = [['sitrusberry', 'Sitrus Berry'], ['focussash', 'Focus Sash'], ['lifeorb', 'Life Orb'], ['leftovers', 'Leftovers'], ['kingsrock', "King's Rock"], ['charcoal', 'Charcoal'], ['redcard', 'Red Card']].map(([id, name]) => ({id, name}));
+const any = (text, x = {}) => r(text, {allItems: ITEMS, ...x});
+const over = {id: 'overdrive', name: 'Overdrive', spread: 'foes', single: false, unmodeled: true, cat: 'special'};
+check('052 an item at the end of the turn', () => {
+  const ev = any('garchomp focus sash', {end: true});
+  assert.deepEqual(ev.skipped, []);
+  assert.deepEqual([ev.reveals[0].id, ev.reveals[0].side, ev.reveals[0].slot], ['focussash', 1, 0]);
+  assert.equal(any('garchomp foc', {end: true}).reveals[0].id, 'focussash');
+  assert.match(any('focus sash', {end: true}).skipped[0].why, /whose item/);
+});
+check('052 any item, before a move or after it', () => {
+  assert.equal(any('chomp leftovers').reveals[0].id, 'leftovers');
+  const both = any('chomp leftovers rs -10 -20');
+  assert.deepEqual([both.move.id, both.kind, both.reveals[0].id], ['rockslide', null, 'leftovers']);
+  const ev = any('zard overheat chomp -30 red card');
+  assert.deepEqual([ev.reveals[0].id, ev.reveals[0].side, t(ev, 'Garchomp').hp.v], ['redcard', 1, 30]);
+  const orb = any('chomp rs -10 -20 life orb');                // it shows on the one who moved
+  assert.deepEqual([orb.reveals[0].side, orb.reveals[0].slot, orb.skipped.length], [1, 0, 0]);
+  assert.equal(any('zard overheat fari -30 life orb').reveals[0].side, 0);
+});
+check('052 an item gained, or gone', () => {
+  const gone = any('grimm fo chomp -5 item gone');
+  assert.deepEqual([gone.reveals[0].gone, gone.reveals[0].side, gone.reveals[0].slot], [true, 1, 0]);
+  const now = any('grimm fo chomp -5 item leftovers');
+  assert.deepEqual([now.reveals[0].id, now.reveals[0].set], ['leftovers', true]);
+  assert.equal(any('chomp focus sash gone', {end: true}).reveals[0].gone, true);
+});
+check('052 two letters never pick an item that is not a likely one', () => {
+  assert.deepEqual(any('chomp fo').reveals, []);
+  assert.equal(any('fari si').reveals[0].id, 'sitrusberry');      // a likely one still
+});
+check('052 a move the engine does not have', () => {
+  const x = turn({allItems: ITEMS}); x.mons[2].more.push(over);
+  const ev = read('chomp overdrive zard 40 par grimm 100 ', x);
+  assert.deepEqual([ev.move.id, ev.move.unmodeled, t(ev, 'Charizard').extras[0].status, ready(ev)], ['overdrive', true, 'par', '']);
+  const failed = read('chomp overdrive failed ', x);
+  assert.deepEqual([failed.protect, failed.want, failed.stubAt], ['failed', 'Enter logs it', -1]);
+});
+check('052 failed after any move needs no target, and something stands for a move with no name', () => {
+  const ev = any('zard overheat failed');
+  assert.deepEqual([ev.protect, ev.want, ready(ev)], ['failed', 'Enter logs it', '']);
+  const un = any('chomp failed');
+  assert.deepEqual([un.move.id, un.move.unmodeled, un.protect], [null, true, 'failed']);
+  const some = any('chomp something zard 40 brn');
+  assert.deepEqual([some.move.id, t(some, 'Charizard').hp.v, t(some, 'Charizard').extras[0].status], [null, 40, 'brn']);
+});
+check('052 the field after a move, and at the end', () => {
+  const f = (text, x) => any(text, x).field.map(z => [z.kind, z.name, z.on, z.side]);
+  assert.deepEqual(f('zard overheat chomp -30 rain'), [['weather', 'rain', true, undefined]]);
+  assert.deepEqual(f('zard overheat chomp -30 tailwind'), [['side', 'tailwind', true, 0]]);
+  assert.deepEqual(f('zard overheat chomp -30 stealth rock'), [['side', 'stealthrock', true, 1]]);
+  assert.deepEqual(f('opp light screen gone trick room', {end: true}), [['side', 'lightscreen', false, 1], ['room', 'Trick Room', true, undefined]]);
+  assert.deepEqual(f('chomp item gone rain'), [['weather', 'rain', true, undefined]]);      // after an item too
+  assert.match(any('tailwind', {end: true}).refused, /whose side/);
+  assert.equal(any('fari trick room').move.id, 'trickroom');       // before a move it is the move
+});
+
+check('052 delete takes back the last term, all its words', () => {
+  const drop = (text, x) => dropTerm(any(text.trim() + ' ', x), text);
+  assert.equal(drop('chomp rock slide'), 'chomp ');
+  assert.equal(drop('chomp rock slide '), 'chomp ');
+  assert.equal(drop('chomp rock sl'), 'chomp ');
+  assert.equal(drop('chomp rs -10 -20'), 'chomp rs -10 ');
+  assert.equal(drop('chomp focus sash', {end: true}), 'chomp ');
+  assert.equal(drop('chomp rs zzz'), 'chomp rs ');
+  assert.equal(drop('chomp'), '');
+});
+
 console.log(`reader: ${n} checks passed`);

@@ -21,7 +21,7 @@ const fixOf = (rec, card, ref) => (rec.fixes[card.key] || {})[ref] || {};
 function view(rec, card, m) {
   const f = fixOf(rec, card, m.ref);
   return {hp: f.hp ?? m.hp, status: 'status' in f ? f.status : m.status, boosts: {...m.boosts, ...f.boosts},
-    item: f.item === false ? null : m.item, confused: f.confused ?? m.confused, said: f};
+    item: 'item' in f ? f.item || null : m.item, confused: f.confused ?? m.confused, said: f};
 }
 function set(rec, card, ref, field, value) {
   const fix = (rec.fixes[card.key] ||= {}), mon = (fix[ref] ||= {});
