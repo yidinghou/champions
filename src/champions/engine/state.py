@@ -21,8 +21,12 @@ def _cp(v):
         return [_cp(x) for x in v]
     return v
 
-# volatiles that hold what a Pokémon gets back when it leaves the field: its types, its Speed, its ability
-BORROWED = ("protean", "roost", "retyped", "speedswap", "own_ability")
+# volatiles that hold what a Pokémon gets back when it leaves the field: its types, its stats, its ability
+BORROWED = ("protean", "roost", "retyped", "own_stats", "own_ability")
+KEPT = ("bonded", "ateberry")          # volatiles that outlast a switch: once a game (Battle Bond, Belch's berry)
+# causes of a stage change that set a stage rather than raise or lower it: no Mirror Herb, no Lash Out (053)
+SETS_STAGES = ("haze", "costar", "psychup", "topsyturvy", "clearsmog", "powerswap", "guardswap")
+PAID = ("substitute", "bellydrum", "clangoroussoul", "curse_cost", "painsplit", "told")       # HP given up, not damage taken: Assurance
 
 
 @dataclass
@@ -52,6 +56,9 @@ class Mon:
     times_attacked: int = 0         # hits taken from attacks this game, switching kept (Rage Fist, 037)
     form: Optional[str] = None      # "busted", "blade" or "shield" when it isn't the form its species names (042)
     fell: int = field(default=0, repr=False, compare=False)      # when it fainted, among all that did; 0 if it stands
+    # What happened to it this turn (053), forgotten as the next starts, so never in a saved state: hurt, rose, dropped
+    # (True), by [[side, team index]] who damaged it, and the last hit by a foe, "Physical", "Special" and "last": [side, slot, damage]
+    facts: Dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
     _log: Any = field(default=None, repr=False, compare=False)
 
     @property
@@ -71,6 +78,8 @@ class Mon:
         own hit (an item, ability, status, weather...); it only goes into the event."""
         dealt = max(0, min(dmg, self.hp))
         self.hp -= dealt
+        if dealt and cause not in PAID:
+            self.facts["hurt"] = True
         self._emit("damage", amount=dealt, hp=f"{self.hp}/{self.max_hp}", **({"cause": cause} if cause else {}))
         if self.hp == 0:
             self.volatiles = self._borrowed()
@@ -87,7 +96,19 @@ class Mon:
 
     def _borrowed(self):
         """What it must still give back when it leaves, which a faint doesn't forget: Revival Blessing may bring it back (051)."""
-        return {k: v for k, v in self.volatiles.items() if k in BORROWED}
+        return {k: v for k, v in self.volatiles.items() if k in BORROWED or k == "ateberry"}
+
+    def struck(self, user, slot, category, dealt):
+        """An attack got through to it: who did it, and if it was a foe, from which slot and how hard (053)."""
+        if dealt:
+            self.facts.setdefault("by", []).append([user.side, user.idx])
+        if user.side != self.side:
+            self.facts[category] = self.facts["last"] = [user.side, slot, dealt]
+
+    def restat(self, new):
+        """These stats, not their stages, are its own until it leaves the field: Speed Swap, Power Split, Power Trick (053)."""
+        self.volatiles.setdefault("own_stats", {k: self.stats[k] for k in ("atk", "def", "spa", "spd", "spe")})
+        self.stats.update(new)
 
     def retype(self, types):
         """Its types are these until it leaves the field: Soak, Double Shock, Burn Up (051). No type at all is allowed."""
@@ -103,7 +124,7 @@ class Mon:
         self.ability = ability
 
     def heal(self, amount, cause=None):
-        if "healblock" in self.volatiles and cause not in ("regenerator", "told", "healingwish"):
+        if "healblock" in self.volatiles and cause not in ("regenerator", "told", "healingwish", "painsplit"):
             return 0
         gained = max(0, min(amount, self.max_hp - self.hp))
         self.hp += gained
@@ -116,8 +137,10 @@ class Mon:
         before = self.stages[stat]
         after = max(STAGE_MIN, min(STAGE_MAX, before + n))
         self.stages[stat] = after
-        if after > before and extra.get("cause") not in ("mirrorherb", "haze", "costar", "psychup"):      # for a foe's Mirror Herb, until the next update
-            self.volatiles[f"raised:{stat}"] = self.volatiles.get(f"raised:{stat}", 0) + after - before
+        if after != before and extra.get("cause") not in SETS_STAGES:
+            self.facts["rose" if after > before else "dropped"] = True
+            if after > before and extra.get("cause") != "mirrorherb":      # for a foe's Mirror Herb, until the next update
+                self.volatiles[f"raised:{stat}"] = self.volatiles.get(f"raised:{stat}", 0) + after - before
         self._emit("boost", stat=stat, change=after - before, stage=after, **extra)
         return after - before
 
@@ -149,6 +172,7 @@ class Mon:
         c.volatiles = _cp(self.volatiles)
         c.pp = dict(self.pp)
         c.sp = dict(self.sp)
+        c.facts = _cp(self.facts)
         c._log = log
         return c
 
@@ -162,11 +186,11 @@ class Mon:
             self.types = list(self.volatiles["roost"])
         if "retyped" in self.volatiles:
             self.types = list(self.volatiles["retyped"])
-        if "speedswap" in self.volatiles:
-            self.stats["spe"] = self.volatiles["speedswap"]
+        self.stats.update(self.volatiles.get("own_stats", {}))
         self.ability = self.volatiles.get("own_ability", self.ability)
         self.stages = {k: 0 for k in STAT_KEYS}
-        self.volatiles = {k: v for k, v in self.volatiles.items() if k == "bonded"}      # Battle Bond works once a game
+        self.volatiles = {k: v for k, v in self.volatiles.items() if k in KEPT}
+        self.facts = {}
         self.last_move = None
         self.turns_out = 0
         self.move_failed = self.failed_last_turn = False

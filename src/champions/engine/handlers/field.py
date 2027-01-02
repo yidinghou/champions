@@ -139,11 +139,13 @@ def hazard(battle, ctx):
 
 @on("on_hit", "effect:psych_up")
 def psych_up(battle, ctx):
+    from .situations import copy_crit
     """The user's stages become the target's (042)."""
     user, t = ctx.user, ctx.current
     for stat, stage in t.stages.items():
         if stage != user.stages[stat]:
             user.boost(stat, stage - user.stages[stat], cause="psychup")
+    copy_crit(user, t)
 
 
 @on("on_hit", "effect:ally_switch")

@@ -66,25 +66,34 @@ pub fn stage_index(name: &str) -> Option<usize> {
 }
 
 /// The effect keys this engine models. A move with any other key is refused, per game.
-const EFFECT_KEYS: [&str; 90] = [
+const EFFECT_KEYS: [&str; 108] = [
     "break_screens", "charge", "crit_stage", "cure_team", "drain", "first_turn_only", "force_switch", "ignore_stages", "pivot",
     "protect", "recoil", "redirect", "rest", "roost", "secondary", "self_drop", "shed_tail", "side_condition", "stage_power",
     "status", "substitute", "target_boost", "terrain", "terrain_spread", "trap", "trick", "trick_room", "type_immunity",
     "volatile", "weather", "weather_accuracy", "weather_ball", "weather_heal", "weight_power", "yawn", "knock_off",
     "thaws", "heal", "power", "defense_stat", "attack_stat", "freeze_dry", "terrain_priority", "helping_hand", "needs_attack",
     "haze", "breaks_protect", "failed_power", "multi_accuracy", "rising_power", "order_up",
-    "half_hp", "clear_terrain", "foul_play", "strength_sap", "heal_pulse", "aims_at_ally",
+    "clear_terrain", "foul_play", "strength_sap", "heal_pulse", "aims_at_ally",
     "recharge", "beat_up", "imprison", "perish_song", "smart_target", "skill_swap",
     "hazard", "mortal_spin", "needs_priority", "psych_up", "ally_switch",
-    "self_faint", "final_gambit", "healing_wish",
+    "self_faint", "healing_wish",
     "open_guard", "spends_type", "aura_wheel", "not_twice", "revive", "doodle", "terrain_pulse", "needs_terrain",
     "needs_item", "crash", "half_recoil", "pays_hp", "speed_swap", "soak", "eat_berry", "moves_next", "lays", "shackles",
     "tracks",
+    "fixed", "hits_back", "all_out", "last_resort", "needs_berry", "curse", "clear_stages", "invert_stages", "swap_stages",
+    "split_stats", "power_trick", "crit_up", "random_boost", "no_retreat", "minimize", "octolock", "magnetic_flux", "pain_split",
+    "ko_boost", "sun_boost",
+];
+/// The power rules that need the target (`rules::against`).
+const TARGET_POWER: [&str; 10] = [
+    "weight_ratio", "target_hp", "target_hp_100", "faster", "slower", "hit_by_target", "target_hurt", "target_moved",
+    "target_status", "target_poisoned",
 ];
 
-const TARGET_KINDS: [&str; 12] = [
+const TARGET_KINDS: [&str; 14] = [
     "adjacentFoe",
     "normal", "any", "self", "all", "allyTeam", "allySide", "allAdjacentFoes", "allAdjacent", "adjacentAlly", "allies", "foeSide",
+    "adjacentAllyOrSelf", "scripted",
 ];
 
 #[derive(Clone)]
@@ -95,8 +104,21 @@ pub struct Secondary {
     /// one of these, picked evenly (Dire Claw)
     pub status_one_of: Vec<Id>,
     pub boost: Vec<(usize, i64)>,
+    /// only on a target whose stages rose this turn (Alluring Voice, Burning Jealousy, 053)
+    pub if_rose: bool,
     /// what the user gains (Ancient Power)
     pub self_boost: Vec<(usize, i64)>,
+}
+
+/// Damage that is set, whatever anyone's stats, items or stages say.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Fixed {
+    HalfHp,
+    UserHp,
+    Level,
+    Endeavor,
+    /// Counter and the like: what its user is owed
+    Owed(i64),
 }
 
 #[derive(Clone)]
@@ -167,6 +189,20 @@ pub struct Effects {
     pub heal: Option<(i64, i64)>,
     /// the name of a power rule
     pub power: Option<Id>,
+    /// the same, if it needs the target
+    pub target_power: Option<Id>,
+    /// Night Shade, Endeavor, Super Fang, Final Gambit: damage that no stat changes (053)
+    pub fixed: Option<Fixed>,
+    /// Counter and the like: (the hit it answers, "Physical", "Special" or "last"; how many times its damage)
+    pub hits_back: Option<(Id, (i64, i64))>,
+    /// Fickle Beam: % for twice the power
+    pub all_out: Option<f64>,
+    /// Power Swap, Guard Swap, Power Split, Guard Split: the stats they take
+    pub stats: Vec<usize>,
+    /// Fell Stinger
+    pub ko_boost: Vec<(usize, i64)>,
+    /// Growth in sun, instead of target_boost
+    pub sun_boost: Vec<(usize, i64)>,
     pub attack_stat: Option<usize>,
     pub defense_stat: Option<usize>,
     pub freeze_dry: bool,
@@ -340,12 +376,12 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
                 let mut all = Vec::new();
                 for sec in list(value)? {
                     for (k, _) in object(sec)? {
-                        if !["chance", "volatile", "status", "status_one_of", "boost", "self_boost"].contains(&k.as_str()) {
+                        if !["chance", "volatile", "status", "status_one_of", "boost", "self_boost", "if_rose"].contains(&k.as_str()) {
                             return Err(format!("secondary effect not modeled by the Rust engine: {k}"));
                         }
                     }
                     let volatile = sec.some("volatile").map(text).transpose()?;
-                    if volatile.is_some_and(|name| !["flinch", "confusion", "throatchop", "healblock", "saltcure"].contains(&name)) {
+                    if volatile.is_some_and(|name| !["flinch", "confusion", "throatchop", "healblock", "saltcure", "syrupbomb"].contains(&name)) {
                         return Err("secondary volatile not modeled by the Rust engine".into());
                     }
                     all.push(Secondary {
@@ -358,6 +394,7 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
                             .transpose()?
                             .unwrap_or_default(),
                         boost: sec.some("boost").map(stages).transpose()?.unwrap_or_default(),
+                        if_rose: sec.some("if_rose").is_some(),
                         self_boost: sec.some("self_boost").map(stages).transpose()?.unwrap_or_default(),
                     });
                 }
@@ -378,8 +415,11 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
             "thaws" => e.thaws = true,
             "heal" => e.heal = Some(pair(value)?),
             "power" => {
-                let rules = ["user_hp", "facade", "acrobatics", "last_respects", "weight_ratio", "target_hp", "target_hp_100", "misty_terrain", "rising_voltage", "rage_fist"];
-                e.power = Some(known("power", text(value)?, &rules)?);
+                let rules = ["user_hp", "facade", "acrobatics", "last_respects", "misty_terrain", "rising_voltage", "rage_fist", "round",
+                    "low_hp", "dropped"];
+                let rule = text(value)?;
+                e.target_power = TARGET_POWER.contains(&rule).then_some(rule);
+                e.power = Some(if e.target_power.is_some() { rule } else { known("power", rule, &rules)? });
             }
             "attack_stat" => e.attack_stat = stage_index(text(value)?),
             "defense_stat" => e.defense_stat = stage_index(text(value)?),
@@ -413,6 +453,25 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
                 other => return Err(format!("self_faint not modeled: {other}")),
             },
             "spends_type" => e.spends_type = Some(type_of(text(value)?)?),
+            "fixed" => {
+                e.fixed = Some(match text(value)? {
+                    "half_hp" => Fixed::HalfHp,
+                    "user_hp" => Fixed::UserHp,
+                    "level" => Fixed::Level,
+                    "endeavor" => Fixed::Endeavor,
+                    other => return Err(format!("fixed damage not modeled by the Rust engine: {other}")),
+                })
+            }
+            "hits_back" => {
+                let last = known("hits_back", text(field(value, "last")?)?, &["Physical", "Special", "last"])?;
+                e.hits_back = Some((last, pair(field(value, "times")?)?));
+            }
+            "all_out" => e.all_out = Some(value.as_f64().ok_or("a chance is a number")?),
+            "swap_stages" | "split_stats" => {
+                e.stats = texts(value)?.iter().map(|s| stage_index(s).ok_or_else(|| format!("unknown stat: {s}"))).collect::<Result<_, _>>()?;
+            }
+            "ko_boost" => e.ko_boost = stages(value)?,
+            "sun_boost" => e.sun_boost = stages(value)?,
             "pays_hp" => {
                 e.pays_hp = Some((pair(field(value, "part")?)?, stages(field(value, "boost")?)?));
             }

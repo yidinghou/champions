@@ -35,7 +35,7 @@ class Accuracy(unittest.TestCase):
 
 class Crit(unittest.TestCase):
     def test_chance_by_stage(self):
-        pct = lambda stage: hit.crit_pct(NS(effects={"crit_stage": stage}, user=NS(item=None)))
+        pct = lambda stage: hit.crit_pct(NS(effects={"crit_stage": stage}, user=NS(item=None, volatiles={})))
         self.assertAlmostEqual(pct(0), 100 / 24)
         self.assertEqual([pct(1), pct(2), pct(3), pct(7)], [12.5, 50, 100, 100])
 

@@ -1,6 +1,6 @@
 //! The damage formula in Showdown's modifier order, flooring each step, as calc/ does it. Level is 50.
 
-use crate::data::{data, Id, MoveData, ATK, DEF, SPA, SPD};
+use crate::data::{data, Fixed, Id, MoveData, ATK, DEF, SPA, SPD};
 use crate::state::Volatile;
 use crate::state::Mon;
 
@@ -36,12 +36,13 @@ pub struct Used {
     /// a power rule that needs the target
     pub target_power: Option<Id>,
     pub rising: bool,
-    /// Super Fang: half the target's HP; Foul Play: the target's Attack; Analytic: moving last (037)
-    pub half_hp: bool,
-    /// Final Gambit: the HP the user has (051)
-    pub final_gambit: bool,
+    /// damage that no stat changes: Super Fang, Final Gambit, Night Shade... (053)
+    pub fixed: Option<Fixed>,
+    /// Counter and the like: the hit it answers
+    pub answers: Option<Id>,
     /// Snipe Shot: nothing draws it away (051)
     pub tracks: bool,
+    /// Foul Play: the target's Attack; Analytic: moving last (037)
     pub foul_play: bool,
     pub analytic: bool,
 }
@@ -73,8 +74,8 @@ impl Used {
             freeze_dry: false,
             target_power: None,
             rising: false,
-            half_hp: false,
-            final_gambit: false,
+            fixed: None,
+            answers: None,
             tracks: false,
             foul_play: false,
             analytic: false,
@@ -106,8 +107,8 @@ impl Used {
             freeze_dry: false,
             target_power: None,
             rising: false,
-            half_hp: false,
-            final_gambit: false,
+            fixed: None,
+            answers: None,
             tracks: false,
             foul_play: false,
             analytic: false,
@@ -133,12 +134,15 @@ const BREAKABLE: [&str; 22] = [
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard", "battlearmor",
 ];
-const BREAKABLE_TOO: [&str; 24] = [
+const BREAKABLE_TOO: [&str; 25] = [
     "contrary", "defiant", "competitive", "mirrorarmor", "flashfire", "unaware", "immunity", "waterveil", "sturdy",
     "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
     "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor", "limber", "disguise", "goodasgold", "overcoat",
-    "damp",
+    "damp", "soundproof",
 ];
+
+/// x1.5 Sp. Atk beside a partner with either (053).
+pub const CHARGED: [&str; 2] = ["plus", "minus"];
 
 /// Does `user`'s Mold Breaker switch off `target`'s ability against this move?
 pub fn breaks(user: &Mon, target: &Mon) -> bool {
@@ -348,6 +352,8 @@ pub struct Hit<'a> {
     pub hit_mod: i64,
     pub fairy_aura: bool,
     pub friend_guard: bool,
+    /// the attacker's partner has Plus or Minus (053)
+    pub charged: bool,
 }
 
 impl Default for Hit<'_> {
@@ -365,6 +371,7 @@ impl Default for Hit<'_> {
             hit_mod: 4096,
             fairy_aura: false,
             friend_guard: false,
+            charged: false,
         }
     }
 }
@@ -379,14 +386,17 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     if bp == 0 || mv.is_status() {
         return 0;
     }
-    if mv.half_hp {
-        // Super Fang: half the target's HP, nothing else counts (037)
-        let immune = move_effectiveness(mv, &defender.types, hit.ignore) == 0.0;
-        return if immune { 0 } else { (defender.hp / 2).max(1) };
-    }
-    if mv.final_gambit {
-        let immune = move_effectiveness(mv, &defender.types, hit.ignore) == 0.0; // the HP the user has (051)
-        return if immune { 0 } else { attacker.hp };
+    if let Some(rule) = mv.fixed {
+        if move_effectiveness(mv, &defender.types, hit.ignore) == 0.0 {
+            return 0;
+        }
+        return match rule {
+            Fixed::HalfHp => (defender.hp / 2).max(1),
+            Fixed::UserHp => attacker.hp,
+            Fixed::Level => 50,
+            Fixed::Endeavor => (defender.hp - attacker.hp).max(0),
+            Fixed::Owed(n) => n,
+        };
     }
     let held = !std::ptr::eq(attacker, defender); // confusion's self-hit ignores items, terrain and weather
     let def_ability = if breaks(attacker, defender) { "noability" } else { defender.ability };
@@ -474,6 +484,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         d = d * 3 / 2;
     }
     if held {
+        if own_attack && special && hit.charged && CHARGED.contains(&attacker.ability) {
+            a = modify(a, 6144); // Plus, Minus (053)
+        }
         if own_attack && attacker.item == Some(if special { "choicespecs" } else { "choiceband" }) {
             a = modify(a, 6144);
         }
@@ -553,6 +566,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         }
         if defender.has_vol("glaiverush") {
             fm = chain(fm, 8192); // it used Glaive Rush: x2 until its next move (051)
+        }
+        if defender.has_vol("minimize") && mv.flag("minimize") {
+            fm = chain(fm, 8192); // Body Slam and the like flatten a Minimized target (053)
         }
         if fm != 4096 {
             dmg = modify(dmg, fm);

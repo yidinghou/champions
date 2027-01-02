@@ -95,7 +95,15 @@ def consume(battle, mon, cause=None, **extra):
     item, mon.item = mon.item, None
     battle.log_event("item", mon=mon.ref, item=item, cause=cause, **extra)
     left_empty(mon)
+    if item and item.endswith("berry"):
+        ate(mon)
     return item
+
+
+def ate(mon):
+    """Belch works from now on, for the rest of the game (053). Noted only for a Pokémon that knows it."""
+    if "belch" in mon.moves:
+        mon.volatiles["ateberry"] = True
 
 
 def take(battle, mon, cause, **extra):
@@ -110,6 +118,7 @@ def take(battle, mon, cause, **extra):
 def bite(battle, mon, item):
     """`mon` eats a berry it took from someone (Bug Bite, Pluck): its effect at once, whatever its own condition (051)."""
     from .teams import moves_data
+    ate(mon)
     if item in ("sitrusberry", "oranberry"):
         mon.heal(max(1, mon.max_hp // 4) if item == "sitrusberry" else 10, cause=item)
     if mon.status in STATUS_BERRIES.get(item, ()) or (item == "lumberry" and mon.status):

@@ -6,7 +6,8 @@ from ...calc.typechart import move_effectiveness
 from ..hooks import fire
 from ..stages import change_stat
 from ..status import try_set_status
-from ...calc.abilities import breaks
+from ...calc.abilities import CHARGED, breaks
+from ..volatiles import CRIT_UP
 from .accuracy import lands, move_accuracy
 from .substitute import behind
 
@@ -48,7 +49,8 @@ def beat_up_power(mon):
 
 
 def crit_pct(ctx):
-    stage = ctx.effects.get("crit_stage", 0) + (1 if ctx.user.item == "scopelens" else 0)
+    stage = ctx.effects.get("crit_stage", 0) + (1 if ctx.user.item == "scopelens" else 0) \
+        + sum(ctx.user.volatiles.get(v, 0) for v in CRIT_UP)
     return CRIT_PCT[min(stage, 3)]
 
 
@@ -57,14 +59,20 @@ def roll_damage(ctx, target, crit, roll, parental=False, hits=1):
     and by an observer weighing other sets (028). It draws nothing and changes nothing."""
     b, user = ctx.battle, ctx.user
     ignore = decisions.ignore_for(user, ctx.move, target)
-    return damage(user, target, arena.against(ctx.move, user, target), crit=crit, roll=roll, spread=ctx.spread,
+    return damage(user, target, arena.against(arena.as_it_stands(b, ctx.move), user, target), crit=crit, roll=roll, spread=ctx.spread,
                   ignore_immunity_to=ignore, weather=arena.weather_for(b, user), terrain=arena.terrain(b),
                   hit_mod=1024 if parental and hits == 2 else 4096,
                   fairy_aura=any(m.ability == "fairyaura" for s in b.sides for _, m in s.alive_active()),
                   berry_ok=items.can_eat(b, target), screens=() if user.ability == "infiltrator" else screens.active_screens(b, target.side),
                   doubles=b.format == "doubles",
+                  charged=any(m is not user and m.ability in CHARGED for _, m in b.sides[user.side].alive_active()),
                   friend_guard=any(m is not target and m.ability == "friendguard"
                                    for _, m in b.sides[target.side].alive_active()))
+
+
+def slot_of(battle, mon):
+    active = battle.sides[mon.side].active
+    return active.index(mon.idx) if mon.idx in active else 0
 
 
 def last_stand(battle, target, dmg):
@@ -100,9 +108,14 @@ def run(ctx):
                 ctx.move = {**ctx.move, "base_power": beat_up_power(ctx.hitters[hits - 1])}
             b.log_event("hit", mon=target.ref, move=ctx.move_id, n=hits, spread=spread)
             ctx.absorbed = bool(damaging) and forms.absorbs(user, target) and not behind(ctx, target)
-            if damaging and (ctx.move.get("half_hp") or ctx.move.get("final_gambit")):
+            if ctx.effects.get("all_out"):                       # Fickle Beam (053)
+                out = b.rng.chance(ctx.effects["all_out"], "allout")
+                ctx.move = {**ctx.move, "bp_mod": 8192 if out else 4096}
+                if out:
+                    b.log_event("allout", mon=user.ref, move=ctx.move_id)
+            if damaging and "fixed" in ctx.move:
                 dmg = roll_damage(ctx, target, False, 100)       # Super Fang: no crit, no roll (037)
-                if ctx.move.get("final_gambit"):
+                if ctx.move["fixed"] == "user_hp":
                     user.faint()                                 # it gives the HP it had, whatever takes the hit (051)
             elif damaging:
                 no_crit = target.ability in ("shellarmor", "battlearmor") and not breaks(user, target)
@@ -133,6 +146,7 @@ def run(ctx):
             if ctx.absorbed:
                 forms.bust(b, target)                        # the Disguise takes this hit whole (042)
                 dealt = 0
+                target.struck(user, slot_of(b, user), ctx.move["category"], 0)
             elif damaging:
                 if target.ability == "sturdy" and target.hp == target.max_hp <= dmg and not breaks(user, target):
                     dmg = target.hp - 1
@@ -140,6 +154,8 @@ def run(ctx):
                 dmg = last_stand(b, target, dmg)
                 before = target.hp
                 dealt = target.take(dmg)
+                if target is not user:
+                    target.struck(user, slot_of(b, user), ctx.move["category"], dealt)
                 if target.fainted and target.ability == "innardsout" and not user.fainted:
                     user.take(before, cause="innardsout")  # Innards Out: the attacker takes the HP the holder had left
                 total += dealt

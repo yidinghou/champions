@@ -108,13 +108,24 @@ def good_as_gold(user, target):
     return target is not user and target.ability == "goodasgold" and not breaks(user, target)
 
 
+def soundproof(user, target, move):
+    """Does Soundproof keep this sound move, an ally's or a status one too, off `target` (053)?"""
+    return target is not user and "sound" in move["flags"] and target.ability == "soundproof" and not breaks(user, target)
+
+
 def immunity(user, move, target, effects=None):
-    """Why `target` is immune to this move: "goodasgold", "powder", "overcoat", "bulletproof",
+    """Why `target` is immune to this move: "goodasgold", "soundproof", "powder", "overcoat", "bulletproof", "healthier",
     "telepathy", "ungrounded" or "type", else None. Good as Gold and powder apart, a status move is checked only if its effects say the type chart applies to it (Thunder Wave)."""
     if target is user:
         return None
     if move["category"] == "Status" and move["target"] != "foeSide" and good_as_gold(user, target):
         return "goodasgold"                   # not a hazard sent back by Magic Bounce: that lands on the side (051)
+    if soundproof(user, target, move):
+        return "soundproof"
+    if move.get("fixed") == "endeavor" and user.hp >= target.hp:
+        return "healthier"                    # Endeavor only brings a target down to its user's HP (053)
+    if (effects or {}).get("octolock") and "ghost" in target.types:
+        return "type"
     if "powder" in move["flags"]:
         if "grass" in target.types:
             return "powder"                   # Sleep Powder and the like do nothing to a Grass type (051)
@@ -196,7 +207,7 @@ def _powder_immune(user):
 
 def redirected_to(battle, user, move, target):
     """(who really takes a move aimed at `target`, what drew it or None)."""
-    if battle.format != "doubles" or move["target"] not in SINGLE_TARGET or user.ability == "stalwart" or move.get("tracks"):
+    if battle.format != "doubles" or move["target"] not in (*SINGLE_TARGET, "scripted") or user.ability == "stalwart" or move.get("tracks"):
         return target, None
     foes = [m for _, m in battle.sides[1 - user.side].alive_active()]
     drawn = [(m.volatiles[k], k, m) for m in foes for k in REDIRECT_MOVES if k in m.volatiles]
@@ -234,6 +245,18 @@ def targets(battle, user, chosen, move):
             return Targets([], None, None)
         mon, cause = redirected_to(battle, user, move, target)
         return Targets([mon], target if cause else None, cause)
+    if kind == "scripted":                      # Counter and the like: whoever stands where the hit came from (053)
+        hit = user.facts.get(move.get("answers"))
+        target = battle.mon(hit[0], hit[1]) if hit else None
+        if hit and (target is None or target.fainted) and move["answers"] == "last":
+            target = foes[0] if foes else None  # Metal Burst and Comeuppance find another
+        if target is None or target.fainted:
+            return Targets([], None, None)
+        mon, cause = redirected_to(battle, user, move, target)
+        return Targets([mon], target if cause else None, cause)
+    if kind == "adjacentAllyOrSelf":            # Acupressure (053)
+        target = battle.mon(*chosen) if chosen and chosen[0] == user.side else user
+        return Targets([target] if target is not None and not target.fainted else [], None, None)
     if kind == "self" or kind in ("allyTeam", "all", "allySide", "foeSide"):
         mons = [user]                      # the others act on the party, a side or the whole field, via their handlers
     elif kind == "allAdjacentFoes":

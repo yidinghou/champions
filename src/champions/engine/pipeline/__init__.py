@@ -130,6 +130,8 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
         user.remove_volatile(decisions.CHARGING)             # its PP was spent on the charge turn
     else:
         user.pp[move_id] = max(0, user.pp.get(move_id, 0) - 1)
+        if "lastresort" in user.moves and move_id in user.moves:
+            user.volatiles["used"] = user.volatiles.get("used", 0) | 1 << user.moves.index(move_id)      # 053
         if "charge" in effects and charge.charge_turn(ctx):
             return ctx                                       # nothing to stop it yet: targets come on the hit
     if effects.get("self_faint") == "always":                # before it has a target, so a miss or Protect saves nobody (051)

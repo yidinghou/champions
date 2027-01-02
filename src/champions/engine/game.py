@@ -49,6 +49,7 @@ def open_battle(b, seed):
     for m in sorted(entering, key=lambda m: -speed(b, m)):   # TODO: random speed ties
         send_in(b, m)
     update_all(b)                                            # seeds, herbs and berries that are ready on entry
+    forget_facts(b)
 
 
 def send_in_ability(battle, mon):
@@ -82,6 +83,8 @@ def legal_choices(battle, side):
                     or decisions.imprisoned(battle, mon, mv):
                 continue
             aims = allies if allies and move_effects(mv).get("aims_at_ally") else foes      # Heal Pulse: my ally (037)
+            if moves_data()[mv]["target"] == "adjacentAllyOrSelf":
+                aims = [(side, slot), *allies]                                                # Acupressure (053)
             for aim in aims:
                 bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
                 named = bench if move_effects(mv).get("pivot") else \
@@ -274,12 +277,20 @@ def finish_replacement(battle, side, pick):
         else:
             request_replacements_for(battle, si)
     check_winner(battle)
+    forget_facts(battle)
     return battle
+
+
+def forget_facts(battle):
+    """The turn is over: what happened to each Pokémon during it no longer counts (053)."""
+    for side in battle.sides:
+        for m in side.team:
+            m.facts = {}
 
 
 def _end_order(battle):
     """Forget what only matters while the turn's actions run."""
-    for name in ("pending", "choices", "swapped", "after_you", "quashed"):
+    for name in ("pending", "choices", "swapped", "after_you", "quashed", "queue", "round"):
         battle.arena.pop(name, None)
 
 
@@ -299,6 +310,7 @@ def play_turn(battle, choices, hold=None):
             break
         act = queue.pop(0)
         battle.arena["pending"] = sum(1 for a in queue if a.kind != 1)     # actions still to come (a Mega is not one)
+        battle.arena["queue"] = [[a.choice.side, chosen_by[(a.choice.side, a.choice.slot)].idx] for a in queue if a.kind == 2]      # Round
         c = act.choice
         slot = decisions.slot_now(battle, c.side, c.slot)
         mon = battle.mon(c.side, slot)
@@ -338,6 +350,7 @@ def play_turn(battle, choices, hold=None):
         after_action(battle, None)
     request_replacements(battle, hold)
     check_winner(battle)
+    forget_facts(battle)
     return battle
 
 

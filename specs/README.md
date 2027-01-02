@@ -106,6 +106,7 @@ place, and 019 removes the explorer.
 | [050](050-go-back.md) | Go back to a turn, or let MCTS choose again | 020, 040, 045 |
 | [051](051-moves-not-modeled.md) | The moves and abilities still missing, and three that were wrong (Good as Gold, Cursed Body, Body Slam) | 037, 042 |
 | [052](052-log-anything.md) | Log anything I saw, save their teams, and learn from the log | 027, 040, 044 |
+| [053](053-the-rest-of-the-moves.md) | The rest of the moves | 051 |
 
 ## Template
 

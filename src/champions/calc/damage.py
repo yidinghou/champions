@@ -24,11 +24,24 @@ def _stat(value, stage):
     return int(value * stage_multiplier(stage))
 
 
+def fixed_damage(rule, attacker, defender):
+    """A move whose damage is set, whatever anyone's stats, types, items or stages say (its type may still do nothing)."""
+    if rule == "half_hp":
+        return max(1, defender.hp // 2)        # Super Fang (037)
+    if rule == "user_hp":
+        return attacker.hp                     # Final Gambit (051)
+    if rule == "level":
+        return LEVEL                           # Night Shade, Seismic Toss (053)
+    if rule == "endeavor":
+        return max(0, defender.hp - attacker.hp)
+    return rule                                # Counter and the like: what its user is owed
+
+
 def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, ignore_immunity_to=(),
-           weather=None, terrain=None, berry_ok=True, screens=(), doubles=False, hit_mod=4096, fairy_aura=False, friend_guard=False):
+           weather=None, terrain=None, berry_ok=True, screens=(), doubles=False, hit_mod=4096, fairy_aura=False, friend_guard=False, charged=False):
     """attacker/defender: engine Mon-like (stats, stages, types, status). move: a moves.json entry.
     hit_mod: 4096ths multiplier on this hit's power (Parental Bond's 2nd hit: 1024); fairy_aura: a Fairy Aura is on the field.
-    friend_guard: the defender's partner has Friend Guard;
+    friend_guard: the defender's partner has Friend Guard; charged: the attacker's partner has Plus or Minus;
     screens: names of the defender side's screens ("reflect", "lightscreen", "auroraveil"); doubles: the format has 2 a side.
     berry_ok: False when the defender cannot eat its berry (a foe's Unnerve), so a resist berry does nothing.
     weather: "sun" | "rain" | "sand" | "snow" | None; terrain: "electric" | "grassy" | "misty" | "psychic" | None.
@@ -36,11 +49,9 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     bp = move["base_power"]
     if not bp or move["category"] == "Status":
         return 0
-    if move.get("half_hp"):                    # Super Fang: half the target's HP, nothing else counts (037)
+    if "fixed" in move:
         immune = move_effectiveness(move, defender.types, ignore_immunity_to) == 0
-        return 0 if immune else max(1, defender.hp // 2)
-    if move.get("final_gambit"):               # the HP the user has, nothing else counts (051)
-        return 0 if move_effectiveness(move, defender.types, ignore_immunity_to) == 0 else attacker.hp
+        return 0 if immune else fixed_damage(move["fixed"], attacker, defender)
     held = attacker is not defender        # confusion's self-hit ignores items, terrain and weather
     if abilities.breaks(attacker, defender):           # Mold Breaker: the defender's ability does nothing here
         defender = SimpleNamespace(**{**defender.__dict__, "ability": "noability"})
@@ -76,6 +87,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
         a = abilities.attack_stat(a, attacker, defender, move, weather)
     d = _stat(defender.stats[d_key], d_stage)
     if held:
+        if own_attack and special and charged and attacker.ability in abilities.CHARGED:
+            a = modify(a, 6144)                # Plus, Minus (053)
         if own_attack and attacker.item == ("choicespecs" if special else "choiceband"):
             a = modify(a, 6144)
         if defender.item == "assaultvest" and d_key == "spd":
@@ -116,6 +129,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
             fm = items.chain(fm, 3072)
         if "glaiverush" in getattr(defender, "volatiles", ()):
             fm = items.chain(fm, 8192)         # it used Glaive Rush: x2 until its next move (051)
+        if "minimize" in getattr(defender, "volatiles", ()) and "minimize" in move.get("flags", ()):
+            fm = items.chain(fm, 8192)         # Body Slam and the like flatten a Minimized target (053)
         if fm != 4096:
             dmg = modify(dmg, fm)
     return max(1, dmg)

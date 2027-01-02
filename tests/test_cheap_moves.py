@@ -41,7 +41,7 @@ class TheTable(unittest.TestCase):
             desc = moves_data()[move_id]["short_desc"] or ""
             if re.search(r"\d+% (chance|burn|flinch|-1|psn|confus)", desc):
                 with self.subTest(move_id, desc=desc):
-                    self.assertIn("secondary", MOVES[move_id])
+                    self.assertTrue({"secondary", "all_out"} & set(MOVES[move_id]))       # Fickle Beam's is for its power (053)
 
     def test_a_move_that_says_nothing_more_has_nothing_more(self):
         for move_id, effects in MOVES.items():

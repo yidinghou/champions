@@ -305,6 +305,10 @@ Step 3 added moves that knock out their user (decision 082): `Mon.faint`, `decis
 Step 4 added moves one Pokémon is built on (decision 083), in `handlers/signature.py`; what they need is checked in
 `pipeline/condition.py`, and what a miss costs in `pipeline.fell_short`. `state.BORROWED` names what a Pokémon gives back when it
 leaves: types, Speed, ability. Tests: `tests/test_signature_moves.py`.
+Spec 053, step 1, added moves that read the situation (decision 085). `Mon.facts` holds what happened to a Pokémon this turn and is
+cleared as it ends. Power by the situation is in `arena` (`_user_power`, `against`), set damage in `calc.damage.fixed_damage`, the
+rest in `handlers/situations.py`. Ask for the weather through `arena.weather`: it is none under Cloud Nine.
+Tests: `tests/test_situations.py`.
 
 ## Deferred
 

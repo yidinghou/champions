@@ -87,7 +87,7 @@ def perish_song(battle, ctx):
             if why:
                 battle.log_event("missed", mon=m.ref, move=ctx.move_id, reason=why)
                 touched = True
-            elif decisions.good_as_gold(ctx.user, m):
+            elif decisions.good_as_gold(ctx.user, m) or decisions.soundproof(ctx.user, m, ctx.move):
                 battle.log_event("immune", mon=m.ref, move=ctx.move_id, ability=m.ability)
                 touched = True
             elif "perishsong" not in m.volatiles:

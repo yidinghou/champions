@@ -2,7 +2,7 @@
 (Sucker Punch is decided with its target, in the targets stage: `needs_attack`.)
 So are the moves that need something of their user, their target or the field (051): a type to spend, an item, a terrain,
 a fainted party member, a Morpeko."""
-from .. import arena, forms
+from .. import arena, forms, volatiles
 
 
 def unmet(ctx):
@@ -18,7 +18,25 @@ def unmet(ctx):
         return "nobody_has_fainted"
     if fx.get("aura_wheel") and user.species not in forms.HUNGER:
         return "only_morpeko_can"
+    if fx.get("needs_berry") and "ateberry" not in user.volatiles:               # 053
+        return "no_berry_eaten"
+    if fx.get("last_resort") and not volatiles.others_used(user):
+        return "other_moves_first"
+    if fx.get("no_retreat") and "noretreat" in user.volatiles:
+        return "already_noretreat"
+    if fx.get("crit_up") and any(v in ctx.targets[0].volatiles for v in volatiles.CRIT_UP):
+        return "already_focusenergy"
     return None
+
+
+def sing_along(ctx):
+    """Round: the next Pokémon waiting to use Round, on either side, uses it at once and twice as hard (053)."""
+    arena_, choices = ctx.battle.arena, ctx.battle.arena.get("choices", {})
+    waiting = next((p for p in arena_.get("queue", ()) if choices.get(tuple(p)) == "round"), None)
+    if waiting:
+        arena_["after_you"] = arena_["round"] = waiting
+        mon = ctx.battle.sides[waiting[0]].team[waiting[1]]
+        ctx.battle.log_event("order", mon=mon.ref, move="round")
 
 
 def check(ctx):
@@ -26,6 +44,8 @@ def check(ctx):
         ctx.battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason="ally_already_moved")
         ctx.stop()
         return
+    if ctx.effects.get("power") == "round":
+        sing_along(ctx)
     reason = unmet(ctx)
     if reason:
         ctx.battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason=reason)

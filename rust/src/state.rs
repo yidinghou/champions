@@ -65,7 +65,45 @@ pub enum Volatile {
     /// Protean: the types to give back
     Types(Vec<usize>),
     Charge { mv: Id, target: Option<(usize, usize)> },
+    /// atk, def, spa, spd, spe: its own, to give back (Speed Swap, Power Split, Power Trick, 053)
+    Stats([i64; 5]),
 }
+
+/// A hit by a foe: its side, its slot then, and the damage it did.
+pub type Struck = (usize, usize, i64);
+
+/// What happened to a Pokemon this turn (053), forgotten as the turn ends, so in neither the saved state nor the search key.
+#[derive(Clone, Copy, Default)]
+pub struct Facts {
+    pub hurt: bool,
+    pub rose: bool,
+    pub dropped: bool,
+    /// a bit for each Pokemon whose attack damaged it: 8 * side + team index
+    pub by: u16,
+    /// the last hit by a foe of each kind, and of either
+    pub physical: Option<Struck>,
+    pub special: Option<Struck>,
+    pub last: Option<Struck>,
+}
+
+impl Facts {
+    pub fn hit_by(&self, who: Who) -> bool {
+        self.by >> (8 * who.0 + who.1) & 1 == 1
+    }
+    /// The hit that Counter ("Physical"), Mirror Coat ("Special") or Metal Burst ("last") answers.
+    pub fn answered(&self, kind: Id) -> Option<Struck> {
+        match kind {
+            "Physical" => self.physical,
+            "Special" => self.special,
+            _ => self.last,
+        }
+    }
+}
+
+/// Causes of a stage change that set a stage rather than raise or lower it: no Mirror Herb, no Lash Out.
+const SETS_STAGES: [&str; 7] = ["haze", "costar", "psychup", "topsyturvy", "clearsmog", "powerswap", "guardswap"];
+/// HP given up, not damage taken: nothing for Assurance.
+const PAID: [&str; 5] = ["substitute", "bellydrum", "clangoroussoul", "curse_cost", "painsplit"];
 
 impl Volatile {
     pub fn int(&self) -> i64 {
@@ -103,6 +141,7 @@ impl Volatile {
                 pair("move", name(mv)),
                 pair("target", target.map_or(Json::Null, |(a, b)| spot(a, b))),
             ]),
+            Volatile::Stats(own) => Json::Arr(STAGE_NAMES.iter().zip(own).map(|(k, n)| pair(k, Json::Int(*n))).collect()),
         }
     }
 }
@@ -139,6 +178,7 @@ pub struct Mon {
     pub times_attacked: i64,
     /// "busted", "blade" or "shield" when it isn't the form its species names (042)
     pub form: Option<Id>,
+    pub facts: Facts,
     pub nature: Id,
     /// stat points in LONG_STATS order
     pub sp: [i64; 6],
@@ -174,7 +214,15 @@ impl Mon {
     }
     /// Fainted: only what it must still give back when it leaves stays, for Revival Blessing may bring it back (051).
     pub fn forget(&mut self) {
-        self.volatiles.retain(|(name, _)| ["protean", "roost", "retyped", "speedswap", "own_ability"].contains(name));
+        self.volatiles.retain(|(name, _)| ["protean", "roost", "retyped", "own_stats", "own_ability", "ateberry"].contains(name));
+    }
+    /// This stat, not its stage, is its own until it leaves the field: Speed Swap, Power Split, Power Trick (053).
+    pub fn restat(&mut self, stat: usize, value: i64) {
+        if !self.has_vol("own_stats") {
+            let s = self.stats;
+            self.set_vol("own_stats", Volatile::Stats([s[1], s[2], s[3], s[4], s[5]]));
+        }
+        self.stats[stat + 1] = value;
     }
     /// It has this ability until it leaves the field: Trace, Skill Swap, Doodle (051).
     pub fn borrow_ability(&mut self, ability: Id) {
@@ -197,14 +245,15 @@ impl Mon {
         if let Some(Volatile::Types(types)) = self.vol("retyped") {
             self.types = types.clone();
         }
-        if let Some(Volatile::Int(speed)) = self.vol("speedswap") {
-            self.stats[crate::data::SPE + 1] = *speed;
+        if let Some(Volatile::Stats(own)) = self.vol("own_stats").cloned() {
+            self.stats[1..].copy_from_slice(&own);
         }
         if let Some(Volatile::Name(ability)) = self.vol("own_ability") {
             self.ability = ability;
         }
         self.stages = [0; 7];
-        self.volatiles.retain(|(name, _)| *name == "bonded"); // Battle Bond works once a game
+        self.volatiles.retain(|(name, _)| ["bonded", "ateberry"].contains(name)); // once a game: Battle Bond, Belch's berry
+        self.facts = Facts::default();
         self.last_move = None;
         self.turns_out = 0;
         self.move_failed = false;
@@ -264,6 +313,9 @@ pub struct Arena {
     /// who After You made the next to move, and those Quash made the last (051)
     pub after_you: Option<Who>,
     pub quashed: Vec<Who>,
+    /// those still to use a move, in the order they stand now, and who was made to use Round next (053)
+    pub queue: Vec<Who>,
+    pub round: Option<Who>,
     /// the sides whose two places Ally Switch has traded this turn (042)
     pub swapped: [bool; 2],
 }
@@ -374,6 +426,7 @@ impl Battle {
         let m = self.mon_mut(who);
         let dealt = dmg.min(m.hp).max(0);
         m.hp -= dealt;
+        m.facts.hurt |= dealt != 0 && !cause.is_some_and(|c| PAID.contains(&c));
         if self.record {
             let mut data = vec![("amount", V::I(dealt)), ("hp", self.hp_text(who))];
             if let Some(c) = cause {
@@ -403,7 +456,7 @@ impl Battle {
     }
 
     pub fn heal(&mut self, who: Who, amount: i64, cause: Option<Id>) -> i64 {
-        if self.mon(who).has_vol("healblock") && !matches!(cause, Some("regenerator" | "healingwish")) {
+        if self.mon(who).has_vol("healblock") && !matches!(cause, Some("regenerator" | "healingwish" | "painsplit")) {
             return 0;
         }
         let m = self.mon_mut(who);
@@ -425,8 +478,12 @@ impl Battle {
         let before = m.stages[stat];
         let after = (before + n).clamp(-6, 6);
         m.stages[stat] = after;
+        let cause = extra.iter().find(|(k, _)| *k == "cause").and_then(|(_, v)| if let V::S(s) = v { Some(*s) } else { None });
+        let moved = !cause.is_some_and(|c| SETS_STAGES.contains(&c));
+        m.facts.rose |= moved && after > before;
+        m.facts.dropped |= moved && after < before;
         // for a foe's Mirror Herb, until the next update
-        if after > before && !extra.iter().any(|(k, v)| *k == "cause" && matches!(v, V::S("mirrorherb" | "haze" | "costar" | "psychup"))) {
+        if moved && after > before && cause != Some("mirrorherb") {
             let name = RAISED[stat];
             let total = m.vol(name).map_or(0, Volatile::int) + after - before;
             m.set_vol(name, Volatile::Int(total));

@@ -2,7 +2,7 @@
 //! status, volatiles, side conditions, stat changes, held items and Mega Evolution.
 
 use crate::calc::{self, ate_type, breaks, effectiveness, is_grounded, modify, Hit, Used};
-use crate::data::{Effects, data, intern, Id, MoveData, ATK, DEF, SPA, SPD, SPE};
+use crate::data::{Effects, Fixed, data, intern, Id, MoveData, ATK, DEF, SPA, SPD, SPE};
 use crate::effects;
 use crate::few::Few;
 use crate::game;
@@ -80,10 +80,24 @@ pub fn good_as_gold(user: &Mon, target: &Mon) -> bool {
     !std::ptr::eq(user, target) && target.ability == "goodasgold" && !breaks(user, target)
 }
 
+/// Does Soundproof keep this sound move, an ally's or a status one too, off `target` (053)?
+pub fn soundproof(user: &Mon, target: &Mon, mv: &Used) -> bool {
+    target.ability == "soundproof" && mv.flag("sound") && !std::ptr::eq(user, target) && !breaks(user, target)
+}
+
 /// `allies`: the two are on the same side (Telepathy).
 pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies: bool) -> Option<&'static str> {
     if mv.is_status() && mv.target != "foeSide" && good_as_gold(user, target) {
         return Some("goodasgold"); // not a hazard sent back by Magic Bounce: that lands on the side (051)
+    }
+    if soundproof(user, target, mv) {
+        return Some("soundproof");
+    }
+    if mv.fixed == Some(Fixed::Endeavor) && !std::ptr::eq(user, target) && user.hp >= target.hp {
+        return Some("healthier"); // Endeavor only brings a target down to its user's HP (053)
+    }
+    if mv.id == "octolock" && target.has_type("ghost") {
+        return Some("type");
     }
     if !std::ptr::eq(user, target) && mv.flag("powder") {
         if target.has_type("grass") {
@@ -113,7 +127,7 @@ pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies
 /// (who really takes a move aimed at `target`, what drew it or none)
 pub fn redirected_to(b: &Battle, user: Who, mv: &Used, target: Who) -> (Who, Option<Id>) {
     let u = b.mon(user);
-    if !b.doubles || !SINGLE_TARGET.contains(&mv.target) || u.ability == "stalwart" || mv.tracks {
+    if !b.doubles || !(SINGLE_TARGET.contains(&mv.target) || mv.target == "scripted") || u.ability == "stalwart" || mv.tracks {
         return (target, None);
     }
     let powder_immune = u.has_type("grass") || u.ability == "overcoat";
@@ -194,6 +208,24 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
             let (mon, cause) = redirected_to(b, user, mv, target);
             Targets { mons: one(mon), drawn_from: cause.map(|_| target), cause }
         }
+        "scripted" => {
+            // Counter and the like: whoever stands where the hit came from (053)
+            let Some((side, slot, _)) = mv.answers.and_then(|kind| b.mon(user).facts.answered(kind)) else { return plain(Few::new()) };
+            let mut target = b.at(side, slot).filter(|t| !b.mon(*t).fainted());
+            if target.is_none() && mv.answers == Some("last") {
+                target = foes.first().copied(); // Metal Burst and Comeuppance find another
+            }
+            let Some(target) = target else { return plain(Few::new()) };
+            let (mon, cause) = redirected_to(b, user, mv, target);
+            Targets { mons: one(mon), drawn_from: cause.map(|_| target), cause }
+        }
+        "adjacentAllyOrSelf" => {
+            let target = match chosen.filter(|(side, _)| *side == user.0) {
+                Some((side, slot)) => b.at(side, slot).filter(|t| !b.mon(*t).fainted()),
+                None => Some(user),
+            };
+            plain(target.into_iter().collect()) // Acupressure (053)
+        }
         "allAdjacentFoes" => plain(foes),
         "allAdjacent" => plain(foes.into_iter().chain(ally).collect()),
         "adjacentAlly" => plain(ally),
@@ -204,8 +236,10 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
 
 // ---- weather and terrain ----
 
+/// The weather in force: none while anyone on the field has Cloud Nine, though it still counts down (053).
 pub fn weather(b: &Battle) -> Option<Id> {
-    b.arena.weather.map(|(w, _)| w)
+    let (kind, _) = b.arena.weather?;
+    (!b.all_active().into_iter().any(|w| b.mon(w).ability == "cloudnine")).then_some(kind)
 }
 pub fn weather_for(b: &Battle, mon: Who) -> Option<Id> {
     if b.mon(mon).ability == "megasol" {
@@ -230,7 +264,7 @@ fn setter_ref(b: &Battle, setter: Option<Who>) -> V {
 }
 
 pub fn set_weather(b: &mut Battle, kind: Id, setter: Option<Who>, cause: Id) -> bool {
-    if weather(b) == Some(kind) {
+    if b.arena.weather.is_some_and(|(now, _)| now == kind) {
         return false;
     }
     let rock = match kind {
@@ -341,15 +375,19 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     mv.freeze_dry = m.effects.freeze_dry;
     mv.atk_stat = m.effects.attack_stat;
     mv.def_stat = m.effects.defense_stat;
-    mv.target_power = m.effects.power.filter(|p| matches!(*p, "weight_ratio" | "target_hp" | "target_hp_100"));
-    if mv.weight_power || mv.target_power.is_some() {
+    mv.target_power = m.effects.target_power;
+    if mv.weight_power || (mv.target_power.is_some() && mv.base_power == 0) {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
     }
-    mv.half_hp = m.effects.keys.contains(&"half_hp");
-    mv.final_gambit = m.effects.keys.contains(&"final_gambit");
+    mv.fixed = m.effects.fixed;
+    if let Some((last, (n, d))) = m.effects.hits_back {
+        let owed = b.mon(user).facts.answered(last).map_or(0, |(_, _, dealt)| (dealt * n / d).max(1));
+        mv.fixed = Some(Fixed::Owed(owed)); // Counter and the like (053)
+        mv.answers = Some(last);
+    }
     mv.tracks = m.effects.keys.contains(&"tracks");
     mv.foul_play = m.effects.keys.contains(&"foul_play");
-    if mv.half_hp || mv.final_gambit || m.effects.keys.contains(&"beat_up") {
+    if mv.fixed.is_some() || m.effects.keys.contains(&"beat_up") {
         mv.base_power = 1; // damaging, with the damage or power set later (037)
     }
     let actor = b.mon(user);
@@ -364,8 +402,24 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         Some("last_respects") => mv.base_power = 50 + 50 * b.sides[user.0].team.iter().filter(|x| x.fainted()).count() as i64,
         Some("rage_fist") => mv.base_power = (50 + 50 * actor.times_attacked).min(350), // 037
         Some("misty_terrain") if terrain(b) == Some("misty") && is_grounded(actor, None) => mv.bp_mod = 6144, // Misty Explosion (051)
+        Some("low_hp") => {
+            // Flail, Reversal: in 48ths of the user's max HP (053)
+            mv.base_power = match (actor.hp * 48 / actor.max_hp).max(1) {
+                1 => 200,
+                2..=4 => 150,
+                5..=9 => 100,
+                10..=16 => 80,
+                17..=32 => 40,
+                _ => 20,
+            }
+        }
+        Some("dropped") if actor.facts.dropped => mv.bp_mod = 8192, // Lash Out
+        Some("round") if b.arena.round == Some(user) => mv.base_power *= 2,
         Some("rising_voltage") if terrain(b) == Some("electric") => mv.rising = true,
         _ => {}
+    }
+    if id == "curse" && !actor.has_type("ghost") {
+        mv.target = "self";
     }
     if m.effects.failed_power && actor.failed_last_turn {
         mv.base_power *= 2; // Stomping Tantrum after a failed move (034)
@@ -426,6 +480,24 @@ pub fn moves_last(b: &Battle, user: Who) -> bool {
     })
 }
 
+/// Has it a move it chose and hasn't used this turn?
+pub fn yet_to_move(b: &Battle, who: Who) -> bool {
+    b.arena.choices.iter().any(|(w, _)| *w == who) && !b.arena.moved.contains(&b.mon(who).id)
+}
+
+/// Does a move with this power rule hit `target` with twice its base power (053)?
+fn doubled(b: &Battle, rule: Id, user: Who, target: Who) -> bool {
+    let t = b.mon(target);
+    match rule {
+        "target_status" => t.status.is_some(),                      // Hex, Infernal Parade
+        "target_hurt" => t.facts.hurt,                              // Assurance
+        "hit_by_target" => b.mon(user).facts.hit_by(target),        // Avalanche
+        // Payback: the target is out of moves this turn, and hasn't just come in
+        "target_moved" => b.arena.pending.is_some() && b.on_field(target) && t.turns_out > 0 && !yet_to_move(b, target),
+        _ => false,
+    }
+}
+
 /// Priority a move has now beyond its own: Grassy Glide on Grassy Terrain, Gale Wings at full HP.
 pub fn priority_bonus(b: &Battle, user: Who, kind: Option<usize>, effects: &Effects) -> i64 {
     let m = b.mon(user);
@@ -454,7 +526,9 @@ pub fn weight_power(kg: f64) -> i64 {
 
 /// The move as it hits one target: Low Kick's power from its weight, Power Trip's from the user's raised stages, and
 /// Knock Off's x1.5 against an item that can be lost.
-pub fn against(user: &Mon, target: &Mon, mv: &Used) -> Used {
+/// `user`: the user as it strikes, in Blade Forme by then if it is an Aegislash.
+pub fn against(b: &Battle, user_at: Who, target_at: Who, user: &Mon, mv: &Used) -> Used {
+    let target = b.mon(target_at);
     let weigh = |mon: &Mon| data().species.get(mon.species).map_or(0.0, |s| s.weight);
     let with_power = |power: i64| {
         let mut m = mv.clone();
@@ -469,6 +543,26 @@ pub fn against(user: &Mon, target: &Mon, mv: &Used) -> Used {
         let most = if rule == "target_hp" { 120 } else { 100 }; // Crush Grip, Hard Press
         let part = target.hp * 4096 / target.max_hp;
         return with_power(((most * (100 * part) + 2047) / 4096 / 100).max(1));
+    }
+    if let Some(rule @ ("faster" | "slower")) = mv.target_power {
+        // Electro Ball grows as its user outruns the target, Gyro Ball as the target outruns its user (053)
+        let (mine, theirs) = (game::speed(b, user_at), game::speed(b, target_at));
+        return with_power(match rule {
+            "faster" if theirs == 0 => 40,
+            "faster" => [40, 60, 80, 120, 150][(mine / theirs).min(4) as usize],
+            _ if mine == 0 => 1,
+            _ => (25 * theirs / mine + 1).min(150),
+        });
+    }
+    if mv.target_power == Some("target_poisoned") {
+        let mut m = mv.clone(); // Barb Barrage, Venoshock
+        if matches!(target.status, Some("psn" | "tox")) {
+            m.bp_mod = 8192;
+        }
+        return m;
+    }
+    if mv.target_power.is_some_and(|rule| doubled(b, rule, user_at, target_at)) {
+        return with_power(mv.base_power * 2);
     }
     if mv.rising && is_grounded(target, None) {
         return with_power(mv.base_power * 2);
@@ -536,6 +630,9 @@ pub fn weather_residual(b: &mut Battle) {
         return;
     }
     b.arena.weather = Some((kind, left));
+    if weather(b).is_none() {
+        return; // Cloud Nine: it does nothing to anyone (053)
+    }
     for who in by_speed(b) {
         let m = b.mon(who);
         let (ability, max) = (m.ability, m.max_hp);
@@ -851,6 +948,13 @@ pub fn choice_allows(mon: &Mon, move_id: &str) -> bool {
     }
 }
 
+/// Last Resort: has it used every other move it knows since it came in, and does it know another (053)?
+pub fn others_used(mon: &Mon) -> bool {
+    let used = mon.vol("used").map_or(0, Volatile::int);
+    let mut rest = (0..mon.moves.len()).filter(|i| mon.moves[*i] != "lastresort").peekable();
+    rest.peek().is_some() && rest.all(|i| used >> i & 1 == 1)
+}
+
 pub fn can_choose(mon: &Mon, move_id: Id, status_move: bool) -> bool {
     if let Some(Volatile::Timed { mv, .. }) = mon.vol("encore") {
         if *mv != move_id {
@@ -864,6 +968,9 @@ pub fn can_choose(mon: &Mon, move_id: Id, status_move: bool) -> bool {
     }
     if mon.has_vol("throatchop") && has_flag(move_id, "sound") || mon.has_vol("healblock") && has_flag(move_id, "heal") {
         return false;
+    }
+    if move_id == "lastresort" && !others_used(mon) {
+        return false; // 053
     }
     if mon.last_move == Some(move_id) && checked(move_id).effects.keys.contains(&"not_twice") {
         return false; // Gigaton Hammer (051)
@@ -879,14 +986,37 @@ pub fn is_trapped(b: &Battle, who: Who) -> bool {
     if m.has_type("ghost") || m.item == Some("shedshell") {
         return false;
     }
-    m.has_vol("trapped") || (m.ability != "shadowtag" && b.foes(who.0).iter().any(|f| b.mon(*f).ability == "shadowtag"))
+    ["trapped", "octolock", "noretreat"].iter().any(|v| m.has_vol(v)) || (m.ability != "shadowtag" && b.foes(who.0).iter().any(|f| b.mon(*f).ability == "shadowtag"))
 }
 
 fn trapper_present(b: &Battle, by: &str) -> bool {
     b.all_active().iter().any(|w| b.mon(*w).id == by)
 }
 
-/// End of turn: Leech Seed, trapping damage, then the Taunt, Encore and Disable timers.
+/// Octolock: Defense and Sp. Def drop each turn. Syrup Bomb: Speed drops, three times. Both end when their user leaves (053).
+fn wears_down(b: &mut Battle, who: Who) {
+    for (name, stats) in [("octolock", &[DEF, SPD][..]), ("syrupbomb", &[SPE][..])] {
+        let Some(Volatile::Trap { by, turns, dmg, band }) = b.mon(who).vol(name).cloned() else { continue };
+        if b.mon(who).fainted() {
+            continue;
+        }
+        let Some(user) = b.all_active().into_iter().find(|w| b.mon(*w).id == by) else {
+            b.remove_volatile(who, name);
+            continue;
+        };
+        for stat in stats {
+            change_stat(b, who, *stat, -1, Some(user), Cause::Foe);
+        }
+        if let Some(left) = turns.map(|n| n - 1) {
+            b.mon_mut(who).set_vol(name, Volatile::Trap { by, turns: Some(left), dmg, band });
+            if left <= 0 {
+                b.remove_volatile(who, name);
+            }
+        }
+    }
+}
+
+/// End of turn: Leech Seed, a Curse, trapping damage, then the Taunt, Encore and Disable timers.
 pub fn volatile_residual(b: &mut Battle, who: Who) {
     if let Some(Volatile::Seed { side, slot }) = b.mon(who).vol("leechseed").cloned() {
         if !b.mon(who).fainted() {
@@ -899,6 +1029,10 @@ pub fn volatile_residual(b: &mut Battle, who: Who) {
                 }
             }
         }
+    }
+    if b.mon(who).has_vol("curse") && !b.mon(who).fainted() && b.mon(who).ability != "magicguard" {
+        let amount = (b.mon(who).max_hp / 4).max(1);
+        b.take(who, amount, Some("curse"));
     }
     if let Some(Volatile::Trap { by, turns, dmg, band }) = b.mon(who).vol("trapped").cloned() {
         if !b.mon(who).fainted() {
@@ -925,6 +1059,7 @@ pub fn volatile_residual(b: &mut Battle, who: Who) {
         let amount = (m.max_hp / if m.has_type("water") || m.has_type("steel") { 8 } else { 16 }).max(1);
         b.take(who, amount, Some("saltcure")); // Champions' numbers (051)
     }
+    wears_down(b, who);
     for name in ["taunt", "encore", "disable", "throatchop", "healblock"] {
         if b.mon(who).fainted() {
             continue;
@@ -1240,6 +1375,16 @@ pub fn consume(b: &mut Battle, who: Who, cause: Id, extra: Option<(Id, V)>) {
     data.extend(extra);
     b.log_mon("item", who, data);
     left_empty(b.mon_mut(who));
+    if item.is_some_and(|i| i.ends_with("berry")) {
+        ate(b.mon_mut(who));
+    }
+}
+
+/// Belch works from now on, for the rest of the game (053). Noted only for a Pokemon that knows it.
+pub fn ate(m: &mut Mon) {
+    if m.moves.contains(&"belch") {
+        m.set_vol("ateberry", Volatile::True);
+    }
 }
 
 /// An item leaves its holder without being used (Knock Off).
@@ -1400,8 +1545,8 @@ pub fn evolve(b: &mut Battle, who: Who) {
     m.types = form.types.clone();
     m.ability = ability;
     m.mega = true;
-    for name in ["illusion", "retyped", "speedswap", "own_ability"] {
-        m.pop_vol(name); // the Mega's own types, Speed and ability stand (051)
+    for name in ["illusion", "retyped", "own_stats", "own_ability"] {
+        m.pop_vol(name); // the Mega's own types, stats and ability stand (051)
     }
     b.sides[who.0].mega_used = true;
     let types: Vec<String> = form.types.iter().map(|t| data().type_name(*t).to_lowercase()).collect();

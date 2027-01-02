@@ -1,5 +1,5 @@
 """Moves one Pokémon is built on, and others with a rule of their own (051, step 4). Showdown's rules, with Champions' numbers."""
-from .. import forms, hazards, items, volatiles
+from .. import arena, forms, hazards, items, volatiles
 from ..actions import Switch
 from ..hooks import on
 from ..stages import change_stat
@@ -81,8 +81,7 @@ def speed_swap(battle, ctx):
     user, t = ctx.user, ctx.current
     mine, theirs = user.stats["spe"], t.stats["spe"]
     for mon, got in ((user, theirs), (t, mine)):
-        mon.volatiles.setdefault("speedswap", mon.stats["spe"])
-        mon.stats["spe"] = got
+        mon.restat({"spe": got})
     battle.log_event("speedswap", mon=user.ref, target=t.ref, got=theirs, gave=mine)
 
 
@@ -101,15 +100,11 @@ def eat_berry(battle, ctx):
         items.bite(battle, ctx.user, items.take(battle, t, "bitten", by=ctx.user.ref))
 
 
-def _yet_to_move(battle, mon):
-    return (mon.side, mon.idx) in battle.arena.get("choices", {}) and mon.ref not in battle.arena.get("moved", ())
-
-
 @on("on_hit", "effect:moves_next")
 def moves_next(battle, ctx):
     """After You: the target moves next. Quash: last. Either fails if it has moved, or in a single battle."""
     t, place = ctx.current, [ctx.current.side, ctx.current.idx]
-    if battle.format != "doubles" or not _yet_to_move(battle, t):
+    if battle.format != "doubles" or not arena.yet_to_move(battle, t):
         return _fail(battle, ctx, "target_already_moved")
     quashed = [p for p in battle.arena.get("quashed", []) if p != place]
     if ctx.effects["moves_next"]:

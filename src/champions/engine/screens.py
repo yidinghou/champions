@@ -32,7 +32,8 @@ def set_condition(battle, side, name, setter=None, cause=None):
     conds = battle.sides[side].conditions
     if conds.get(name):
         return "already_up"
-    if name == "auroraveil" and battle.arena.get("weather") != "snow":
+    from .arena import weather
+    if name == "auroraveil" and weather(battle) != "snow":
         return "no_snow"
     n = 8 if name in CLAY and setter is not None and setter.item == "lightclay" else DURATION[name]
     conds[name] = n

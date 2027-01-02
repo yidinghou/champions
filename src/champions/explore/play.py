@@ -272,6 +272,8 @@ def _effects(battle, side, slot):
     out = {}
     for mv in user.moves:
         mults = [decisions.type_multiplier(battle, user, mv, foe) for _, foe in foes]
+        if {"fixed", "hits_back"} & set(move_effects(mv)):           # set damage: a type stops it or doesn't (053)
+            mults = [m and 1 for m in mults]
         out[mv] = None if all(m is None for m in mults) else [{"i": foe.idx, "x": m} for (_, foe), m in zip(foes, mults)]
     return out
 

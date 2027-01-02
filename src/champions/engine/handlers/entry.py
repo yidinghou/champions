@@ -45,11 +45,13 @@ def download(battle, mon):
 
 @on("on_switch_in", "ability:costar")
 def costar(battle, mon):
+    from .situations import copy_crit
     for _, ally in battle.sides[mon.side].alive_active():
         if ally is not mon:
             for stat, stage in ally.stages.items():
                 if stage != mon.stages[stat]:
                     mon.boost(stat, stage - mon.stages[stat], cause="costar")
+            copy_crit(mon, ally)
 
 
 @on("on_switch_in", "ability:hospitality")

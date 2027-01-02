@@ -23,7 +23,7 @@ fn hit_damage(b: &Battle, user: Who, target: Who, mv: &Used, spread: bool) -> i6
     let as_blade = forms::as_attacker(u, mv);
     let u = as_blade.as_ref().unwrap_or(u);
     let ignore = ignored_immunities(u, mv, t);
-    calc::damage(u, t, &against(u, t, mv), &Hit { roll: AVG_ROLL, spread, ignore, ..Hit::default() })
+    calc::damage(u, t, &against(b, user, target, u, mv), &Hit { roll: AVG_ROLL, spread, ignore, ..Hit::default() })
 }
 
 fn share_removed(b: &Battle, target: Who, damage: i64) -> f64 {

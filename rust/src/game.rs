@@ -8,7 +8,7 @@ use crate::moves;
 use crate::rng::Random;
 use crate::rules::{self, checked, locked_move};
 use crate::forms;
-use crate::state::{Arena, Battle, Mon, Side, Volatile, Who, BROUGHT, V};
+use crate::state::{Arena, Battle, Facts, Mon, Side, Volatile, Who, BROUGHT, V};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Choice {
@@ -142,6 +142,7 @@ pub fn build_mon(spec: &Json, side: usize) -> Result<Mon, String> {
         failed_last_turn: false,
         times_attacked: 0,
         form: None,
+        facts: Facts::default(),
         nature,
         sp,
     })
@@ -260,7 +261,13 @@ pub fn start(b: &mut Battle, seed: i64) -> Result<(), String> {
         send_in(b, who);
     }
     rules::update_all(b);
+    forget_facts(b);
     Ok(())
+}
+
+/// The turn is over: what happened to each Pokemon during it no longer counts (053).
+fn forget_facts(b: &mut Battle) {
+    b.sides.iter_mut().flat_map(|s| &mut s.team).for_each(|m| m.facts = Facts::default());
 }
 
 fn send_in(b: &mut Battle, who: Who) {
@@ -383,7 +390,11 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
                 continue;
             }
             // Heal Pulse: my ally (037)
-            let aims = if !allies.is_empty() && entry.effects.keys.contains(&"aims_at_ally") { &allies } else { &foes };
+            let us: Few<(usize, usize)>;
+            let aims = if entry.target == "adjacentAllyOrSelf" {
+                us = std::iter::once((side, slot)).chain(allies).collect(); // Acupressure (053)
+                &us
+            } else if !allies.is_empty() && entry.effects.keys.contains(&"aims_at_ally") { &allies } else { &foes };
             for aim in aims {
                 // a pivot move names its replacement when there is a choice of them, Revival Blessing whom it brings back (051)
                 let down: Few<usize> = if entry.effects.keys.contains(&"revive") {
@@ -708,6 +719,7 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     b.arena.swapped = [false, false];
     b.arena.after_you = None;
     b.arena.quashed.clear();
+    b.arena.round = None;
     b.arena.choices = chosen
         .iter()
         .filter_map(|(c, who)| match c {
@@ -727,6 +739,7 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
         }
         let action = queue.remove(0);
         b.arena.pending = Some(queue.iter().filter(|a| a.kind != 1).count() as i64);
+        b.arena.queue = queue.iter().filter(|a| a.kind == 2).filter_map(|a| chosen_mon(&chosen, a.choice.spot())).collect(); // Round
         let (side, slot) = action.choice.spot();
         let now = if b.arena.swapped[side] { 1 - slot } else { slot }; // Ally Switch moved it (042)
         let Some(who) = b.at(side, now) else { continue };
@@ -773,5 +786,6 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     rules::update_all(b);
     request_replacements(b);
     check_winner(b);
+    forget_facts(b);
     Ok(())
 }

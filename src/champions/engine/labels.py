@@ -21,7 +21,9 @@ EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore",
                 "flashfire": "Flash Fire", "helpinghand": "Helping Hand", "slowstart": "Slow Start",
                 "commanding": "Inside Dondozo", "commanded": "Commanded",
                 "mustrecharge": "Recharging", "imprison": "Imprison", "perishsong": "Perish count",
-                "glaiverush": "Open: ×2 damage", "retyped": "Type changed", "speedswap": "Speed swapped", "saltcure": "Salt Cure"}
+                "glaiverush": "Open: ×2 damage", "retyped": "Type changed", "own_stats": "Stats changed", "saltcure": "Salt Cure",
+                "curse": "Cursed", "focusenergy": "Focus Energy", "dragoncheer": "Dragon Cheer", "octolock": "Octolock",
+                "syrupbomb": "Syrup Bomb", "noretreat": "No Retreat", "minimize": "Minimized"}
 
 
 STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}
@@ -29,7 +31,7 @@ STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Sp
 CAUSE_WORDS = {"brn": "burn", "psn": "poison", "tox": "poison", "recoil": "recoil", "drain": "drain",
                "confusion": "confusion", "substitute": "substitute", "leechseed": "Leech Seed", "trapped": "trap",
                "grassy": "Grassy Terrain", "sand": "sandstorm", "told": "as seen",
-               "disguise": "Disguise", "crash": "crash",
+               "disguise": "Disguise", "crash": "crash", "curse_cost": "Curse",
                "stealthrock": "Stealth Rock", "spikes": "Spikes"}                      # hazards (038)
 
 

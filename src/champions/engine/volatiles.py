@@ -16,6 +16,7 @@ CONFUSION_SELF_HIT_PCT = 100 / 3
 TAUNT_TURNS = 3
 ENCORE_TURNS = 3
 DISABLE_TURNS = 4
+CRIT_UP = ("focusenergy", "dragoncheer")     # each holds the crit stages it adds (053)
 TIMED = {"throatchop": 2, "healblock": 2}     # turns, counting the one it lands on
 SELF_HIT = {"base_power": 40, "category": "Physical", "type": None}     # typeless, never a crit
 
@@ -126,6 +127,8 @@ def _cant_choose(mon, move_id, move):
         return "Taunt: it can't use status moves"
     if mon.last_move == move_id and is_supported_move(move_id) and move_effects(move_id).get("not_twice"):
         return "It can't be used twice in a row"
+    if move_id == "lastresort" and not others_used(mon):
+        return "It must use all its other moves first"
     if mon.item == "assaultvest" and move["category"] == "Status":
         return "Assault Vest: it can't use status moves"
     if mon.volatiles.get("throatchop") and "sound" in move["flags"]:
@@ -133,6 +136,13 @@ def _cant_choose(mon, move_id, move):
     if mon.volatiles.get("healblock") and "heal" in move["flags"]:
         return "Heal Block: it can't use healing moves"
     return None
+
+
+def others_used(mon):
+    """Last Resort: has it used every other move it knows since it came in, and does it know another (053)?
+    `used` has a bit for each of its moves, kept only for a Pokémon that knows Last Resort."""
+    rest = [i for i, mv in enumerate(mon.moves) if mv != "lastresort"]
+    return bool(rest) and all(mon.volatiles.get("used", 0) >> i & 1 for i in rest)
 
 
 def can_choose(mon, move_id, move):
@@ -156,7 +166,7 @@ def is_trapped(mon, battle=None):
         return True
     if "ghost" in mon.types or mon.item == "shedshell":
         return False
-    if "trapped" in mon.volatiles:
+    if any(v in mon.volatiles for v in ("trapped", "octolock", "noretreat")):
         return True
     return bool(battle and mon.ability != "shadowtag"
                 and any(f.ability == "shadowtag" for _, f in battle.sides[1 - mon.side].alive_active()))
@@ -170,8 +180,27 @@ def _trapper_present(battle, ref):
     return False
 
 
+def _wears_down(battle, mon):
+    """Octolock: Defense and Sp. Def drop each turn. Syrup Bomb: Speed drops, three times. Both end when their user leaves (053)."""
+    from .stages import change_stat
+    for name, stats in (("octolock", ("def", "spd")), ("syrupbomb", ("spe",))):
+        held = mon.volatiles.get(name)
+        if not held or mon.fainted:
+            continue
+        user = next((m for s in battle.sides for _, m in s.alive_active() if m.ref == held["by"]), None)
+        if user is None:
+            mon.remove_volatile(name)
+            continue
+        for stat in stats:
+            change_stat(battle, mon, stat, -1, source=user, cause="foe")
+        if held["turns"] is not None:
+            held["turns"] -= 1
+            if held["turns"] <= 0:
+                mon.remove_volatile(name)
+
+
 def residual(battle, mon):
-    """End of turn: Leech Seed drain, trapping damage, then the Taunt/Encore/Disable timers."""
+    """End of turn: Leech Seed drain, a Curse, trapping damage, then the Taunt/Encore/Disable timers."""
     seed = mon.volatiles.get("leechseed")
     if seed and not mon.fainted:
         dealt = mon.take(max(1, mon.max_hp // 8), cause="leechseed")
@@ -179,6 +208,8 @@ def residual(battle, mon):
         seeder = battle.mon(side, slot)
         if seeder is not None and not seeder.fainted:
             seeder.heal(dealt * 5324 // 4096 if seeder.item == "bigroot" else dealt, cause="leechseed")
+    if "curse" in mon.volatiles and not mon.fainted and mon.ability != "magicguard":
+        mon.take(max(1, mon.max_hp // 4), cause="curse")
     tr = mon.volatiles.get("trapped")
     if tr and not mon.fainted:
         if not _trapper_present(battle, tr["by"]):
@@ -193,6 +224,7 @@ def residual(battle, mon):
     if "saltcure" in mon.volatiles and not mon.fainted and mon.ability != "magicguard":
         weak = "water" in mon.types or "steel" in mon.types
         mon.take(max(1, mon.max_hp // (8 if weak else 16)), cause="saltcure")          # Champions' numbers (051)
+    _wears_down(battle, mon)
     for name in ("taunt", "encore", "disable", "throatchop", "healblock"):
         v = mon.volatiles.get(name)
         if v is None or mon.fainted:

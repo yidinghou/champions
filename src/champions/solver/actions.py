@@ -5,7 +5,7 @@ from ..engine import decisions, game
 from ..engine.actions import Move, Switch
 from ..engine.teams import moves_data
 
-CHOOSES_TARGET = set(decisions.SINGLE_TARGET)     # the other target kinds (self, spread, field) ignore the chosen target
+CHOOSES_TARGET = {*decisions.SINGLE_TARGET, "adjacentAllyOrSelf"}     # the other target kinds (self, spread, field) ignore the chosen target
 
 
 def slot_choices(battle, side):
@@ -65,7 +65,7 @@ def describe(battle, combo, base_names=False):
             parts.append(f"{name}switch to {battle.sides[c.side].team[c.to].species.title()}")
             continue
         text = c.move
-        if decisions.target_kind(battle, mon, c.move) in CHOOSES_TARGET and len(battle.sides[1 - c.side].alive_active()) > 1:
+        if decisions.target_kind(battle, mon, c.move) in CHOOSES_TARGET and len(battle.sides[c.target[0]].alive_active()) > 1:
             foe = battle.mon(*c.target)
             text += "->" + (_name(foe.species, base_names) if foe else "?")
         parts.append(name + text)

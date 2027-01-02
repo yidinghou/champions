@@ -880,3 +880,13 @@ Asked for by the owner, 2027-01-01.
 - **Any item can be typed for any Pokémon,** and a word that can't be read is a warning, not a stop.
 - **The teams I enter are kept in `teams/regmd/entered/` and committed.** They stay out of vs Engine and the usage data, since their sets
   are only what was seen.
+
+## 085 · Moves that read the situation, and what happened this turn
+
+The first of three steps of 053, approved by the owner, 2027-01-01.
+
+- **Added:** 44 moves, among them Counter, Curse, Round, Electro Ball and Avalanche, and the abilities Cloud Nine, Soundproof,
+  Plus and Minus, in both engines. The spec lists them all.
+- **Each Pokémon now carries what happened to it this turn:** who hit it and how hard, and whether its stages rose or fell. It is
+  forgotten as the turn ends, so neither a saved game nor the search's memory holds it.
+- **Under Cloud Nine the weather counts down but does nothing.**
