@@ -909,3 +909,14 @@ Approved by the owner, 2027-01-01, after losing to that Beat Up.
   Armarouge 85 to 89% of the time (three seeds, 40,000 iterations); with a Sitrus Berry instead, under 1%. Random games run about
   2% slower.
 - **Left out:** hitting an ally to feed Lightning Rod, Sap Sipper and the like, or to wake it up.
+
+## 088 · Only a button goes back, and a Pokémon with no action isn't waited for
+
+Asked for by the owner, 2027-01-01.
+
+- **The rule now:** the Back button alone takes back a line, and a finished turn is asked about first. Before, Esc and ⌫ on an empty box did
+  both, and Shift ← too: 35 of the 37 things taken back in the logs typed by hand came from Esc or ⌫. This replaces that part of 040 and 043.
+- **A turn that closed itself opens from Add a line,** not from any letter (052).
+- **A Tatsugiri that was inside Dondozo has no action that turn,** even once Dondozo is knocked out, so the log doesn't wait for it. What I type
+  for it is kept as a note, and the engine never plays it.
+- **One that has moved can still show an item or an ability.**

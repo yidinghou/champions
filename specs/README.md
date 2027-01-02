@@ -107,6 +107,7 @@ place, and 019 removes the explorer.
 | [051](051-moves-not-modeled.md) | The moves and abilities still missing, and three that were wrong (Good as Gold, Cursed Body, Body Slam) | 037, 042 |
 | [052](052-log-anything.md) | Log anything I saw, save their teams, and learn from the log | 027, 040, 044 |
 | [053](053-the-rest-of-the-moves.md) | The rest of the moves | 051 |
+| [054](054-entry-fixes.md) | Typing a turn: no turn for Tatsugiri, an item after its move, and only a button goes back | 036, 043, 044, 052 |
 
 ## Template
 

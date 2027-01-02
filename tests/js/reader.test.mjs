@@ -416,4 +416,25 @@ check('052 delete takes back the last term, all its words', () => {
   assert.equal(drop('chomp'), '');
 });
 
+const sat = {left: [[0, 0], [0, 1]], acted: [[1, 0]], idle: [[1, 1]]};      // Garchomp has moved; Farigiraf has no action this turn
+check('054 one that has moved shows an item or ability, never a move', () => {
+  const ev = r('chomp item sitrus berry', sat);
+  assert.equal(ev.who.name, 'Garchomp'); assert.equal(ev.kind, 'reveal'); assert.equal(ev.reveals[0].id, 'sitrusberry'); assert.equal(ready(ev), '');
+  assert.equal(r('chomp rough skin', sat).reveals[0].id, 'roughskin');
+  const no = r('chomp rock slide', sat);
+  assert.equal(no.move, null); assert.match(ready(no), /has moved/); assert.match(no.skipped[0].why, /has moved/);
+  assert.deepEqual(r('chomp', sat).offers.map(o => o.what).filter(w => !['item', 'ability'].includes(w)), []);
+  assert.deepEqual(read('cho', turn(sat)).offers.map(o => o.name), ['Garchomp']);
+  assert.equal(r('zard overheat chomp -30', sat).move.id, 'overheat');      // one yet to move still moves
+});
+check('054 one with no action: what I saw is a note, its item still an item', () => {
+  for (const end of [false, true]) {
+    const x = {...sat, end, ...(end ? {left: [], acted: []} : {})}, ev = r('farigiraf failed', x);
+    assert.equal(ev.kind, 'note'); assert.equal(ev.saw, 'failed'); assert.equal(ev.move, null); assert.equal(ready(ev), '');
+    assert.equal(r('farigiraf psychic zard -20', x).saw, 'psychic zard -20');
+  }
+  assert.equal(r('farigiraf sitrus berry', sat).kind, 'reveal');
+  assert.match(ready(r('farigiraf', sat)), /say what you saw/);
+  assert.equal(r('farigiraf 80', {...sat, end: true, left: [], acted: []}).kind, 'end');      // the end of the turn still takes its HP
+});
 console.log(`reader: ${n} checks passed`);

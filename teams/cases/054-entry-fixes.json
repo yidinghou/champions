@@ -1,0 +1,83 @@
+{
+ "name": "Entry fixes, theirs",
+ "team": [
+  {
+   "species": "tatsugiri-curly",
+   "ability": "commander",
+   "item": "tatsugirinite",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "dracometeor",
+    "muddywater",
+    "icywind",
+    "protect"
+   ]
+  },
+  {
+   "species": "dondozo",
+   "ability": "unaware",
+   "item": "leftovers",
+   "nature": "impish",
+   "sp": "32/2/32/0/0/0",
+   "moves": [
+    "orderup",
+    "wavecrash",
+    "earthquake",
+    "protect"
+   ]
+  },
+  {
+   "species": "toxtricity-amped",
+   "ability": "technician",
+   "item": "lifeorb",
+   "nature": "modest",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "boomburst",
+    "sludgebomb",
+    "snarl",
+    "protect"
+   ]
+  },
+  {
+   "species": "excadrill",
+   "ability": "moldbreaker",
+   "item": "lifeorb",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "earthquake",
+    "ironhead",
+    "rockslide",
+    "protect"
+   ]
+  },
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "lifeorb",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragonclaw",
+    "earthquake",
+    "rockslide",
+    "protect"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "sitrusberry",
+   "nature": "careful",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  }
+ ]
+}

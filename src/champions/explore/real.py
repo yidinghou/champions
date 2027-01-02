@@ -173,8 +173,18 @@ def play_recorded(battle, turn, seed):
     return {**reply, "traces": _traces(rng)}
 
 
-ENTERED = ("said", "mega", "order", "told", "fixes", "sends")       # a record body, kept so a turn can be reopened
+ENTERED = ("said", "mega", "order", "told", "fixes", "sends", "notes")       # a record body, kept so a turn can be reopened
 CARD_FIELDS = ("hp", "status", "boosts", "item", "confused")
+
+
+def _notes(said):
+    """What I saw one with no action this turn do (054): [{side, slot, name, text}]. Kept with the turn; nothing plays it."""
+    said = said or []
+    if not (isinstance(said, list) and len(said) <= 20 and all(
+            isinstance(n, dict) and set(n) == {"side", "slot", "name", "text"} and n["side"] in (0, 1) and n["slot"] in (0, 1)
+            and all(isinstance(n[k], str) and len(n[k]) <= 200 for k in ("name", "text")) for n in said)):
+        raise api.ApiError("a note is a Pokémon and what it was seen to do")
+    return said
 
 
 def _move_said(v):
@@ -857,6 +867,7 @@ class RealMixin:
     def record(self, request):
         """Done: the turn is played as said, and the next one opens."""
         g = self.game
+        notes = _notes(request.get("notes"))
         battle, choices, rng, order, sends, fixes, reply = self._run(request)
         entry = g.entry
         running = entry["search"]
@@ -890,8 +901,10 @@ class RealMixin:
                                   "real": {"both": True, "told": rng.told, "order": [list(o) for o in order],
                                            "sends": {f"{s},{sl}": v for (s, sl), v in sends.items()},
                                            "unseen": self._hidden(), "fixes": fixes,
-                                           "entered": {k: request.get(k) or ([] if k == "order" else {}) for k in ENTERED}}})
+                                           "entered": {k: request.get(k) or ([] if k in ("order", "notes") else {}) for k in ENTERED}}})
         g.analysis.append(self._analysis(entry, result, running, mine, theirs, col if col is not None else 0, reveal, node))
+        if notes:
+            node["notes"] = notes
         at = len(g.nodes)
         g.nodes.append(node)
         g.snaps.append(reply["state"])

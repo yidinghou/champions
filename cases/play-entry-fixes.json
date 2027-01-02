@@ -1,0 +1,314 @@
+{
+ "mode": "play",
+ "title": "Typing a turn: no turn for Tatsugiri, an item after its move, and no going back by accident (054)",
+ "seed": 1,
+ "team_name": "Entry fixes",
+ "team": [
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "lifeorb",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragonclaw",
+    "earthquake",
+    "rockslide",
+    "protect"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "leftovers",
+   "nature": "careful",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  },
+  {
+   "species": "whimsicott",
+   "ability": "prankster",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "tailwind",
+    "moonblast",
+    "encore",
+    "protect"
+   ]
+  },
+  {
+   "species": "dragapult",
+   "ability": "clearbody",
+   "item": "choiceband",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragondarts",
+    "uturn",
+    "suckerpunch",
+    "phantomforce"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "blackglasses",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "suckerpunch",
+    "ironhead",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "primarina",
+   "ability": "liquidvoice",
+   "item": "mysticwater",
+   "nature": "modest",
+   "sp": "32/0/0/32/2/0",
+   "moves": [
+    "hypervoice",
+    "moonblast",
+    "icebeam",
+    "protect"
+   ]
+  }
+ ],
+ "vs": "teams/cases/054-entry-fixes.json",
+ "think_iterations": 10000,
+ "look_for": [
+  "It opens on the closed sheet with both sixes in. Click Start and name their leads tats, dondozo, then mine, prim, garch.",
+  "An item after its move. Type dondozo order up garch -20, then dondozo leftovers: Leftovers goes on Dondozo's sheet, Order Up stays its one move, and the order of the lines doesn't change. Typing dondozo offers its items and abilities, no moves and no switch.",
+  "Tatsugiri has no turn. Type prim moonblast dondozo ko: Tatsugiri comes out, and the page asks only for Garchomp. Type tatsugiri failed: it logs as a note, tagged no action in the engine, and nothing else on the field changes.",
+  "The turn closes without waiting for Tatsugiri. Type garch dragon claw tats -20: the line says That's the turn.",
+  "Stray keys do nothing. Press x, then hold Backspace, then press Esc a few times: all the lines are still there and the turn is still closed.",
+  "Add a line opens the closed turn for one more. Click it and type tats sitrus berry: it goes on Tatsugiri's sheet.",
+  "Only the Back button takes back a line. Click it: that one line comes back in the box as typed. Ctrl U clears the box. Type dondozo and hold Backspace: it empties the box and stops there.",
+  "Press Enter to log the end of the turn, then Shift Enter, and name exca for Dondozo. On turn 2, Back takes back who came in. Press it again: it asks Redo turn 1? before anything is undone, and keep logging leaves turn 1 as it was."
+ ],
+ "walk": [
+  {
+   "click": "start",
+   "note": "Start a watched game"
+  },
+  {
+   "type": "tats"
+  },
+  {
+   "type": "dondozo"
+  },
+  {
+   "type": "prim"
+  },
+  {
+   "type": "garch"
+  },
+  {
+   "type": "dondozo order up garch -20",
+   "note": "Dondozo moves, and then shows its item"
+  },
+  {
+   "draft": "dondozo "
+  },
+  {
+   "check": "One that has moved is offered its item and abilities, no moves",
+   "see": {
+    "line": "which item or ability?"
+   },
+   "not": {
+    "tiles": "Wave Crash"
+   }
+  },
+  {
+   "press": "u",
+   "ctrl": true
+  },
+  {
+   "type": "dondozo leftovers"
+  },
+  {
+   "check": "It logged, and Order Up is still its one move",
+   "see": {
+    "logged": "Leftovers",
+    "moves": "1 dondozo order up"
+   },
+   "not": {
+    "moves": "2 dondozo"
+   }
+  },
+  {
+   "type": "prim moonblast dondozo ko",
+   "note": "Dondozo is knocked out, and Tatsugiri comes out"
+  },
+  {
+   "check": "Only Garchomp is left to move",
+   "see": {
+    "line": "Garchomp"
+   },
+   "not": {
+    "line": "Tatsugiri"
+   }
+  },
+  {
+   "press": "u",
+   "ctrl": true
+  },
+  {
+   "type": "tatsugiri failed"
+  },
+  {
+   "check": "It is kept as a note",
+   "see": {
+    "log": [
+     "failed",
+     "no action in the engine"
+    ]
+   }
+  },
+  {
+   "press": "u",
+   "ctrl": true
+  },
+  {
+   "type": "garch dragon claw tats -20"
+  },
+  {
+   "check": "The turn closed without waiting for Tatsugiri",
+   "see": {
+    "line": "That’s the turn"
+   }
+  },
+  {
+   "press": "x",
+   "note": "Stray keys"
+  },
+  {
+   "press": "Backspace",
+   "times": 4
+  },
+  {
+   "press": "Escape",
+   "times": 3
+  },
+  {
+   "check": "Nothing was undone",
+   "see": {
+    "line": "That’s the turn",
+    "moves": [
+     "order up",
+     "moonblast",
+     "dragon claw"
+    ],
+    "log": "failed"
+   }
+  },
+  {
+   "click": "addline",
+   "note": "Add a line opens the closed turn"
+  },
+  {
+   "type": "tats sitrus berry"
+  },
+  {
+   "check": "The berry is on Tatsugiri's sheet, on the turn that had closed",
+   "see": {
+    "moves": [
+     "order up",
+     "moonblast",
+     "dragon claw"
+    ],
+    "theirs": "Sitrus Berry"
+   }
+  },
+  {
+   "back": 1,
+   "note": "Back takes back that one line"
+  },
+  {
+   "check": "It is back in the box, and the rest stays",
+   "see": {
+    "box": "tats sitrus berry",
+    "moves": [
+     "order up",
+     "moonblast",
+     "dragon claw"
+    ]
+   },
+   "not": {
+    "theirs": "Sitrus Berry"
+   }
+  },
+  {
+   "press": "u",
+   "ctrl": true
+  },
+  {
+   "draft": "dondozo"
+  },
+  {
+   "press": "Backspace",
+   "times": 12,
+   "note": "Backspace stops at the start of the line"
+  },
+  {
+   "check": "The box is empty and the lines are all there",
+   "see": {
+    "moves": [
+     "order up",
+     "moonblast",
+     "dragon claw"
+    ]
+   },
+   "not": {
+    "box": "don"
+   }
+  },
+  {
+   "press": "Enter",
+   "note": "The end of the turn, then the next one"
+  },
+  {
+   "press": "Enter"
+  },
+  {
+   "type": "exca"
+  },
+  {
+   "check": "Turn 2 is open",
+   "see": {
+    "line": [
+     "Turn 2",
+     "who moved?"
+    ]
+   }
+  },
+  {
+   "back": 2,
+   "note": "Back: who came in, then it asks before opening turn 1"
+  },
+  {
+   "check": "Turn 1 is asked about first",
+   "see": {
+    "back": "Redo turn 1"
+   }
+  },
+  {
+   "click": "redono"
+  },
+  {
+   "check": "Turn 1 stays as logged",
+   "see": {
+    "line": "Who came in for"
+   }
+  }
+ ]
+}

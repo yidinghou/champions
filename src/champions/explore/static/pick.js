@@ -1,7 +1,7 @@
 // The prompt (spec 025, as a line in 040): one line per action, typed as it reads: "staraptor brave bird farigiraf 34".
 // Each part narrows the tiles on offer; Tab (or Enter) completes it to the outlined one and confirms it, and the prompt
 // then shows the full name. Under the prompt, each part says what it was read as ("bra = Brave Bird"). Backspace with
-// nothing typed takes the last part back. The parts stay for the whole line and clear when the next line starts.
+// nothing typed goes no further back (054). The parts stay for the whole line and clear when the next line starts.
 import {esc} from './chips.js';
 
 const MAX = 8;                                                     // tiles shown while typing: they fit the screen
@@ -105,7 +105,7 @@ function take(b) {                                // the word is read as this bu
 
 // True when the key was part of the prompt. Letters (and spaces, inside a name: "brave bird") narrow the tiles;
 // Tab completes the part to the outlined one and confirms it, so it fills the line above; Enter does the same, and with
-// nothing typed it is the panel's (the outlined tile, or log the line). Backspace on nothing takes the last part back.
+// nothing typed it is the panel's (the outlined tile, or log the line). Backspace on nothing only lets go of an extra.
 export function pickKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey || !src()) return false;
   if (queue) { queue.push(e.key); return true; }                 // the next blank is drawing: hold the key for it
@@ -136,19 +136,11 @@ export function pickKey(e) {
     if (src().dataset.typed) return false;                         // the card's own HP digits
     const last = words[words.length - 1], tile = last && last.what === 'extra' && document.querySelector(`#choose .opt${last.sel}`);
     if (tile) { words.pop(); tile.click(); return true; }            // an extra: pressed again, it's off
-    const back = document.querySelector('#choose [data-back]');
-    if (!back || back.disabled) return false;
-    words.pop(); back.click();
-    return true;
-  } else if (e.key === 'Escape' && !typed) {                      // back a step: a line logged wrong opens again
-    const back = document.querySelector('#choose [data-back]');
-    if (!back || back.disabled) return false;
-    words.pop(); back.click();
-    return true;
+    return false;                                                  // going back is the Back button's alone (054)
   } else if (!typed) return false;
   else if (e.key === 'Enter') { const b = matching()[cursor]; if (b) take(b); return true; }
   else if (e.key === 'Backspace') { typed = e.shiftKey ? typed.slice(0, -1) : ''; cursor = 0; }      // the whole name, as in the entry box; Shift: one letter (052)
-  else if (e.key === 'Escape') clear();                         // (Esc with nothing typed: see above)
+  else if (e.key === 'Escape') clear();
   else {
     const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key];
     if (!step) return false;

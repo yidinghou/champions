@@ -87,12 +87,12 @@
   "think_iterations": 10000,
   "look_for": [
     "It opens on the closed sheet with both sixes in. Click Start. (Run it with --walk and it does all of this itself.)",
-    "A wrong lead. Name their leads Incineroar and Dragonite, and mine Gardevoir and Garchomp. Press Esc three times: each takes back the last one you named, and it asks for their second lead again. Type garch, then garde, then garch.",
-    "Trace. It asks whose ability Gardevoir traced, and nothing plays until you say. Type incin and Enter: Intimidate plays, and both of theirs drop to Atk -1. Press Esc, then answer garch: no drop.",
-    "Trace in a turn. Press Esc three times, until it asks for both of my leads. Lead my Alakazam and Garchomp instead, and type alak mega protect. It asks whose ability right after that line. Answer garch.",
+    "A wrong lead. Name their leads Incineroar and Dragonite, and mine Gardevoir and Garchomp. Press the Back button three times: each takes back the last one you named, and it asks for their second lead again. Type garch, then garde, then garch.",
+    "Trace. It asks whose ability Gardevoir traced, and nothing plays until you say. Type incin and Enter: Intimidate plays, and both of theirs drop to Atk -1. Press Back, then answer garch: no drop.",
+    "Trace in a turn. Press Back three times, until it asks for both of my leads. Lead my Alakazam and Garchomp instead, and type alak mega protect. It asks whose ability right after that line. Answer garch.",
     "Me and op. Before logging anything else, type garch and Enter: it asks which side, My Garchomp or Opp Garchomp. Press Ctrl U to clear the box and type op: only their two are offered.",
-    "A wrong send-in. Type me garch dragon claw incin ko, then op garch protect, then Enter. The turn log calls them My Garchomp and Opp Garchomp. Say Dragonite came in. Press Esc: it asks again, and Dragonite is unseen again. Say Sylveon.",
-    "All the way back. On turn 2, keep pressing Esc: who came in, then turn 1 again, then each line you typed as you typed it, then the Trace answer, then the leads. Name them again to go on.",
+    "A wrong send-in. Type me garch dragon claw incin ko, then op garch protect, then Enter. The turn log calls them My Garchomp and Opp Garchomp. Say Dragonite came in. Press Back: it asks again, and Dragonite is unseen again. Say Sylveon.",
+    "All the way back. On turn 2, keep pressing Back: who came in, then Redo turn 1?, which you answer with Redo turn 1, then each line you typed as you typed it, then the Trace answer, then the leads. Name them again to go on.",
     "The file. Press Ctrl K, then click ⤓ Game: the browser downloads the game so far, and the game goes on."
   ],
   "walk": [
@@ -127,9 +127,8 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 3,
-      "note": "Esc three times: the last three leads come back off"
+      "back": 3,
+      "note": "Back three times: the last three leads come back off"
     },
     {
       "check": "It asks for their second lead again",
@@ -163,9 +162,8 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 1,
-      "note": "Esc takes the answer back"
+      "back": 1,
+      "note": "Back takes the answer back"
     },
     {
       "check": "It asks again, and the drop is gone",
@@ -190,8 +188,7 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 3,
+      "back": 3,
       "note": "Back to my leads: Alakazam instead"
     },
     {
@@ -296,9 +293,8 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 1,
-      "note": "Esc takes the send-in back"
+      "back": 1,
+      "note": "Back takes the send-in back"
     },
     {
       "check": "It asks who came in again",
@@ -320,9 +316,12 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 2,
-      "note": "All the way back, one Esc at a time"
+      "back": 2,
+      "note": "All the way back, one Back at a time"
+    },
+    {
+      "click": "redoyes",
+      "note": "A finished turn opens only once I say so"
     },
     {
       "check": "Turn 1 is open again, as I entered it",
@@ -331,8 +330,7 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 1
+      "back": 1
     },
     {
       "check": "The last line is back as I typed it",
@@ -341,8 +339,7 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 1
+      "back": 1
     },
     {
       "check": "Then the one before",
@@ -351,8 +348,7 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 1
+      "back": 1
     },
     {
       "check": "Then the Trace answer",
@@ -361,8 +357,7 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 1
+      "back": 1
     },
     {
       "check": "Then the first line",
@@ -371,8 +366,7 @@
       }
     },
     {
-      "press": "Escape",
-      "times": 1
+      "back": 1
     },
     {
       "check": "Then my last lead",

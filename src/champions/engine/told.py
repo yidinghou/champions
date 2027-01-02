@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from . import arena, hazards, screens
 from .actions import Move
+from .commander import inside
 from .decisions import slot_now, target_kind
 from .effects_table import is_supported_move, move_effects
 from .items import CHOICE_ITEMS, update_all
@@ -151,7 +152,7 @@ def snapshot(battle):
             out[f"{s}:{i}"] = {"species": m.species, "slot": slots.get(i), "hp": m.hp, "max": m.max_hp, "status": m.status,
                                "boosts": {k: m.stages[k] for k in STATS}, "item": m.item,
                                "confused": "confusion" in m.volatiles, "flinched": "flinch" in m.volatiles,
-                               "protected": "protect" in m.volatiles}
+                               "protected": "protect" in m.volatiles, "inside": inside(m)}
     return out
 
 

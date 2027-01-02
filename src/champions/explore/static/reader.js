@@ -89,12 +89,16 @@ const isNumberish = tok => /^[-~]?\d/.test(tok) || tok in HPWORD;
 
 // ---- the turn ----
 // turn = {mons: [{side, slot, name, species, hp, max, moves: [{id, name, single}], more: [{id, name}], items, abilities,
-//   comers: [{name, k}], megaOk}], allItems: [{id, name}] (any Pokémon can hold any, 052), down: [{side, name}], left: [[side, slot]] (fastest first), end: bool,
+//   comers: [{name, k}], megaOk}], allItems: [{id, name}] (any Pokémon can hold any, 052), down: [{side, name}], left: [[side, slot]] (fastest first),
+//   acted and idle: those that have moved and those with no action this turn (054), end: bool,
 //   habits: {word: {name: n}}, users: {moveId: {"side,slot": n}}}
 // What it returns: {who, move, mega, comer, kind, targets, loose, extras, skipped, refused, parts, want, word, offers}
 export function read(text, turn) {
   const ev = readOnce(text, turn), missed = (turn.missed || []).length ? turn.missed : null;
-  if (!missed || !text.trim()) return ev;
+  if (!text.trim() || turn.choose) return ev;
+  const spare = readSpare(text, turn, ev);
+  if (spare) return spare;
+  if (!missed) return ev;
   const at = ([s, l]) => turn.mons.find(m => m.side === s && m.slot === l), words = text.toLowerCase().trim().split(/\s+/), side = SIDE_WORDS[words[0]];
   const first = side == null ? words[0] : words[1] || '';
   const named = list => first.length > 1 && list.map(at).some(m => m && (side == null || m.side === side) && (score(first, m.name) ?? 9) <= 1);
@@ -103,6 +107,26 @@ export function read(text, turn) {
   // 044: nobody left answers to it, but one knocked out before I said what it did does
   const late = readOnce(text, {...turn, end: false, left: missed});
   return late.who || (!turn.end && late.offers.length) ? Object.assign(late, {late: true}) : ev;
+}
+// 054: one that has moved can still show an item or an ability, and one with no action this turn (a Tatsugiri that was inside
+// Dondozo) whatever I saw it do: kept as a note, which the engine doesn't play. One yet to move is named first
+function readSpare(text, turn, ev) {
+  const at = ([s, l]) => turn.mons.find(m => m.side === s && m.slot === l), words = text.toLowerCase().trim().split(/\s+/), side = SIDE_WORDS[words[0]];
+  const first = side == null ? words[0] : words[1] || '', idle = turn.idle || [], acted = turn.end ? [] : turn.acted || [];
+  const named = list => first.length > 1 && list.map(at).some(m => m && (side == null || m.side === side) && (score(first, m.name) ?? 9) <= 1);
+  const isIdle = m => idle.some(([s, l]) => s === m.side && l === m.slot);
+  // "chomp" is in Garchomp, not its start: taken when nobody yet to move answers to it
+  const lost = turn.end || (ev.skipped[0] || {}).word === first || (!ev.who && !ev.offers.length);
+  const like = lost && first.length > 2 && [...idle, ...acted].map(at).some(m => m && (side == null || m.side === side) && score(first, m.name) != null);
+  if (!(named([...idle, ...acted]) || like) || named(turn.end ? turn.mons.filter(m => m.hp !== 0 && !isIdle(m)).map(m => [m.side, m.slot]) : turn.left || [])) return null;
+  if (turn.end && !ev.skipped.length && !ev.refused) return null;      // the end of the turn says it all: its item, its HP
+  const left = [...idle, ...acted], bare = m => (left.some(([s, l]) => s === m.side && l === m.slot) ? {...m, moves: [], more: [], comers: [], megaOk: false} : m);
+  const out = readOnce(text, {...turn, mons: turn.mons.map(bare), end: false, left, spent: true});
+  if (!out.who) return out.refused || out.offers.length ? out : null;      // its name, still being typed
+  if (!isIdle(out.who)) return Object.assign(out, {spent: true, want: out.kind ? 'Enter logs it' : 'which item or ability?'});
+  if (out.kind === 'reveal' && !out.skipped.length) return Object.assign(out, {want: 'Enter logs it'});
+  const saw = out.parts.filter(p => !['who', 'side'].includes(p.what)).map(p => p.word).join(' ');
+  return Object.assign(out, {kind: 'note', saw, targets: [], loose: [], reveals: [], field: [], skipped: [], refused: null, want: saw ? 'Enter logs it' : 'what did you see?'});
 }
 function readOnce(text, turn) {
   const toks = text.toLowerCase().replace(/\s+/g, ' ').trimStart().split(' ');
@@ -170,6 +194,7 @@ function readOnce(text, turn) {
       if (w.comers.length) acts.push({name: 'switch', what: 'switch'});
       if (w.megaOk && !out.mega) acts.push(...megas(w));
       if (mine) return acts;
+      if (turn.spent) return gear();
       return [...acts, ...gear(),
         {name: 'flinched', what: 'flinch'}, {name: 'stuck', what: 'stuck', sub: "couldn't move"}];
     }
@@ -275,7 +300,7 @@ function readOnce(text, turn) {
       }
       out.field.push(f); st.last = f; st.side = null; out.parts.push({word: raw, as: raw, what: 'field'}); return span.length;
     }
-    if (!mine && span.length === 1 && out.who && !out.move && !out.kind && (SOMETHING.test(one) || EXTRA[one] === 'failed')) {
+    if (!mine && !turn.spent && span.length === 1 && out.who && !out.move && !out.kind && (SOMETHING.test(one) || EXTRA[one] === 'failed')) {
       out.move = unnamed();
       if (EXTRA[one] === 'failed') out.protect = 'failed';
       out.parts.push({word: one, as: out.protect || 'something', what: 'move'}); return 1;
@@ -297,7 +322,7 @@ function readOnce(text, turn) {
         out.kind = 'switch'; out.parts.push({word: one, as: 'switch', what: 'switch'}); return 1;
       }
       if (mine && (ex || stat || status) && !['mega', 'switch'].includes(ex) && !best(one, offers()).length) return skip(one, 'the engine plays what comes of it');
-      if (!mine && out.who && !out.move && !out.kind && (ex === 'flinch' || ex === 'stuck')) { out.kind = ex === 'flinch' ? 'flinched' : 'stuck'; out.parts.push({word: one, as: ex === 'flinch' ? 'flinched' : "couldn't move", what: 'action'}); return 1; }
+      if (!mine && !turn.spent && out.who && !out.move && !out.kind && (ex === 'flinch' || ex === 'stuck')) { out.kind = ex === 'flinch' ? 'flinched' : 'stuck'; out.parts.push({word: one, as: ex === 'flinch' ? 'flinched' : "couldn't move", what: 'action'}); return 1; }
       if (!mine && out.move && (ex === 'worked' || ex === 'failed') && out.move.protect) { out.protect = ex; out.parts.push({word: one, as: ex, what: 'extra'}); return 1; }
       if (!mine && out.move && (ex === 'worked' || ex === 'failed')) { out.protect = ex; out.parts.push({word: one, as: ex, what: 'extra'}); return 1; }      // Sucker Punch, Upper Hand
       if (!mine && (out.move || turn.end) && (['hit', 'miss', 'crit', 'immune', 'ko', 'flinch', 'confused', 'snapped'].includes(ex) || stat || status)) {
@@ -392,7 +417,7 @@ function readOnce(text, turn) {
     }
     if (!used) {
       const cant = mine && out.who && !out.move && (out.who.cant || []).find(c => (score(done[i], c.name) ?? 9) <= 2);
-      const why = cant ? `${cant.name}: ${cant.why}` : mine ? (!out.who ? 'not one of mine still to choose' : !out.move && !out.kind ? `not something ${out.who.name} can do` : 'nothing more to say here') : !out.who ? 'not one yet to move' : !out.move && !out.kind ? `not something ${out.who.name} can do` : out.move ? 'not a target, a number or an extra' : 'not read here';
+      const why = cant ? `${cant.name}: ${cant.why}` : mine ? (!out.who ? 'not one of mine still to choose' : !out.move && !out.kind ? `not something ${out.who.name} can do` : 'nothing more to say here')  : !out.who ? 'not one yet to move' : turn.spent ? `${out.who.name} has moved: only its item or ability can be added` : !out.move && !out.kind ? `not something ${out.who.name} can do` : out.move ? 'not a target, a number or an extra' : 'not read here';
       const item = !mine && letters(done[i]).length > 2 && !field.some(m => (score(done[i], m.name) ?? 9) <= 1) && (turn.allItems || []).some(x => (score(done[i], x.name) ?? 9) <= 1);
       used = skip(done[i], item ? 'whose item? name it first' : why);
     }
@@ -476,6 +501,8 @@ export function ready(ev) {
     return '';
   }
   if (!ev.who) return 'say who moved';
+  if (ev.kind === 'note') return ev.saw ? '' : `say what you saw ${ev.who.name} do`;
+  if (ev.spent && !ev.kind) return `${ev.who.name} has moved: say an item or ability`;
   if (ev.kind === 'switch' && !ev.comer) return `say who came in for ${ev.who.name}`;
   if (['flinched', 'stuck', 'reveal', 'mega', 'illusion'].includes(ev.kind)) return '';
   if (!ev.move && !ev.kind) return `say what ${ev.who.name} did`;
