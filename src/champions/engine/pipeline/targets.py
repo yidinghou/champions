@@ -1,7 +1,7 @@
 """Stage 2: turn the move's target type plus the board into the list of mons it hits.
 
 `decisions.targets` decides; this stage logs a redirect, or that there was no target.
-Supported target kinds: normal, any, self, all, allyTeam, allAdjacentFoes, allAdjacent, adjacentAlly, allies, adjacentAllyOrSelf, scripted.
+Supported target kinds: normal, any, self, all, allyTeam, allAdjacentFoes, allAdjacent, adjacentAlly, allies, adjacentAllyOrSelf, randomNormal, scripted.
 Anything else raises Unsupported. Adjacency is simplified: every slot is adjacent to every other.
 """
 from .. import decisions, redirect
@@ -9,8 +9,19 @@ from .. import decisions, redirect
 SPREAD = set(decisions.SPREAD)
 
 
+def at_random(ctx):
+    """Nobody aimed this move (Outrage, or one that Sleep Talk, Copycat or Instruct uses): it goes at a foe at random (053). A
+    real game's record may have said which."""
+    if ctx.chosen is None and ctx.move["target"] in decisions.ONE_TARGET:
+        slots = [slot for slot, _ in ctx.battle.sides[1 - ctx.user.side].alive_active()]
+        if slots:
+            ctx.chosen = (1 - ctx.user.side, slots[0] if len(slots) == 1 else ctx.battle.rng.choice(slots, "random_target"))
+
+
 def resolve(ctx):
     b, user = ctx.battle, ctx.user
+    if ctx.move["target"] == "randomNormal":
+        at_random(ctx)
     found = decisions.targets(b, user, ctx.chosen, ctx.move)
     if found.cause:
         redirect.log_redirect(b, found.mons[0], found.drawn_from, ctx.move_id, found.cause)

@@ -17,6 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 
+from ..calc.field import using
 from ..calc.items import RESIST_BERRY, TYPE_BOOST
 from .errors import Unsupported
 from .hooks import fire
@@ -27,7 +28,7 @@ STATUS_BERRIES = {"cheriberry": ("par",), "chestoberry": ("slp",), "pechaberry":
                   "rawstberry": ("brn",), "aspearberry": ("frz",)}
 SEEDS = {"electricseed": ("electric", "def"), "grassyseed": ("grassy", "def"),
          "mistyseed": ("misty", "spd"), "psychicseed": ("psychic", "spd")}
-MENTAL_HERB_CURES = ("taunt", "encore", "disable")
+MENTAL_HERB_CURES = ("taunt", "encore", "disable", "torment", "attract", "healblock")
 EXTENDERS = {"heatrock", "damprock", "smoothrock", "icyrock", "terrainextender", "lightclay"}
 MODELED_ITEMS = (set(TYPE_BOOST) | set(RESIST_BERRY) | set(STATUS_BERRIES) | set(SEEDS) | EXTENDERS | {
     "muscleband", "wiseglasses", "lifeorb", "expertbelt", "lightball", "choicescarf", "leftovers", "shellbell",
@@ -42,6 +43,16 @@ STATUS_ORBS = {"toxicorb": "tox", "flameorb": "brn"}              # give their h
 INERT_ITEMS = set()
 # Known gaps: these raise Unsupported rather than being carried silently.
 UNMODELED_ITEMS = {"leek", "metronome", "normalgem"}
+
+
+# Fling (053): an item's power if it isn't 30, and what it does to whoever it hits. A berry is 10 and is eaten, a Mega Stone 80.
+FLING_POWER = {item: power for power, items in {
+    10: "airballoon bigroot brightpowder choiceband choicescarf choicespecs electricseed grassyseed mistyseed psychicseed expertbelt "
+        "fairyfeather focusband focussash leftovers mentalherb muscleband redcard shedshell silkscarf silverpowder smoothrock softsand "
+        "whiteherb widelens wiseglasses zoomlens", 40: "icyrock", 50: "sharpbeak",
+    60: "damprock heatrock leek rockyhelmet terrainextender", 70: "dragonfang poisonbarb", 80: "assaultvest weaknesspolicy",
+    100: "hardstone", 130: "ironball"}.items() for item in items.split()}
+FLING_STATUS = {"flameorb": "brn", "lightball": "par", "poisonbarb": "psn", "toxicorb": "tox"}
 
 
 @lru_cache(maxsize=None)
@@ -74,6 +85,16 @@ def own_stone(species, item):
     return bool(item) and mega.form_for(SimpleNamespace(item=item, species=species)) is not None
 
 
+def flings_for(item):
+    """Fling's power with this item."""
+    return 10 if item.endswith("berry") else 80 if item in _mega_stones() else FLING_POWER.get(item, 30)
+
+
+def fling_power(mon):
+    """Fling's power now: 0 with nothing to throw, in Magic Room, or with its own Mega Stone in hand."""
+    return flings_for(mon.item) if using(mon) and can_lose(mon) else 0
+
+
 def can_lose(mon):
     """Can the holder's item be taken from it (Knock Off, Trick)? Not a Mega Stone held by its own species."""
     return bool(mon.item) and not own_stone(mon.species, mon.item)
@@ -95,9 +116,22 @@ def consume(battle, mon, cause=None, **extra):
     item, mon.item = mon.item, None
     battle.log_event("item", mon=mon.ref, item=item, cause=cause, **extra)
     left_empty(mon)
+    if cause != "popped":
+        remember(mon, item)
     if item and item.endswith("berry"):
         ate(mon)
     return item
+
+
+def remember(mon, item):
+    """What Recycle brings back (053). Noted only for a Pokémon that knows it."""
+    if "recycle" in mon.moves:
+        mon.volatiles["lastitem"] = item
+
+
+def eat_up(battle, mon):
+    """`mon` eats the berry it holds, whether it needs it or not (Teatime, Stuff Cheeks, 053)."""
+    bite(battle, mon, consume(battle, mon, cause="eat"))
 
 
 def ate(mon):
@@ -134,7 +168,7 @@ def bite(battle, mon, item):
 
 def can_eat(battle, mon):
     """Berries need an item and no foe with Unnerve on the field. (Herbs and seeds ignore Unnerve.)"""
-    return bool(mon.item) and not any(f.ability == "unnerve" for _, f in battle.sides[1 - mon.side].alive_active())
+    return bool(using(mon)) and not any(f.ability == "unnerve" for _, f in battle.sides[1 - mon.side].alive_active())
 
 
 def forget_raises(battle):
@@ -148,10 +182,11 @@ def forget_raises(battle):
 def update_all(battle):
     """Showdown's Update event: a Tatsugiri goes into (or out of) its Dondozo (036), then every active mon may use a
     berry, herb or seed, in Speed order."""
-    from . import commander
+    from . import commander, volatiles
     from .turn import speed
     commander.update(battle)
-    mons = [m for s in battle.sides for _, m in s.alive_active() if m.item]
+    volatiles.update(battle)
+    mons = [m for s in battle.sides for _, m in s.alive_active() if using(m)]
     mons.sort(key=lambda m: -speed(battle, m))
     for m in mons:
         if m.item and not m.fainted:
@@ -163,10 +198,10 @@ def cap_damage(battle, target, dmg):
     """Focus Sash and Focus Band: a hit that would KO leaves 1 HP instead. Returns the damage to deal."""
     if dmg < target.hp:
         return dmg
-    if target.item == "focussash" and target.hp == target.max_hp:
+    if using(target) == "focussash" and target.hp == target.max_hp:
         consume(battle, target, cause="survive")
         return target.hp - 1
-    if target.item == "focusband" and battle.rng.chance(10, "focusband"):
+    if using(target) == "focusband" and battle.rng.chance(10, "focusband"):
         battle.log_event("item", mon=target.ref, item="focusband", cause="survive")
         return target.hp - 1
     return dmg

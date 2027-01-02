@@ -107,7 +107,8 @@ class Sweep(unittest.TestCase):
     def boards(self):
         attacker, target, second = mon("snorlax", "thickfat"), mon("gengar", "cursedbody"), mon("skarmory")
         for ability in sorted(MODELED_ABILITIES | INERT_ABILITIES):
-            yield f"attacker {ability}", {**attacker, "ability": ability}, target, second
+            if ability != "imposter":                       # it would have the target's moves, not the one asked for (053)
+                yield f"attacker {ability}", {**attacker, "ability": ability}, target, second
             yield f"target {ability}", attacker, {**target, "ability": ability}, second
             yield f"second foe {ability}", attacker, target, {**second, "ability": ability}
         for item in sorted(MODELED_ITEMS):

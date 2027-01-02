@@ -123,6 +123,14 @@ pub fn hunger_switch(b: &mut Battle, who: Who) {
 
 // ---- Illusion ----
 
+/// It is seen for who it is.
+pub fn show_itself(b: &mut Battle, who: Who) {
+    if let Some(Volatile::Int(i)) = b.mon_mut(who).pop_vol("illusion") {
+        let looked = V::S(b.mon((who.0, i as usize)).id);
+        b.log_mon("illusion", who, [("looked", looked)]);
+    }
+}
+
 /// Coming in: it looks like the last member of its party still standing, unless that is itself.
 pub fn take_illusion(b: &mut Battle, who: Who) {
     let m = b.mon(who);
@@ -133,5 +141,18 @@ pub fn take_illusion(b: &mut Battle, who: Who) {
     let last = side.order.iter().take(side.team.len()).rev().map(|i| usize::from(*i)).find(|i| !side.team[*i].fainted());
     if let Some(i) = last.filter(|i| *i != who.1) {
         b.mon_mut(who).set_vol("illusion", Volatile::Int(i as i64));
+    }
+}
+
+/// The species whose picture it shows now, its Illusion aside: its Mega's, its other stance's, or its own (`forms.look`).
+pub fn look(m: &Mon) -> Id {
+    if m.mega {
+        return crate::rules::mega_form(m).unwrap_or(m.species);
+    }
+    match m.form {
+        Some("blade") => "aegislash-blade",
+        Some("shield") => "aegislash-shield",
+        _ if hunger(m.species).is_some() => if hangry(m) { "morpeko-hangry" } else { "morpeko-full-belly" },
+        _ => m.species,
     }
 }

@@ -5,7 +5,7 @@ import unittest
 from champions.calc.field import field_bp_mod
 from champions.engine import arena, decisions, game, pretty
 from champions.engine.actions import Move, Switch
-from champions.engine.effects_table import is_supported_move, move_effects
+from champions.engine.effects_table import move_effects
 from champions.engine.rng import LabeledRng
 from champions.engine.teams import moves_data
 
@@ -271,14 +271,6 @@ class SkyAttackAndEncore(unittest.TestCase):
         game.play_turn(b, [shoot(move="dracometeor"), Move(1, 0, "encore", (0, 0))])
         self.assertIn("charging", own(b).volatiles)
         self.assertEqual(game.legal_choices(b, 0), [shoot()])
-
-
-class Unsupported(unittest.TestCase):
-    def test_the_four_that_hide_stay_unmodeled(self):
-        for move in ("dig", "fly", "dive", "bounce"):              # Phantom Force is modeled (037)
-            self.assertFalse(is_supported_move(move), move)
-        with self.assertRaisesRegex(ValueError, "move not modeled: dig"):
-            start([mon("garchomp", "sandveil", "dig")], [snorlax()])
 
 
 if __name__ == "__main__":

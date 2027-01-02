@@ -15,7 +15,9 @@ def chart():
 
 def effectiveness(move_type, defender_types, ignore_immunity_to=()):
     """Product of the multipliers. Types in ignore_immunity_to count as neutral if they would be 0
-    (Scrappy: Normal and Fighting hit Ghost)."""
+    (Scrappy: Normal and Fighting hit Ghost). A move with no type (Struggle) is neutral on everything."""
+    if move_type is None:
+        return 1.0
     atk = move_type.capitalize()
     mult = 1.0
     for t in defender_types:
@@ -27,10 +29,12 @@ def effectiveness(move_type, defender_types, ignore_immunity_to=()):
 
 
 def move_effectiveness(move, defender_types, ignore_immunity_to=()):
-    """`effectiveness` for one move: Freeze-Dry is super effective on Water instead of resisted."""
+    """`effectiveness` for one move: Freeze-Dry is super effective on Water instead of resisted, Flying Press is Flying too (053)."""
     mult = effectiveness(move["type"], defender_types, ignore_immunity_to)
     if move.get("freeze_dry") and "water" in defender_types:
         mult *= 4
+    if move.get("flying_press"):
+        mult *= effectiveness("Flying", defender_types)
     return mult
 
 

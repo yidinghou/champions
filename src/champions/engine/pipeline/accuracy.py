@@ -4,9 +4,9 @@ Final accuracy = move accuracy x stage multiplier, where the stage is the user's
 the target's evasion stage (clamped to -6..+6): (3+s)/3 for s >= 0, 3/(3-s) below.
 """
 from ...calc.abilities import breaks
-from ...calc.field import modify
+from ...calc.field import modify, using
 from ...calc.items import chain
-from .. import arena
+from .. import arena, decisions
 
 
 def multiplier(stage):
@@ -24,13 +24,15 @@ def final_accuracy(user, target, base, weather=None, target_moved=False, ignore_
     s = max(-6, min(6, acc_stage - (0 if ignore_eva else target.stages["eva"])))
     acc = int(base * multiplier(s))
     mod = 4096
+    if "gravity" in getattr(target, "volatiles", ()):
+        mod = chain(mod, 6840)                               # Gravity: x5/3 (053)
     if weather and EVASION_WEATHER.get(weather) == target.ability and not breaks(user, target):
         mod = chain(mod, 3277)
-    if user.item == "widelens":
+    if using(user) == "widelens":
         mod = chain(mod, 4505)
-    if user.item == "zoomlens" and target_moved:
+    if using(user) == "zoomlens" and target_moved:
         mod = chain(mod, 4915)
-    if target.item == "brightpowder":
+    if using(target) == "brightpowder":
         mod = chain(mod, 3686)
     return modify(acc, mod) if mod != 4096 else acc
 
@@ -38,16 +40,18 @@ def final_accuracy(user, target, base, weather=None, target_moved=False, ignore_
 def move_accuracy(ctx):
     """The move's accuracy now: True (or None) never misses."""
     acc = ctx.move["accuracy"]
-    override = arena.accuracy_override(ctx.battle, ctx.effects, ctx.user)
+    override = arena.accuracy_override(ctx.battle, ctx.effects, ctx.user, ctx.move["type"])
     return override if override is not None else acc
 
 
 def lands(ctx, t, acc):
     """One accuracy roll against `t`: the accuracy stage's, and each later hit's of a move that rolls per hit (034)."""
-    if t is ctx.user or "noguard" in (ctx.user.ability, t.ability) or "glaiverush" in t.volatiles:
+    if t is ctx.user or "noguard" in (ctx.user.ability, t.ability) or "glaiverush" in t.volatiles or decisions.took_aim(ctx.user, t):
         return True
     if "minimize" in t.volatiles and "minimize" in ctx.move["flags"]:
         return True                                          # 053
+    if ctx.move.get("fixed") == "ohko":
+        return ctx.battle.rng.chance(acc, f"accuracy:{ctx.move_id}")      # no stage, item or field counts for Fissure and the like
     return ctx.battle.rng.chance(final_accuracy(ctx.user, t, acc, arena.weather(ctx.battle), t.ref in ctx.battle.arena.get("moved", ()),
                                                 ctx.move.get("ignore_stages", False)), f"accuracy:{ctx.move_id}")
 

@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 from . import stats
 from .calc import field, items as calc_items, typechart
-from .engine import items, mega, teams
+from .engine import genders, items, mega, teams
 from .engine.effects_table import INERT_ABILITIES, MODELED_ABILITIES, MOVES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,11 +50,13 @@ def engine_data():
         megas[stone] = {name: form for name, form in forms.items() if form}
     return {"moves": moves, "move_pp": {k: v["pp"] for k, v in teams.moves_data().items()},
             "species": [{"name": p["name"], "species": p["species"], "types": p["types"], "stats": p["stats"],
-                         "abilities": p["abilities"], "is_mega": p["is_mega"], "weight": p["weight"]} for p in species],
+                         "abilities": p["abilities"], "is_mega": p["is_mega"], "weight": p["weight"], "gender": genders.gender(p["name"])} for p in species],
             "type_chart": typechart.chart(), "mega_stones": stones, "megas": megas,
             "modeled_abilities": sorted(MODELED_ABILITIES), "inert_abilities": sorted(INERT_ABILITIES),
             "modeled_items": sorted(items.MODELED_ITEMS), "inert_items": sorted(items.INERT_ITEMS),
             "natures": {**{n: list(v) for n, v in sorted(stats._UP_DOWN.items())}, **{n: None for n in sorted(stats.NEUTRAL)}},
+            "fling": {item: power for item in sorted(items.MODELED_ITEMS | items.INERT_ITEMS | set(stones))
+                      if (power := items.flings_for(item)) != 30},
             "light_ball_species": calc_items.LIGHT_BALL_SPECIES}
 
 

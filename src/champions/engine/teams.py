@@ -29,9 +29,16 @@ def weight(species):
     return _species()[species]["weight"]
 
 
+# What a Pokémon does when it can choose none of its moves (053). Nobody learns it, so the move data doesn't have it.
+STRUGGLE = {"name": "Struggle", "type": "Normal", "category": "Physical", "base_power": 50, "accuracy": True, "pp": 1, "priority": 0,
+            "target": "randomNormal", "flags": ["contact", "failcopycat", "failencore", "failinstruct", "failmefirst", "failmimic",
+                                                "noassist", "nosketch", "nosleeptalk", "protect"],
+            "multihit": None, "short_desc": "Used when nothing else can be. Costs 1/4 of max HP.", "champions_overrides": None}
+
+
 @lru_cache(maxsize=None)
 def moves_data():
-    return json.loads((DATA / "moves.json").read_text())["moves"]
+    return {**json.loads((DATA / "moves.json").read_text())["moves"], "struggle": STRUGGLE}
 
 
 def parse_sp(sp):

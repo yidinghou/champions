@@ -14,7 +14,7 @@ const brief = text => text
   .replace(/^.* twisted the dimensions! \(Trick Room, (\d+) turns\)$/, 'Trick Room · $1 turns')
   .replace(/^The weather turned to (?:a )?(.+)! \((\d+) turns\)$/, (_, w, k) => `${w[0].toUpperCase()}${w.slice(1)} · ${k} turns`)
   .replace(/^(.+) covers the battlefield! \((\d+) turns\)$/, '$1 · $2 turns').replace(/^(.+) is up on .+ \((\d+) turns\)$/, '$1 · $2 turns')
-  .replace(/ \((?:P[12]|[^()]+)\)(?='s\b| )/g, '')
+  .replace(/ \((?:P[12]|[^()]+)\)(?='s\b| )/g, '').replace(/^((?:.+ )?(?:transformed into|attack came for) .+) \([^()]+\)$/i, '$1')
   .replace(/'s (Attack|Defense|Sp\. Atk|Sp\. Def|Speed|accuracy|evasiveness) (rose|fell)(?: sharply| drastically| severely)? by (\d+)(?: \(stage [+-]?\d+\))?/g,
            (_, s, way, k) => ` ${STAT[s]} ${way === 'rose' ? '+' : '−'}${k}`)
   .replace(/ \(stage [+-]?\d+\)/g, '');
@@ -99,7 +99,7 @@ export function stepRow(T, st, n, more = '') {
   if (st.k === 'cant') return row(who(st.mon), mv("couldn't move"), `<span class="lown">${esc(st.why)}</span>`);
   if (st.k === 'residual') return row(who(st.mon), mv(cause(st.why)), val(st.dmg ? '−' + share(st.mon, st.dmg) : '+' + share(st.mon, st.heal), st.dmg ? '' : 'up'));
   if (st.mega && st.mon) return row(who(st.mon), mv('Mega Evolved'));
-  const note = brief(named(/ turns\)$/.test(st.text) ? brief(st.text) : st.text).replace(/^.*? \((?:[^)]*)\) /, st.mon ? '' : '$&'));
+  const note = brief(named(/ turns\)$/.test(st.text) ? brief(st.text) : st.text).replace(/^.*? \((?:[^)]*)\)(?:'s(?= type is))? /, st.mon ? '' : '$&'));
   const own = st.mon ? `${N[st.mon[0]][st.mon[1]].name} ` : '';                     // its picture already says who ("Spe −1", not "Tyranitar Spe −1")
   return row(st.mon ? who(st.mon) : '', `<span class="lnote">${esc(cap(own && note.startsWith(own) ? note.slice(own.length) : note))}</span>`);
 }

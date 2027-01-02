@@ -16,7 +16,7 @@ from .actions import Switch
 from .commander import held
 from .items import switch_candidates
 
-BATON_VOLATILES = ("confusion", "leechseed", "substitute", "curse", "focusenergy", "dragoncheer", "octolock")
+BATON_VOLATILES = ("confusion", "leechseed", "substitute", "curse", "focusenergy", "dragoncheer", "octolock", "aquaring", "ingrain", "magnetrise", "charge", "gastroacid")
 
 
 def on_field(battle, mon):
@@ -55,7 +55,9 @@ def force_out(ctx):
         if t is ctx.user or t.fainted or not on_field(b, t) or held(t):
             continue
         bench = switch_candidates(b, t)
-        if bench:
+        if bench and "ingrain" in t.volatiles:
+            b.log_event("blocked", mon=t.ref, move=ctx.move_id, reason="ingrain")      # rooted to the spot (053)
+        elif bench:
             to = b.rng.send(t, bench, b.rng.choice(bench, "forceswitch"))
             run_switch(b, Switch(t.side, _slot(b, t), to), cause=ctx.move_id)
 

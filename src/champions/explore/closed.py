@@ -170,7 +170,7 @@ def _move_view(m, p, seen):
     d = moves_data().get(m, {})
     return {"id": m, "name": d.get("name", m), "type": (d.get("type") or "normal").lower(),
             "cat": CAT.get(d.get("category"), "status"), "bp": d.get("base_power") or 0, "p": round(p, 4),
-            "aim": "one" if d.get("target") in decisions.SINGLE_TARGET else {"allAdjacentFoes": "foes", "allAdjacent": "all"}.get(d.get("target")),
+            "aim": "one" if d.get("target") in decisions.ONE_TARGET else {"allAdjacentFoes": "foes", "allAdjacent": "all"}.get(d.get("target")),
             "seen": seen, "engine": S.move_ok(m)}
 
 
@@ -468,8 +468,8 @@ class ClosedSheet:
         battle = restore(snap)
         theirs, mine = (a, b) if a[0] == 1 else (b, a)
         foe, me = battle.mon(*theirs), battle.mon(*mine)
-        if foe is None or me is None:
-            return None
+        if foe is None or me is None or any("transformed" in m.volatiles for m in (foe, me)):
+            return None                                  # a Ditto's Speed is the other side's (053)
         sh = next((s for s in self.sheets if s.slug == foe.species or foe.species.startswith(s.slug + "-")), None)
         if sh is None:
             return None
@@ -542,6 +542,8 @@ class ClosedSheet:
             user = ctx.user
             if parental or user.side == target.side or behind(ctx, target):
                 return                                   # a hit that something else moves in the same action isn't read
+            if any("transformed" in m.volatiles for m in (user, target)):
+                return                                   # a Ditto hits and takes hits with the other side's stats (053)
             if hits > 1:                                 # a later hit of a multi-hit move: read with its first
                 if (user.ref, target.ref) in later:
                     later[(user.ref, target.ref)]["crit"] |= bool(crit)
@@ -668,7 +670,7 @@ class ClosedSheet:
                 spe[v] = spe.get(v, 0.0) + p
             live = [v for v, p in spe.items() if p > 0.01] or list(spe)
             out["species"][sh.slug] = {
-                "name": species_name(sh.slug),
+                "slug": sh.slug, "name": species_name(sh.slug),
                 "stats": self._stat_ranges(base, b),
                 "nature_ids": [k for k, _ in sorted(m["natures"].items(), key=lambda t: -t[1])[:2]],
                 "moves": moves, "items": top(m["items"], _item_name, 8), "abilities": top(_base_abilities(b, sh.slug), _ability_name, 3),

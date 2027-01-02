@@ -48,6 +48,8 @@ def secondary(battle, ctx):
                 target.add_volatile(vol)
         elif vol:
             target.add_volatile(vol, 2 if vol == "throatchop" else True)      # Throat Chop: end-of-turns left
+        if sec.get("spite"):                  # Eerie Spell (053)
+            volatiles.spite(battle, target, ctx.move_id, sec["spite"])
         status = sec.get("status")
         if sec.get("status_one_of"):
             status = battle.rng.choice(sec["status_one_of"], f"status_pick:{ctx.move_id}")     # one, picked evenly

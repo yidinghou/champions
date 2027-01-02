@@ -4,10 +4,13 @@ from __future__ import annotations
 import json
 from functools import lru_cache
 
+from ..calc.field import using
 from .arena import TERRAIN_WORDS, WEATHER_NAMES
 from .items import CHOICE_ITEMS, _item_data, item_name
 from .pretty import move_name
 from .hazards import HAZARDS
+from .future import NAMES as FUTURE
+from .rooms import ROOM_NAMES
 from .screens import LASTING, SIDE_WORDS
 from .teams import DATA, key, moves_data
 
@@ -23,7 +26,11 @@ EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore",
                 "mustrecharge": "Recharging", "imprison": "Imprison", "perishsong": "Perish count",
                 "glaiverush": "Open: ×2 damage", "retyped": "Type changed", "own_stats": "Stats changed", "saltcure": "Salt Cure",
                 "curse": "Cursed", "focusenergy": "Focus Energy", "dragoncheer": "Dragon Cheer", "octolock": "Octolock",
-                "syrupbomb": "Syrup Bomb", "noretreat": "No Retreat", "minimize": "Minimized"}
+                "syrupbomb": "Syrup Bomb", "noretreat": "No Retreat", "minimize": "Minimized",
+                "aquaring": "Aqua Ring", "ingrain": "Ingrain", "magnetrise": "Magnet Rise", "charge": "Charged", "lockon": "Taking aim",
+                "smackdown": "Grounded", "torment": "Tormented", "attract": "In love", "destinybond": "Destiny Bond",
+                "stockpile": "Stockpile", "gastroacid": "No ability",
+                "rampage": "Can't stop", "uproar": "Uproar"}
 
 
 STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}
@@ -50,7 +57,7 @@ def _abilities():
 
 
 def ability_name(ability):
-    return _abilities().get(ability) or ability.title()
+    return "No ability" if ability == "noability" else _abilities().get(ability) or ability.title()
 
 
 def ability_or_words(reason):
@@ -63,10 +70,16 @@ def effect_labels(mon):
     out = []
     for kind, value in () if mon.fainted else mon.volatiles.items():
         name = EFFECT_NAMES.get(kind)
-        if name is None or (kind == "choicelock" and mon.item not in CHOICE_ITEMS):
+        if name is None or (kind == "choicelock" and using(mon) not in CHOICE_ITEMS):
             continue
         if kind == "taunt":
             out.append(f"{name} · {value} left")
+        elif kind == "magnetrise":
+            out.append(f"{name} · {value} left")
+        elif kind == "stockpile":
+            out.append(f"{name} ×{value & 3}")
+        elif kind == "rampage":
+            out.append(f"{name}: {move_name(value['move'])}")
         elif kind in ("encore", "disable"):
             out.append(f"{name}: {move_name(value['move'])}")
         elif kind == "choicelock":
@@ -87,10 +100,11 @@ def field_chips(battle):
         both.append({"name": TERRAIN_WORDS[a["terrain"]], "left": a.get("terrain_turns")})
     if a.get("trick_room"):
         both.append({"name": TRICK_ROOM_NAME, "left": a["trick_room"]})
+    both += [{"name": name, "left": a[room]} for room, name in ROOM_NAMES.items() if a.get(room)]
     sides = []
     for side in battle.sides:
         chips = [{"name": SIDE_WORDS[k] + (f" ×{v}" if k in HAZARDS and v > 1 else ""), "left": None} if k in LASTING
-                 else {"name": SIDE_WORDS[k], "left": v} for k, v in side.conditions.items() if v]      # hazards: layers
+                 else {"name": SIDE_WORDS[k], "left": v % 10 if k in FUTURE else v} for k, v in side.conditions.items() if v]      # hazards: layers
         if side.mega_used:
             chips.append({"name": MEGA_USED_NAME, "left": None})
         sides.append(chips)

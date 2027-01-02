@@ -45,6 +45,14 @@ pub struct Used {
     /// Foul Play: the target's Attack; Analytic: moving last (037)
     pub foul_play: bool,
     pub analytic: bool,
+    /// Flying Press: Flying's effectiveness too (053)
+    pub flying_press: bool,
+    /// Shell Side Arm: physical if that does more (`rules::side_arm`), and then it touches
+    pub side_arm: bool,
+    pub touches: bool,
+    /// where it reaches a Pokémon out of sight, and whether it is hitting one there for twice the damage (053)
+    pub reaches: Option<Id>,
+    pub hit_hidden: bool,
 }
 
 impl Used {
@@ -79,6 +87,11 @@ impl Used {
             tracks: false,
             foul_play: false,
             analytic: false,
+            flying_press: false,
+            side_arm: false,
+            touches: false,
+            reaches: None,
+            hit_hidden: false,
         }
     }
     /// Confusion's self-hit.
@@ -112,10 +125,15 @@ impl Used {
             tracks: false,
             foul_play: false,
             analytic: false,
+            flying_press: false,
+            side_arm: false,
+            touches: false,
+            reaches: None,
+            hit_hidden: false,
         }
     }
     pub fn flag(&self, name: &str) -> bool {
-        self.flags.iter().any(|f| *f == name)
+        self.flags.iter().any(|f| *f == name) || (self.touches && name == "contact")
     }
     pub fn is_status(&self) -> bool {
         self.category == "Status"
@@ -134,11 +152,11 @@ const BREAKABLE: [&str; 22] = [
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard", "battlearmor",
 ];
-const BREAKABLE_TOO: [&str; 25] = [
+const BREAKABLE_TOO: [&str; 27] = [
     "contrary", "defiant", "competitive", "mirrorarmor", "flashfire", "unaware", "immunity", "waterveil", "sturdy",
     "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
     "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor", "limber", "disguise", "goodasgold", "overcoat",
-    "damp", "soundproof",
+    "damp", "soundproof", "insomnia", "simple",
 ];
 
 /// x1.5 Sp. Atk beside a partner with either (053).
@@ -162,13 +180,28 @@ pub fn ate_type(ability: &str) -> Option<&'static str> {
     }
 }
 
+/// On the ground whatever its type or ability: Gravity, Ingrain, Smack Down, an Iron Ball (053).
+pub fn held_down(mon: &Mon) -> bool {
+    ["gravity", "ingrain", "smackdown"].iter().any(|v| mon.has_vol(v)) || mon.using() == Some("ironball")
+}
+
+/// Its Defense or Sp. Def, before stages: each the other's in Wonder Room, which leaves the stages where they are (053).
+pub fn defending_stat(mon: &Mon, stat: usize) -> i64 {
+    let stat = match stat {
+        DEF if mon.has_vol("wonderroom") => SPD,
+        SPD if mon.has_vol("wonderroom") => DEF,
+        _ => stat,
+    };
+    mon.stats[stat + 1]
+}
+
 /// Terrain and Ground moves only touch grounded Pokemon. `ability`: judge by this one instead of the mon's own.
 pub fn is_grounded(mon: &Mon, ability: Option<Id>) -> bool {
-    if mon.item == Some("ironball") {
+    if held_down(mon) {
         return true;
     }
     let ability = ability.unwrap_or(mon.ability);
-    !mon.has_type("flying") && ability != "levitate" && ability != "eelevate" && mon.item != Some("airballoon")
+    !mon.has_type("flying") && ability != "levitate" && ability != "eelevate" && !mon.has_vol("magnetrise") && mon.using() != Some("airballoon")
 }
 
 pub fn effectiveness(move_type: usize, types: &[usize], ignore: &[&str]) -> f64 {
@@ -184,12 +217,16 @@ pub fn effectiveness(move_type: usize, types: &[usize], ignore: &[&str]) -> f64 
     mult
 }
 
-/// `effectiveness` for one move: Freeze-Dry is super effective on Water instead of resisted.
+/// `effectiveness` for one move: Freeze-Dry is super effective on Water instead of resisted, Flying Press is Flying too.
 pub fn move_effectiveness(mv: &Used, types: &[usize], ignore: &[&str]) -> f64 {
     let Some(kind) = mv.kind else { return 1.0 };
     let mult = effectiveness(kind, types, ignore);
     let water = data().type_index("Water").is_some_and(|w| types.contains(&w));
-    if mv.freeze_dry && water { mult * 4.0 } else { mult }
+    let mult = if mv.freeze_dry && water { mult * 4.0 } else { mult };
+    match data().type_index("Flying") {
+        Some(flying) if mv.flying_press => mult * effectiveness(flying, types, &[]),
+        _ => mult,
+    }
 }
 
 /// Showdown's chained modifier: `num` is in 4096ths. Rounds half down.
@@ -288,7 +325,7 @@ fn field_bp_mod(weather: Option<Id>, terrain: Option<Id>, mv: &Used, attacker: &
 fn attacker_bp_mods(attacker: &Mon, mv: &Used, fairy_aura: bool, mut m: i64) -> (i64, i64) {
     // (the item's chain, the ability's chain), each from 4096
     let mut item_mod = 4096;
-    if let Some(item) = attacker.item {
+    if let Some(item) = attacker.using() {
         if type_boost(item).is_some_and(|t| mv.type_is(t)) {
             item_mod = chain(item_mod, 4915);
         }
@@ -395,6 +432,7 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
             Fixed::UserHp => attacker.hp,
             Fixed::Level => 50,
             Fixed::Endeavor => (defender.hp - attacker.hp).max(0),
+            Fixed::Ohko => defender.max_hp,
             Fixed::Owed(n) => n,
         };
     }
@@ -406,6 +444,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         bp_chain = chain(chain(with_item, ability_mod), hit.hit_mod);
         for _ in 0..attacker.vol("helpinghand").map_or(0, Volatile::int) {
             bp_chain = chain(bp_chain, 6144);
+        }
+        if mv.type_is("Electric") && attacker.has_vol("charge") {
+            bp_chain = chain(bp_chain, 8192); // Charge (053)
         }
     }
     if mv.bp_mod != 4096 {
@@ -419,7 +460,7 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     let (a_key, d_key) = (mv.atk_stat.unwrap_or(a_key), mv.def_stat.unwrap_or(d_key));
     let (mut a_stage, mut d_stage) = (attacker.stages[a_key], defender.stages[d_key]);
     // stats are (hp, atk, def, spa, spd, spe): one past the stage index
-    let mut a_base = attacker.stats[a_key + 1];
+    let mut a_base = defending_stat(attacker, a_key);
     if mv.foul_play {
         // Foul Play: the target's Attack, with its stages (037)
         (a_base, a_stage) = (defender.stats[ATK + 1], defender.stages[ATK]);
@@ -440,7 +481,7 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
     let own_attack = held && mv.atk_stat.is_none(); // Body Press: nothing that raises Attack applies to it
     let mut a = stat_with_stage(a_base, a_stage);
     if own_attack {
-        if attacker.item == Some("lightball") && attacker.species == data().light_ball_species {
+        if attacker.using() == Some("lightball") && attacker.species == data().light_ball_species {
             a *= 2;
         }
         if (attacker.ability == "hugepower" || attacker.ability == "purepower") && !special {
@@ -477,7 +518,7 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
             a /= 2;
         }
     }
-    let mut d = stat_with_stage(defender.stats[d_key + 1], d_stage);
+    let mut d = stat_with_stage(defending_stat(defender, d_key), d_stage);
     if (hit.weather == Some("sand") && d_key == SPD && defender.has_type("rock"))
         || (hit.weather == Some("snow") && d_key == DEF && defender.has_type("ice"))
     {
@@ -487,10 +528,10 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         if own_attack && special && hit.charged && CHARGED.contains(&attacker.ability) {
             a = modify(a, 6144); // Plus, Minus (053)
         }
-        if own_attack && attacker.item == Some(if special { "choicespecs" } else { "choiceband" }) {
+        if own_attack && attacker.using() == Some(if special { "choicespecs" } else { "choiceband" }) {
             a = modify(a, 6144);
         }
-        if defender.item == Some("assaultvest") && d_key == SPD {
+        if defender.using() == Some("assaultvest") && d_key == SPD {
             d = modify(d, 6144);
         }
         if def_ability == "marvelscale" && defender.status.is_some() && d_key == DEF {
@@ -541,13 +582,13 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
                 fm = if hit.doubles { 2732 } else { 2048 };
             }
         }
-        if attacker.item == Some("lifeorb") {
+        if attacker.using() == Some("lifeorb") {
             fm = chain(fm, 5324);
         }
-        if attacker.item == Some("expertbelt") && eff > 1.0 {
+        if attacker.using() == Some("expertbelt") && eff > 1.0 {
             fm = chain(fm, 4915);
         }
-        if hit.berry_ok && berry_halves(defender.item, mv.kind, eff) {
+        if hit.berry_ok && berry_halves(defender.using(), mv.kind, eff) {
             fm = chain(fm, 2048);
         }
         let mut defense = 4096;
@@ -569,6 +610,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         }
         if defender.has_vol("minimize") && mv.flag("minimize") {
             fm = chain(fm, 8192); // Body Slam and the like flatten a Minimized target (053)
+        }
+        if mv.hit_hidden {
+            fm = chain(fm, 8192);
         }
         if fm != 4096 {
             dmg = modify(dmg, fm);

@@ -1,11 +1,14 @@
 //! The rules the move steps and the turn ask: targeting and immunity (engine/decisions.py), weather and terrain,
 //! status, volatiles, side conditions, stat changes, held items and Mega Evolution.
 
-use crate::calc::{self, ate_type, breaks, effectiveness, is_grounded, modify, Hit, Used};
+use crate::calc::{self, ate_type, breaks, effectiveness, held_down, is_grounded, modify, Hit, Used};
 use crate::data::{Effects, Fixed, data, intern, Id, MoveData, ATK, DEF, SPA, SPD, SPE};
+use crate::conditions::stockpiled;
 use crate::effects;
 use crate::few::Few;
 use crate::game;
+use crate::held::{fling_power, has_berry};
+use crate::rooms::FAIRY_LOCK;
 use crate::state::{Battle, Mon, Volatile, Who, V};
 
 pub fn move_data(id: Id) -> Result<&'static MoveData, String> {
@@ -26,12 +29,17 @@ pub fn checked(id: Id) -> &'static MoveData {
 // ---- targeting and immunity ----
 
 pub const SINGLE_TARGET: [&str; 3] = ["normal", "any", "adjacentFoe"];
+/// and these, whoever picks it: Outrage and the like don't let the player (053)
+pub const ONE_TARGET: [&str; 4] = ["normal", "any", "adjacentFoe", "randomNormal"];
 pub const SPREAD: [&str; 2] = ["allAdjacent", "allAdjacentFoes"];
 
 pub fn locked_move(mon: &Mon) -> Option<(Id, Option<(usize, usize)>)> {
     match mon.vol("charging") {
         Some(Volatile::Charge { mv, target }) => Some((mv, *target)),
-        _ => None,
+        _ => match mon.vol("rampage") {
+            Some(Volatile::Rampage { mv, .. }) => Some((mv, None)),
+            _ => mon.has_vol("uproar").then_some(("uproar", None)), // turns.rs (053)
+        },
     }
 }
 
@@ -43,7 +51,7 @@ pub fn ignored_immunities(user: &Mon, mv: &Used, target: &Mon) -> &'static [&'st
     if user.ability == "scrappy" && (mv.type_is("Normal") || mv.type_is("Fighting")) {
         return &["ghost"];
     }
-    if target.item == Some("ironball") && mv.type_is("Ground") {
+    if mv.type_is("Ground") && held_down(target) {
         return &["flying"];
     }
     &[]
@@ -96,6 +104,15 @@ pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies
     if mv.fixed == Some(Fixed::Endeavor) && !std::ptr::eq(user, target) && user.hp >= target.hp {
         return Some("healthier"); // Endeavor only brings a target down to its user's HP (053)
     }
+    if mv.fixed == Some(Fixed::Ohko) {
+        // Fissure and the like (053)
+        if target.ability == "sturdy" && !breaks(user, target) {
+            return Some("sturdy");
+        }
+        if mv.type_is("Ice") && target.has_type("ice") {
+            return Some("type");
+        }
+    }
     if mv.id == "octolock" && target.has_type("ghost") {
         return Some("type");
     }
@@ -127,7 +144,7 @@ pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies
 /// (who really takes a move aimed at `target`, what drew it or none)
 pub fn redirected_to(b: &Battle, user: Who, mv: &Used, target: Who) -> (Who, Option<Id>) {
     let u = b.mon(user);
-    if !b.doubles || !(SINGLE_TARGET.contains(&mv.target) || mv.target == "scripted") || u.ability == "stalwart" || mv.tracks {
+    if !b.doubles || !(ONE_TARGET.contains(&mv.target) || mv.target == "scripted") || u.ability == "stalwart" || mv.tracks {
         return (target, None);
     }
     let powder_immune = u.has_type("grass") || u.ability == "overcoat";
@@ -191,7 +208,7 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
     let foes = b.foes(user.0);
     let ally: Few<Who> = b.alive_active(user.0).into_iter().map(|(_, w)| w).filter(|w| *w != user).collect();
     match mv.target {
-        "normal" | "any" | "adjacentFoe" => {
+        "normal" | "any" | "adjacentFoe" | "randomNormal" => {
             let mut target = chosen.and_then(|(side, slot)| b.at(side, slot));
             if chosen.is_some_and(|(side, _)| side == user.0) && target.is_none_or(|t| b.mon(t).fainted()) {
                 return plain(Few::new()); // a fainted ally isn't retargeted (Heal Pulse, 037)
@@ -254,7 +271,7 @@ pub fn terrain(b: &Battle) -> Option<Id> {
 
 fn field_turns(b: &Battle, setter: Option<Who>, rock: &str) -> i64 {
     match setter {
-        Some(s) if b.mon(s).item.is_some_and(|item| item == rock) => 8,
+        Some(s) if b.mon(s).using().is_some_and(|item| item == rock) => 8,
         _ => 5,
     }
 }
@@ -319,6 +336,9 @@ pub fn blocks_status(b: &Battle, mon: Who, status: &str) -> Option<Id> {
     if status == "frz" && weather(b) == Some("sun") {
         return Some("sun");
     }
+    if status == "slp" && b.all_active().iter().any(|w| b.mon(*w).has_vol("uproar")) {
+        return Some("uproar"); // 053
+    }
     let grounded = is_grounded(b.mon(mon), None);
     match terrain(b) {
         Some("misty") if grounded => Some("misty_terrain"),
@@ -334,6 +354,7 @@ pub fn blocks_volatile(b: &Battle, mon: Who, name: &str) -> Option<Id> {
         Some("electric") if grounded && name == "yawn" => Some("electric_terrain"),
         // Leaf Guard: no Yawn in sun (037)
         _ if name == "yawn" && b.mon(mon).ability == "leafguard" && weather_for(b, mon) == Some("sun") => Some("leafguard"),
+        _ if name == "yawn" && b.mon(mon).ability == "insomnia" => Some("insomnia"), // 053
         _ => None,
     }
 }
@@ -361,8 +382,20 @@ pub fn blocks_priority(b: &Battle, user: Who, target: Who, priority: i64) -> boo
 }
 
 
-/// The move as `user` would use it now.
+/// The move as `user` would use it now: Electric whatever it was if `user` is electrified (053).
 pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
+    let mut mv = adjusted(b, user, id);
+    if checked(id).effects.struggle {
+        mv.kind = None; // Struggle has no type, whatever its data says (053)
+        return mv;
+    }
+    if b.mon(user).has_vol("electrify") {
+        mv.kind = data().type_index("Electric");
+    }
+    mv
+}
+
+fn adjusted(b: &Battle, user: Who, id: Id) -> Used {
     let m = checked(id);
     let mut mv = Used::plain(id, m);
     if let Some(c) = &m.effects.charge {
@@ -380,12 +413,15 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
     }
     mv.fixed = m.effects.fixed;
+    mv.reaches = m.effects.reaches;
     if let Some((last, (n, d))) = m.effects.hits_back {
         let owed = b.mon(user).facts.answered(last).map_or(0, |(_, _, dealt)| (dealt * n / d).max(1));
         mv.fixed = Some(Fixed::Owed(owed)); // Counter and the like (053)
         mv.answers = Some(last);
     }
     mv.tracks = m.effects.keys.contains(&"tracks");
+    mv.flying_press = m.effects.keys.contains(&"flying_press");
+    mv.side_arm = m.effects.keys.contains(&"side_arm");
     mv.foul_play = m.effects.keys.contains(&"foul_play");
     if mv.fixed.is_some() || m.effects.keys.contains(&"beat_up") {
         mv.base_power = 1; // damaging, with the damage or power set later (037)
@@ -414,6 +450,8 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
             }
         }
         Some("dropped") if actor.facts.dropped => mv.bp_mod = 8192, // Lash Out
+        Some("spit_up") => mv.base_power = 100 * stockpiled(actor),
+        Some("fling") => mv.base_power = fling_power(actor),
         Some("round") if b.arena.round == Some(user) => mv.base_power *= 2,
         Some("rising_voltage") if terrain(b) == Some("electric") => mv.rising = true,
         _ => {}
@@ -460,6 +498,15 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     }
     if m.effects.keys.contains(&"aura_wheel") && crate::forms::hangry(b.mon(user)) {
         mv.kind = data().type_index("Dark");
+    }
+    if m.effects.keys.contains(&"raging_bull") {
+        let name = match b.mon(user).species {
+            "tauros-paldea-combat-breed" => Some("Fighting"),
+            "tauros-paldea-blaze-breed" => Some("Fire"),
+            "tauros-paldea-aqua-breed" => Some("Water"),
+            _ => None,
+        };
+        mv.kind = name.map_or(mv.kind, |n| data().type_index(n));
     }
     if let Some(name) = ate_type(b.mon(user).ability) {
         if mv.type_is("Normal") && mv.base_power != 0 {
@@ -524,12 +571,40 @@ pub fn weight_power(kg: f64) -> i64 {
     }
 }
 
+/// Shell Side Arm: a physical move that touches, if that would hurt `target` more by their stats and stages (053).
+/// Some(true): physical; None: the same either way.
+pub fn side_arm(user: &Mon, target: &Mon) -> Option<bool> {
+    let hit = |a: usize, d: usize| {
+        let (attack, defense) = (calc::stat_with_stage(user.stats[a + 1], user.stages[a]),
+                                 calc::stat_with_stage(calc::defending_stat(target, d), target.stages[d]));
+        22 * 90 * attack / defense / 50
+    };
+    let (physical, special) = (hit(ATK, DEF), hit(SPA, SPD));
+    (physical != special).then_some(physical > special)
+}
+
 /// The move as it hits one target: Low Kick's power from its weight, Power Trip's from the user's raised stages, and
 /// Knock Off's x1.5 against an item that can be lost.
 /// `user`: the user as it strikes, in Blade Forme by then if it is an Aegislash.
 pub fn against(b: &Battle, user_at: Who, target_at: Who, user: &Mon, mv: &Used) -> Used {
     let target = b.mon(target_at);
-    let weigh = |mon: &Mon| data().species.get(mon.species).map_or(0.0, |s| s.weight);
+    if !mv.hit_hidden && crate::turns::hits_hidden(mv, target) {
+        let mut m = mv.clone();
+        m.hit_hidden = true;
+        return against(b, user_at, target_at, user, &m);
+    }
+    if mv.side_arm {
+        let mut m = mv.clone();
+        if side_arm(user, target) == Some(true) {
+            (m.category, m.touches) = ("Physical", true);
+        }
+        return m;
+    }
+    let weigh = |mon: &Mon| {
+        // after Transform, that of the Pokémon it became (053)
+        let looks = if let Some(Volatile::Name(name)) = mon.vol("transformed") { name } else { mon.species };
+        data().species.get(looks).map_or(0.0, |s| s.weight)
+    };
     let with_power = |power: i64| {
         let mut m = mv.clone();
         m.base_power = power;
@@ -569,7 +644,7 @@ pub fn against(b: &Battle, user_at: Who, target_at: Who, user: &Mon, mv: &Used) 
     }
     if mv.weight_power {
         let mut m = mv.clone();
-        m.base_power = weight_power(data().species.get(target.species).map_or(0.0, |s| s.weight));
+        m.base_power = weight_power(weigh(target));
         return m;
     }
     if mv.stage_power {
@@ -637,7 +712,8 @@ pub fn weather_residual(b: &mut Battle) {
         let m = b.mon(who);
         let (ability, max) = (m.ability, m.max_hp);
         let sand_safe = ["rock", "ground", "steel"].iter().any(|t| m.has_type(t))
-            || ["overcoat", "magicguard", "sandveil", "sandrush", "sandforce"].contains(&ability);
+            || ["overcoat", "magicguard", "sandveil", "sandrush", "sandforce"].contains(&ability)
+            || matches!(hidden(m), Some("under" | "water"));
         if kind == "sun" && ability == "solarpower" {
             b.take(who, (max / 8).max(1), Some("solarpower"));
         } else if kind == "sand" && !sand_safe {
@@ -706,6 +782,7 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
         "immunity" => &["psn", "tox"],
         "magmaarmor" => &["frz"],
         "limber" => &["par"],
+        "insomnia" => &["slp"],
         _ => &[],
     };
     let leaf_guard = b.mon(target).ability == "leafguard" && weather_for(b, target) == Some("sun"); // 037
@@ -765,6 +842,10 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
 }
 
 /// Sleep, freeze and full paralysis can stop a move. Returns why, if they do.
+fn checked_sleep_use(id: Id) -> bool {
+    data().moves.get(id).is_some_and(|m| m.effects.sleep_use) // Sleep Talk, Snore (053)
+}
+
 pub fn status_before_move(b: &mut Battle, who: Who, mv: &Used) -> Option<Id> {
     match b.mon(who).status {
         Some("slp") => {
@@ -773,7 +854,7 @@ pub fn status_before_move(b: &mut Battle, who: Who, mv: &Used) -> Option<Id> {
                 b.cure_status(who);
                 return None;
             }
-            Some("asleep")
+            if checked_sleep_use(mv.id) { None } else { Some("asleep") }
         }
         Some("frz") => {
             if mv.flag("defrost") {
@@ -855,11 +936,17 @@ pub fn apply_volatile(b: &mut Battle, target: Who, name: Id, user: Who, move_id:
             b.add_volatile(target, name, Volatile::Int(n));
         }
         "taunt" => b.add_volatile(target, name, Volatile::Int(3)),
+        "torment" | "aquaring" | "ingrain" => b.add_volatile(target, name, Volatile::True), // 053
+        "magnetrise" => b.add_volatile(target, name, Volatile::Int(5)),
         "encore" | "disable" => {
             let Some(last) = b.mon(target).last_move else {
                 fail(b, target, Some(move_id), "no_last_move");
                 return false;
             };
+            if last == "struggle" || (name == "encore" && has_flag(last, "failencore")) {
+                fail(b, target, Some(move_id), if name == "encore" { "cannot_encore" } else { "cannot_disable" }); // 053
+                return false;
+            }
             let turns = if name == "encore" { 3 } else { DISABLE_TURNS };
             b.add_volatile(target, name, Volatile::Timed { mv: last, turns });
         }
@@ -888,20 +975,36 @@ pub fn trap(b: &mut Battle, target: Who, user: Who, move_id: Id, turns: Option<(
     }
     let n = turns.map(|(lo, hi)| b.randint(lo, hi, "trap_turns"));
     let by = b.mon(user).id;
-    let band = b.mon(user).item == Some("bindingband");
+    let band = b.mon(user).using() == Some("bindingband");
     b.add_volatile(target, "trapped", Volatile::Trap { by, turns: n, dmg, band });
 }
 
-/// Disable, Taunt and confusion can stop a move.
+/// Spite, Eerie Spell: up to `n` PP off the last move `who` used. Returns what was lost (053).
+pub fn spite(b: &mut Battle, who: Who, id: Id, n: i64) -> i64 {
+    let m = b.mon_mut(who);
+    let Some((last, i)) = m.last_move.and_then(|last| Some((last, m.moves.iter().position(|x| *x == last)?))) else { return 0 };
+    let lost = n.min(m.pp[i]);
+    if lost != 0 {
+        m.pp[i] -= lost;
+        let left = m.pp[i];
+        b.log_mon("pp", who, [("move", V::S(id)), ("of", V::S(last)), ("lost", V::I(lost)), ("left", V::I(left))]);
+    }
+    lost
+}
+
 fn has_flag(move_id: &str, flag: &str) -> bool {
     data().moves.get(move_id).is_some_and(|m| m.flags.iter().any(|f| *f == flag))
 }
 
+/// Disable, Gravity, Taunt, confusion and infatuation can stop a move.
 pub fn volatile_before_move(b: &mut Battle, who: Who, move_id: Id, status_move: bool) -> Option<Id> {
     if let Some(Volatile::Timed { mv, .. }) = b.mon(who).vol("disable") {
         if *mv == move_id {
             return Some("disabled");
         }
+    }
+    if b.mon(who).has_vol("gravity") && has_flag(move_id, "gravity") {
+        return Some("gravity");
     }
     if b.mon(who).has_vol("taunt") && status_move {
         return Some("taunted");
@@ -931,19 +1034,54 @@ pub fn volatile_before_move(b: &mut Battle, who: Who, move_id: Id, status_move: 
             return Some("confused");
         }
     }
+    if in_love(b, who).is_some_and(|stays| stays) && b.chance(50.0, "attract") {
+        return Some("in_love");
+    }
     None
+}
+
+/// Infatuated, and is its cause still on the field (053)?
+fn in_love(b: &Battle, who: Who) -> Option<bool> {
+    match b.mon(who).vol("attract") {
+        Some(Volatile::Trap { by, .. }) => Some(trapper_present(b, by)),
+        _ => None,
+    }
+}
+
+/// After every action (053): infatuation ends once its cause has gone, and Insomnia wakes its holder.
+fn volatiles_update(b: &mut Battle) {
+    for who in b.all_active() {
+        if in_love(b, who) == Some(false) {
+            b.remove_volatile(who, "attract");
+        }
+        if b.mon(who).ability == "insomnia" && b.mon(who).status == Some("slp") {
+            b.cure_status(who);
+        }
+    }
+}
+
+/// End of turn: Aqua Ring and Ingrain each give 1/16 of max HP, more with a Big Root (053).
+pub fn soak_up(b: &mut Battle, who: Who) {
+    for name in ["aquaring", "ingrain"] {
+        let m = b.mon(who);
+        if m.has_vol(name) && !m.fainted() {
+            let amount = (m.max_hp / 16).max(1);
+            let amount = if m.using() == Some("bigroot") { modify(amount, 5324) } else { amount };
+            b.heal(who, amount, Some(name));
+        }
+    }
 }
 
 pub fn forced_move(mon: &Mon, move_id: Id) -> Id {
     match mon.vol("encore") {
-        Some(Volatile::Timed { mv, .. }) => mv,
+        Some(Volatile::Timed { mv, .. }) if move_id != "struggle" => mv,
         _ => move_id,
     }
 }
 
 pub fn choice_allows(mon: &Mon, move_id: &str) -> bool {
     match mon.vol("choicelock") {
-        Some(Volatile::Name(lock)) => !(mon.item.is_some_and(|i| CHOICE_ITEMS.contains(&i)) && move_id != *lock),
+        Some(Volatile::Name(lock)) => !(mon.using().is_some_and(|i| CHOICE_ITEMS.contains(&i)) && move_id != *lock),
         _ => true,
     }
 }
@@ -955,7 +1093,15 @@ pub fn others_used(mon: &Mon) -> bool {
     rest.peek().is_some() && rest.all(|i| used >> i & 1 == 1)
 }
 
+/// It knows this move and has no PP left for it.
+pub fn out_of_pp(mon: &Mon, move_id: &str) -> bool {
+    mon.moves.iter().position(|m| *m == move_id).is_some_and(|i| mon.pp[i] <= 0)
+}
+
 pub fn can_choose(mon: &Mon, move_id: Id, status_move: bool) -> bool {
+    if out_of_pp(mon, move_id) {
+        return false; // 053
+    }
     if let Some(Volatile::Timed { mv, .. }) = mon.vol("encore") {
         if *mv != move_id {
             return false;
@@ -969,13 +1115,19 @@ pub fn can_choose(mon: &Mon, move_id: Id, status_move: bool) -> bool {
     if mon.has_vol("throatchop") && has_flag(move_id, "sound") || mon.has_vol("healblock") && has_flag(move_id, "heal") {
         return false;
     }
+    if mon.has_vol("gravity") && has_flag(move_id, "gravity") || mon.has_vol("torment") && mon.last_move == Some(move_id) {
+        return false; // 053
+    }
+    if move_id == "stuffcheeks" && !has_berry(mon) {
+        return false;
+    }
     if move_id == "lastresort" && !others_used(mon) {
         return false; // 053
     }
     if mon.last_move == Some(move_id) && checked(move_id).effects.keys.contains(&"not_twice") {
         return false; // Gigaton Hammer (051)
     }
-    !(status_move && (mon.has_vol("taunt") || mon.item == Some("assaultvest")))
+    !(status_move && (mon.has_vol("taunt") || mon.using() == Some("assaultvest")))
 }
 
 pub fn is_trapped(b: &Battle, who: Who) -> bool {
@@ -983,10 +1135,10 @@ pub fn is_trapped(b: &Battle, who: Who) -> bool {
     if held(m) {
         return true; // not even a Ghost or Shed Shell gets out of Commander (036)
     }
-    if m.has_type("ghost") || m.item == Some("shedshell") {
+    if m.has_type("ghost") || m.using() == Some("shedshell") {
         return false;
     }
-    ["trapped", "octolock", "noretreat"].iter().any(|v| m.has_vol(v)) || (m.ability != "shadowtag" && b.foes(who.0).iter().any(|f| b.mon(*f).ability == "shadowtag"))
+    b.arena.rooms[FAIRY_LOCK] != 0 || ["trapped", "octolock", "noretreat", "ingrain"].iter().any(|v| m.has_vol(v)) || (m.ability != "shadowtag" && b.foes(who.0).iter().any(|f| b.mon(*f).ability == "shadowtag"))
 }
 
 fn trapper_present(b: &Battle, by: &str) -> bool {
@@ -1024,7 +1176,7 @@ pub fn volatile_residual(b: &mut Battle, who: Who) {
             let dealt = b.take(who, amount, Some("leechseed"));
             if let Some(seeder) = b.at(side, slot) {
                 if !b.mon(seeder).fainted() {
-                    let gain = if b.mon(seeder).item == Some("bigroot") { dealt * 5324 / 4096 } else { dealt };
+                    let gain = if b.mon(seeder).using() == Some("bigroot") { dealt * 5324 / 4096 } else { dealt };
                     b.heal(seeder, gain, Some("leechseed"));
                 }
             }
@@ -1060,12 +1212,16 @@ pub fn volatile_residual(b: &mut Battle, who: Who) {
         b.take(who, amount, Some("saltcure")); // Champions' numbers (051)
     }
     wears_down(b, who);
-    for name in ["taunt", "encore", "disable", "throatchop", "healblock"] {
+    crate::turns::tick(b, who);
+    if matches!(b.mon(who).vol("encore"), Some(Volatile::Timed { mv, .. }) if out_of_pp(b.mon(who), mv)) && !b.mon(who).fainted() {
+        b.remove_volatile(who, "encore"); // nothing left of the move it was held to (053)
+    }
+    for name in ["taunt", "encore", "disable", "throatchop", "healblock", "magnetrise", "lockon"] {
         if b.mon(who).fainted() {
             continue;
         }
         let done = match b.mon_mut(who).vol_mut(name) {
-            Some(Volatile::Timed { turns, .. }) => {
+            Some(Volatile::Timed { turns, .. } | Volatile::Trap { turns: Some(turns), .. }) => {
                 *turns -= 1;
                 *turns <= 0
             }
@@ -1090,7 +1246,7 @@ pub fn active_screens(b: &Battle, side: usize) -> Few<Id> {
     SCREENS.iter().copied().filter(|n| b.sides[side].condition(n) != 0).collect()
 }
 
-fn side_event(b: &mut Battle, name: Id, side: usize, rest: Vec<(Id, V)>) {
+pub fn side_event(b: &mut Battle, name: Id, side: usize, rest: Vec<(Id, V)>) {
     let mut data = vec![("effect", V::S("side")), ("which", V::S(name)), ("side", V::I(side as i64))];
     data.extend(rest);
     b.log("field", data);
@@ -1104,7 +1260,7 @@ pub fn set_condition(b: &mut Battle, side: usize, name: Id, setter: Who, cause: 
     if name == "auroraveil" && weather(b) != Some("snow") {
         return Some("no_snow");
     }
-    let n = if SCREENS.contains(&name) && b.mon(setter).item == Some("lightclay") {
+    let n = if SCREENS.contains(&name) && b.mon(setter).using() == Some("lightclay") {
         8
     } else if name == "tailwind" {
         4
@@ -1117,10 +1273,13 @@ pub fn set_condition(b: &mut Battle, side: usize, name: Id, setter: Who, cause: 
     None
 }
 
-pub fn remove_condition(b: &mut Battle, side: usize, name: Id, cause: Id) {
-    if b.sides[side].pop_condition(name).is_some() {
+/// Returns true if it was there.
+pub fn remove_condition(b: &mut Battle, side: usize, name: Id, cause: Id) -> bool {
+    let there = b.sides[side].pop_condition(name).is_some();
+    if there {
         side_event(b, name, side, vec![("end", V::B(true)), ("cause", V::S(cause))]);
     }
+    there
 }
 
 pub fn side_guard_ends(b: &mut Battle, side: usize, name: Id, cause: Id) {
@@ -1148,7 +1307,7 @@ pub fn tick_conditions(b: &mut Battle) {
 // ---- entry hazards (038) ----
 
 /// The hazards, in the order they act on entry (Showdown: the order they were set).
-pub const HAZARDS: [&str; 3] = ["stealthrock", "spikes", "toxicspikes"];
+pub const HAZARDS: [&str; 4] = ["stealthrock", "spikes", "toxicspikes", "stickyweb"];
 
 fn max_layers(name: Id) -> i64 {
     match name {
@@ -1170,14 +1329,17 @@ pub fn lay_hazard(b: &mut Battle, side: usize, name: Id, mon: Who, cause: Id) ->
     None
 }
 
-/// Every hazard off `side` (Mortal Spin).
-pub fn clear_hazards(b: &mut Battle, side: usize, cause: Id, mon: Who) {
+/// Every hazard off `side` (Mortal Spin, Rapid Spin, Defog, Tidy Up). Returns true if there was one.
+pub fn clear_hazards(b: &mut Battle, side: usize, cause: Id, mon: Who) -> bool {
+    let mut found = false;
     for name in HAZARDS {
         if b.sides[side].pop_condition(name).is_some_and(|v| v != 0) {
             let id = V::S(b.mon(mon).id);
             side_event(b, name, side, vec![("end", V::B(true)), ("cause", V::S(cause)), ("mon", id)]);
+            found = true;
         }
     }
+    found
 }
 
 /// Healing Wish (051): `who` leaves a wish at its place. The condition's number is the places it waits at, as bits.
@@ -1212,6 +1374,45 @@ pub fn wish_arrives(b: &mut Battle, who: Who) {
     side_event(b, "healingwish", who.0, vec![("end", V::B(true)), ("mon", id), ("cause", V::S("healingwish"))]);
 }
 
+/// Wish (053), one for each place: ten times the HP it gives, plus the ends of turn still to come.
+pub const WISHES: [&str; 2] = ["wish0", "wish1"];
+
+/// `who` makes a wish at its place. Returns false if one is already waiting there.
+pub fn make_wish(b: &mut Battle, who: Who) -> bool {
+    let Some(name) = b.slot_of(who).map(|slot| WISHES[slot]) else { return false };
+    if b.sides[who.0].condition(name) != 0 {
+        return false;
+    }
+    b.sides[who.0].set_condition(name, (b.mon(who).max_hp / 2).max(1) * 10 + 2);
+    let id = V::S(b.mon(who).id);
+    side_event(b, name, who.0, vec![("start", V::B(true)), ("mon", id), ("cause", V::S("wish"))]);
+    true
+}
+
+/// End of the turn, after the weather: whoever stands at its place gets it.
+pub fn wishes_come_true(b: &mut Battle) {
+    for side in 0..2 {
+        for (slot, name) in WISHES.into_iter().enumerate() {
+            let held = b.sides[side].condition(name);
+            if held == 0 {
+                continue;
+            }
+            if held % 10 > 1 {
+                b.sides[side].set_condition(name, held - 1);
+                continue;
+            }
+            b.sides[side].pop_condition(name);
+            let here = b.at(side, slot);
+            let mut data = vec![("end", V::B(true)), ("cause", V::S("wish"))];
+            data.extend(here.map(|who| ("mon", V::S(b.mon(who).id))));
+            side_event(b, name, side, data);
+            if let Some(who) = here.filter(|w| !b.mon(*w).fainted()) {
+                b.heal(who, held / 10, Some("wish"));
+            }
+        }
+    }
+}
+
 /// Damp (051): anyone on the field with it, an ally or the user itself too, stops Explosion and its like.
 pub fn damped(b: &Battle, user: Who) -> bool {
     b.all_active().into_iter().any(|w| b.mon(w).ability == "damp" && !breaks(b.mon(user), b.mon(w)))
@@ -1238,6 +1439,9 @@ pub fn hazards_on_entry(b: &mut Battle, who: Who) {
                 let parts = [0, 3, 4, 6][layers.min(3) as usize];
                 b.take(who, (parts * max_hp / 24).max(1), Some("spikes"));
             }
+        } else if name == "stickyweb" {
+            let foe = b.at(1 - who.0, 0);
+            change_stat(b, who, SPE, -1, foe, Cause::StickyWeb); // 053
         } else if b.mon(who).has_type("poison") {
             b.sides[who.0].pop_condition(name);
             let id = V::S(b.mon(who).id);
@@ -1259,6 +1463,7 @@ pub enum Cause {
     Intimidate,
     MirrorArmor,
     Commander,
+    StickyWeb,
 }
 
 impl Cause {
@@ -1269,6 +1474,7 @@ impl Cause {
             Cause::Intimidate => "intimidate",
             Cause::MirrorArmor => "mirrorarmor",
             Cause::Commander => "commander",
+            Cause::StickyWeb => "stickyweb",
         }
     }
 }
@@ -1286,14 +1492,18 @@ pub struct StatChange {
 
 /// Apply a stage change through the abilities that block or flip it. Returns the change applied.
 pub fn change_stat(b: &mut Battle, mon: Who, stat: usize, n: i64, source: Option<Who>, cause: Cause) -> i64 {
-    let n = if b.mon(mon).ability == "contrary" { -n } else { n };
+    let n = match b.mon(mon).ability {
+        "contrary" => -n,
+        "simple" => 2 * n, // 053
+        _ => n,
+    };
     let original = n;
     let mut ctx = StatChange { mon, stat, n, cause, source, blocked: false, bounce_to: None };
     let by = match source {
-        Some(s) if cause == Cause::Intimidate || cause == Cause::MirrorArmor => Some(b.mon(s).id),
+        Some(s) if matches!(cause, Cause::Intimidate | Cause::MirrorArmor | Cause::StickyWeb) => Some(b.mon(s).id),
         _ => None,
     };
-    let ignored = source.is_some_and(|s| breaks(b.mon(s), b.mon(mon)));
+    let ignored = cause != Cause::StickyWeb && source.is_some_and(|s| breaks(b.mon(s), b.mon(mon)));
     if !ignored {
         effects::on_try_boost(b, &mut ctx);
     }
@@ -1342,7 +1552,7 @@ pub fn change_stat(b: &mut Battle, mon: Who, stat: usize, n: i64, source: Option
 /// Adrenaline Orb: used up for +1 Speed when its holder is Intimidated.
 fn adrenaline(b: &mut Battle, mon: Who) {
     let m = b.mon(mon);
-    if m.item == Some("adrenalineorb") && !m.fainted() && m.stages[SPE] < 6 {
+    if m.using() == Some("adrenalineorb") && !m.fainted() && m.stages[SPE] < 6 {
         consume(b, mon, "orb", None);
         change_stat(b, mon, SPE, 1, Some(mon), Cause::Own);
     }
@@ -1375,8 +1585,18 @@ pub fn consume(b: &mut Battle, who: Who, cause: Id, extra: Option<(Id, V)>) {
     data.extend(extra);
     b.log_mon("item", who, data);
     left_empty(b.mon_mut(who));
+    if let Some(item) = item.filter(|_| cause != "popped") {
+        remember(b.mon_mut(who), item);
+    }
     if item.is_some_and(|i| i.ends_with("berry")) {
         ate(b.mon_mut(who));
+    }
+}
+
+/// What Recycle brings back (053). Noted only for a Pokemon that knows it.
+pub fn remember(m: &mut Mon, item: Id) {
+    if m.moves.contains(&"recycle") {
+        m.set_vol("lastitem", Volatile::Name(item));
     }
 }
 
@@ -1396,7 +1616,7 @@ pub fn take_item(b: &mut Battle, who: Who, cause: Id, by: Id) {
 }
 
 pub fn can_eat(b: &Battle, who: Who) -> bool {
-    b.mon(who).item.is_some() && !b.foes(who.0).iter().any(|f| b.mon(*f).ability == "unnerve")
+    b.mon(who).using().is_some() && !b.foes(who.0).iter().any(|f| b.mon(*f).ability == "unnerve")
 }
 
 // ---- Commander (036): engine/commander.py ----
@@ -1416,22 +1636,33 @@ pub fn inside_commander(user: Who, id: Option<Id>, b: &Battle, target: Who) -> b
     target != user && inside(b.mon(target)) && id != Some("helpinghand")
 }
 
-/// Is `mon` out of sight on the first turn of a move that hides it (Phantom Force, 037)?
-pub fn hidden(mon: &Mon) -> bool {
+/// Where `mon` is out of sight on the first turn of a move that hides it: "gone" (Phantom Force, 037), "under" the ground, in
+/// the "water" or in the "sky" (053).
+pub fn hidden(mon: &Mon) -> Option<Id> {
     match mon.vol("charging") {
-        Some(Volatile::Charge { mv, .. }) => checked(mv).effects.charge.as_ref().is_some_and(|c| c.hide),
-        _ => false,
+        Some(Volatile::Charge { mv, .. }) => checked(mv).effects.charge.as_ref().and_then(|c| c.hide),
+        _ => None,
     }
 }
 
+/// Lock-On (053): does everything `user` uses reach and hit `target`?
+pub fn took_aim(user: &Mon, target: &Mon) -> bool {
+    matches!(user.vol("lockon"), Some(Volatile::Trap { by, .. }) if *by == target.id)
+}
+
 /// Why a move misses `target` before anything else is checked: inside its Dondozo ("commanding", 036), or hidden by
-/// Phantom Force ("vanished", 037; No Guard on either side reaches it).
-pub fn out_of_reach(user: Who, id: Option<Id>, b: &Battle, target: Who) -> Option<Id> {
+/// Phantom Force, Dig and the like ("vanished", 037; No Guard on either side reaches it, and so does a move that `reaches`
+/// where it is, 053).
+pub fn out_of_reach(user: Who, id: Option<Id>, b: &Battle, target: Who, reaches: Option<Id>) -> Option<Id> {
+    if took_aim(b.mon(user), b.mon(target)) {
+        return None;
+    }
     if inside_commander(user, id, b, target) {
         return Some("commanding");
     }
     let (u, t) = (b.mon(user), b.mon(target));
-    (target != user && hidden(t) && u.ability != "noguard" && t.ability != "noguard").then_some("vanished")
+    let at = if target == user { None } else { hidden(t) };
+    (at.is_some() && at != reaches && u.ability != "noguard" && t.ability != "noguard").then_some("vanished")
 }
 
 /// Imprison (037): a foe on the field that used it knows this move, so `who` can't use it.
@@ -1488,7 +1719,8 @@ pub fn order_up_stat(b: &Battle, user: Who) -> Option<usize> {
 /// fastest first.
 pub fn update_all(b: &mut Battle) {
     commander_update(b);
-    let mons: Few<Who> = by_speed(b).into_iter().filter(|w| b.mon(*w).item.is_some()).collect();
+    volatiles_update(b);
+    let mons: Few<Who> = by_speed(b).into_iter().filter(|w| b.mon(*w).using().is_some()).collect();
     for who in mons {
         if !b.mon(who).fainted() {
             effects::on_update(b, who);
@@ -1508,7 +1740,7 @@ pub fn cap_damage(b: &mut Battle, target: Who, dmg: i64) -> i64 {
     if dmg < m.hp {
         return dmg;
     }
-    let (item, hp, max) = (m.item, m.hp, m.max_hp);
+    let (item, hp, max) = (m.using(), m.hp, m.max_hp);
     if item == Some("focussash") && hp == max {
         consume(b, target, "survive", None);
         return hp - 1;
@@ -1545,8 +1777,11 @@ pub fn evolve(b: &mut Battle, who: Who) {
     m.types = form.types.clone();
     m.ability = ability;
     m.mega = true;
-    for name in ["illusion", "retyped", "own_stats", "own_ability"] {
+    for name in ["illusion", "retyped", "addedtype", "own_stats", "own_ability"] {
         m.pop_vol(name); // the Mega's own types, stats and ability stand (051)
+    }
+    if m.has_vol("gastroacid") {
+        m.borrow_ability("noability"); // Gastro Acid holds the new one down too (053)
     }
     b.sides[who.0].mega_used = true;
     let types: Vec<String> = form.types.iter().map(|t| data().type_name(*t).to_lowercase()).collect();

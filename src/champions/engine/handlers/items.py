@@ -128,7 +128,7 @@ def air_balloon(battle, ctx):
 @on("on_user_hit", "item:kingsrock")
 def kings_rock(battle, ctx):
     t = ctx.current
-    if ctx.move["category"] == "Status" or t.fainted or t is ctx.user:
+    if ctx.move["category"] == "Status" or not ctx.move["base_power"] or t.fainted or t is ctx.user:
         return
     if any(s.get("volatile") == "flinch" for s in ctx.effects.get("secondary", ())):
         return                                    # it already has its own flinch chance
@@ -178,8 +178,8 @@ def red_card(battle, ctx):
     bench = items.switch_candidates(battle, attacker)
     if bench:
         items.consume(battle, holder, cause="red_card")
-        if held(attacker):
-            return                                # used up, but Commander keeps it in (036)
+        if held(attacker) or "ingrain" in attacker.volatiles:
+            return                                # used up, but Commander (036) or its roots (053) keep it in
         to = battle.rng.send(attacker, bench, battle.rng.choice(bench, "redcard"))
         run_switch(battle, Switch(attacker.side, _slot(battle, attacker), to))
 
@@ -207,4 +207,4 @@ def mirror_herb(battle, mon):
     items.consume(battle, mon, cause="herb")
     for stat in STAT_KEYS:
         if stat in raised:
-            mon.boost(stat, -raised[stat] if mon.ability == "contrary" else raised[stat], cause="mirrorherb")
+            mon.boost(stat, raised[stat] * {"contrary": -1, "simple": 2}.get(mon.ability, 1), cause="mirrorherb")

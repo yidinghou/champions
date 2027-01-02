@@ -9,7 +9,7 @@ from collections import namedtuple
 
 from ..calc.abilities import breaks
 from ..calc.damage import damage
-from ..calc.field import is_grounded
+from ..calc.field import held_down, is_grounded, using
 from ..calc.typechart import effectiveness, is_immune, move_effectiveness
 from . import arena, forms
 from .effects_table import move_effects
@@ -17,8 +17,9 @@ from .errors import Unsupported
 from .teams import moves_data
 
 SINGLE_TARGET = ("normal", "any", "adjacentFoe")                       # these retarget and can be drawn away
+ONE_TARGET = (*SINGLE_TARGET, "randomNormal")           # and these, whoever picks it: Outrage and the like don't let the player (053)
 SPREAD = ("allAdjacent", "allAdjacentFoes")             # these take the spread cut when they hit two or more
-HITS_A_FOE = SINGLE_TARGET + SPREAD                     # the target kinds that can hit a chosen foe
+HITS_A_FOE = ONE_TARGET + SPREAD                     # the target kinds that can hit a chosen foe
 REDIRECT_MOVES = ("followme", "ragepowder")
 REDIRECT_ABILITY = {"Electric": "lightningrod", "Water": "stormdrain"}
 ABSORB = {                         # ability -> (move type, what it does)
@@ -68,9 +69,14 @@ def slot_now(battle, side, slot):
 
 
 def locked_move(mon):
-    """(move, target slot or None) if the Pokemon is charging and so must use that move there, else None."""
+    """(move, target slot or None) if the Pokemon is charging and so must use that move there, or is in the middle of an
+    Outrage or an Uproar (locked.py), else None."""
     held = mon.volatiles.get(CHARGING)
-    return (held["move"], tuple(held["target"]) if held["target"] else None) if held else None
+    if held:
+        return held["move"], tuple(held["target"]) if held["target"] else None
+    if "rampage" in mon.volatiles:
+        return mon.volatiles["rampage"]["move"], None
+    return ("uproar", None) if "uproar" in mon.volatiles else None
 
 
 def move_used(battle, user, move_id):
@@ -90,8 +96,8 @@ def ignore_for(user, move, target=None):
     """The type immunities this hit ignores."""
     if user.ability == "scrappy" and move["type"] in ("Normal", "Fighting"):
         return SCRAPPY_HITS
-    if target is not None and target.item == "ironball" and move["type"] == "Ground":
-        return ("flying",)                                   # Iron Ball: a Flying type takes neutral Ground damage
+    if target is not None and move["type"] == "Ground" and held_down(target):
+        return ("flying",)                                   # Iron Ball, Gravity...: a Flying type takes neutral Ground damage
     return ()
 
 
@@ -115,7 +121,7 @@ def soundproof(user, target, move):
 
 def immunity(user, move, target, effects=None):
     """Why `target` is immune to this move: "goodasgold", "soundproof", "powder", "overcoat", "bulletproof", "healthier",
-    "telepathy", "ungrounded" or "type", else None. Good as Gold and powder apart, a status move is checked only if its effects say the type chart applies to it (Thunder Wave)."""
+    "sturdy", "telepathy", "ungrounded" or "type", else None. Good as Gold and powder apart, a status move is checked only if its effects say the type chart applies to it (Thunder Wave)."""
     if target is user:
         return None
     if move["category"] == "Status" and move["target"] != "foeSide" and good_as_gold(user, target):
@@ -124,6 +130,11 @@ def immunity(user, move, target, effects=None):
         return "soundproof"
     if move.get("fixed") == "endeavor" and user.hp >= target.hp:
         return "healthier"                    # Endeavor only brings a target down to its user's HP (053)
+    if move.get("fixed") == "ohko":           # Fissure and the like (053)
+        if target.ability == "sturdy" and not breaks(user, target):
+            return "sturdy"
+        if move["type"] == "Ice" and "ice" in target.types:
+            return "type"
     if (effects or {}).get("octolock") and "ghost" in target.types:
         return "type"
     if "powder" in move["flags"]:
@@ -152,22 +163,29 @@ def inside_commander(user, move_id, target):
 
 
 def hidden(mon):
-    """Is `mon` out of sight on the first turn of a move that hides it (Phantom Force, 037)?"""
+    """Where `mon` is out of sight on the first turn of a move that hides it, or None: "gone" (Phantom Force, 037), "under"
+    the ground, in the "water" or in the "sky" (Dig, Dive, Fly and Bounce, 053)."""
     held = mon.volatiles.get(CHARGING)
-    if not held:
-        return False
-    from .effects_table import move_effects
-    return bool(move_effects(held["move"])["charge"].get("hide"))
+    return move_effects(held["move"])["charge"].get("hide") if held else None
 
 
-def out_of_reach(user, move_id, target):
+def out_of_reach(user, move_id, target, move=None):
     """Why a move misses `target` before anything else is checked, or None: a Tatsugiri inside its Dondozo
-    ("commanding", 036), or a Pokémon hidden by Phantom Force ("vanished", 037; No Guard on either side reaches it)."""
+    ("commanding", 036), or a Pokémon hidden by Phantom Force, Dig and the like ("vanished", 037; No Guard on either side reaches it,
+    and so do a move its user took aim with and one that `reaches` where it is, 053)."""
+    if took_aim(user, target):
+        return None
     if inside_commander(user, move_id, target):
         return "commanding"
-    if target is not user and hidden(target) and "noguard" not in (user.ability, target.ability):
+    if target is not user and CHARGING in target.volatiles and (where := hidden(target)) \
+            and "noguard" not in (user.ability, target.ability) and (move or {}).get("reaches") != where:
         return "vanished"
     return None
+
+
+def took_aim(user, target):
+    """Lock-On (053): does everything `user` uses reach and hit `target`?"""
+    return user.volatiles.get("lockon", {}).get("by") == target.ref
 
 
 def smart_partner(battle, user, target):
@@ -193,7 +211,7 @@ def cannot_act(mon):
 def blocked(user, move, target, effects=None):
     """Why this move does nothing to `target`, or None. Out of reach first (inside its Dondozo, or vanished), then
     absorbing, then immunity, as in the engine's steps."""
-    reach = out_of_reach(user, None, target)
+    reach = out_of_reach(user, None, target, move)
     if reach:
         return reach
     if absorbed_by(user, move, target):
@@ -207,7 +225,7 @@ def _powder_immune(user):
 
 def redirected_to(battle, user, move, target):
     """(who really takes a move aimed at `target`, what drew it or None)."""
-    if battle.format != "doubles" or move["target"] not in (*SINGLE_TARGET, "scripted") or user.ability == "stalwart" or move.get("tracks"):
+    if battle.format != "doubles" or move["target"] not in (*ONE_TARGET, "scripted") or user.ability == "stalwart" or move.get("tracks"):
         return target, None
     foes = [m for _, m in battle.sides[1 - user.side].alive_active()]
     drawn = [(m.volatiles[k], k, m) for m in foes for k in REDIRECT_MOVES if k in m.volatiles]
@@ -231,7 +249,7 @@ def targets(battle, user, chosen, move):
     kind = move["target"]
     foes = [m for _, m in battle.sides[1 - user.side].alive_active()]
     ally = [m for _, m in battle.sides[user.side].alive_active() if m is not user]
-    if kind in SINGLE_TARGET:
+    if kind in ONE_TARGET:
         target = battle.mon(*chosen) if chosen else None
         if chosen and chosen[0] == user.side and (target is None or target.fainted):
             return Targets([], None, None)  # a fainted ally isn't retargeted (Heal Pulse, 037)
@@ -300,13 +318,13 @@ def ally_hit_pays(battle, user, ally, move_id):
     raises = HIT_RAISES.get(ally.ability)
     if raises and ally.stages[raises[1]] >= 6:
         raises = None
-    if not raises and ally.item != "weaknesspolicy":
+    if not raises and using(ally) != "weaknesspolicy" or move_effects(move_id).get("pollen_puff"):
         return False
     move = move_used(battle, user, move_id)
     if move["category"] == "Status" or not move["base_power"] or move["target"] not in SINGLE_TARGET:
         return False
     pays = raises and (raises[0] is None or move[raises[0][0]] == raises[0][1])
-    if not pays and not (ally.item == "weaknesspolicy" and move_effectiveness(move, ally.types, ignore_for(user, move, ally)) > 1):
+    if not pays and not (using(ally) == "weaknesspolicy" and move_effectiveness(move, ally.types, ignore_for(user, move, ally)) > 1):
         return False
     hits = move["multihit"]
     hits = 1 if hits is None else hits if isinstance(hits, int) else 5

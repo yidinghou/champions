@@ -72,6 +72,12 @@ class TurnSteps(unittest.TestCase):
         self.assertEqual((steps[-1]["mon"], steps[-1]["why"]), ([0, 0], "burn"))
         self.assertEqual(steps[-1]["dmg"], after.sides[0].team[0].max_hp // 16)
 
+    def test_future_sight_names_its_own_damage(self):
+        b = game.start([[mon("espeon", "noability", "futuresight", "protect"), dummy()], [dummy(), dummy()]], seed=1)
+        for first in (Move(0, 0, "futuresight", (1, 0)), idle(0, 0), idle(0, 0)):
+            b, steps = play(b, [first, idle(0, 1), idle(1, 0), idle(1, 1)])
+        self.assertEqual([s["why"] for s in of_kind(steps, "residual")], ["Future Sight"])
+
     def test_recoil_goes_to_the_moves_self(self):
         battle = game.start([[mon("tauros", "noability", "doubleedge"), dummy()],
                              [mon("clefable", "noability", "protect", "nightslash"), dummy()]], 1)
@@ -137,7 +143,7 @@ class TurnSteps(unittest.TestCase):
         battle = game.start([[mon("garchomp", "sandveil", "electricterrain"), mon("incineroar", "blaze", "sandstorm")],
                              [mon("snorlax", "noability", "raindance"), mon("clefable", "noability", "dragonclaw")]], 1)
         before = arena_view(frame_state(battle)["arena"])
-        self.assertEqual(before, {"weather": None, "terrain": None, "room": None, "sides": [[], []]})
+        self.assertEqual(before, {"weather": None, "terrain": None, "room": None, "rooms": [], "sides": [[], []]})
         _, steps = play(battle, [Move(0, 0, "electricterrain"), Move(0, 1, "sandstorm"),
                                  Move(1, 0, "raindance"), Move(1, 1, "dragonclaw", (0, 1))])
         self.assertEqual([s["move"]["move"] for s in steps],

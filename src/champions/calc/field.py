@@ -17,13 +17,33 @@ def modify(value, num):
     return (value * num + 2048 - 1) // 4096
 
 
+HELD_DOWN = ("gravity", "ingrain", "smackdown")      # volatiles that ground anyone (053); `gravity` is Gravity's mark (engine/rooms.py)
+
+
+def using(mon):
+    """The item `mon` has the use of: none in Magic Room, though it still holds it (053)."""
+    return None if "magicroom" in getattr(mon, "volatiles", ()) else mon.item
+
+
+def held_down(mon):
+    """On the ground whatever its type or ability: Gravity, Ingrain, Smack Down, an Iron Ball."""
+    return any(v in getattr(mon, "volatiles", ()) for v in HELD_DOWN) or using(mon) == "ironball"
+
+
 def is_grounded(mon, ability=None):
-    """Terrain and Ground moves only touch grounded mons. Iron Ball grounds; Air Balloon lifts. TODO(gravity).
+    """Terrain and Ground moves only touch grounded mons. Iron Ball grounds; Air Balloon and Magnet Rise lift.
     ability: judge by this one instead of the mon's own (a Mold Breaker's move switches the mon's off)."""
-    if mon.item == "ironball":
+    if held_down(mon):
         return True
     return ("flying" not in mon.types and (ability or mon.ability) not in ("levitate", "eelevate")
-            and mon.item != "airballoon")
+            and "magnetrise" not in getattr(mon, "volatiles", ()) and using(mon) != "airballoon")
+
+
+def defending_stat(mon, stat):
+    """Its Defense or Sp. Def, before stages: each the other's in Wonder Room, which leaves the stages where they are (053)."""
+    if "wonderroom" in getattr(mon, "volatiles", ()):
+        stat = {"def": "spd", "spd": "def"}.get(stat, stat)
+    return mon.stats[stat]
 
 
 def weather_damage_mod(weather, move_type):

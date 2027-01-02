@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from . import decisions, labels
 from .effects_table import is_supported_move, move_effects
+from .forms import TRANSFORM_PP
 from .pretty import HIDDEN_VOLATILES, species_name
 from .teams import moves_data
 
 ENTRY_BOOSTS = ("intimidate",)                  # switch-in abilities whose stat changes make an ability step
 AIMS = {"allySide": "side", "allyTeam": "side", "foeSide": "foe", "all": "field"}     # a move aimed at no Pokemon, by its data
-SWAPPED = ("trick", "trick_gave", "knockoff", "magician", "magician_got", "told", "told_got")      # an item that moved, not one used up
+SWAPPED = ("trick", "trick_gave", "knockoff", "magician", "magician_got", "thief", "thief_got", "corroded", "told", "told_got")      # an item that moved, not one used up
 REACTIONS = ("defiant", "competitive")          # a boost these answer with belongs to the same ability step
 
 
@@ -26,12 +27,13 @@ def move_view(move_id, pp):
 def board_mon(record):
     """One Pokemon on a board, from the recorder's record of it."""
     return {"name": species_name(record["species"]), "species": record["species"], "types": record["types"],
-            "look": record["look"], "form": record["form"],
+            "look": record["look"], "form": record["form"], "became": record["became"],
             "hp": record["hp"], "max": record["max_hp"], "status": record["status"],
             "active": record["slot"] is not None, "slot": record["slot"], "boosts": record["stages"],
             "ability": labels.ability_name(record["ability"]),
             "item": labels.item_name(record["item"]) if record["item"] else None,
-            "moves": [move_view(m["id"], m["pp"]) for m in record["moves"]]}
+            "moves": [{**view, "max": min(view["max"], TRANSFORM_PP)} if record["became"] else view        # a copied move has 5 PP (053)
+                      for view in (move_view(m["id"], m["pp"]) for m in record["moves"])]}
 
 
 def board_view(state):
@@ -46,9 +48,10 @@ def arena_view(arena):
     a hazard lasts, so its `left` is None and its name counts its layers."""
     names = ARENA_NAMES
     side = lambda k, v: {"id": k, "name": labels.SIDE_WORDS[k] + (f" ×{v}" if k in labels.HAZARDS and v > 1 else ""),
-                         "left": None if k in labels.LASTING else v}
+                         "left": None if k in labels.LASTING else v % 10 if k in labels.FUTURE else v}
     out = {kind: {"id": c["id"], "name": names[kind][c["id"]], "left": c["left"]} if (c := arena.get(kind)) else None
            for kind in names}
+    out["rooms"] = [{"id": r["id"], "name": labels.ROOM_NAMES[r["id"]], "left": r["left"]} for r in arena.get("rooms") or ()]      # 053
     return {**out, "sides": [[side(k, v) for k, v in conditions.items()] for conditions in arena.get("sides") or ({}, {})]}
 
 
@@ -101,6 +104,7 @@ class _Turn:
             for mon in move["faints"]:
                 self.add({"k": "faint", "mon": mon}, step["_state"])
         self.move = self.ability = None
+        self.struck = None          # whom a Future Sight is about to hit: no move step is open for it
         self.cause = None           # what a recoil, item or ability event just said is coming
 
     def add(self, step, state):
@@ -124,6 +128,10 @@ class _Turn:
             self.group = frame["group"]
         kind, data, state = frame["kind"], frame["data"], frame["state"]
         mon = self.at.get(data.get("mon"))
+        if kind == "field" and data.get("cause") == "futuresight" and data.get("end"):
+            self.struck = mon
+        elif kind not in ("crit", "item", "ability", "damage"):       # spared, or behind a Substitute
+            self.struck = None
         if kind == "move":
             self.close()
             info = move_view(data["move"], None)
@@ -232,6 +240,8 @@ class _Turn:
     def hp_change(self, frame, mon):
         data, state, key = frame["data"], frame["state"], "dmg" if frame["kind"] == "damage" else "heal"
         cause, self.cause = data.get("cause") or self.cause, None
+        if key == "dmg" and self.struck == mon:
+            cause, self.struck = data.get("cause") or "futuresight", None
         if self.move and cause == "told":                   # a correction folds into the hit it corrects
             hit = next((h for h in self.move["step"]["hits"] if h["mon"] == mon and "dmg" in h), None)
             if key == "heal" and mon in self.move["faints"]:        # I say it survived: no knock-out to draw

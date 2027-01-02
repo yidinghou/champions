@@ -4,6 +4,7 @@
 - **Stance Change** (Aegislash): Blade Forme as it uses an attack, Shield Forme as it uses King's Shield or leaves.
 - **Illusion** (Zoroark): it comes in looking like the last standing member of its party, until an attack damages it.
 
+- **Transform and Imposter** (Ditto, 053): it becomes another Pokémon until it leaves. None of the above works on it then.
 - **Hunger Switch** (Morpeko, 051): it changes between Full Belly and Hangry at the end of every turn.
 
 `Mon.form` is "busted", "blade", "shield", "fullbelly" or "hangry", or None for the form its species names. The species itself never changes,
@@ -14,7 +15,10 @@ from __future__ import annotations
 from .. import stats as stats_mod
 from ..calc.abilities import breaks
 from .hooks import on
-from .teams import SHORT, _species
+from .teams import SHORT, _species, moves_data
+from .volatiles import CRIT_UP
+
+TRANSFORM_PP = 5
 
 DISGUISED = {"mimikyu-disguised": "mimikyu-busted", "mimikyu-totem-disguised": "mimikyu-totem-busted"}
 HUNGER = {"morpeko-full-belly": "fullbelly", "morpeko-hangry": "hangry"}
@@ -24,6 +28,8 @@ STANCES = {"aegislash-shield": "shield", "aegislash-blade": "blade"}
 def look(mon, team=()):
     """The species whose picture `mon` shows now: its Mega's, its other stance's, the one its Illusion copies, or its own.
     team: its party, for an Illusion."""
+    if "transformed" in mon.volatiles:
+        return mon.volatiles["transformed"]                 # 053
     if mon.mega:
         from .mega import form_for
         return form_for(mon) or mon.species
@@ -38,6 +44,9 @@ def look(mon, team=()):
 
 def form_words(mon, team=()):
     """What a plate says of a form that isn't the one its species names, or None."""
+    if "transformed" in mon.volatiles:
+        from .pretty import species_name
+        return f"is {species_name(mon.volatiles['transformed'])} now"
     if "illusion" in mon.volatiles and team:
         from .pretty import species_name
         return f"looks like {species_name(team[mon.volatiles['illusion']].species)}"
@@ -144,7 +153,50 @@ def take_illusion(battle, mon):
 @on("on_damaging_hit", "ability:illusion")
 def broken(battle, ctx):
     """An attack that damages it shows who it is."""
-    mon = ctx.current
+    show_itself(battle, ctx.current)
+
+
+def show_itself(battle, mon):
     if "illusion" in mon.volatiles:
         looked = battle.sides[mon.side].team[mon.volatiles.pop("illusion")]
         battle.log_event("illusion", mon=mon.ref, looked=looked.ref)
+
+
+# ---- Transform and Imposter (053) ----
+
+def become(battle, user, t, **how):
+    """Until it leaves, `user` has `t`'s types, stats, stages, ability and moves (5 PP each), and its looks and weight.
+    Its HP, its item and, in the log, its name stay its own. how: the move or the ability that did it. False: it can't."""
+    from .game import send_in_ability
+    if any(k in m.volatiles for m in (user, t) for k in ("transformed", "illusion")):
+        return False
+    user.volatiles["transformed"] = look(t)
+    user.volatiles.setdefault("own_moves", {"moves": list(user.moves), "pp": dict(user.pp)})
+    user.moves, user.pp = list(t.moves), {m: min(TRANSFORM_PP, moves_data()[m]["pp"]) for m in t.moves}
+    for name in ("choicelock", "used", *CRIT_UP):
+        user.volatiles.pop(name, None)
+    battle.log_event("transform", mon=user.ref, target=t.ref)
+    user.restat({k: t.stats[k] for k in ("atk", "def", "spa", "spd", "spe")})
+    user.retype(t.volatiles.get("roost") or t.types)
+    if "addedtype" in t.volatiles:
+        user.volatiles["addedtype"] = t.volatiles["addedtype"]
+    user.stages = dict(t.stages)
+    user.times_attacked = t.times_attacked
+    for name in CRIT_UP:
+        if name in t.volatiles:
+            user.volatiles[name] = t.volatiles[name]
+    if t.ability != user.ability:
+        user.borrow_ability(t.ability)
+        battle.log_event("ability", mon=user.ref, ability=t.ability, **how, copied_from=t.ref)
+        send_in_ability(battle, user)
+    return True
+
+
+def imposter(battle, mon):
+    """Coming in, Ditto becomes the foe across from it: on the board, the one in the same column, which is the same slot.
+    (Showdown counts each side's slots from that side's own left, so there it is the other number.) Only coming in does it:
+    an Imposter got from Skill Swap waits for that. Nothing happens if nobody is there or a Substitute hides it."""
+    slot = battle.sides[mon.side].active.index(mon.idx)
+    t = battle.sides[1 - mon.side].mon_at(slot)
+    if t is not None and not t.fainted and "substitute" not in t.volatiles:
+        become(battle, mon, t, cause="imposter")

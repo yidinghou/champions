@@ -1,6 +1,7 @@
 import math
 import random
 import unittest
+from unittest import mock
 
 from champions.belief import AbilitySeen, Belief, ItemSeen, MoveSeen, SetHyp, project_set
 from champions.belief import factors as F
@@ -10,7 +11,19 @@ from champions.engine import teams
 from tests.test_belief_prior import GARCHOMP
 
 
-# the fixture's Stealth Rock is modeled since spec 038: these tests need a move the engine can't play
+# every move a Pokémon can learn is modeled since spec 053: these tests have the engine refuse Outrage
+_ok = S.move_ok
+REFUSES = mock.patch.object(S, "move_ok", lambda move: move != "outrage" and _ok(move))
+
+
+def setUpModule():
+    REFUSES.start()
+
+
+def tearDownModule():
+    REFUSES.stop()
+
+
 ENTRY = dict(GARCHOMP, moves={("Outrage" if m == "Stealth Rock" else m): v for m, v in GARCHOMP["moves"].items()})
 
 

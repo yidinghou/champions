@@ -920,3 +920,33 @@ Asked for by the owner, 2027-01-01.
 - **A Tatsugiri that was inside Dondozo has no action that turn,** even once Dondozo is knocked out, so the log doesn't wait for it. What I type
   for it is kept as a note, and the engine never plays it.
 - **One that has moved can still show an item or an ability.**
+
+## 089 · Abilities, types, items and the field
+
+The second of three steps of 053, approved by the owner, 2027-01-01.
+
+- **Added:** 50 moves, among them Gravity, Sticky Web, Defog, Rapid Spin, Wish, Fling, Destiny Bond and Worry Seed, and the
+  abilities Insomnia and Simple, in both engines. The spec lists them all.
+- **Gravity, Magic Room and Wonder Room mark each Pokémon on the field.** A rule about one Pokémon then needs only that Pokémon.
+- **Attract works unless the species rule it out.** A team doesn't give genders, so only species with one gender, or none, can fail it.
+- **Pollen Puff is offered at an ally,** to the player and to MCTS, since healing one is half of what it is for.
+
+## 090 · New turn rules, and every move a Pokémon can learn is modeled
+
+The last of three steps of 053, approved by the owner, 2027-01-01.
+
+- **Added:** 21 moves, among them Outrage, Fly, Future Sight, Focus Punch, Sleep Talk, Transform and Fissure, in both engines. The
+  spec lists them all. No learnable move is refused any more.
+- **PP now runs out.** A move with none left can't be chosen; the engine had let it go on. With nothing to choose a Pokémon uses
+  Struggle.
+- **Outrage and its like ask for no target.** The engine picks a foe at random. In a real game's log you say whom it hit.
+- **A game that reaches the 100-turn limit is saved, as a draw.** It had been refused for having no winner.
+
+## 091 · Ditto's Imposter
+
+Asked for by the owner, 2027-01-01: "Next let's model ditto".
+
+- **Added:** Imposter, in both engines. Ditto comes in as the foe across from it, which here is the one drawn in the same column.
+- **On a closed sheet:** my Ditto shows me what theirs knows. So any move that one could learn can be logged for my Ditto, and it
+  goes on that one's sheet. Their Ditto is offered my own Pokémon's moves. Neither one's Speed or damage is used as a clue, since
+  they aren't Ditto's.

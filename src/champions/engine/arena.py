@@ -13,7 +13,7 @@ from __future__ import annotations
 from ..calc.abilities import breaks
 
 from ..calc.abilities import ATE_TYPE
-from ..calc.field import is_grounded, modify
+from ..calc.field import defending_stat, is_grounded, modify, using
 from . import forms
 
 DEFAULT_TURNS = 5
@@ -47,7 +47,7 @@ def terrain(battle):
 
 
 def _turns(setter, rock):
-    return EXTENDED_TURNS if setter is not None and setter.item == rock else DEFAULT_TURNS
+    return EXTENDED_TURNS if setter is not None and using(setter) == rock else DEFAULT_TURNS
 
 
 def set_weather(battle, kind, setter=None, cause=None):
@@ -92,6 +92,8 @@ def blocks_status(battle, mon, status):
     """Reason a field effect stops `status` landing on `mon`, or None."""
     if status == "frz" and weather(battle) == "sun":
         return "sun"
+    if status == "slp" and any("uproar" in m.volatiles for s in battle.sides for _, m in s.alive_active()):
+        return "uproar"                                       # 053
     t = terrain(battle)
     if t == "misty" and is_grounded(mon):
         return "misty_terrain"
@@ -108,6 +110,8 @@ def blocks_volatile(battle, mon, name):
         return "electric_terrain"
     if name == "yawn" and mon.ability == "leafguard" and weather_for(battle, mon) == "sun":
         return "leafguard"                                    # Leaf Guard: no Yawn in sun (037)
+    if name == "yawn" and mon.ability == "insomnia":
+        return "insomnia"                                     # 053
     return None
 
 
@@ -144,7 +148,9 @@ def marked(move, effects):
     weak = effects.get("charge", {}).get("weak_in")
     out = {**move, "weak_in": weak} if weak else move
     marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry",
-                               "foul_play", "tracks") if effects.get(k)}
+                               "foul_play", "tracks", "flying_press", "side_arm", "sleep_use") if effects.get(k)}
+    if effects.get("reaches"):
+        marks["reaches"] = effects["reaches"]          # Earthquake reaches a Pokémon that used Dig, and so on (053)
     if effects.get("attack_stat"):
         marks["atk_stat"] = effects["attack_stat"]
     if effects.get("defense_stat"):
@@ -180,6 +186,7 @@ def priority_bonus(battle, user, move, effects):
 
 def _user_power(battle, move, rule, user):
     """The power rules that need only the user and the field."""
+    from . import items
     if rule == "user_hp":
         return {**move, "base_power": max(1, move["base_power"] * user.hp // user.max_hp)}
     if rule == "facade" and user.status and user.status != "slp":
@@ -201,6 +208,10 @@ def _user_power(battle, move, rule, user):
         return {**move, "base_power": next(bp for under, bp in LOW_HP_POWER if left < under)}
     if rule == "dropped" and user.facts.get("dropped"):
         return {**move, "bp_mod": 8192}                        # Lash Out
+    if rule == "spit_up":                                      # 053, step 2
+        return {**move, "base_power": 100 * stockpiled(user)}
+    if rule == "fling":
+        return {**move, "base_power": items.fling_power(user)}
     if rule == "round" and battle.arena.get("round") == [user.side, user.idx]:
         return {**move, "base_power": move["base_power"] * 2}
     return as_it_stands(battle, move)
@@ -220,6 +231,11 @@ def as_it_stands(battle, move):
 
 
 LOW_HP_POWER = ((2, 200), (5, 150), (10, 100), (17, 80), (33, 40), (49, 20))
+
+
+def stockpiled(mon):
+    """Stockpile's layers, 0 to 3. The volatile holds them in two bits, then how many of them raised Defense, then Sp. Def (053)."""
+    return mon.volatiles.get("stockpile", 0) & 3
 
 
 def yet_to_move(battle, mon):
@@ -247,13 +263,33 @@ def _speed_power(rule, move, user, target):
     return min(150, 25 * theirs // mine + 1) if mine else 1
 
 
+def side_arm(move, user, target, tie=False):
+    """Shell Side Arm: a physical move that touches, if that would hurt `target` more by their stats and stages (053).
+    tie: what to do when it is the same either way."""
+    from ..calc.damage import _stat
+    hit = lambda a, d: 22 * 90 * _stat(user.stats[a], user.stages[a]) // _stat(defending_stat(target, d), target.stages[d]) // 50
+    physical, special = hit("atk", "def"), hit("spa", "spd")
+    if physical > special or (physical == special and (tie() if callable(tie) else tie)):
+        return {**move, "category": "Physical", "flags": [*move["flags"], "contact"]}
+    return move
+
+
+def _weight(mon):
+    """In kg: after Transform, that of the Pokémon it became (053)."""
+    from .teams import weight
+    return weight(mon.volatiles.get("transformed", mon.species))
+
+
 def against(move, user, target):
     """The move as it hits one target: Low Kick's power from the target's weight, Power Trip's from the user's raised
     stages, and Knock Off's x1.5 against an item that can be lost (`bp_mod`, in 4096ths, joins the power chain)."""
-    from . import items
-    from .teams import weight
+    from . import decisions, items
+    if move.get("reaches") in ("under", "water") and decisions.hidden(target) == move["reaches"]:
+        move = {**move, "hit_hidden": True}            # Earthquake at a Pokémon that used Dig, Surf at one that used Dive: x2 (053)
+    if move.get("side_arm"):
+        return side_arm(move, user, target)
     if move.get("target_power") == "weight_ratio":
-        ratio = weight(user.species) / weight(target.species)
+        ratio = _weight(user) / _weight(target)
         return {**move, "base_power": 120 if ratio >= 5 else 100 if ratio >= 4 else 80 if ratio >= 3 else 60 if ratio >= 2 else 40}
     if move.get("target_power") in ("target_hp", "target_hp_100"):    # Crush Grip (to 120) and Hard Press (to 100), in Showdown's rounding
         part = target.hp * 4096 // target.max_hp
@@ -269,7 +305,7 @@ def against(move, user, target):
     if move.get("rising") and is_grounded(target):
         return {**move, "base_power": move["base_power"] * 2}
     if move.get("weight_power"):
-        return {**move, "base_power": weight_power(weight(target.species))}
+        return {**move, "base_power": weight_power(_weight(target))}
     if move.get("stage_power"):
         return {**move, "base_power": 20 + 20 * sum(max(0, s) for s in user.stages.values())}
     if move.get("knock_off") and target.item and items.can_lose(target):
@@ -277,7 +313,18 @@ def against(move, user, target):
     return move
 
 
+RAGING_BULL = {"tauros-paldea-combat-breed": "Fighting", "tauros-paldea-blaze-breed": "Fire", "tauros-paldea-aqua-breed": "Water"}
+
+
 def adjust_move(battle, move, effects, user=None):
+    """`_adjusted`, and Electric whatever it was if its user is electrified (053)."""
+    move = _adjusted(battle, move, effects, user)
+    if effects.get("struggle"):
+        return {**move, "type": None}                        # Struggle has no type, whatever its data says (053)
+    return {**move, "type": "Electric"} if user is not None and "electrify" in user.volatiles else move
+
+
+def _adjusted(battle, move, effects, user):
     """The move as it is used right now. Weather Ball: 100 power and a weather type while weather is on.
     An -ate ability (Pixilate, Aerilate, Refrigerate, Dragonize) turns a damaging Normal move into its type; the
     calc then adds its x1.2 because of the `ate` mark."""
@@ -309,6 +356,8 @@ def adjust_move(battle, move, effects, user=None):
         return {**move, "type": TERRAIN_PULSE_TYPE[ground], "base_power": move["base_power"] * 2}
     if effects.get("aura_wheel") and user is not None and forms.hangry(user):
         move = {**move, "type": "Dark"}
+    if effects.get("raging_bull") and user is not None:
+        move = {**move, "type": RAGING_BULL.get(user.species, move["type"])}
     if user is not None and user.ability in ATE_TYPE and move["type"] == "Normal" and move["base_power"]:
         return {**move, "type": ATE_TYPE[user.ability], "ate": True}
     return move
@@ -323,8 +372,11 @@ def moves_last(battle, user):
                    for s in battle.sides for _, m in s.alive_active() if m is not user)
 
 
-def accuracy_override(battle, effects, user=None):
-    """Thunder, Hurricane, Blizzard: True (never misses) or a percent for the current weather, else None."""
+def accuracy_override(battle, effects, user=None, move_type=None):
+    """Thunder, Hurricane, Blizzard: True (never misses) or a percent for the current weather, else None. Sheer Cold: 20% from
+    a user that isn't an Ice type (053)."""
+    if effects.get("fixed") == "ohko" and user is not None and "ice" not in user.types and move_type == "Ice":
+        return 20
     return effects.get("weather_accuracy", {}).get(weather_for(battle, user))
 
 
@@ -353,12 +405,14 @@ def weather_residual(battle):
         battle.log_event("field", effect="weather", which=kind, end=True, cause="expired")
         return
     battle.arena["weather_turns"] = left
+    from . import decisions
     if not weather(battle):
         return                                                # Cloud Nine: it does nothing to anyone (053)
     for m in _by_speed(battle):
         if kind == "sun" and m.ability == "solarpower":
             m.take(max(1, m.max_hp // 8), cause="solarpower")
-        elif kind == "sand" and not (any(t in SAND_SAFE_TYPES for t in m.types) or m.ability in SAND_SAFE_ABILITIES):
+        elif kind == "sand" and not (any(t in SAND_SAFE_TYPES for t in m.types) or m.ability in SAND_SAFE_ABILITIES
+                                    or decisions.hidden(m) in ("under", "water")):
             m.take(max(1, m.max_hp // 16), cause=kind)
         elif WEATHER_HEAL_ABILITIES.get(kind) == m.ability:
             m.heal(max(1, m.max_hp // 16), cause=m.ability)

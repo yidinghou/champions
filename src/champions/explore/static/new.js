@@ -806,6 +806,12 @@ function recChanged(wait) {                     // what I said changed: show it 
 const keyOf = o => `${o[0]},${o[1]}`;
 const menuOf = o => (now().menu[o[0]] || {})[o[1]] || [];
 const actorOf = o => actors().find(a => same(a, o)) || {name: '?', species: ''};
+// Whose closed sheet its moves are on: one of theirs, its own. A Ditto that became another has that one's moves (053):
+// mine shows me what theirs knows, and theirs has what I know already, so that is on no sheet.
+function movesOf(a) {
+  const m = last().board[a.side].find(x => x.active && x.slot === a.slot) || {};
+  return m.became ? (a.side ? null : m.became) : a.side ? a.species : null;
+}
 const whose = o => sideSpan(o[0], `${short(o[0])}'s ${actorOf(o).name}`);
 const voidOf = key => ((G.rec.fixes[key] || {}).move || null);      // 052: what it did is a move the engine doesn't have, or one that failed
 const cardOf = key => G.exp && G.exp.cards.find(c => c.key === key);
@@ -1120,7 +1126,7 @@ function comesInButtons(o) {
 // while the move has another to go to.
 // How a move aims on the field the confirmed cards left: Grassy Surge before it ends Psychic Terrain, so Expanding Force
 // aims at one foe again; Psychic Surge before it makes it hit both. The menu's labels are from the turn's start.
-const PICKS = ['normal', 'any', 'adjacentFoe', 'adjacentAllyOrSelf'], SPREAD_FOES = ['allAdjacentFoes', 'randomNormal'];
+const PICKS = ['normal', 'any', 'adjacentFoe', 'randomNormal', 'adjacentAllyOrSelf'], SPREAD_FOES = ['allAdjacentFoes'];
 function aimedNow(field, o, x) {
   const kind = field && ((field.kinds || {})[keyOf(o)] || {})[x.choice.move];
   if (!kind || !x.choice.target) return x;
@@ -1149,7 +1155,7 @@ const usual = opts => { const plain = opts.filter(([x]) => !x.odd); return plain
 // What it used: the move first, then, when it matters, at whom.
 function usedButtons(o) {
   const r = G.rec, opts = usable(o);
-  if (Closed.on() && o[0] === 1 && !r.using) return Closed.moveList(actorOf(o).species);       // theirs: the guess, and any move by typing
+  if (Closed.on() && !r.using && movesOf(actorOf(o))) return Closed.moveList(movesOf(actorOf(o)));       // theirs: the guess, and any move by typing
   const chip = x => moveChip({move: x.view.move, type: x.view.type, cat: x.view.cat, bp: x.view.bp});
   // options that read the same (Helping Hand, a move on the user, a pivot's choices of who comes in) are one choice
   const distinct = (list, key) => [...new Map(list.map(x => [key(x[0].view), x])).values()];
@@ -1434,9 +1440,9 @@ async function closedUse(move) {
   const r = G.rec, step = recStep(), o = step.o;
   if (!o) return;
   try {
-    const sh = G.game.closed.species[actorOf(o).species] || {seen: {moves: []}};
+    const on = movesOf(actorOf(o)), sh = sheetOf(on || '') || {seen: {moves: []}};
     if (!sh.seen.moves.includes(move)) {
-      const out = await closedSeen({species: actorOf(o).species, move});
+      const out = await closedSeen({species: sh.slug || on, move});
       if (!out.playable) { G.error = `The engine can't play that move yet. It's on the sheet now: pick what it should play as.`; render(); return; }
       if (r.done) await recExpect();             // the cards so far say how it aims now (Grassy Surge before Expanding Force)
     }
@@ -1689,8 +1695,9 @@ function turnData(step) {
         spread: x.view.target === 'both foes' ? 'foes' : x.view.target === 'everyone else' ? 'all' : null, type: x.view.type, cat: x.view.cat, bp: x.view.bp});
     }
     const sh = Closed.on() && a.side === 1 ? sheetOf(a.species) : null;
-    const more = sh ? sh.moves.filter(m => !seen.has(m.id)).map(m => ({id: m.id, name: m.name, closed: true, rare: !m.seen && !(m.p >= Closed.LIKELY), single: m.aim === 'one', spread: ['foes', 'all'].includes(m.aim) ? m.aim : null,
-      type: m.type, cat: m.cat, bp: m.bp, protect: PROTECTS.test(m.id), ...(m.engine ? {} : {unmodeled: true})})) : offSet(a.species, seen);
+    const has = Closed.on() && movesOf(a) ? sheetOf(movesOf(a)) : null;
+    const more = has ? has.moves.filter(m => !seen.has(m.id)).map(m => ({id: m.id, name: m.name, closed: has.slug, rare: !m.seen && !(m.p >= Closed.LIKELY), single: m.aim === 'one', spread: ['foes', 'all'].includes(m.aim) ? m.aim : null,
+      type: m.type, cat: m.cat, bp: m.bp, protect: PROTECTS.test(m.id), ...(m.engine ? {} : {unmodeled: true})})) : offSet(b.became || a.species, seen);
     const comers = menuOf(o).filter(x => x.view.switch && x.view.switch !== '?').map(x => ({name: x.view.switch, species: x.view.to || x.reveal || ''}));
     return {side: a.side, slot: a.slot, name: a.name, species: a.species, hp: c ? c.hp : b.hp, max: c ? c.max : b.max, moves, more, comers, protected: !!(c && c.protected),
       items: sh ? sh.items.filter(x => x.id) : ALL_ITEMS.filter(x => x.name === b.item), abilities: sh ? sh.abilities.filter(x => x.id) : [],
@@ -2134,7 +2141,7 @@ async function lateSpot(ev, line, step) {
   if (!canPlace()) return ev.kind === 'switch' && r.done > r.switched.length ? refuse('a switch goes before anyone moves: go Back to it') : null;
   if (ev.move && movedYet()) {
     if (ev.move.closed && !ev.move.unmodeled) {                          // what theirs used goes on its sheet first: then the engine knows its priority
-      if (!(await closedSeen({species: ev.who.species, move: ev.move.id})).playable) refuse(`the engine can't play ${ev.move.name} yet`);
+      if (!(await closedSeen({species: ev.move.closed, move: ev.move.id})).playable) refuse(`the engine can't play ${ev.move.name} yet`);
       ev.move.closed = line.ev.move.closed = false;
       await recExpect();
     }
@@ -2247,8 +2254,8 @@ async function playLine(ev, line, again = false) {
     } else if (ev.move && ev.move.unmodeled) {         // 052: nothing happens in the engine but what the line says
       if (ev.mega) r.mega[key] = true;
       r.order.push(o); r.hand.push(key); r.asked[key] = true;
-      if (ev.move.closed && ev.move.id && !again && !sheetOf(ev.who.species).seen.moves.includes(ev.move.id)) {
-        await closedSeen({species: ev.who.species, move: ev.move.id}); (ev.showed ||= []).push({species: ev.who.species, kind: 'move', id: ev.move.id});
+      if (ev.move.closed && ev.move.id && !again && !sheetOf(ev.move.closed).seen.moves.includes(ev.move.id)) {
+        await closedSeen({species: ev.move.closed, move: ev.move.id}); (ev.showed ||= []).push({species: ev.move.closed, kind: 'move', id: ev.move.id});
       }
       (r.fixes[key] ||= {}).move = {id: ev.move.id, ...(ev.protect === 'failed' ? {failed: true} : {})};
       await recExpect();
@@ -2258,7 +2265,7 @@ async function playLine(ev, line, again = false) {
       if (ev.mega) r.mega[key] = true;
       r.order.push(o); r.hand.push(key); r.asked[key] = true;
       if (ev.move.closed && !again) {
-        const out = await closedSeen({species: ev.who.species, move: ev.move.id});
+        const out = await closedSeen({species: ev.move.closed, move: ev.move.id});
         if (!out.playable) refuse(`the engine can't play ${ev.move.name} yet`);
         await recExpect();
       }

@@ -22,7 +22,7 @@ class Event:
 EVENT_KINDS = frozenset({
     "start", "turn", "switch", "mega", "move", "damage", "heal", "recoil", "boost", "status",
     "volatile", "faint", "win", "rng", "crit", "hit", "field", "item", "redirect", "substitute", "ability", "bounce",
-    "prepare", "form", "swap", "illusion", "retype", "speedswap", "restat", "allout", "revive", "order",
+    "prepare", "form", "swap", "illusion", "retype", "speedswap", "restat", "allout", "revive", "order", "pp", "bond", "court", "focus", "transform",
     # aborts
     "fail", "immune", "protected", "missed", "blocked",
 })

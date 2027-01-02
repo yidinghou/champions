@@ -34,9 +34,12 @@ def at_anyone(battle, side, options):
     search doesn't weigh them."""
     out = []
     for c in options:
+        mon = battle.sides[side].mon_at(c.slot)
+        if isinstance(c, Move) and not c.target and moves_data()[c.move]["target"] == "randomNormal":
+            out += [replace(c, target=(1 - side, slot)) for slot, _ in battle.sides[1 - side].alive_active()]      # which foe Outrage went for (053)
+            continue
         if not (isinstance(c, Move) and c.target):
             continue
-        mon = battle.sides[side].mon_at(c.slot)
         if decisions.locked_move(mon) or decisions.target_kind(battle, mon, c.move) not in decisions.SINGLE_TARGET:
             continue
         for s in (1 - side, side):

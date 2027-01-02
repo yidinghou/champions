@@ -25,7 +25,7 @@ BREAKABLE = frozenset({            # defender abilities a Mold Breaker user's mo
     "hypercutter", "guarddog", "mirrorarmor", "sandveil", "snowcloak", "auraguard", "contrary", "defiant", "competitive", "flashfire",
     "unaware", "immunity", "waterveil", "sturdy", "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
     "battlearmor", "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor", "limber", "disguise",
-    "goodasgold", "overcoat", "damp", "soundproof"})
+    "goodasgold", "overcoat", "damp", "soundproof", "insomnia", "simple"})
 CHARGED = ("plus", "minus")           # x1.5 Sp. Atk beside a partner with either (053)
 
 
@@ -70,7 +70,7 @@ def attack_stat(a, attacker, defender, move, weather):
     boost = TYPE_BOOST.get(attacker.ability)
     if boost and boost[0] == move["type"]:
         a = modify(a, boost[1])
-    if PINCH.get(attacker.ability) == move["type"] and attacker.hp * 3 <= attacker.max_hp:
+    if move["type"] and PINCH.get(attacker.ability) == move["type"] and attacker.hp * 3 <= attacker.max_hp:
         a = a * 3 // 2
     if attacker.ability == "slowstart" and "slowstart" in getattr(attacker, "volatiles", ()) and not special:
         a = a // 2

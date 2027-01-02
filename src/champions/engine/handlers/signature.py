@@ -1,20 +1,9 @@
 """Moves one Pokémon is built on, and others with a rule of their own (051, step 4). Showdown's rules, with Champions' numbers."""
 from .. import arena, forms, hazards, items, volatiles
 from ..actions import Switch
+from ..game_hooks import NOT_GIVEN, NOT_REPLACED
 from ..hooks import on
 from ..stages import change_stat
-
-# abilities Doodle can't give, and abilities it can't replace (Showdown's failroleplay and cantsuppress flags)
-NOT_GIVEN = frozenset((
-    "asoneglastrier", "asonespectrier", "battlebond", "comatose", "commander", "disguise", "embodyaspectcornerstone",
-    "embodyaspecthearthflame", "embodyaspectteal", "embodyaspectwellspring", "flowergift", "forecast", "hungerswitch", "iceface",
-    "illusion", "imposter", "multitype", "neutralizinggas", "poisonpuppeteer", "powerconstruct", "powerofalchemy",
-    "protosynthesis", "quarkdrive", "receiver", "rkssystem", "schooling", "shieldsdown", "stancechange", "teraformzero",
-    "terashell", "terashift", "trace", "wonderguard", "zenmode", "zerotohero"))
-NOT_REPLACED = frozenset((
-    "asoneglastrier", "asonespectrier", "battlebond", "comatose", "disguise", "gulpmissile", "iceface", "multitype",
-    "powerconstruct", "rkssystem", "schooling", "shieldsdown", "stancechange", "terashift", "zenmode", "zerotohero"))
-
 
 def _fail(battle, ctx, reason):
     battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason=reason)
@@ -87,9 +76,11 @@ def speed_swap(battle, ctx):
 
 @on("on_hit", "effect:soak")
 def soak(battle, ctx):
-    if ctx.current.types == ["water"]:
-        return _fail(battle, ctx, "already_water")
-    ctx.current.retype(["water"])
+    """Soak: a pure Water type. Magic Powder: a pure Psychic one (053)."""
+    new = ctx.effects["soak"]
+    if ctx.current.types == [new]:
+        return _fail(battle, ctx, f"already_{new}")
+    ctx.current.retype([new])
 
 
 @on("on_hit", "effect:eat_berry")

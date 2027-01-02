@@ -44,10 +44,15 @@ VOLATILE_WORDS = {"confusion": "confused", "flinch": "flinching", "taunt": "taun
                   "perishsong": "hearing Perish Song (it faints in 3 turns)",
                   "glaiverush": "open to double damage", "saltcure": "salt-cured",
                   "curse": "cursed", "focusenergy": "getting pumped", "dragoncheer": "cheered on by its partner", "octolock": "held by Octolock",
-                  "syrupbomb": "covered in syrup", "noretreat": "unable to leave", "minimize": "minimized"}
-HIDDEN_VOLATILES = {"protect_chain", "switch_chain", "charging", "illusion", "own_ability", "own_stats", "used", "ateberry"}      # engine bookkeeping, not something a player sees
+                  "syrupbomb": "covered in syrup", "noretreat": "unable to leave", "minimize": "minimized",
+                  "aquaring": "surrounded by a veil of water", "ingrain": "rooted to the ground", "magnetrise": "levitating on electromagnetism",
+                  "charge": "charging power", "lockon": "taking aim", "smackdown": "knocked to the ground", "torment": "tormented",
+                  "attract": "in love", "destinybond": "ready to take its attacker down with it", "electrify": "electrified: its move will be Electric",
+                  "rampage": "in a rampage", "uproar": "making an uproar"}
+HIDDEN_VOLATILES = {"protect_chain", "switch_chain", "charging", "illusion", "own_ability", "own_stats", "used", "ateberry", "lastitem", "addedtype", "gastroacid", "transformed", "own_moves", "lastaim", "gravity", "magicroom", "wonderroom"}      # engine bookkeeping, not something a player sees
 from .arena import TERRAIN_WORDS, WEATHER_WORDS  # noqa: E402
 from .items import item_name  # noqa: E402
+from .rooms import ROOM_NAMES  # noqa: E402
 from .screens import SIDE_WORDS  # noqa: E402
 
 STAT_NAMES = {"atk": "Attack", "def": "Defense", "spa": "Sp. Atk", "spd": "Sp. Def",
@@ -130,7 +135,7 @@ def _describe(e):
     if k == "form" and d["ability"] == "hungerswitch":
         return f"{mon_name(d['mon'])} is {'Hangry' if d['form'].endswith('hangry') else 'Full Belly'} now"
     if k == "retype":                                                                # 051
-        return f"{mon_name(d['mon'])}'s type is {d['types'].replace('/', ' and ').title()} now" if d["types"] \
+        return f"{mon_name(d['mon'])}'s type is {d['types'].title().replace('/', ' and ')} now" if d["types"] \
             else f"{mon_name(d['mon'])} has no type now"
     if k == "speedswap":
         return f"{mon_name(d['mon'])} swapped Speed with {mon_name(d['target'])}: it has {d['got']} now, {mon_name(d['target'])} has {d['gave']}"
@@ -143,6 +148,28 @@ def _describe(e):
         return f"{mon_name(d['mon'])}'s Cloud Nine: the weather has no effect"
     if k == "revive":
         return f"{mon_name(d['mon'])} was brought back by {mon_name(d['by'])} ({d['hp']})"
+    if k == "pp":                                                                    # 053
+        return f"{mon_name(d['mon'])}'s {move_name(d['of'])} lost {d['lost']} PP ({d['left']} left)"
+    if k == "bond":
+        return f"{mon_name(d['by'])} took {mon_name(d['mon'])} down with it (Destiny Bond)"
+    if k == "focus":
+        return f"{mon_name(d['mon'])} " + ("is tightening its focus (Focus Punch)" if d["move"] == "focuspunch" else "is heating up its beak (Beak Blast)")
+    if k == "transform":
+        return f"{mon_name(d['mon'])} transformed into {mon_name(d['target'])}"
+    if k == "court":
+        return f"{mon_name(d['mon'])} swapped what lies on the two sides (Court Change)"
+    if k == "field" and d["effect"] == "room":
+        name = ROOM_NAMES[d["which"]]
+        if d.get("end"):
+            return f"{name} ended"
+        return "No one can leave until the end of the next turn (Fairy Lock)" if d["which"] == "fairylock" else f"{name} is up ({d['turns']} turns)"
+    if k == "volatile" and d.get("add") == "stockpile":
+        return f"{mon_name(d['mon'])} stockpiled {d['layers']}"
+    if k == "volatile" and d.get("remove") == "stockpile":
+        return f"{mon_name(d['mon'])}'s stockpile is gone"
+    if k == "ability" and d.get("given"):
+        from .labels import ability_name
+        return f"{mon_name(d['mon'])} has no ability now" if d["ability"] == "noability" else f"{mon_name(d['mon'])}'s ability is {ability_name(d['ability'])} now"
     if k == "order":
         return f"{mon_name(d['mon'])} moves {'last' if d['move'] == 'quash' else 'next'} ({move_name(d['move'])})"
     if k == "form":
@@ -188,6 +215,8 @@ def _describe(e):
                 "eject": f"{who} was switched out by its {name}", "red_card": f"{who} held up its {name}",
                 "knockoff": f"{who}'s {name} was knocked off!", "trick": f"{who} obtained its {name}",
                 "trick_gave": f"{who} gave up its {name}", "bitten": f"{who}'s {name} was eaten by {mon_name(d['by']) if d.get('by') else 'its attacker'}!", "magician": f"{who}'s {name} was stolen!",
+                "thief": f"{who}'s {name} was stolen!", "thief_got": f"{who} stole {mon_name(d['by']) if d.get('by') else 'its'} {name}",
+                "flung": f"{who} flung its {name}", "recycled": f"{who} found its {name} again", "corroded": f"{who}'s {name} melted away",
                 "magician_got": f"{who} stole {mon_name(d['by']) if d.get('by') else 'its'} {name} (Magician)"
                 }.get(d.get("cause"), f"{who} used its {name}")
     if k == "field" and d["effect"] == "side":
@@ -195,13 +224,17 @@ def _describe(e):
         if d["which"] == "healingwish":                                          # 051
             return f"{mon_name(d['mon'])}'s {name} waits for who comes in next" if d.get("start") \
                 else f"The {name} came true for {mon_name(d['mon'])}"
+        if d["which"] in ("future0", "future1"):
+            return f"{mon_name(d['mon'])} foresaw an attack" if d.get("start") else "The foreseen attack came" + (f" for {mon_name(d['mon'])}" if d.get("mon") else "")
+        if d["which"] in ("wish0", "wish1"):                                     # 053
+            return f"{mon_name(d['mon'])} made a wish" if d.get("start") else "The wish came true"
         if d.get("layers") and d.get("start"):                                   # a hazard (038)
             return f"{name} lies on {who}" + (f" ({d['layers']} layers)" if d["layers"] > 1 else "") \
                 + (" (Toxic Debris)" if d.get("cause") == "toxicdebris" else "")
         if d.get("end") and d.get("cause") == "absorbed":
             return f"{mon_name(d['mon'])} absorbed the {name} on {who}"
-        if d.get("end") and d.get("cause") == "mortalspin":
-            return f"{name} was cleared from {who} (Mortal Spin)"
+        if d.get("end") and d.get("cause") in ("mortalspin", "rapidspin", "defog", "tidyup"):
+            return f"{name} was cleared from {who} ({move_name(d['cause'])})"
         if d.get("start"):
             return f"{name} is up on {who} ({d['turns']} turns)"
         return f"{name} wore off on {who}" if d.get("cause") == "expired" else f"{name} was shattered on {who}"
@@ -210,7 +243,7 @@ def _describe(e):
         return f"The substitute took {d['amount']} damage for {who}" + (" and faded!" if d["broke"] else f" ({d['left']} left)")
     if k == "ability" and d.get("copied_from"):
         from .labels import ability_name
-        return f"{mon_name(d['mon'])} {'copied' if d.get('move') else 'traced'} {mon_name(d['copied_from'])}'s {ability_name(d['ability'])}"
+        return f"{mon_name(d['mon'])} {'copied' if d.get('move') or d.get('cause') else 'traced'} {mon_name(d['copied_from'])}'s {ability_name(d['ability'])}"
     if k == "ability" and d.get("ability") == "emergencyexit":
         return f"{mon_name(d['mon'])}'s Emergency Exit: it retreats!"
     if k == "ability" and d.get("ability") == "synchronize":
@@ -220,7 +253,7 @@ def _describe(e):
     if k == "skillswap":
         return f"{mon_name(d['mon'])} swapped abilities with {mon_name(d['target'])}: it has {d['got']} now, " \
                f"{mon_name(d['target'])} has {d['gave']}"
-    if k == "immune" and d.get("ability") in ("telepathy", "leafguard", "magmaarmor", "limber", "goodasgold", "overcoat", "soundproof"):
+    if k == "immune" and d.get("ability") in ("telepathy", "leafguard", "magmaarmor", "limber", "goodasgold", "overcoat", "soundproof", "oblivious", "insomnia", "sturdy"):
         from .labels import ability_name
         return f"{mon_name(d['mon'])}'s {ability_name(d['ability'])} keeps {move_name(d['move'])} off it"
     if k == "ability" and "types" not in d:

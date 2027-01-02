@@ -103,7 +103,7 @@ class FieldAndEffects(unittest.TestCase):
         for kind, name in labels.EFFECT_NAMES.items():
             mon = b.sides[0].team[0]
             mon.item = "choicescarf"
-            mon.volatiles = {kind: {"move": "protect", "turns": 2, "hp": 9} if kind in ("encore", "disable", "substitute")
+            mon.volatiles = {kind: {"move": "protect", "turns": 2, "hp": 9} if kind in ("encore", "disable", "substitute", "rampage")
                              else "protect" if kind == "choicelock" else 2}
             self.assertTrue(board.board(b)[0][0]["effects"][0].startswith(name), kind)
 

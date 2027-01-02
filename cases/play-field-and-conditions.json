@@ -1,0 +1,234 @@
+{
+  "mode": "play",
+  "title": "Gravity, Sticky Web, Wish and Court Change, and an Earthquake of my own at a grounded Corviknight (053)",
+  "seed": 1,
+  "team_name": "Field and conditions",
+  "team": [
+    {
+      "species": "clefable",
+      "ability": "magicguard",
+      "item": "leftovers",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "gravity",
+        "moonblast",
+        "wish",
+        "protect"
+      ]
+    },
+    {
+      "species": "vaporeon",
+      "ability": "waterabsorb",
+      "item": "sitrusberry",
+      "nature": "calm",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "wish",
+        "scald",
+        "aquaring",
+        "protect"
+      ]
+    },
+    {
+      "species": "cinderace",
+      "ability": "blaze",
+      "item": "charcoal",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "courtchange",
+        "pyroball",
+        "uturn",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "softsand",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "earthquake",
+        "dragonclaw",
+        "stoneedge",
+        "protect"
+      ]
+    },
+    {
+      "species": "gengar",
+      "ability": "cursedbody",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "destinybond",
+        "spite",
+        "shadowball",
+        "protect"
+      ]
+    },
+    {
+      "species": "klefki",
+      "ability": "prankster",
+      "item": "lightclay",
+      "nature": "calm",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "fairylock",
+        "magnetrise",
+        "reflect",
+        "spikes"
+      ]
+    }
+  ],
+  "vs": "teams/cases/053-field-and-conditions.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Click Start: turns 1 to 4 are already in the turn log. Click an earlier turn's heading to unfold it, and a line to play just that step.",
+    "Turn 1. Vaporeon makes a Wish, Clefable puts Gravity up, and Araquanid lays a Sticky Web on my side.",
+    "Turn 2. Cinderace comes in for Clefable and the web takes a stage of Speed. At the end of the turn the wish comes true: Vaporeon is healed by 32%, less than half only because that fills it up. Araquanid's Stockpile raises its Defense and Sp. Def.",
+    "Turn 3. Cinderace's Court Change moves the web to their side.",
+    "Turn 4. Garchomp comes in for Cinderace and keeps its Speed: the web is gone from my side. Weavile comes in on the web and loses a stage. Vaporeon puts up an Aqua Ring.",
+    "Turn 5 is yours, the last turn of Gravity. Pick Earthquake for Garchomp: it shows ×2 on Corviknight, a Flying type it could not touch without Gravity. Pick Protect for Vaporeon, or the Earthquake hits it too. From turn 6 the same Earthquake shows ×0 on Corviknight, if it is still there.",
+    "Weavile holds a Flame Orb: if it Flings it, the one it hits is burned."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "gravity",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "wish",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "stickyweb",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "bravebird",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "stockpile",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "ironhead",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "courtchange",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "scald",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "roost",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 3
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "aquaring",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "ironhead",
+          "target": [
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

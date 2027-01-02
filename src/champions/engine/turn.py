@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from collections import namedtuple
 
-from . import arena, forms, screens, status, volatiles
+from ..calc.field import using
+from . import arena, forms, future, rooms, screens, status, volatiles, wish
 from .actions import Switch
 from .effects_table import move_effects
 from .hooks import fire
@@ -32,9 +33,9 @@ def speed(battle, mon):
     s *= arena.speed_multiplier(battle, mon)
     if "unburden" in mon.volatiles and not mon.item and mon.ability == "unburden":
         s *= 2
-    if mon.item == "choicescarf":
+    if using(mon) == "choicescarf":
         s = s * 3 // 2
-    elif mon.item == "ironball":
+    elif using(mon) == "ironball":
         s //= 2
     if mon.ability == "slowstart" and "slowstart" in mon.volatiles:
         s //= 2
@@ -93,11 +94,15 @@ def run_residuals(battle):
     Weather runs first (sand damage, Rain Dish, Ice Body), then Grassy Terrain healing; the terrain counts
     down in tick_field. TODO(residuals): items, screens and Tailwind countdowns."""
     arena.weather_residual(battle)
+    future.strike(battle)
+    wish.come_true(battle)
     arena.terrain_heal(battle)
-    for m in sorted((m for s in battle.sides for _, m in s.alive_active() if m.item), key=lambda m: -speed(battle, m)):
+    for m in sorted((m for s in battle.sides for _, m in s.alive_active() if using(m)), key=lambda m: -speed(battle, m)):
         fire(battle, "on_residual", m, [f"item:{m.item}"])          # Leftovers
     mons = [m for s in battle.sides for _, m in s.alive_active()]
     mons.sort(key=lambda m: -speed(battle, m))
+    for m in mons:
+        volatiles.soak_up(battle, m)
     for m in mons:
         if m.fainted:
             continue                                  # fainted to the sandstorm
@@ -121,7 +126,7 @@ def run_residuals(battle):
             moody(battle, m)
         if "mustrecharge" in m.volatiles and m.volatiles["mustrecharge"] < battle.turn:
             m.remove_volatile("mustrecharge")                          # its recharge turn is over (037)
-        if m.item in STATUS_ORBS and not m.fainted:                     # after its own status damage
+        if using(m) in STATUS_ORBS and not m.fainted:                     # after its own status damage
             status.try_set_status(battle, m, STATUS_ORBS[m.item], m, announce=False)
         if "slowstart" in m.volatiles and m.turns_out > 0 and not m.fainted:
             m.volatiles["slowstart"] -= 1
@@ -136,6 +141,7 @@ def run_residuals(battle):
         m.volatiles.pop("endure", None)
         m.volatiles.pop("followme", None)
         m.volatiles.pop("ragepowder", None)
+        m.volatiles.pop("electrify", None)
         m.volatiles.pop("helpinghand", None)
     for side in battle.sides:
         for g in ("wideguard", "quickguard"):          # these last the turn they were used
@@ -143,6 +149,7 @@ def run_residuals(battle):
                 battle.log_event("field", effect="side", which=g, side=battle.sides.index(side), end=True, cause="turn")
     screens.tick(battle)
     tick_field(battle)
+    rooms.tick(battle)
     arena.terrain_tick(battle)
 
 

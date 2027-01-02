@@ -130,6 +130,45 @@ class ClosedSheetTest(unittest.TestCase):
         self.assertIsNone(self.pl.view(0)["closed"])
 
 
+class DittoTest(unittest.TestCase):
+    """053: a Ditto that became another has that one's moves, so what it uses is on that one's sheet, or on none."""
+    DITTO = {"species": "ditto", "ability": "imposter", "item": "choicescarf", "nature": "bold", "sp": "32/0/32/0/2/0", "moves": ["transform"]}
+
+    def begin(self, mine, theirs, leads):
+        pl = P.make_play(case="play-real")
+        self.addCleanup(pl.drop)
+        pl.floor, pl.iterations = 0, 200
+        if mine:
+            pl.team = {**pl.team, "team": [self.DITTO, *pl.team["team"][1:]]}
+        pl.post("/api/play/start", {"real": True, "closed": {"name": "Them", "species": theirs}})
+        return pl, pl.post("/api/play/leads", {"leads": leads})["game"]
+
+    def moves(self, game, side, slot):
+        return {o["choice"]["move"] for o in game["now"]["menu"][side][str(slot)] if o["choice"].get("move")}
+
+    def test_mine_shows_what_theirs_knows(self):
+        pl, game = self.begin(True, SIX, [[0, 1], [3, 4]])
+        board = game["nodes"][-1]["board"]
+        self.assertEqual((board[0][0]["became"], board[1][0]["became"]), ("garchomp", None))
+        self.assertEqual(self.moves(game, 0, 0), self.moves(game, 1, 0))
+        new = "dragontail"
+        self.assertNotIn(new, self.moves(game, 0, 0))
+        game = pl.post("/api/play/seen", {"species": "garchomp", "move": new})["game"]          # "ditto dragon tail"
+        self.assertIn(new, self.moves(game, 0, 0))
+        out = pl.post("/api/play/record", {"said": {"0,0": choice(game, 0, 0, new), "1,0": choice(game, 1, 0, new)}, "mega": {},
+                                           "order": [[0, 0], [1, 0]], "told": {}, "fixes": {"0,0": {"1:0": {"hp": 20}}}, "sends": {}})
+        notes = out["game"]["closed"]["species"]["garchomp"]["notes"]
+        self.assertFalse([n for n in notes if n.get("speed") or n.get("damage")])       # a copy's Speed and hits teach nothing
+
+    def test_theirs_has_my_moves(self):
+        pl, game = self.begin(False, ["Ditto", *SIX[1:]], [[0, 1], [0, 1]])
+        self.assertEqual(game["closed"]["species"]["ditto"]["playing"]["ability"], "Imposter")
+        self.assertEqual(self.moves(game, 1, 0), self.moves(game, 0, 0))
+        out = pl.post("/api/play/record", {"said": {"1,0": choice(game, 1, 0, "flamethrower")}, "mega": {}, "order": [[1, 0]],
+                                           "told": {}, "fixes": {}, "sends": {}})
+        self.assertEqual(out["game"]["closed"]["species"]["ditto"]["seen"]["moves"], [])
+
+
 class DamageClueTest(unittest.TestCase):
     """028: a hit whose HP I set moves the guess at attack and bulk, and the log says why."""
 
@@ -344,9 +383,9 @@ class LeadSearchTest(unittest.TestCase):
         self.assertEqual(len(self.search(self.six[:4])["theirs"]), C.LEAD_THEIRS)
 
     def test_a_species_whose_abilities_the_engine_cant_play_gets_the_inert_one(self):
-        six = ["Lopunny", "Ditto", "Zoroark", "Garchomp"]       # Cute Charm and Imposter aren't played; Illusion is (042)
+        six = ["Lopunny", "Ditto", "Zoroark", "Garchomp"]       # Cute Charm isn't played; Imposter (053) and Illusion (042) are
         specs = C.ClosedSheet(six, "Them").specs()
-        self.assertEqual([s["ability"] for s in specs[:3]], [C.S.INERT_ABILITY] * 2 + ["illusion"])
+        self.assertEqual([s["ability"] for s in specs[:3]], [C.S.INERT_ABILITY, "imposter", "illusion"])
         self.assertEqual(len(self.search(six)["mine"]), C.LEAD_MINE)
 
     def test_commander_beside_dondozo_keeps_it(self):                    # played with no ability until 036

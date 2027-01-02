@@ -1,6 +1,7 @@
 """Per-target hit loop: per hit, crit roll, damage roll, damage, then on_hit handlers."""
 from ...calc.damage import damage
 from .. import arena, decisions, forms, items, screens
+from ...calc.field import using
 from ...calc.items import berry_halves
 from ...calc.typechart import move_effectiveness
 from ..hooks import fire
@@ -49,7 +50,7 @@ def beat_up_power(mon):
 
 
 def crit_pct(ctx):
-    stage = ctx.effects.get("crit_stage", 0) + (1 if ctx.user.item == "scopelens" else 0) \
+    stage = ctx.effects.get("crit_stage", 0) + (1 if using(ctx.user) == "scopelens" else 0) \
         + sum(ctx.user.volatiles.get(v, 0) for v in CRIT_UP)
     return CRIT_PCT[min(stage, 3)]
 
@@ -85,14 +86,18 @@ def last_stand(battle, target, dmg):
 
 def run(ctx):
     b, user = ctx.battle, ctx.user
+    if ctx.effects.get("pollen_puff") and ctx.targets[0].side == user.side:
+        ctx.move = {**ctx.move, "base_power": 0}       # at an ally it heals (053)
     damaging = ctx.move["category"] != "Status" and ctx.move["base_power"]
     spread = ctx.spread                                # roll_damage reads it too
     seen = getattr(b, "hit_seen", None)                # an observer told of each hit before it lands (028)
     if ctx.effects.get("beat_up"):
         ctx.hitters = beat_up_hitters(b, user)
+    bonds = []
     for target in list(ctx.targets):
         total, hits, dealt = 0, 0, 0
         b.rng.aim(user, target)
+        bound = "destinybond" in target.volatiles and target.side != user.side and "futuremove" not in ctx.move["flags"]
         count = hit_count(ctx)
         parental = user.ability == "parentalbond" and ctx.move["multihit"] is None and count == 2
         base = ctx.move["base_power"]
@@ -156,11 +161,13 @@ def run(ctx):
                 dealt = target.take(dmg)
                 if target is not user:
                     target.struck(user, slot_of(b, user), ctx.move["category"], dealt)
+                    if target.facts.get("focus") == "beak" and "contact" in ctx.move["flags"]:
+                        try_set_status(b, user, "brn", target, "beakblast", announce=False)      # its beak is red-hot (053)
                 if target.fainted and target.ability == "innardsout" and not user.fainted:
                     user.take(before, cause="innardsout")  # Innards Out: the attacker takes the HP the holder had left
                 total += dealt
                 if target.fainted and dealt and user.ability == "battlebond" and not user.fainted \
-                        and "bonded" not in user.volatiles and b.sides[target.side].has_living():
+                        and "bonded" not in user.volatiles and "transformed" not in user.volatiles and b.sides[target.side].has_living():
                     user.add_volatile("bonded")
                     for stat in ("atk", "spa", "spe"):
                         change_stat(b, user, stat, 1, source=user, cause="self")
@@ -169,11 +176,11 @@ def run(ctx):
             if damaging and (dealt or ctx.absorbed):
                 if (ctx.move["type"] == "Fire" or ctx.effects.get("thaws")) and target.status == "frz" and not target.fainted:
                     target.cure_status()                 # a damaging Fire hit thaws its target
-                fire(b, "on_damaging_hit", ctx, ([f"item:{target.item}"] if target.item else []) + [f"ability:{target.ability}"])
+                fire(b, "on_damaging_hit", ctx, ([f"item:{target.item}"] if using(target) else []) + [f"ability:{target.ability}"])
                 if user.ability == "poisontouch" and "contact" in ctx.move["flags"] and not target.fainted \
                         and b.rng.chance(30, "poisontouch"):
                     try_set_status(b, target, "psn", user, ctx.move_id, announce=False)
-            if user.item and not ctx.move.get("sheer"):
+            if using(user) and not ctx.move.get("sheer"):
                 fire(b, "on_user_hit", ctx, [f"item:{user.item}"])
             if ctx.absorbed and not target.fainted:
                 target.take(forms.bust_cost(target), cause="disguise")
@@ -185,3 +192,8 @@ def run(ctx):
             target.times_attacked += hits               # Rage Fist counts every hit, a Substitute's too (037)
         ctx.damage[target.ref] = total
         ctx.hit_count[target.ref] = hits
+        if bound and target.fainted:
+            bonds.append(target)
+    if bonds and not user.fainted:                     # Destiny Bond (053)
+        b.log_event("bond", mon=user.ref, by=bonds[0].ref)
+        user.faint()

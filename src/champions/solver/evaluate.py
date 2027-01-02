@@ -45,6 +45,7 @@ W = {
 
 AVG_ROLL = 92
 _SCREENS = ("reflect", "lightscreen", "auroraveil")
+MARKS = ("charge", "flashfire", "glaiverush", "minimize", "gravity", "magicroom", "wonderroom", "ingrain", "smackdown", "magnetrise", "electrify", "stockpile", "charging", "transformed")      # volatiles damage reads
 CACHE_SIZE = 200000
 _cache = {}                 # the oldest entry goes when it is full
 
@@ -60,7 +61,8 @@ def _hit_frac(user, target):
         k = (user.species, tuple(user.types), user.stats["atk"], user.stats["spa"], user.stages["atk"],
              user.stages["spa"], user.status, user.ability, user.item, target.species, tuple(target.types),
              target.stats["def"], target.stats["spd"], target.stages["def"], target.stages["spd"], target.ability,
-             target.item, target.hp == target.max_hp, tuple(user.stages.values()), user.form, target.form, mv)
+             target.item, target.hp == target.max_hp, tuple(user.stages.values()), user.form, target.form, mv,
+             *(tuple((v, str(m.volatiles[v])) for v in MARKS if v in m.volatiles) for m in (user, target)))
         d = _cache.get(k)
         if d is None:
             d = decisions.hit_damage(user, target, data, AVG_ROLL)

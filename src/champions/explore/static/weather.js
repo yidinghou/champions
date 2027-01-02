@@ -14,7 +14,8 @@ const SHAPES = {
 export const arenaIcon = (id, x = '') => `<svg viewBox="0 0 18 18" width="18" height="18" ${x} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${SHAPES[id] || SHAPES.terrain}</svg>`;
 
 export const FIELD_COL = {sun: '#f09a00', rain: '#3a7fd0', sand: '#a8823f', snow: '#2fa9b8', electric: '#d1a400', grassy: '#3a9436',
-  psychic: '#d93d72', misty: '#cf63c6', trickroom: '#d93d72'};
+  psychic: '#d93d72', misty: '#cf63c6', trickroom: '#d93d72',
+  gravity: '#7a5cc4', magicroom: '#d93d72', wonderroom: '#d93d72', fairylock: '#cf63c6'};
 export const STAYS = .22;                             // the shower that stays: as dense as the first, this faint (the owner's pick)
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -61,7 +62,7 @@ export function drawArena(fd, arena, {air = STAYS, frame = 0, says = '', shown =
   const t = (arena.terrain || {}).id || '';
   if (mid.dataset.id !== t) { mid.dataset.id = t; mid.classList.toggle('tinted', !!t); mid.style.setProperty('--terr', FIELD_COL[t] || 'transparent'); }
   if (said.textContent !== says) said.textContent = says;
-  const html = [[arena.weather, ''], [arena.terrain, 'terrain'], [arena.room, 'room']].filter(([c]) => c).map(([c, icon]) =>
+  const html = [[arena.weather, ''], [arena.terrain, 'terrain'], [arena.room, 'room'], ...(arena.rooms || []).map(r => [r, 'room'])].filter(([c]) => c).map(([c, icon]) =>
     `<span class="badge-a" style="--tc:${FIELD_COL[c.id]}">${arenaIcon(icon || c.id)}${esc(c.name)} &middot; ${c.left} left</span>`).join('');
   if (badges._h !== html) { badges._h = html; badges.innerHTML = html; }
 }

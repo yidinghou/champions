@@ -110,6 +110,15 @@ class TwoASide(unittest.TestCase):
         with mock.patch.object(play, "load_case", return_value=case), self.assertRaisesRegex(play.PlayError, "2 or 4"):
             play.make_play(case="play-two-a-side")
 
+    def test_a_game_that_reaches_the_turn_limit_is_saved_as_a_draw(self):
+        session = self.two()
+        session.start({"bring": [0, 1]})
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(saved, "RUNS", Path(d)), mock.patch.object(play.api.game, "MAX_TURNS", 1):
+            session.lock({"picks": session.hint({})["options"][0]["picks"]})
+            done = session.view(0)
+            self.assertEqual(done["now"], {"kind": "over", "winner": None})
+            self.assertIn("drew", done["saved"]["at"])
+
     def test_a_whole_game_saves_and_replays_with_the_engines_searched_bring(self):
         session = self.two()
         session.preview_iterations = 200

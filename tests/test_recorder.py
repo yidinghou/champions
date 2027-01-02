@@ -11,7 +11,7 @@ from champions.engine.replay import load_replay, play_replay, snapshot
 TESTS = Path(__file__).parent
 REPLAYS = sorted(TESTS.glob("replays/*.json"))
 FRAME_KEYS = {"kind", "text", "data", "group", "state"}
-MON_KEYS = {"ref", "species", "types", "ability", "item", "moves", "hp", "max_hp", "status", "stages", "slot", "fainted", "look", "form"}
+MON_KEYS = {"ref", "species", "types", "ability", "item", "moves", "hp", "max_hp", "status", "stages", "slot", "fainted", "look", "form", "became"}
 
 
 def recorded(replay):
@@ -73,7 +73,7 @@ class RecorderTests(unittest.TestCase):
             for f in frames:
                 self.assertEqual(set(f), FRAME_KEYS | ({"targets", "rolled"} if f["kind"] == "move" else set()))
                 self.assertEqual(set(f["state"]), {"sides", "arena"})
-                self.assertEqual(set(f["state"]["arena"]), {"weather", "terrain", "room", "sides"})
+                self.assertEqual(set(f["state"]["arena"]), {"weather", "terrain", "room", "rooms", "sides"})
                 for side in f["state"]["sides"]:
                     self.assertEqual(set(side), {"active", "team"})
                     for mon in side["team"]:

@@ -1,0 +1,89 @@
+{
+  "name": "Field and conditions, theirs",
+  "bring": [
+    "araquanid",
+    "corviknight",
+    "weavile",
+    "ampharos"
+  ],
+  "team": [
+    {
+      "species": "araquanid",
+      "ability": "waterabsorb",
+      "item": "mysticwater",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "stickyweb",
+        "liquidation",
+        "stockpile",
+        "protect"
+      ]
+    },
+    {
+      "species": "corviknight",
+      "ability": "mirrorarmor",
+      "item": "leftovers",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "bravebird",
+        "ironhead",
+        "defog",
+        "roost"
+      ]
+    },
+    {
+      "species": "weavile",
+      "ability": "pressure",
+      "item": "flameorb",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "fling",
+        "knockoff",
+        "iceshard",
+        "protect"
+      ]
+    },
+    {
+      "species": "ampharos",
+      "ability": "plus",
+      "item": "magnet",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "charge",
+        "thunderbolt",
+        "powergem",
+        "protect"
+      ]
+    },
+    {
+      "species": "whimsicott",
+      "ability": "prankster",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "worryseed",
+        "tailwind",
+        "moonblast",
+        "protect"
+      ]
+    },
+    {
+      "species": "gallade",
+      "ability": "justified",
+      "item": "lumberry",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "leafblade",
+        "closecombat",
+        "psychocut",
+        "protect"
+      ]
+    }
+  ]
+}

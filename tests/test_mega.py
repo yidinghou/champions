@@ -147,9 +147,9 @@ class AbilityDamage(unittest.TestCase):
         from champions.engine import arena
         b = NS(arena={})
         move = moves_data()["bodyslam"]
-        out = arena.adjust_move(b, move, {}, NS(ability="pixilate"))
+        out = arena.adjust_move(b, move, {}, NS(ability="pixilate", volatiles={}))
         self.assertEqual((out["type"], out["ate"]), ("Fairy", True))
-        self.assertEqual(arena.adjust_move(b, moves_data()["flamethrower"], {}, NS(ability="pixilate"))["type"], "Fire")
+        self.assertEqual(arena.adjust_move(b, moves_data()["flamethrower"], {}, NS(ability="pixilate", volatiles={}))["type"], "Fire")
         a = mon("sylveon", "pixilate", ["bodyslam"])
         self.assertEqual(cab.base_power_mod(a, out), 4915)
 

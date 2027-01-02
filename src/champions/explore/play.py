@@ -285,7 +285,8 @@ def _unusable(battle, side, slot):
     out = {}
     for mv in mon.moves:
         if locked and mv != locked[0]:
-            out[mv] = f"charging {locked[0].replace('-', ' ').title()}: it must use it"
+            how = "charging" if decisions.CHARGING in mon.volatiles else "in the middle of"
+            out[mv] = f"{how} {locked[0].replace('-', ' ').title()}: it must use it"
             continue
         why = volatiles.refusal(mon, mv, moves_data()[mv])
         if why:
