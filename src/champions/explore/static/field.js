@@ -6,6 +6,7 @@ import {SIDE, D, esc, sprite, spriteSrc, hpPercent} from './chips.js';
 import {boostText} from './pose.js';
 import {arenaLayers, middleLine, sideChips} from './weather.js';
 import {Fx, STATUS_COL} from './fx.js';
+import {fitted} from './fxplan.js';
 
 // each species' item used up in these steps: {species: item name}, one map a side
 export const usedIn = steps => {
@@ -14,14 +15,19 @@ export const usedIn = steps => {
   return out;
 };
 const boostNotes = b => Object.entries(b || {}).filter(([, v]) => v).map(([s, v]) => `<span class="w-note">${esc(boostText(s, v))}</span>`).join('');
-const FLAGS = {went: '<span class="w-flag">✓ moved</span>', moving: '<span class="w-flag on">• moving</span>', fainted: '<span class="w-flag">fainted</span>', '': ''};
+// what lasts on it: Taunt, Encore, confusion (055)
+const effectTags = (effects, width) => {
+  const {shown, rest} = fitted(effects, width / 5.7);                    // a letter of a tag is about 5.7 px wide
+  return shown.map(e => `<span class="w-ef">${esc(e)}</span>`).join('') + (rest.length ? `<span class="w-ef" title="${esc(rest.join(', '))}">+${rest.length}</span>` : '');
+};
+const FLAGS = {went: '<span class="w-flag" title="moved">✓<i> moved</i></span>', moving: '<span class="w-flag on">• moving</span>', fainted: '<span class="w-flag">fainted</span>', '': ''};
 function setHtml(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
 
 const place = (s, n) => `<div class="w-mon" data-s="${s}" data-n="${n}" data-rate="${s ? 'their' : 'my'} Pokémon on the board"><span class="w-ask"></span>
   <div class="w-spr"><i class="ring"></i><img class="spr" alt=""><span class="pop"></span></div><div class="w-pl">
     <div class="w-nm"><b></b><span class="w-fl"></span></div>
     <div class="w-hpl"><div class="w-hpb"><i class="lag"></i><i class="fill"></i></div><span class="w-hp"></span></div>
-    <div class="w-tags"></div></div></div>`;
+    <div class="w-tags"></div></div><div class="w-eff"></div></div>`;
 const row = s => `<div class="w-row ${SIDE[s]}">${place(s, 0)}${place(s, 1)}</div>`;
 // a side's column (045): its name, its screens and hazards, and its back
 const bench = s => `<div class="w-back ${SIDE[s]}" data-rate="${s ? 'their' : 'my'} back"><div class="w-lab">${s ? 'Their side' : 'My side'}<div class="sidecs"></div></div><div class="w-bh"></div><div class="w-minis"></div></div>`;
@@ -33,7 +39,7 @@ export class Field {
     this.el.innerHTML = `${arenaLayers}${bench(0)}<div class="w-field">${row(1)}${middleLine}${row(0)}</div>${bench(1)}<div class="fxl"></div>`;
     this.slots = [...this.el.querySelectorAll('.w-mon')];
     for (const e of this.slots) e._q = Object.fromEntries(Object.entries({ask: '.w-ask', spw: '.w-spr', spr: '.spr', ring: '.ring', pop: '.pop', plate: '.w-pl', nm: '.w-nm b', flag: '.w-fl',
-      hpl: '.w-hpl', fill: '.fill', lag: '.lag', hp: '.w-hp', tags: '.w-tags'}).map(([k, sel]) => [k, e.querySelector(sel)]));
+      hpl: '.w-hpl', fill: '.fill', lag: '.lag', hp: '.w-hp', tags: '.w-tags', eff: '.w-eff'}).map(([k, sel]) => [k, e.querySelector(sel)]));
     this.fx = new Fx(this.el, this);
   }
   slotOf([side, idx], P) { return this.slots.find(e => +e.dataset.s === side && P.slots[side][+e.dataset.n] === idx); }
@@ -71,11 +77,21 @@ export class Field {
       q.fill.style.width = `${Math.max(0, m.hp) / info.max * 100}%`; q.lag.style.width = `${Math.max(0, m.lag) / info.max * 100}%`;
       setHtml(q.hp, s ? `${hpPercent(Math.max(0, m.hp), info.max)}%` : `${Math.max(0, Math.round(m.hp))}/${info.max}`);
       setHtml(q.nm, esc(info.name));
-      setHtml(q.flag, FLAGS[m.fade >= 1 ? 'fainted' : mark]);
+      const flag = FLAGS[m.fade >= 1 ? 'fainted' : mark], line = q.flag.parentElement;
+      if (q.flag._f !== info.name + flag) {                               // a long name leaves room for the tick alone
+        setHtml(q.flag, flag); line.classList.remove('tight');
+        line.classList.toggle('tight', line.scrollWidth > line.clientWidth);
+        q.flag._f = line.clientWidth ? info.name + flag : null;
+      }
       const gone = !info.item && ((this._used[s] || {})[info.species] || ((v.used || [])[s] || {})[info.species]);
       setHtml(q.tags, `${m.status ? `<span class="status" style="background:${STATUS_COL[m.status]}">${esc(m.status.toUpperCase())}</span>` : ''}${boostNotes(m.boosts)}${
         info.form ? `<span class="w-form">${esc(info.form)}</span>` : ''}${
-        info.item ? `<span class="w-item">${esc(info.item)}</span>` : gone ? `<span class="w-item">${esc(gone)} · used</span>` : ''}`);
+        info.item ? `<span class="w-item">${esc(info.item)}</span>` : gone ? `<span class="w-item gone" title="${esc(gone)}, used"><span>${esc(gone)}</span>&nbsp;· used</span>` : ''}`);
+      const lasts = (info.effects || []).join('|');
+      if (q.eff._e !== lasts) {
+        setHtml(q.eff, effectTags(info.effects, q.eff.clientWidth || 280));
+        q.eff._e = q.eff.clientWidth ? lasts : null;                      // not on the page yet: fit it once it is
+      }
       if (!m.pop) { if (q.pop._t) { q.pop._t = ''; q.pop.textContent = ''; q.pop.style.opacity = 0; } }
       else {
         if (q.pop._t !== m.pop.text + m.pop.cls) { q.pop._t = m.pop.text + m.pop.cls; q.pop.textContent = m.pop.text; q.pop.className = 'pop ' + m.pop.cls; }

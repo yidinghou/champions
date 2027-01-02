@@ -108,6 +108,7 @@ place, and 019 removes the explorer.
 | [052](052-log-anything.md) | Log anything I saw, save their teams, and learn from the log | 027, 040, 044 |
 | [053](053-the-rest-of-the-moves.md) | The rest of the moves | 051 |
 | [054](054-entry-fixes.md) | Typing a turn: no turn for Tatsugiri, an item after its move, and only a button goes back | 036, 043, 044, 052 |
+| [055](055-red-card-and-confusion.md) | Red Card said after its hit, and what lasts on a Pokémon on the board | 044, 054 |
 | [056](056-their-six-list.md) | Their six from a list: everyone who fits a type, and it scrolls; turns told apart in the log | 033, 040 |
 
 ## Template

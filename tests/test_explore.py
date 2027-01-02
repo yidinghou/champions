@@ -8,10 +8,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from champions.engine.recorder import record_start
+from champions.engine.recorder import frame_state, record_start, record_turn
 from champions.engine import game, labels
 from champions.engine.actions import Move
 from champions.engine.replay import restore, snapshot
+from champions.engine.steps import turn_steps
 from champions.engine.teams import build_battle
 from champions.explore import api, board, cases, play
 from tests.rust_support import needs_rust, why_not
@@ -84,6 +85,13 @@ class FieldAndEffects(unittest.TestCase):
         field = board.field(b)
         self.assertEqual(field["all"], [{"name": "Rain", "left": 4}])
         self.assertEqual(field["sides"], [[{"name": "Tailwind", "left": 3}], []])
+
+    def test_lasting_effects_are_on_the_boards_a_turn_plays_back_on(self):
+        b = build_battle([[spec("whimsicott", "prankster", ["taunt"])], [spec("garchomp", "sandveil", ["dragonclaw"])]])
+        after, frames, groups = record_turn(b, [Move(0, 0, "taunt", (1, 0)), Move(1, 0, "dragonclaw", (0, 0))], seed=1)
+        boards = [st["board"][1][0]["effects"] for st in turn_steps(frame_state(b), frames, groups)]
+        self.assertEqual((boards[0], boards[-1]), (["Taunted · 3 left"], ["Taunted · 2 left"]))
+        self.assertEqual(boards[-1], board.board(after)[1][0]["effects"])              # the same words when it comes to rest
 
     def test_labels_come_from_the_engine_tables(self):
         b = build_battle([[spec("garchomp", "sandveil", ["protect"])], [spec("gengar", "cursedbody", ["protect"])]])

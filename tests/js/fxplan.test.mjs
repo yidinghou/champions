@@ -1,7 +1,12 @@
 // The field effects' plan (041), over recorded turns piped in as [{before, arena_before, steps}]: each step's cues are sound and its HP ends on the engine's board. Run by tests/test_field_effects.py.
-import {planStep} from '../../src/champions/explore/static/fxplan.js';
+import {fitted, planStep} from '../../src/champions/explore/static/fxplan.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+
+assert.deepEqual(fitted(undefined, 45), {shown: [], rest: []});
+assert.deepEqual(fitted(['Taunted · 2 left', 'Confused'], 45), {shown: ['Taunted · 2 left', 'Confused'], rest: []});
+assert.deepEqual(fitted(['Confused', 'Taunted · 2 left', 'Encore: Rock Slide · 3 left'], 45), {shown: ['Encore: Rock Slide · 3 left'], rest: ['Confused', 'Taunted · 2 left']});
+assert.equal(fitted(['Encore: First Impression and then some · 2 left'], 20).shown.length, 1);
 
 const turns = JSON.parse(readFileSync(0, 'utf8')), NONE = {weather: null, terrain: null, room: null}, seen = new Set();
 let n = 0;

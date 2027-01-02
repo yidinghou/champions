@@ -202,6 +202,23 @@ class State(unittest.TestCase):
         self.assertEqual(b.events("move", mon="p2:garchomp"), [])
         self.assertEqual(b.events("switch", mon="p2:garchomp")[0].data["slot"], 0)
 
+    def test_red_card_sends_out_an_ally_that_hit_its_holder(self):
+        bench = [spec("clefable", "unaware", ["protect"])]
+        b = game.start([[spec("garchomp", "sandveil", ["earthquake"]), spec("snorlax", "thickfat", ["protect"], item="redcard"), *bench],
+                        [spec("corviknight", "pressure", ["roost"]), spec("gengar", "cursedbody", ["protect"])]], 1, "doubles")
+        game.play_turn(b, [Move(0, 0, "earthquake")])
+        self.assertEqual(b.sides[0].active[0], 2)
+        self.assertIsNone(b.sides[0].team[1].item)
+
+    def test_a_hit_boosted_by_sheer_force_sets_off_neither_red_card_nor_eject_button(self):
+        for item in ("redcard", "ejectbutton"):
+            for move, goes in (("ironhead", False), ("earthquake", True)):          # Earthquake has no side effect to give up
+                with self.subTest(item=item, move=move):
+                    b = start([spec("tauros", "sheerforce", [move]), spec("clefable", "unaware", ["protect"])],
+                              [spec("snorlax", "thickfat", ["protect"], item=item), spec("milotic", "marvelscale", ["protect"])])
+                    game.play_turn(b, [Move(0, 0, move, (1, 0))])
+                    self.assertEqual(b.sides[1].team[0].item, None if goes else item)
+
     def test_solar_beam_is_modeled(self):
         self.assertTrue(is_supported_move("solarbeam"))
 

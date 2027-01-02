@@ -1036,7 +1036,7 @@ pub fn on_after_hit_target(b: &mut Battle, ctx: &mut Ctx) {
             }
         }
         Some("redcard") => {
-            if b.mon(attacker).fainted() || attacker.0 == holder.0 {
+            if b.mon(attacker).fainted() {
                 return;
             }
             let Some(slot) = b.slot_of(attacker) else { return };

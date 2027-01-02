@@ -315,6 +315,9 @@ def _can(card, mons):
         if own:
             can["stats"].update(fx.get("self_drop", {}))
         for seen in (m["engine"], m):                                   # what the engine had change, and what I set
+            if m["out"] is not None:                                    # what leaving gave back isn't this move's doing (055)
+                can["item"] = can["item"] or (bool(was["item"]) and not seen["item"])
+                continue
             if seen["status"] != was["status"] and (seen["status"] or was["status"]) not in can["status"]:
                 can["status"].append(seen["status"] or was["status"])
             for stat, n in seen["boosts"].items():
@@ -777,13 +780,14 @@ class RealMixin:
         for ref, now in card["after"].items():
             side, idx = (int(x) for x in ref.split(":"))
             was = card["before"][ref]
-            if now["slot"] is None:                                      # on the bench, or switched out by this action
-                continue
+            out = was["slot"] if now["slot"] is None else None           # what it hit and sent out can still be told its HP (055)
+            if now["slot"] is None and (out is None or choice is None or (side, out) == (choice.side, choice.slot)):
+                continue                                                 # on the bench, or the user itself went
             guess = idx in unseen[side]
             if guess:
                 hidden.append(species_name(now["species"]))
             engine = card["engine"][ref]
-            mons.append({**now, "ref": ref, "side": side, "name": "?" if guess else species_name(now["species"]),
+            mons.append({**now, "ref": ref, "side": side, "out": out, "name": "?" if guess else species_name(now["species"]),
                          "species": "?" if guess else now["species"], "item": None if guess else now["item"],
                          "was": {k: was[k] for k in CARD_FIELDS},
                          "engine": {k: engine[k] for k in CARD_FIELDS}})
@@ -794,7 +798,7 @@ class RealMixin:
         for name in hidden:
             lines = [line.replace(name, "?") for line in lines]
         return {"key": card["key"], "draws": draws, "lines": lines, "upto": card["upto"], "kinds": card["kinds"], "priority": card["priority"], "confused": labels.EFFECT_NAMES["confusion"],
-                "mons": sorted(mons, key=lambda m: (m["side"], m["slot"]))}
+                "mons": sorted(mons, key=lambda m: (m["side"], m["slot"] if m["out"] is None else m["out"], m["out"] is not None))}
 
     def _late_flinches(self, card, mons, draws, rng):
         """One the engine had fainted never rolled the move's flinch: the roll is offered, so that a flinch I saw on one

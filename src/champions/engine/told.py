@@ -8,6 +8,8 @@ flinched}}, each field optional. Beside the Pokémon it may hold two names of it
 """
 from __future__ import annotations
 
+from copy import deepcopy
+
 from . import arena, hazards, screens
 from .actions import Move
 from .commander import inside
@@ -16,7 +18,7 @@ from .effects_table import is_supported_move, move_effects
 from .items import CHOICE_ITEMS, update_all
 from .status import SLEEP_LONG, try_set_status
 from .turn import move_priority
-from .volatiles import TIMED
+from .volatiles import ONE_TURN, TIMED, count_down
 
 CONFUSED_TURNS = 3
 STATUSES = ("brn", "par", "slp", "frz", "psn", "tox")
@@ -104,6 +106,29 @@ def apply(battle, fix, ended=False):
                 mon.heal(change, cause="told")
 
 
+def lasting(battle):
+    """{"SIDE:TEAM INDEX": what lasts on it now}, for every Pokémon that stands."""
+    return {f"{s}:{i}": deepcopy(m.volatiles) for s, side in enumerate(battle.sides) for i, m in enumerate(side.team) if not m.fainted}
+
+
+def keep_lasting(battle, held, engine, fix, ended):
+    """One the engine had fainted but I say survived still has what lasted on it before (055): a faint in the engine cleared
+    it. held: `lasting` before the action. ended: this was the turn's end, which takes a turn off and ends what lasts one."""
+    for ref, f in of_mons(fix).items():
+        if engine[ref]["hp"] > 0 or f.get("hp", 0) <= 0 or engine[ref]["slot"] is None or ref not in held:
+            continue
+        side, idx = (int(x) for x in ref.split(":"))
+        mon = battle.sides[side].team[idx]
+        gone = (*ONE_TURN, "roost") if ended else ()
+        mon.volatiles = {**{k: v for k, v in held[ref].items() if k not in gone and not k.startswith("raised:")}, **mon.volatiles}
+        mon.heal(f["hp"], cause="told")
+        mon.fell = 0
+        if ended:
+            count_down(mon)
+            if "perishsong" in mon.volatiles:
+                mon.volatiles["perishsong"] = max(1, mon.volatiles["perishsong"] - 1)
+
+
 def survived(battle, choice, engine, fix):
     """One the engine had fainted but I say survived still takes the move's likely effects: the engine never rolled them."""
     user = battle.mon(choice.side, slot_now(battle, choice.side, choice.slot))
@@ -163,6 +188,7 @@ class Cards:
         self.fixes, self.cards = fixes or {}, []
         self.group = lambda: 0                          # the recorder's frame group now, so a card knows its steps
         self.last, self.draws, self.events = snapshot(battle), 0, len(battle.log)
+        self.held = lasting(battle)                     # what a Pokémon the engine faints by mistake gets back
         self.priority = {}                              # each move's priority as the action now playing began
         self.key = None                                 # the action now playing
 
@@ -205,6 +231,7 @@ class Cards:
         engine = snapshot(battle)
         fix = self.fixes.get(key)
         if fix:
+            keep_lasting(battle, self.held, engine, fix, choice is None)
             if choice is not None:
                 survived(battle, choice, engine, fix)
             apply(battle, fix, ended=choice is None)
@@ -215,4 +242,4 @@ class Cards:
         self.cards.append({"key": key, "choice": choice, "group": self.group(), "before": self.last, "engine": engine, "after": now,
                            "draws": [d["key"] for d in draws[self.draws:]], "kinds": aim_kinds(battle), "priority": self.priority, "events": (self.events, len(battle.log)),
                            "marks": [(e.kind, e.data.get("mon"), e.data.get("move")) for e in battle.log[self.events:]]})
-        self.last, self.draws, self.events = now, len(draws), len(battle.log)
+        self.last, self.held, self.draws, self.events = now, lasting(battle), len(draws), len(battle.log)

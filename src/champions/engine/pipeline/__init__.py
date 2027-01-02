@@ -212,7 +212,7 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None, blind=False, ca
     fire(battle, "on_after_all_hits", ctx, ctx.sources(user) + ([f"item:{user.item}"] if using(user) else []))
     if ctx.effects.get("force_switch"):
         pivot.force_out(ctx)                          # Dragon Tail and Roar act before any Eject Button
-    if ctx.move["category"] != "Status":
+    if ctx.move["category"] != "Status" and not ctx.move.get("sheer"):      # Sheer Force gives these up too (055)
         for t in list(ctx.targets):                   # Eject Button and Red Card: the holder was hit and survived
             if t is not user and using(t) and not t.fainted and ctx.damage.get(t.ref) and battle.on_field(t):
                 ctx.current = t

@@ -25,7 +25,7 @@ SP_NAMES = ("hp", "attack", "defense", "special-attack", "special-defense", "spe
 
 def card_fields(mon):
     """What only the card and the set editor read."""
-    return {"effects": labels.effect_labels(mon), "mega": mon.mega,
+    return {"mega": mon.mega,
             "set": {"ability": mon.ability, "item": mon.item, "nature": mon.nature,
                     "sp": "/".join(str(mon.sp.get(k, 0)) for k in SP_NAMES)}}
 

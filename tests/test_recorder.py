@@ -11,7 +11,7 @@ from champions.engine.replay import load_replay, play_replay, snapshot
 TESTS = Path(__file__).parent
 REPLAYS = sorted(TESTS.glob("replays/*.json"))
 FRAME_KEYS = {"kind", "text", "data", "group", "state"}
-MON_KEYS = {"ref", "species", "types", "ability", "item", "moves", "hp", "max_hp", "status", "stages", "slot", "fainted", "look", "form", "became"}
+MON_KEYS = {"ref", "species", "types", "ability", "item", "moves", "hp", "max_hp", "status", "stages", "slot", "fainted", "look", "form", "became", "effects"}
 
 
 def recorded(replay):
