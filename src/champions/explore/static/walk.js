@@ -5,10 +5,11 @@
 // A step: {type: "incin"} (then Enter) · {press: "Escape", times: 3} · {press: "u", ctrl: true} · {draft: "op"} (no Enter)
 //   · {click: "start"} (a button's data-act) · {back: 2} (the Back button, twice) · {check: "what should be there", see: {line: "…"}, not: {theirs: "…"}}
 //   · {press: "ArrowUp", alt: true} · {drag: "rock slide", onto: "flare blitz"} (lines of the turn log, by their words)
+//   · {tap: ".cty"} (anything else to click, by its selector) · {scroll: ".cmatches"} (slowly to its end, and back up)
 //   any of them can carry note: "…", the caption from there on
 const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
 
-const AREAS = {line: '#choose .sentence', box: '#choose .typebar', tiles: '#choose .optcol', back: '#choose .steps', logged: '#choose .logged', log: '.w-log', top: '#top'};
+const AREAS = {line: '#choose .sentence', box: '#choose .typebar', tiles: '#choose .optcol', back: '#choose .steps', picker: '.cbar', six: '.t-row.foe', dark: '.s-log > .even', light: '.s-log > .odd', darkscreen: 'body.turn-even #top', lightscreen: 'body.turn-odd #top', logged: '#choose .logged', log: '.w-log', top: '#top'};
 const flat = t => String(t).replace(/\s+/g, ' ').trim().toLowerCase();
 const textOf = area => {
   if (area === 'moves') return flat([...document.querySelectorAll('.w-act')].map((e, i) => `${i + 1} ${e.innerText.replace('⠿', '')}`).join(' '));      // the lines, numbered
@@ -75,12 +76,20 @@ export function startWalk(steps, {idle, over}) {
         at(document.body, 'pointerup', to);
         await nap('go'); continue;
       }
-      if (step.click) {
-        const button = () => document.querySelector(`[data-act="${step.click}"]:not(:disabled)`);
+      if (step.scroll) {
+        const el = () => document.querySelector(step.scroll);
+        await settle(el, 15000);
+        if (stopped) return;
+        if (!el()) return stop(`There is no “${step.scroll}” to scroll. Stopped here.`, 'bad');
+        for (let i = 1; i <= 60 && !stopped; i++) { el().scrollTop = (el().scrollHeight - el().clientHeight) * i / 60; await nap('key'); }
+        await nap('go'); if (stopped) return; el().scrollTop = 0; continue;
+      }
+      if (step.click || step.tap) {
+        const button = () => document.querySelector(step.tap || `[data-act="${step.click}"]:not(:disabled)`);
         await settle(button, 15000);
         await nap('go');
         if (stopped) return;
-        if (!button()) return stop(`There is no “${step.click}” button to press. Stopped here.`, 'bad');
+        if (!button()) return stop(`There is no “${step.click || step.tap}” button to press. Stopped here.`, 'bad');
         button().click(); continue;
       }
       for (let i = 0; i < (step.back || 0); i++) {      // going back has no key (054)

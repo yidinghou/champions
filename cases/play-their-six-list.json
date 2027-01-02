@@ -1,0 +1,331 @@
+{
+ "mode": "play",
+ "title": "Their six from a list that scrolls, and turns told apart in the log (056)",
+ "seed": 1,
+ "team_name": "Their six",
+ "team": [
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "lifeorb",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragonclaw",
+    "earthquake",
+    "rockslide",
+    "protect"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "leftovers",
+   "nature": "careful",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  },
+  {
+   "species": "whimsicott",
+   "ability": "prankster",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "tailwind",
+    "moonblast",
+    "encore",
+    "protect"
+   ]
+  },
+  {
+   "species": "dragapult",
+   "ability": "clearbody",
+   "item": "choiceband",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragondarts",
+    "uturn",
+    "suckerpunch",
+    "phantomforce"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "blackglasses",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "suckerpunch",
+    "ironhead",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "primarina",
+   "ability": "liquidvoice",
+   "item": "mysticwater",
+   "nature": "modest",
+   "sp": "32/0/0/32/2/0",
+   "moves": [
+    "hypervoice",
+    "moonblast",
+    "icebeam",
+    "protect"
+   ]
+  }
+ ],
+ "vs": "teams/cases/052-log-anything.json",
+ "think_iterations": 10000,
+ "look_for": [
+  "It opens on the closed sheet with both sixes in. Click Clear under Their six: the box at the bottom grows, both sixes show only picture, name and types, and the list says 283 Pokémon, most used first.",
+  "Scroll the list with the wheel: it goes on to the end, and the page itself doesn't move.",
+  "Click Fire: it says 29 fit Fire, and lists them all, each with its types under its name. Heatran is first.",
+  "Click Flying too: 2 fit, Charizard and Talonflame. Press Enter: Charizard goes in, and the list is whole again.",
+  "Press ↓ two dozen times: the lit one stays in view as the list scrolls.",
+  "Name five more from the list: each shows only the Pokémon. With the sixth the picker goes, all twelve show their items and moves, and Start can be clicked.",
+  "Turns told apart. Reload the page: both sixes are back. Click Start and name the leads tox, exca, garch, drag. The whole screen is the lighter shade. Type exca rock slide garch -10 drag -10, tox protect, garch dragon claw toxt protected. Dragapult is the last one left, so its name is filled in: type protect, then press Enter for the end of the turn. The whole screen goes darker for turn 2. In the turn log, turns 0 and 2 are on a darker background and turn 1 on a lighter one. Open turn 1 by its name: all its lines are on the lighter one.",
+  "Who came in starts the next turn. On turn 3, knock out Excadrill and press Enter for the end of the turn. It asks who came in on turn 4: the title, the line and the log say turn 4, and the screen has changed shade. Type sylv: Sylveon sent in is the first line under turn 4's Pre-move."
+ ],
+ "walk": [
+  {
+   "tap": "[data-closed-clear]",
+   "note": "Clear takes out their six, and the box at the bottom grows"
+  },
+  {
+   "check": "The whole roster is listed, the most used first",
+   "see": {
+    "picker": [
+     "283 Pokémon",
+     "most used first"
+    ]
+   }
+  },
+  {
+   "scroll": ".cmatches",
+   "note": "The list scrolls, all the way to the end"
+  },
+  {
+   "tap": "[data-closed-type=\"fire\"]",
+   "note": "I only know it is a Fire type"
+  },
+  {
+   "check": "All 29 that fit are listed, each with its types",
+   "see": {
+    "picker": [
+     "29 fit fire",
+     "Heatran",
+     "Ninetales"
+    ]
+   }
+  },
+  {
+   "scroll": ".cmatches",
+   "note": "These scroll too"
+  },
+  {
+   "tap": "[data-closed-type=\"flying\"]",
+   "note": "Fire and Flying"
+  },
+  {
+   "check": "Two are left",
+   "see": {
+    "picker": [
+     "2 fit fire + flying",
+     "Charizard",
+     "Talonflame"
+    ]
+   },
+   "not": {
+    "picker": "Heatran"
+   }
+  },
+  {
+   "tap": "[data-closed-match=\"charizard\"]",
+   "note": "Click Charizard, and the whole list is back"
+  },
+  {
+   "check": "Only the Pokémon goes in, no moves yet",
+   "see": {
+    "picker": "282 Pokémon",
+    "six": "Charizard"
+   },
+   "not": {
+    "six": "Heat Wave"
+   }
+  },
+  {
+   "tap": "[data-closed-match=\"garchomp\"]",
+   "note": "Five more"
+  },
+  {
+   "tap": "[data-closed-match=\"excadrill\"]"
+  },
+  {
+   "tap": "[data-closed-match=\"sylveon\"]"
+  },
+  {
+   "tap": "[data-closed-match=\"kingambit\"]"
+  },
+  {
+   "tap": "[data-closed-match=\"incineroar\"]"
+  },
+  {
+   "check": "The sixth is in: now their likely moves show",
+   "see": {
+    "six": [
+     "Rock Slide",
+     "Moonblast"
+    ]
+   }
+  },
+  {
+   "click": "start",
+   "note": "Start, to see the turns change shade"
+  },
+  {
+   "type": "chari"
+  },
+  {
+   "type": "exca"
+  },
+  {
+   "type": "prim"
+  },
+  {
+   "type": "drag"
+  },
+  {
+   "check": "Turn 1: the whole screen is the lighter shade",
+   "see": {
+    "lightscreen": "turn 1"
+   }
+  },
+  {
+   "type": "exca rock slide prim -10 drag -10",
+   "note": "Turn 1"
+  },
+  {
+   "type": "chari protect"
+  },
+  {
+   "type": "prim moonblast exca -20"
+  },
+  {
+   "type": "dragon darts exca -10"
+  },
+  {
+   "press": "Enter",
+   "note": "The end of turn 1"
+  },
+  {
+   "check": "Turn 2: the whole screen goes darker",
+   "see": {
+    "darkscreen": "turn 2"
+   }
+  },
+  {
+   "type": "chari heat wave prim -10 drag -10",
+   "note": "Turn 2"
+  },
+  {
+   "type": "exca protect"
+  },
+  {
+   "type": "prim moonblast chari -20"
+  },
+  {
+   "type": "dragon darts chari -10"
+  },
+  {
+   "press": "Enter",
+   "note": "The end of turn 2"
+  },
+  {
+   "check": "Turn 3: lighter again. In the log, turns 1 and 3 are lighter, 0 and 2 darker",
+   "see": {
+    "light": [
+     "Turn 1",
+     "Turn 3"
+    ],
+    "dark": [
+     "Turn 0",
+     "Turn 2"
+    ],
+    "lightscreen": "turn 3"
+   }
+  },
+  {
+   "tap": ".s-past.odd .s-tn",
+   "note": "Open turn 1"
+  },
+  {
+   "tap": ".s-past.odd + .s-past.even .s-tn",
+   "note": "Open turn 2 under it"
+  },
+  {
+   "check": "Each turn's lines are on its own shade: turn 1 lighter, turn 2 darker",
+   "see": {
+    "light": "Rock Slide",
+    "dark": "Heat Wave"
+   },
+   "not": {
+    "dark": "Rock Slide",
+    "light": "Heat Wave"
+   }
+  },
+  {
+   "type": "chari heat wave prim -10 drag -10",
+   "note": "Turn 3, with a knockout"
+  },
+  {
+   "type": "exca rock slide prim -10 drag -10"
+  },
+  {
+   "type": "drag dragon darts chari -10 exca -10"
+  },
+  {
+   "type": "moonblast exca ko"
+  },
+  {
+   "press": "Enter",
+   "note": "The end of turn 3"
+  },
+  {
+   "check": "Who came in for Excadrill is asked on turn 4: the screen has gone darker, and the log has turn 4 open",
+   "see": {
+    "line": [
+     "Turn 4",
+     "Who came in for",
+     "Excadrill"
+    ],
+    "darkscreen": "turn 4",
+    "dark": "Turn 4"
+   }
+  },
+  {
+   "type": "sylv"
+  },
+  {
+   "check": "Sylveon is sent in under turn 4",
+   "see": {
+    "dark": [
+     "Turn 4",
+     "Sylveon",
+     "sent in"
+    ]
+   },
+   "not": {
+    "light": "sent in"
+   }
+  }
+ ]
+}
