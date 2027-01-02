@@ -1,0 +1,175 @@
+{
+ "mode": "play",
+ "title": "Red Card shown after the hit asks who came in, and the board says who is confused (055)",
+ "seed": 1,
+ "team_name": "Red Card",
+ "team": [
+  {
+   "species": "garchomp",
+   "ability": "roughskin",
+   "item": "lifeorb",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragonclaw",
+    "earthquake",
+    "rockslide",
+    "protect"
+   ]
+  },
+  {
+   "species": "gengar",
+   "ability": "cursedbody",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "confuseray",
+    "shadowball",
+    "sludgebomb",
+    "protect"
+   ]
+  },
+  {
+   "species": "incineroar",
+   "ability": "intimidate",
+   "item": "leftovers",
+   "nature": "careful",
+   "sp": "32/2/0/0/32/0",
+   "moves": [
+    "fakeout",
+    "flareblitz",
+    "knockoff",
+    "partingshot"
+   ]
+  },
+  {
+   "species": "whimsicott",
+   "ability": "prankster",
+   "item": "focussash",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "tailwind",
+    "moonblast",
+    "encore",
+    "protect"
+   ]
+  },
+  {
+   "species": "dragapult",
+   "ability": "clearbody",
+   "item": "choiceband",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "dragondarts",
+    "uturn",
+    "suckerpunch",
+    "phantomforce"
+   ]
+  },
+  {
+   "species": "kingambit",
+   "ability": "defiant",
+   "item": "blackglasses",
+   "nature": "adamant",
+   "sp": "32/32/0/0/2/0",
+   "moves": [
+    "suckerpunch",
+    "ironhead",
+    "swordsdance",
+    "protect"
+   ]
+  }
+ ],
+ "vs": "teams/cases/055-red-card.json",
+ "think_iterations": 10000,
+ "look_for": [
+  "It opens on the closed sheet with both sixes in. Click Start and name their leads archa, fari, then mine, garch, gengar.",
+  "Red Card, said after the hit. Type garch dragon claw archa -20, then archa red card: the page asks who came in for Garchomp. Type incin and press Enter twice: Incineroar stands in its place.",
+  "Confusion. Type gengar confuse ray fari: Farigiraf is tagged Confused on the board.",
+  "Back takes the lines back one at a time. Past archa red card, Garchomp is on the field again."
+ ],
+ "walk": [
+  {
+   "click": "start",
+   "note": "Start a watched game"
+  },
+  {
+   "type": "archa"
+  },
+  {
+   "type": "fari"
+  },
+  {
+   "type": "garch"
+  },
+  {
+   "type": "gengar"
+  },
+  {
+   "type": "garch dragon claw archa -20",
+   "note": "My Garchomp hits Archaludon"
+  },
+  {
+   "type": "archa red card",
+   "note": "Then its Red Card shows"
+  },
+  {
+   "check": "It asks who came in for Garchomp",
+   "see": {
+    "line": [
+     "Who came in for",
+     "Garchomp"
+    ]
+   }
+  },
+  {
+   "type": "incin"
+  },
+  {
+   "press": "Enter"
+  },
+  {
+   "check": "Incineroar is in, Dragon Claw did the 20% I typed, and the Red Card is used",
+   "see": {
+    "mine": "Incineroar",
+    "moves": [
+     "1 garchomp dragon claw",
+     "Held up its Red Card",
+     "−20%"
+    ],
+    "theirs": "Red Card · used"
+   },
+   "not": {
+    "moves": "As seen"
+   }
+  },
+  {
+   "type": "gengar confuse ray fari"
+  },
+  {
+   "check": "The board says Farigiraf is confused",
+   "see": {
+    "theirs": "Confused"
+   }
+  },
+  {
+   "back": 2,
+   "note": "Back: Confuse Ray, then the Red Card"
+  },
+  {
+   "check": "Garchomp is back, and nothing is confused",
+   "see": {
+    "mine": "Garchomp"
+   },
+   "not": {
+    "theirs": [
+     "Confused",
+     "Red Card"
+    ]
+   }
+  }
+ ]
+}

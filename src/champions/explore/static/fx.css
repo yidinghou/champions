@@ -47,6 +47,12 @@
 .w-row .w-hpb .lag { background: color-mix(in srgb, var(--sidec) 35%, transparent); }      /* what a hit just took, for a moment */
 .w-hpl[hidden] { display: none; }
 .w-tags { height: 15px; align-items: center; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }      /* one line, there before it is needed: the row never grows */
+/* what lasts on it: under its tags and across its whole place, so it may pass over the feet of its picture */
+.w-tags > * { flex: none; } .w-tags .w-item.gone { flex: 0 1 auto; min-width: 0; display: flex; } .w-item.gone span { overflow: hidden; text-overflow: ellipsis; }      /* its name gives way, not that it is used */
+.w-flag i { font-style: normal; } .w-nm.tight .w-flag i { display: none; }
+.w-field .w-pl { margin-bottom: 10px; }
+.w-eff { position: absolute; z-index: 2; left: 0; right: 0; top: calc(50% + 27px); display: flex; justify-content: flex-end; gap: 4px; height: 15px; overflow: hidden; white-space: nowrap; }
+.w-ef { flex: none; padding: 0 5px; border-radius: 4px; background: #94457a; color: #fff; font-size: 10px; line-height: 15px; font-weight: 700; }
 .w-mon.aim { outline: 2.5px dashed var(--ink); outline-offset: -1px; cursor: pointer; }      /* a target the move being typed can have */
 
 /* a side's screens, Tailwind and hazards with their turns left, under its name */

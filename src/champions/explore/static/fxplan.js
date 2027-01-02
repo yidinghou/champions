@@ -5,6 +5,14 @@ const key = ([s, i]) => s + ',' + i;
 const LUNGE = 276;                                    // ms, there and back: the hit lands halfway, at its peak
 const FIXED = {leads: 1500, switch: 1500, faint: 900};
 
+// the effects that fit on a Pokémon's one line of tags, `room` letters long, and the rest. The newest always shows (055)
+export function fitted(effects, room) {
+  const all = effects || [], long = some => some.reduce((n, e) => n + e.length + 3, 0);
+  let from = 0;
+  while (from < all.length - 1 && long(all.slice(from)) + (from ? 5 : 0) > room) from++;        // 5: the tag that counts the rest
+  return {shown: all.slice(from), rest: all.slice(0, from)};
+}
+
 // st: the step. S, N: the boards before and after. A, B: the arenas before and after.
 // -> {dur, cues, hp: {id: [{at, len, to}]}, statusAt: {id: ms}, boostsAt: {id: ms}, arenaAt: ms}
 export function planStep(st, S, N, A, B) {

@@ -1,0 +1,83 @@
+{
+ "name": "Red Card, theirs",
+ "team": [
+  {
+   "species": "archaludon",
+   "ability": "stamina",
+   "item": "redcard",
+   "nature": "modest",
+   "sp": "32/0/2/32/0/0",
+   "moves": [
+    "dracometeor",
+    "flashcannon",
+    "bodypress",
+    "protect"
+   ]
+  },
+  {
+   "species": "farigiraf",
+   "ability": "armortail",
+   "item": "sitrusberry",
+   "nature": "modest",
+   "sp": "32/0/2/32/0/0",
+   "moves": [
+    "psychic",
+    "hypervoice",
+    "trickroom",
+    "protect"
+   ]
+  },
+  {
+   "species": "terrakion",
+   "ability": "justified",
+   "item": "focussash",
+   "nature": "jolly",
+   "sp": "2/32/0/0/0/32",
+   "moves": [
+    "closecombat",
+    "rockslide",
+    "swordsdance",
+    "protect"
+   ]
+  },
+  {
+   "species": "pelipper",
+   "ability": "drizzle",
+   "item": "damprock",
+   "nature": "modest",
+   "sp": "32/0/2/32/0/0",
+   "moves": [
+    "weatherball",
+    "hurricane",
+    "tailwind",
+    "protect"
+   ]
+  },
+  {
+   "species": "raichu",
+   "ability": "lightningrod",
+   "item": "lightball",
+   "nature": "timid",
+   "sp": "2/0/0/32/0/32",
+   "moves": [
+    "thunderbolt",
+    "fakeout",
+    "nuzzle",
+    "protect"
+   ]
+  },
+  {
+   "species": "armarouge",
+   "ability": "weakarmor",
+   "item": "weaknesspolicy",
+   "nature": "modest",
+   "sp": "32/0/2/32/0/0",
+   "moves": [
+    "armorcannon",
+    "psychic",
+    "heatwave",
+    "protect"
+   ]
+  }
+ ]
+}

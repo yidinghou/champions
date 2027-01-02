@@ -411,7 +411,7 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
     if ctx.fx.force_switch {
         force_out(b, &ctx);
     }
-    if !ctx.mv.is_status() {
+    if !ctx.mv.is_status() && !ctx.mv.sheer {
         for t in ctx.targets {
             let m = b.mon(t);
             if t != ctx.user && m.using().is_some() && !m.fainted() && lookup(&ctx.damage, m.id) != 0 && b.on_field(t) {

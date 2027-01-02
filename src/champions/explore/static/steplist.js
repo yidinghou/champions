@@ -24,7 +24,8 @@ const brief = text => text
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 const STATUS_WORD = [[/^was burned$|^is burned$/, 'burned'], [/^(is|was) paralyzed.*/, 'paralyzed'], [/^fell asleep.*/, 'asleep'], [/^(is|was) (badly )?poisoned.*/, 'poisoned']];
 // What the move's own name, or the board, already says isn't said again (the owner, 2026-12-30): Protect's bracing, a stance changing
-const IMPLIED = [/ braced behind Protect$/, / protected itself\b/, / changed to (Blade|Shield) Forme!$/];
+const IMPLIED = [/ braced behind Protect$/, / protected itself\b/, / changed to (Blade|Shield) Forme!$/, /'s perish count fell to [1-3]$/];
+const HEARD = / is hearing Perish Song \(it faints in 3 turns\)$/;
 const implied = text => IMPLIED.some(r => r.test(text));
 const terse = t => t.replace(/^.*can't use [^:]+: (.*)$/, 'failed · $1').replace(/^and (.+) switched places$/, 'swapped places with $1')
   .replace(/Disguise took the hit and was busted/, 'Disguise busted').replace(/^Emergency Exit: it retreats$/, 'Emergency Exit');
@@ -70,7 +71,9 @@ export function stepRow(T, st, n, more = '') {
     if (own && own.heal) mine.push(`+${share(st.user, own.heal)}`);
     if (own && own.out !== 'hit') mine.push(OUT[own.out] || own.out);
     for (const e of st.self) mine.push(`${cause(e.why)} ${e.dmg ? '−' + share(st.user, e.dmg) : '+' + share(st.user, e.heal)}`);
-    for (const t of st.notes) if (!implied(t)) read(t);
+    const heard = st.notes.filter(t => HEARD.test(t)), out = N.flat().filter(m => m.slot != null && m.hp > 0).length;      // Perish Song: said once, not for each (055)
+    if (heard.length) mine.push(heard.length >= out ? 'Perish 3' : `Perish 3: ${heard.map(t => t.replace(HEARD, '').replace(/ \(P[12]\)$/, '')).join(', ')}`);
+    for (const t of st.notes) if (!implied(t) && !HEARD.test(t)) read(t);
     for (const e of st.effects || []) read(e.text, e.mon);
     const boxes = hits.map(h => {
       const subs = [...(h.rolled && h.out === 'hit' ? ['hit'] : []), ...(h.crit ? ['crit'] : []), ...(h.why ? [cause(h.why)] : []), ...(about.get(String(h.mon)) || [])];

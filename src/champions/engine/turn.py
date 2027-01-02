@@ -133,16 +133,10 @@ def run_residuals(battle):
             if m.volatiles["slowstart"] <= 0:
                 m.remove_volatile("slowstart")
         forms.hunger_switch(battle, m)
-        m.volatiles.pop("helpinghand", None)
         if "roost" in m.volatiles:
             m.types = list(m.volatiles.pop("roost"))                    # Roost's type loss lasts the turn
-        m.volatiles.pop("flinch", None)
-        m.volatiles.pop("protect", None)
-        m.volatiles.pop("endure", None)
-        m.volatiles.pop("followme", None)
-        m.volatiles.pop("ragepowder", None)
-        m.volatiles.pop("electrify", None)
-        m.volatiles.pop("helpinghand", None)
+        for name in volatiles.ONE_TURN:
+            m.volatiles.pop(name, None)
     for side in battle.sides:
         for g in ("wideguard", "quickguard"):          # these last the turn they were used
             if side.conditions.pop(g, None):

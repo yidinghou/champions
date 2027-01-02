@@ -21,6 +21,7 @@ DISABLE_TURNS = 4
 CRIT_UP = ("focusenergy", "dragoncheer")     # each holds the crit stages it adds (053)
 PLAIN = {"torment": True, "aquaring": True, "ingrain": True, "magnetrise": 5}      # laid with no more ado, and their value (053)
 TIMED = {"throatchop": 2, "healblock": 2}     # turns, counting the one it lands on
+ONE_TURN = ("helpinghand", "flinch", "protect", "endure", "followme", "ragepowder", "electrify")      # gone as the turn ends
 SELF_HIT = {"base_power": 40, "category": "Physical", "type": None}     # typeless, never a crit
 
 
@@ -284,6 +285,11 @@ def residual(battle, mon):
     enc = mon.volatiles.get("encore")
     if enc and mon.pp.get(enc["move"], 1) <= 0 and not mon.fainted:
         mon.remove_volatile("encore")                              # nothing left of the move it was held to (053)
+    count_down(mon)
+
+
+def count_down(mon):
+    """One turn off what lasts a number of turns: Taunt, Encore, Disable and the like."""
     for name in ("taunt", "encore", "disable", "throatchop", "healblock", "magnetrise", "lockon"):
         v = mon.volatiles.get(name)
         if v is None or mon.fainted:

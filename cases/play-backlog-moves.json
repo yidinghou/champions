@@ -21,7 +21,7 @@
   "think_iterations": 20000,
   "look_for": [
     "The team screen shows the six with no set problems; Gengar, Snorlax, Annihilape and Golisopod are brought, and MCTS leads Raichu and Farigiraf. Start.",
-    "Turn 1 is pre-played. Gengar's Perish Song step says all four Pokémon are hearing Perish Song (they faint in 3 turns). Snorlax's Hyper Beam hits Farigiraf (69, 31%) and says Snorlax is recharging. At the end of the turn each perish count falls to 3.",
+    "Turn 1 is pre-played. Gengar's Perish Song step says Perish 3. Snorlax's Hyper Beam hits Farigiraf (69, 31%) and says Snorlax is recharging. Each of the four is tagged Perish 3.",
     "Turn 2 is yours, and the page asks only 'What will Gengar do?': Snorlax, recharging, has nothing to choose.",
     "Switch Gengar out for Golisopod and lock in. At the end of turn 2 Raichu's, Farigiraf's and Snorlax's perish counts fall to 2; Golisopod, just in, has none. The last line says Snorlax is no longer recharging.",
     "Turn 3 asks for both Golisopod and Snorlax: Snorlax has its four moves again."

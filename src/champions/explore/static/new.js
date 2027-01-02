@@ -468,12 +468,12 @@ function screenData() {
       return {species: sp, down: !!m && m.hp <= 0, unseen: !seen, label: (m || cards(s).find(c => c.species === sp) || {}).name || sp};
     }).filter(Boolean);
   });
-  const v = {marks, gold, back, unseen: Math.max(0, D.size - roster.seen[1].size), used: usedBefore(nodes().length)};
+  const v = {marks, gold, back, unseen: Math.max(0, D.size - roster.seen[1].size), used: usedBefore(nodes().length, count == null ? [] : G.exp.steps.slice(0, count))};      // the open turn's too (055)
   const out = {turn: now().turn, v, P, cur, count};
   recorded = count == null ? null : out;
   return out;
 }
-const usedBefore = i => usedIn(nodes().slice(0, i).flatMap(n => [...(n.steps || []), ...(n.replaced ? n.replaced.steps : [])]));
+const usedBefore = (i, more = []) => usedIn([...nodes().slice(0, i).flatMap(n => [...(n.steps || []), ...(n.replaced ? n.replaced.steps : [])]), ...more]);
 // a finished turn's rows in the log's three parts, in the order they happened
 function inParts(steps, rows, shown, before) {
   const end = steps.findIndex(st => st.eot), post = end < 0 ? rows.length : end;
@@ -881,6 +881,8 @@ function recStep() {
 const refOf = a => `p${a.side + 1}:${a.species}`;
 const doneCards = () => (G.exp ? G.rec.order.slice(0, G.rec.done).map(o => cardOf(keyOf(o))).filter(Boolean) : []);
 const leftBy = a => doneCards().flatMap(switches).find(d => d.target === refOf(a));
+// a switch in a line already logged that nobody has named: an item shown later is what caused it (055)
+const unnamed = () => doneCards().flatMap(switches).find(d => d.value == null);
 const comerOf = d => d && d.value != null && d.options.find(x => x.to === d.value);
 const whoLeft = d => actors().find(a => refOf(a) === d.target) || {name: '?', side: d.side, species: ''};
 const switchLine = d => `${ICON.switch} ${sideSpan(d.side, whoLeft(d).name)} switched out, ${comerOf(d) ? sideSpan(d.side, comerOf(d).name) : '…'} came in`;
@@ -2071,7 +2073,7 @@ function gearAndField(ev, card) {
   const r = G.rec;
   for (const x of ev.reveals) {
     if (x.kind !== 'item') continue;
-    const m = card.mons.find(y => y.side === x.side && y.slot === x.slot), onSheet = Closed.on() && x.side === 1 && !x.set;
+    const m = card.mons.find(y => y.side === x.side && y.out === x.slot && y.species === x.species) || card.mons.find(y => y.side === x.side && y.slot === x.slot), onSheet = Closed.on() && x.side === 1 && !x.set;
     if (!m || (onSheet && !x.gone)) continue;
     if (x.gone) { if (m.item) fix(r, card, m.ref, 'item', false); continue; }
     if (!PLAYS_ITEM.has(x.id)) refuse(`the engine can't play ${x.name} yet`);
@@ -2119,7 +2121,10 @@ async function applyLine(ev, text, step) {
     const line = {id: Math.max(0, ...(r.placed || []).map(x => x.id)) + 1, ev: slim(ev), fresh: true};
     await sheetSays(ev);
     const at = await lateSpot(ev, line, step);
-    if (at == null) {
+    if (at == null && ev.showed && unnamed()) {       // 055: its Red Card sent out one that had moved: that line is played again, and asks who came in
+      if (!canPlace()) refuse(`that sent ${whoLeft(unnamed()).name} out: go Back to its line, and say it there`);
+      await relay([...r.placed, line]);
+    } else if (at == null) {
       if (ev.fell) refuse(`${ev.fell} has fainted`);
       await playLine(ev, line);
     } else { line.late = true; await relay([...r.placed.slice(0, at), line, ...r.placed.slice(at)]); }
@@ -2326,7 +2331,7 @@ async function playLine(ev, line, again = false) {
   const nothing = ev.move && voidOf(keyOf([ev.who.side, ev.who.slot]));
   const standing = nothing && card.mons.filter(m => m.was.hp > 0 && !(m.side === ev.who.side && m.slot === ev.who.slot) && (ev.move.spread === 'all' || m.side !== ev.who.side)).sort((a, b) => b.side - a.side || a.slot - b.slot);
   const order = nothing ? standing : hitOrder({o: ev.kind === 'end' ? null : [ev.who.side, ev.who.slot], card});
-  const named = ev.targets.filter(t => !t.implicit).map(t => [t, card.mons.find(m => m.side === t.side && m.slot === t.slot)]);      // one taken as the only foe isn't named
+  const named = ev.targets.filter(t => !t.implicit).map(t => [t, card.mons.find(m => m.side === t.side && m.out === t.slot && baseName(m.name) === baseName(t.name)) || card.mons.find(m => m.side === t.side && m.slot === t.slot)]);      // one taken as the only foe isn't named
   for (const [t, m] of named) if (!m || (again && baseName(m.name) !== baseName(t.name))) refuse(`${t.name} isn't there to hit`);
   const free = order.filter(m => !named.some(([, x]) => x === m) && !m.protected);      // a protected one took nothing: no number goes to it
   const loose = [];

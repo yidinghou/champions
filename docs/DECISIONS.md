@@ -951,6 +951,18 @@ Asked for by the owner, 2027-01-01: "Next let's model ditto".
   goes on that one's sheet. Their Ditto is offered my own Pokémon's moves. Neither one's Speed or damage is used as a clue, since
   they aren't Ditto's.
 
+## 092 · An item shown after its hit is heard, and the board says what lasts on each Pokémon
+
+The owner, 2027-01-02: "I don't think we've modeled red card?" It was; the log couldn't be told of it in time.
+
+- **Red Card or Eject Button typed on a line of its own plays the hit again with it,** and asks who came in. Before, a Pokémon nobody had
+  named took the place of the one sent out, and the log never asked.
+- **The HP typed for one that the hit sent out is its own** (Eject Button, Dragon Tail). It had gone to whoever came in.
+- **What lasts on a Pokémon is a tag on the board:** Taunt, Encore, confusion and the rest, from the one list `labels.EFFECT_NAMES`. Turns left
+  show only where both players can count them, so confusion has no number.
+- **One the engine had fainted but I say survived keeps what lasted on it** (`told.keep_lasting`). The faint had cleared it for good.
+- **Red Card works on an ally too,** and a hit boosted by Sheer Force sets off neither item, as in Showdown.
+
 ## 093 · Their six are picked from the whole list, and turns alternate in shade
 
 Asked for by the owner, 2027-01-02: "sometimes I don't know the Pokémon but only the typing, and I want to scroll the list".

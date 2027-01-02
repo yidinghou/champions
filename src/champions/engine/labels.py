@@ -23,7 +23,7 @@ EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore",
                 "choicelock": "Locked into", "protean": "Type changed", "throatchop": "Throat Chop", "healblock": "Heal Block",
                 "flashfire": "Flash Fire", "helpinghand": "Helping Hand", "slowstart": "Slow Start",
                 "commanding": "Inside Dondozo", "commanded": "Commanded",
-                "mustrecharge": "Recharging", "imprison": "Imprison", "perishsong": "Perish count",
+                "mustrecharge": "Recharging", "imprison": "Imprison", "perishsong": "Perish",
                 "glaiverush": "Open: ×2 damage", "retyped": "Type changed", "own_stats": "Stats changed", "saltcure": "Salt Cure",
                 "curse": "Cursed", "focusenergy": "Focus Energy", "dragoncheer": "Dragon Cheer", "octolock": "Octolock",
                 "syrupbomb": "Syrup Bomb", "noretreat": "No Retreat", "minimize": "Minimized",
@@ -32,6 +32,8 @@ EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore",
                 "stockpile": "Stockpile", "gastroacid": "No ability",
                 "rampage": "Can't stop", "uproar": "Uproar"}
 
+
+COUNTED = ("taunt", "throatchop", "healblock", "magnetrise", "slowstart")      # their value is the ends of turn left, which both players can count
 
 STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}
 # What damaged or healed a Pokemon, when the engine's cause is not an item or an ability.
@@ -72,21 +74,21 @@ def effect_labels(mon):
         name = EFFECT_NAMES.get(kind)
         if name is None or (kind == "choicelock" and using(mon) not in CHOICE_ITEMS):
             continue
-        if kind == "taunt":
+        if kind in COUNTED:
             out.append(f"{name} · {value} left")
-        elif kind == "magnetrise":
-            out.append(f"{name} · {value} left")
+        elif kind == "perishsong":
+            out.append(f"{name} {min(value, 3)}")
         elif kind == "stockpile":
             out.append(f"{name} ×{value & 3}")
         elif kind == "rampage":
             out.append(f"{name}: {move_name(value['move'])}")
         elif kind in ("encore", "disable"):
-            out.append(f"{name}: {move_name(value['move'])}")
+            out.append(f"{name}: {move_name(value['move'])} · {value['turns']} left")
         elif kind == "choicelock":
             out.append(f"{name} {move_name(value)}")
         elif kind == "substitute":
-            out.append(f"{name} · {value['hp']} HP")
-        else:
+            out.append(f"{name} · {max(1, round(100 * value['hp'] / mon.max_hp))}% HP")
+        elif name not in out:                                            # two kinds of type change are one label
             out.append(name)
     return out
 

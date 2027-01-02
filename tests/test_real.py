@@ -2,8 +2,12 @@
 import json
 import unittest
 
+from champions.engine.actions import Move
+from champions.engine.recorder import frame_state, record_turn
 from champions.engine.replay import restore
 from champions.engine.rng import TellingRng
+from champions.engine.steps import turn_steps
+from champions.engine.teams import build_battle
 from champions.explore import api, play, real
 from tests.rust_support import needs_rust
 
@@ -77,6 +81,42 @@ def real_game(iterations=300):
     s.iterations = iterations
     s.start({"seed": 1, "real": True})
     return s
+
+
+class Survived(unittest.TestCase):
+    def test_one_the_engine_had_fainted_but_i_say_survived_keeps_what_lasted_on_it(self):
+        b = build_battle([[{"species": "gengar", "ability": "cursedbody", "moves": ["protect"], "volatiles": {"taunt": 3, "perishsong": 3}}],
+                          [{"species": "garchomp", "ability": "roughskin", "moves": ["earthquake", "dragonclaw"]}]])
+        mon = b.sides[0].team[0]
+        mon.hp = 1
+        said = [Move(0, 0, "struggle", (1, 0)), Move(1, 0, "dragonclaw", (0, 0))]
+        fell, _, _ = record_turn(b, said, seed=1, order=[(1, 0), (0, 0)], fixes={})
+        self.assertEqual(fell.sides[0].team[0].hp, 0)
+        hit, _, _ = record_turn(b, said, seed=1, order=[(1, 0), (0, 0)], fixes={"1,0": {"0:0": {"hp": 60}}})
+        mine = hit.sides[0].team[0]
+        self.assertGreater(mine.hp, 0)
+        self.assertEqual((mine.volatiles.get("taunt"), mine.volatiles.get("perishsong")), (2, 2))
+
+    def test_one_i_say_survived_the_end_of_the_turn_has_a_turn_less_and_no_shield(self):
+        b = build_battle([[{"species": "snorlax", "ability": "thickfat", "moves": ["protect"], "status": "psn", "volatiles": {"healblock": 2}}],
+                          [{"species": "garchomp", "ability": "roughskin", "moves": ["protect"]}]])
+        b.sides[0].team[0].hp = 1
+        said = [Move(0, 0, "protect", None), Move(1, 0, "protect", None)]
+        after, _, _ = record_turn(b, said, seed=1, fixes={"end": {"0:0": {"hp": 9}}})
+        mine = after.sides[0].team[0]
+        self.assertEqual((mine.hp, mine.volatiles.get("healblock"), "protect" in mine.volatiles), (9, 1, False))
+
+    def test_the_hp_i_type_is_the_hit_even_once_a_red_card_has_sent_its_attacker_out(self):
+        b = build_battle([[{"species": "garchomp", "ability": "sandveil", "moves": ["dragonclaw"]}, {"species": "incineroar", "ability": "intimidate", "moves": ["protect"]}],
+                          [{"species": "archaludon", "ability": "sturdy", "item": "redcard", "moves": ["flashcannon"]}]], format="singles")
+        full = b.sides[1].team[0].hp
+        _, frames, groups = record_turn(b, [Move(0, 0, "dragonclaw", (1, 0)), Move(1, 0, "flashcannon", (0, 0))], seed=1,
+                                        order=[(0, 0), (1, 0)], fixes={"0,0": {"1:0": {"hp": full - 20}}})
+        steps = turn_steps(frame_state(b), frames, groups)
+        sent = next(i for i, s in enumerate(steps) if s["k"] == "switch")
+        self.assertEqual(steps[0]["hits"][0]["dmg"], 20)
+        self.assertEqual({s["board"][1][0]["hp"] for s in steps[:sent + 2]}, {full - 20})
+        self.assertFalse([s for s in steps if s.get("why") == "as seen"])
 
 
 @needs_rust
@@ -274,6 +314,21 @@ class Flow(unittest.TestCase):
         for index, species in ((first, "pelipper"), (second, "venusaur")):
             reply = self.s.expect({**body, "told": {draw["key"]: index}})
             self.assertEqual(self.active(reply["board"], 0)[1], species)
+
+    def test_one_that_was_dragged_out_is_still_on_the_card_and_keeps_the_hp_i_type(self):
+        self.s = real_game()
+        self.s.leads({"leads": [[1, 0], [3, 0]]})
+        self.s.reveal({"side": 0, "species": "pelipper"})
+        options = self.s._now_record()["menu"][1]["0"]
+        tail = next(o["choice"] for o in options if o["view"].get("move") == "Dragon Tail" and o["view"]["target_species"] == "charizard")
+        body = {"said": {"1,0": tail}, "order": [[1, 0]]}
+        mons = lambda reply: next(c for c in reply["cards"] if c["key"] == "1,0")["mons"]
+        gone = next(m for m in mons(self.s.expect(body)) if m["out"] is not None)
+        self.assertEqual((gone["species"], gone["slot"], gone["hurt"]), ("charizard", None, True))
+        self.assertEqual(gone["can"]["stats"], {})                            # its drops going as it left aren't the move's
+        after = mons(self.s.expect({**body, "fixes": {"1,0": {gone["ref"]: {"hp": 100}}}}))
+        self.assertEqual(next(m["hp"] for m in after if m["ref"] == gone["ref"]), 100)
+        self.assertTrue(all(m["hp"] == m["max"] for m in after if m["side"] == 0 and m["out"] is None))
 
     def test_one_not_yet_said_never_switches_or_mega_evolves(self):
         self.s = real_game()

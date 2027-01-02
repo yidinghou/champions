@@ -27,7 +27,7 @@ def move_view(move_id, pp):
 def board_mon(record):
     """One Pokemon on a board, from the recorder's record of it."""
     return {"name": species_name(record["species"]), "species": record["species"], "types": record["types"],
-            "look": record["look"], "form": record["form"], "became": record["became"],
+            "look": record["look"], "form": record["form"], "became": record["became"], "effects": record["effects"],
             "hp": record["hp"], "max": record["max_hp"], "status": record["status"],
             "active": record["slot"] is not None, "slot": record["slot"], "boosts": record["stages"],
             "ability": labels.ability_name(record["ability"]),
@@ -86,6 +86,7 @@ class _Turn:
         self.steps = []
         self.prev = before          # the state before the frame being read
         self.group = None
+        self.acted = None           # this action's move step, which a send-out may have closed
         self.close()
 
     def close(self):
@@ -125,6 +126,7 @@ class _Turn:
     def read(self, frame):
         if frame["group"] != self.group:
             self.close()
+            self.acted = None
             self.group = frame["group"]
         kind, data, state = frame["kind"], frame["data"], frame["state"]
         mon = self.at.get(data.get("mon"))
@@ -143,7 +145,7 @@ class _Turn:
                 step["unmodeled"] = True                        # the engine doesn't have it: what it did is what I said (052)
             if is_supported_move(data["move"]) and move_effects(data["move"]).get("protect") in decisions.SELF_SHIELDS:
                 step["guard"] = True                            # the page draws a shield
-            self.move = {"step": step, "frame": frame, "faints": []}
+            self.move, self.acted = {"step": step, "frame": frame, "faints": []}, step
         elif kind == "switch":
             self.close()
             side, slot = mon[0], data["slot"]
@@ -253,6 +255,8 @@ class _Turn:
                 hit["each"] = [hit["dmg"]]
                 self.move["step"]["_state"] = state
                 return
+        elif cause == "told" and self.correct(mon, data["amount"] if key == "dmg" else -data["amount"]):
+            return
         if self.move:
             user = self.move["step"]["user"]
             aimed = any(self.at[t["mon"]] == mon for t in self.move["frame"]["targets"])
@@ -274,6 +278,23 @@ class _Turn:
             record, weather = state["sides"][mon[0]]["team"][mon[1]], state["arena"]["weather"]
             cause = record["status"] if record["status"] in ("brn", "psn", "tox") else weather["id"] if weather else "confusion"
         self.add({"k": "residual", "mon": mon, key: data["amount"], "why": labels.cause_label(cause)}, state)
+
+
+    def correct(self, mon, more):
+        """The HP I saw, told once the action had already sent someone out (Red Card, Dragon Tail): the hit took that much, and
+        the boards since show it (055). False if the action's move didn't hurt `mon`."""
+        hit = next((h for h in self.acted["hits"] if h["mon"] == mon and "dmg" in h), None) if self.acted else None
+        if hit is None:
+            return False
+        hit["dmg"] = max(0, hit["dmg"] + more)
+        hit["each"] = [hit["dmg"]]
+        side, idx = mon
+        for step in self.steps[next(i for i, s in enumerate(self.steps) if s is self.acted):]:
+            sides = [dict(s) for s in step["_state"]["sides"]]
+            team = sides[side]["team"] = list(sides[side]["team"])
+            team[idx] = {**team[idx], "hp": max(0, min(team[idx]["max_hp"], team[idx]["hp"] - more))}
+            step["_state"] = {**step["_state"], "sides": sides}
+        return True
 
 
 def turn_steps(before, frames, groups):

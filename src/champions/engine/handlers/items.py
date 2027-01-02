@@ -171,7 +171,7 @@ def eject_button(battle, ctx):
 def red_card(battle, ctx):
     from ..game import run_switch
     holder, attacker = ctx.current, ctx.user
-    if holder.item != "redcard" or attacker.fainted or attacker.side == holder.side:
+    if holder.item != "redcard" or attacker.fainted:          # an ally that hit it goes too (055)
         return
     if battle.sides[attacker.side].active.count(attacker.idx) == 0:
         return                                    # the attacker already left
