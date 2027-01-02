@@ -92,6 +92,8 @@ def blocks_status(battle, mon, status):
     """Reason a field effect stops `status` landing on `mon`, or None."""
     if status == "frz" and weather(battle) == "sun":
         return "sun"
+    if status == "slp" and any("uproar" in m.volatiles for s in battle.sides for _, m in s.alive_active()):
+        return "uproar"                                       # 053
     t = terrain(battle)
     if t == "misty" and is_grounded(mon):
         return "misty_terrain"
@@ -146,7 +148,9 @@ def marked(move, effects):
     weak = effects.get("charge", {}).get("weak_in")
     out = {**move, "weak_in": weak} if weak else move
     marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry",
-                               "foul_play", "tracks", "flying_press", "side_arm") if effects.get(k)}
+                               "foul_play", "tracks", "flying_press", "side_arm", "sleep_use") if effects.get(k)}
+    if effects.get("reaches"):
+        marks["reaches"] = effects["reaches"]          # Earthquake reaches a Pokémon that used Dig, and so on (053)
     if effects.get("attack_stat"):
         marks["atk_stat"] = effects["attack_stat"]
     if effects.get("defense_stat"):
@@ -270,15 +274,22 @@ def side_arm(move, user, target, tie=False):
     return move
 
 
+def _weight(mon):
+    """In kg: after Transform, that of the Pokémon it became (053)."""
+    from .teams import weight
+    return weight(mon.volatiles.get("transformed", mon.species))
+
+
 def against(move, user, target):
     """The move as it hits one target: Low Kick's power from the target's weight, Power Trip's from the user's raised
     stages, and Knock Off's x1.5 against an item that can be lost (`bp_mod`, in 4096ths, joins the power chain)."""
-    from . import items
-    from .teams import weight
+    from . import decisions, items
+    if move.get("reaches") in ("under", "water") and decisions.hidden(target) == move["reaches"]:
+        move = {**move, "hit_hidden": True}            # Earthquake at a Pokémon that used Dig, Surf at one that used Dive: x2 (053)
     if move.get("side_arm"):
         return side_arm(move, user, target)
     if move.get("target_power") == "weight_ratio":
-        ratio = weight(user.species) / weight(target.species)
+        ratio = _weight(user) / _weight(target)
         return {**move, "base_power": 120 if ratio >= 5 else 100 if ratio >= 4 else 80 if ratio >= 3 else 60 if ratio >= 2 else 40}
     if move.get("target_power") in ("target_hp", "target_hp_100"):    # Crush Grip (to 120) and Hard Press (to 100), in Showdown's rounding
         part = target.hp * 4096 // target.max_hp
@@ -294,7 +305,7 @@ def against(move, user, target):
     if move.get("rising") and is_grounded(target):
         return {**move, "base_power": move["base_power"] * 2}
     if move.get("weight_power"):
-        return {**move, "base_power": weight_power(weight(target.species))}
+        return {**move, "base_power": weight_power(_weight(target))}
     if move.get("stage_power"):
         return {**move, "base_power": 20 + 20 * sum(max(0, s) for s in user.stages.values())}
     if move.get("knock_off") and target.item and items.can_lose(target):
@@ -308,6 +319,8 @@ RAGING_BULL = {"tauros-paldea-combat-breed": "Fighting", "tauros-paldea-blaze-br
 def adjust_move(battle, move, effects, user=None):
     """`_adjusted`, and Electric whatever it was if its user is electrified (053)."""
     move = _adjusted(battle, move, effects, user)
+    if effects.get("struggle"):
+        return {**move, "type": None}                        # Struggle has no type, whatever its data says (053)
     return {**move, "type": "Electric"} if user is not None and "electrify" in user.volatiles else move
 
 
@@ -359,8 +372,11 @@ def moves_last(battle, user):
                    for s in battle.sides for _, m in s.alive_active() if m is not user)
 
 
-def accuracy_override(battle, effects, user=None):
-    """Thunder, Hurricane, Blizzard: True (never misses) or a percent for the current weather, else None."""
+def accuracy_override(battle, effects, user=None, move_type=None):
+    """Thunder, Hurricane, Blizzard: True (never misses) or a percent for the current weather, else None. Sheer Cold: 20% from
+    a user that isn't an Ice type (053)."""
+    if effects.get("fixed") == "ohko" and user is not None and "ice" not in user.types and move_type == "Ice":
+        return 20
     return effects.get("weather_accuracy", {}).get(weather_for(battle, user))
 
 
@@ -389,12 +405,14 @@ def weather_residual(battle):
         battle.log_event("field", effect="weather", which=kind, end=True, cause="expired")
         return
     battle.arena["weather_turns"] = left
+    from . import decisions
     if not weather(battle):
         return                                                # Cloud Nine: it does nothing to anyone (053)
     for m in _by_speed(battle):
         if kind == "sun" and m.ability == "solarpower":
             m.take(max(1, m.max_hp // 8), cause="solarpower")
-        elif kind == "sand" and not (any(t in SAND_SAFE_TYPES for t in m.types) or m.ability in SAND_SAFE_ABILITIES):
+        elif kind == "sand" and not (any(t in SAND_SAFE_TYPES for t in m.types) or m.ability in SAND_SAFE_ABILITIES
+                                    or decisions.hidden(m) in ("under", "water")):
             m.take(max(1, m.max_hp // 16), cause=kind)
         elif WEATHER_HEAL_ABILITIES.get(kind) == m.ability:
             m.heal(max(1, m.max_hp // 16), cause=m.ability)

@@ -29,12 +29,17 @@ pub fn checked(id: Id) -> &'static MoveData {
 // ---- targeting and immunity ----
 
 pub const SINGLE_TARGET: [&str; 3] = ["normal", "any", "adjacentFoe"];
+/// and these, whoever picks it: Outrage and the like don't let the player (053)
+pub const ONE_TARGET: [&str; 4] = ["normal", "any", "adjacentFoe", "randomNormal"];
 pub const SPREAD: [&str; 2] = ["allAdjacent", "allAdjacentFoes"];
 
 pub fn locked_move(mon: &Mon) -> Option<(Id, Option<(usize, usize)>)> {
     match mon.vol("charging") {
         Some(Volatile::Charge { mv, target }) => Some((mv, *target)),
-        _ => None,
+        _ => match mon.vol("rampage") {
+            Some(Volatile::Rampage { mv, .. }) => Some((mv, None)),
+            _ => mon.has_vol("uproar").then_some(("uproar", None)), // turns.rs (053)
+        },
     }
 }
 
@@ -99,6 +104,15 @@ pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies
     if mv.fixed == Some(Fixed::Endeavor) && !std::ptr::eq(user, target) && user.hp >= target.hp {
         return Some("healthier"); // Endeavor only brings a target down to its user's HP (053)
     }
+    if mv.fixed == Some(Fixed::Ohko) {
+        // Fissure and the like (053)
+        if target.ability == "sturdy" && !breaks(user, target) {
+            return Some("sturdy");
+        }
+        if mv.type_is("Ice") && target.has_type("ice") {
+            return Some("type");
+        }
+    }
     if mv.id == "octolock" && target.has_type("ghost") {
         return Some("type");
     }
@@ -130,7 +144,7 @@ pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies
 /// (who really takes a move aimed at `target`, what drew it or none)
 pub fn redirected_to(b: &Battle, user: Who, mv: &Used, target: Who) -> (Who, Option<Id>) {
     let u = b.mon(user);
-    if !b.doubles || !(SINGLE_TARGET.contains(&mv.target) || mv.target == "scripted") || u.ability == "stalwart" || mv.tracks {
+    if !b.doubles || !(ONE_TARGET.contains(&mv.target) || mv.target == "scripted") || u.ability == "stalwart" || mv.tracks {
         return (target, None);
     }
     let powder_immune = u.has_type("grass") || u.ability == "overcoat";
@@ -194,7 +208,7 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
     let foes = b.foes(user.0);
     let ally: Few<Who> = b.alive_active(user.0).into_iter().map(|(_, w)| w).filter(|w| *w != user).collect();
     match mv.target {
-        "normal" | "any" | "adjacentFoe" => {
+        "normal" | "any" | "adjacentFoe" | "randomNormal" => {
             let mut target = chosen.and_then(|(side, slot)| b.at(side, slot));
             if chosen.is_some_and(|(side, _)| side == user.0) && target.is_none_or(|t| b.mon(t).fainted()) {
                 return plain(Few::new()); // a fainted ally isn't retargeted (Heal Pulse, 037)
@@ -322,6 +336,9 @@ pub fn blocks_status(b: &Battle, mon: Who, status: &str) -> Option<Id> {
     if status == "frz" && weather(b) == Some("sun") {
         return Some("sun");
     }
+    if status == "slp" && b.all_active().iter().any(|w| b.mon(*w).has_vol("uproar")) {
+        return Some("uproar"); // 053
+    }
     let grounded = is_grounded(b.mon(mon), None);
     match terrain(b) {
         Some("misty") if grounded => Some("misty_terrain"),
@@ -368,6 +385,10 @@ pub fn blocks_priority(b: &Battle, user: Who, target: Who, priority: i64) -> boo
 /// The move as `user` would use it now: Electric whatever it was if `user` is electrified (053).
 pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     let mut mv = adjusted(b, user, id);
+    if checked(id).effects.struggle {
+        mv.kind = None; // Struggle has no type, whatever its data says (053)
+        return mv;
+    }
     if b.mon(user).has_vol("electrify") {
         mv.kind = data().type_index("Electric");
     }
@@ -392,6 +413,7 @@ fn adjusted(b: &Battle, user: Who, id: Id) -> Used {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
     }
     mv.fixed = m.effects.fixed;
+    mv.reaches = m.effects.reaches;
     if let Some((last, (n, d))) = m.effects.hits_back {
         let owed = b.mon(user).facts.answered(last).map_or(0, |(_, _, dealt)| (dealt * n / d).max(1));
         mv.fixed = Some(Fixed::Owed(owed)); // Counter and the like (053)
@@ -566,6 +588,11 @@ pub fn side_arm(user: &Mon, target: &Mon) -> Option<bool> {
 /// `user`: the user as it strikes, in Blade Forme by then if it is an Aegislash.
 pub fn against(b: &Battle, user_at: Who, target_at: Who, user: &Mon, mv: &Used) -> Used {
     let target = b.mon(target_at);
+    if !mv.hit_hidden && crate::turns::hits_hidden(mv, target) {
+        let mut m = mv.clone();
+        m.hit_hidden = true;
+        return against(b, user_at, target_at, user, &m);
+    }
     if mv.side_arm {
         let mut m = mv.clone();
         if side_arm(user, target) == Some(true) {
@@ -573,7 +600,11 @@ pub fn against(b: &Battle, user_at: Who, target_at: Who, user: &Mon, mv: &Used) 
         }
         return m;
     }
-    let weigh = |mon: &Mon| data().species.get(mon.species).map_or(0.0, |s| s.weight);
+    let weigh = |mon: &Mon| {
+        // after Transform, that of the Pokémon it became (053)
+        let looks = if let Some(Volatile::Name(name)) = mon.vol("transformed") { name } else { mon.species };
+        data().species.get(looks).map_or(0.0, |s| s.weight)
+    };
     let with_power = |power: i64| {
         let mut m = mv.clone();
         m.base_power = power;
@@ -613,7 +644,7 @@ pub fn against(b: &Battle, user_at: Who, target_at: Who, user: &Mon, mv: &Used) 
     }
     if mv.weight_power {
         let mut m = mv.clone();
-        m.base_power = weight_power(data().species.get(target.species).map_or(0.0, |s| s.weight));
+        m.base_power = weight_power(weigh(target));
         return m;
     }
     if mv.stage_power {
@@ -681,7 +712,8 @@ pub fn weather_residual(b: &mut Battle) {
         let m = b.mon(who);
         let (ability, max) = (m.ability, m.max_hp);
         let sand_safe = ["rock", "ground", "steel"].iter().any(|t| m.has_type(t))
-            || ["overcoat", "magicguard", "sandveil", "sandrush", "sandforce"].contains(&ability);
+            || ["overcoat", "magicguard", "sandveil", "sandrush", "sandforce"].contains(&ability)
+            || matches!(hidden(m), Some("under" | "water"));
         if kind == "sun" && ability == "solarpower" {
             b.take(who, (max / 8).max(1), Some("solarpower"));
         } else if kind == "sand" && !sand_safe {
@@ -810,6 +842,10 @@ pub fn try_set_status(b: &mut Battle, target: Who, status: Id, user: Option<Who>
 }
 
 /// Sleep, freeze and full paralysis can stop a move. Returns why, if they do.
+fn checked_sleep_use(id: Id) -> bool {
+    data().moves.get(id).is_some_and(|m| m.effects.sleep_use) // Sleep Talk, Snore (053)
+}
+
 pub fn status_before_move(b: &mut Battle, who: Who, mv: &Used) -> Option<Id> {
     match b.mon(who).status {
         Some("slp") => {
@@ -818,7 +854,7 @@ pub fn status_before_move(b: &mut Battle, who: Who, mv: &Used) -> Option<Id> {
                 b.cure_status(who);
                 return None;
             }
-            Some("asleep")
+            if checked_sleep_use(mv.id) { None } else { Some("asleep") }
         }
         Some("frz") => {
             if mv.flag("defrost") {
@@ -907,6 +943,10 @@ pub fn apply_volatile(b: &mut Battle, target: Who, name: Id, user: Who, move_id:
                 fail(b, target, Some(move_id), "no_last_move");
                 return false;
             };
+            if last == "struggle" || (name == "encore" && has_flag(last, "failencore")) {
+                fail(b, target, Some(move_id), if name == "encore" { "cannot_encore" } else { "cannot_disable" }); // 053
+                return false;
+            }
             let turns = if name == "encore" { 3 } else { DISABLE_TURNS };
             b.add_volatile(target, name, Volatile::Timed { mv: last, turns });
         }
@@ -1034,7 +1074,7 @@ pub fn soak_up(b: &mut Battle, who: Who) {
 
 pub fn forced_move(mon: &Mon, move_id: Id) -> Id {
     match mon.vol("encore") {
-        Some(Volatile::Timed { mv, .. }) => mv,
+        Some(Volatile::Timed { mv, .. }) if move_id != "struggle" => mv,
         _ => move_id,
     }
 }
@@ -1053,7 +1093,15 @@ pub fn others_used(mon: &Mon) -> bool {
     rest.peek().is_some() && rest.all(|i| used >> i & 1 == 1)
 }
 
+/// It knows this move and has no PP left for it.
+pub fn out_of_pp(mon: &Mon, move_id: &str) -> bool {
+    mon.moves.iter().position(|m| *m == move_id).is_some_and(|i| mon.pp[i] <= 0)
+}
+
 pub fn can_choose(mon: &Mon, move_id: Id, status_move: bool) -> bool {
+    if out_of_pp(mon, move_id) {
+        return false; // 053
+    }
     if let Some(Volatile::Timed { mv, .. }) = mon.vol("encore") {
         if *mv != move_id {
             return false;
@@ -1164,6 +1212,10 @@ pub fn volatile_residual(b: &mut Battle, who: Who) {
         b.take(who, amount, Some("saltcure")); // Champions' numbers (051)
     }
     wears_down(b, who);
+    crate::turns::tick(b, who);
+    if matches!(b.mon(who).vol("encore"), Some(Volatile::Timed { mv, .. }) if out_of_pp(b.mon(who), mv)) && !b.mon(who).fainted() {
+        b.remove_volatile(who, "encore"); // nothing left of the move it was held to (053)
+    }
     for name in ["taunt", "encore", "disable", "throatchop", "healblock", "magnetrise", "lockon"] {
         if b.mon(who).fainted() {
             continue;
@@ -1194,7 +1246,7 @@ pub fn active_screens(b: &Battle, side: usize) -> Few<Id> {
     SCREENS.iter().copied().filter(|n| b.sides[side].condition(n) != 0).collect()
 }
 
-fn side_event(b: &mut Battle, name: Id, side: usize, rest: Vec<(Id, V)>) {
+pub fn side_event(b: &mut Battle, name: Id, side: usize, rest: Vec<(Id, V)>) {
     let mut data = vec![("effect", V::S("side")), ("which", V::S(name)), ("side", V::I(side as i64))];
     data.extend(rest);
     b.log("field", data);
@@ -1584,11 +1636,12 @@ pub fn inside_commander(user: Who, id: Option<Id>, b: &Battle, target: Who) -> b
     target != user && inside(b.mon(target)) && id != Some("helpinghand")
 }
 
-/// Is `mon` out of sight on the first turn of a move that hides it (Phantom Force, 037)?
-pub fn hidden(mon: &Mon) -> bool {
+/// Where `mon` is out of sight on the first turn of a move that hides it: "gone" (Phantom Force, 037), "under" the ground, in
+/// the "water" or in the "sky" (053).
+pub fn hidden(mon: &Mon) -> Option<Id> {
     match mon.vol("charging") {
-        Some(Volatile::Charge { mv, .. }) => checked(mv).effects.charge.as_ref().is_some_and(|c| c.hide),
-        _ => false,
+        Some(Volatile::Charge { mv, .. }) => checked(mv).effects.charge.as_ref().and_then(|c| c.hide),
+        _ => None,
     }
 }
 
@@ -1598,8 +1651,9 @@ pub fn took_aim(user: &Mon, target: &Mon) -> bool {
 }
 
 /// Why a move misses `target` before anything else is checked: inside its Dondozo ("commanding", 036), or hidden by
-/// Phantom Force ("vanished", 037; No Guard on either side reaches it).
-pub fn out_of_reach(user: Who, id: Option<Id>, b: &Battle, target: Who) -> Option<Id> {
+/// Phantom Force, Dig and the like ("vanished", 037; No Guard on either side reaches it, and so does a move that `reaches`
+/// where it is, 053).
+pub fn out_of_reach(user: Who, id: Option<Id>, b: &Battle, target: Who, reaches: Option<Id>) -> Option<Id> {
     if took_aim(b.mon(user), b.mon(target)) {
         return None;
     }
@@ -1607,7 +1661,8 @@ pub fn out_of_reach(user: Who, id: Option<Id>, b: &Battle, target: Who) -> Optio
         return Some("commanding");
     }
     let (u, t) = (b.mon(user), b.mon(target));
-    (target != user && hidden(t) && u.ability != "noguard" && t.ability != "noguard").then_some("vanished")
+    let at = if target == user { None } else { hidden(t) };
+    (at.is_some() && at != reaches && u.ability != "noguard" && t.ability != "noguard").then_some("vanished")
 }
 
 /// Imprison (037): a foe on the field that used it knows this move, so `who` can't use it.

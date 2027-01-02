@@ -58,7 +58,7 @@ def replays_to_the_same_end(record, final_snap, early=False):
                 return False
             reply = api.replace(restore(reply["state"]), 0, turn["replace"])
         battle = restore(reply["state"])
-    return (early or battle.winner is not None) and reply["state"] == final_snap
+    return (early or battle.winner is not None or battle.turn >= api.game.MAX_TURNS) and reply["state"] == final_snap
 
 
 def _result(winner, ended):

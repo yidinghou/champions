@@ -1,0 +1,205 @@
+{
+  "mode": "play",
+  "title": "Future Sight, Outrage, Fly, Sleep Talk and a Ditto that transforms (053)",
+  "seed": 53,
+  "team_name": "Turn rules",
+  "team": [
+    {
+      "species": "espeon",
+      "ability": "magicbounce",
+      "item": "lightclay",
+      "nature": "timid",
+      "sp": "32/0/0/2/0/32",
+      "moves": [
+        "futuresight",
+        "psychic",
+        "copycat",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "yacheberry",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "outrage",
+        "earthquake",
+        "dig",
+        "protect"
+      ]
+    },
+    {
+      "species": "ditto",
+      "ability": "limber",
+      "item": "leftovers",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "transform"
+      ]
+    },
+    {
+      "species": "oranguru",
+      "ability": "telepathy",
+      "item": "mentalherb",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "instruct",
+        "psychic",
+        "trickroom",
+        "protect"
+      ]
+    },
+    {
+      "species": "lucario",
+      "ability": "justified",
+      "item": "focussash",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "focuspunch",
+        "copycat",
+        "closecombat",
+        "protect"
+      ]
+    },
+    {
+      "species": "toucannon",
+      "ability": "skilllink",
+      "item": "sharpbeak",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "beakblast",
+        "bulletseed",
+        "uturn",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/053-turn-rules.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Click Start: turns 1 to 3 are already in the turn log. Click an earlier turn's heading to unfold it, and a line to play just that step.",
+    "Turn 1. Espeon uses Future Sight at Charizard's place. Garchomp uses Outrage: it picks a foe at random and hits Snorlax. Charizard flies up.",
+    "Turn 2. Ditto comes in for Espeon. Garchomp can't stop its Outrage. Charizard comes down on Ditto. Snorlax uses Rest.",
+    "Turn 3. Garchomp's Outrage ends and leaves it confused. Ditto transforms into Snorlax. Snorlax, asleep, uses Body Slam through Sleep Talk. At the end of the turn Future Sight hits Charizard, though it used Protect and Espeon has left.",
+    "Turn 4 is yours. Ditto has Snorlax's four moves, with 5 PP each. Pick Body Slam for it, at either foe. Garchomp can choose again: Outrage asks for no target.",
+    "On the bench, Oranguru has Instruct, which makes its partner use its last move again."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "futuresight",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "outrage",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "fly",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "bodyslam",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "outrage",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "fly",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "rest",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "transform",
+          "target": [
+            1,
+            1
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "outrage",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "sleeptalk",
+          "target": null
+        }
+      ]
+    }
+  ]
+}

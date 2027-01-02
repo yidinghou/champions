@@ -25,7 +25,8 @@ def mon_record(mon, slot, team=()):
     return {"ref": mon.ref, "species": mon.species, "types": list(mon.types), "ability": mon.ability, "item": mon.item,
             "moves": [{"id": m, "pp": mon.pp.get(m)} for m in mon.moves], "hp": mon.hp, "max_hp": mon.max_hp,
             "status": mon.status, "stages": {k: v for k, v in mon.stages.items() if v}, "slot": slot,
-            "fainted": mon.fainted, "look": forms.look(mon, team), "form": forms.form_words(mon, team)}
+            "fainted": mon.fainted, "look": forms.look(mon, team), "form": forms.form_words(mon, team),
+            "became": mon.volatiles.get("transformed")}
 
 
 def _condition(battle, kind):

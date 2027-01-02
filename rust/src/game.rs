@@ -10,6 +10,7 @@ use crate::rng::Random;
 use crate::rooms;
 use crate::rules::{self, checked, locked_move};
 use crate::forms;
+use crate::turns;
 use crate::state::{Arena, Battle, Facts, Mon, Side, Volatile, Who, BROUGHT, V};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -375,6 +376,12 @@ pub fn come_in(b: &mut Battle, side: usize, slot: usize, to: usize, cause: Optio
     rules::update_all(b);
 }
 
+/// May `who` choose this move of its own now?
+fn can_use(b: &Battle, who: Who, mv: Id) -> bool {
+    let mon = b.mon(who);
+    rules::can_choose(mon, mv, checked(mv).is_status()) && rules::choice_allows(mon, mv) && !rules::imprisoned(b, who, mv)
+}
+
 /// Every Move and Switch the side could choose, per active slot.
 pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
     let mut out = Vec::with_capacity(32);
@@ -395,11 +402,12 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
         }
         let allies: Few<(usize, usize)> =
             b.alive_active(side).into_iter().filter(|(_, w)| *w != who).map(|(slot, _)| (side, slot)).collect();
-        for mv in &mon.moves {
+        let open: Few<Id> = mon.moves.iter().copied().filter(|mv| can_use(b, who, mv)).collect();
+        if open.is_empty() {
+            out.push(Choice::Move { side, slot, mv: "struggle", target: None, mega: false, pivot_to: None }); // 053
+        }
+        for mv in open {
             let entry = checked(mv);
-            if !rules::can_choose(mon, mv, entry.is_status()) || !rules::choice_allows(mon, mv) || rules::imprisoned(b, who, mv) {
-                continue;
-            }
             // Heal Pulse: my ally (037)
             let us: Few<(usize, usize)>;
             let paying: Few<(usize, usize)> =
@@ -416,7 +424,8 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
             } else {
                 &foes
             };
-            for aim in aims {
+            let unaimed = entry.target == "randomNormal"; // Outrage picks its own (053)
+            for aim in aims.iter().take(if unaimed { 1 } else { aims.len() }) {
                 // a pivot move names its replacement when there is a choice of them, Revival Blessing whom it brings back (051)
                 let down: Few<usize> = if entry.effects.keys.contains(&"revive") {
                     (0..s.team.len()).filter(|i| s.team[*i].fainted()).collect()
@@ -426,7 +435,7 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
                 let from = if entry.effects.pivot.is_some() { &bench } else { &down };
                 let named = from.len() > 1;
                 for pivot_to in from.iter().map(|i| Some(*i)).filter(|_| named).chain((!named).then_some(None)) {
-                    let target = Some(*aim);
+                    let target = (!unaimed).then_some(*aim);
                     out.push(Choice::Move { side, slot, mv, target, mega: false, pivot_to });
                     if rules::can_evolve(b, who) {
                         out.push(Choice::Move { side, slot, mv, target, mega: true, pivot_to });
@@ -521,8 +530,8 @@ fn run_action(b: &mut Battle, who: Who, choice: Choice) {
         Choice::Switch { side, slot, to } => run_switch(b, side, slot, to, None, None),
         Choice::Move { mv, target, pivot_to, .. } => {
             let used = if locked_move(b.mon(who)).is_some() { mv } else { rules::forced_move(b.mon(who), mv) };
-            moves::run_move(b, who, used, target, pivot_to);
-            if checked(mv).effects.protect.is_none() {
+            let called = moves::run_move(b, who, used, target, pivot_to, false);
+            if checked(called.unwrap_or(mv)).effects.protect.is_none() {
                 b.mon_mut(who).pop_vol("protect_chain");
             }
             if !checked(mv).effects.keys.contains(&"ally_switch") {
@@ -576,6 +585,7 @@ fn request_replacements(b: &mut Battle) {
 
 fn run_residuals(b: &mut Battle) {
     rules::weather_residual(b);
+    turns::strike(b);
     rules::wishes_come_true(b);
     rules::terrain_heal(b);
     for who in rules::by_speed(b).into_iter().filter(|w| b.mon(*w).using().is_some()).collect::<Few<_>>() {
@@ -690,8 +700,9 @@ pub fn validate(b: &Battle, choices: &[Choice]) -> Result<(), String> {
             let releases = matches!(c, Choice::Move { mv, target, mega: false, pivot_to: None, .. }
                                     if *mv == held && *target == at);
             if !releases {
-                return Err(format!("{} is charging {held} and must use it", mon.species));
+                return Err(format!("{} is in the middle of {held} and must use it", mon.species));
             }
+            continue; // maybe a move that Copycat used: it needn't know it (053)
         }
         match c {
             Choice::Switch { to, .. } => {
@@ -703,6 +714,12 @@ pub fn validate(b: &Battle, choices: &[Choice]) -> Result<(), String> {
                 }
             }
             Choice::Move { mv, pivot_to, mega, .. } => {
+                if *mv == "struggle" {
+                    if mon.moves.iter().any(|m| can_use(b, who, m)) {
+                        return Err(format!("{} can still use a move: no Struggle", mon.species));
+                    }
+                    continue;
+                }
                 if !mon.moves.contains(mv) {
                     return Err(format!("{} does not know {mv}", mon.species));
                 }
@@ -732,6 +749,18 @@ pub fn validate(b: &Battle, choices: &[Choice]) -> Result<(), String> {
     Ok(())
 }
 
+/// Before the first move: whoever chose Focus Punch or Beak Blast shows it (053).
+fn get_ready(b: &mut Battle, queue: &[Action], chosen: &[(Choice, Who)]) {
+    for a in queue {
+        let (Choice::Move { mv, .. }, Some(who)) = (a.choice, chosen_mon(chosen, a.choice.spot())) else { continue };
+        let kind = checked(mv).effects.focus;
+        if kind.is_some() && !b.mon(who).fainted() && b.on_field(who) {
+            b.mon_mut(who).facts.focus = kind;
+            b.log_mon("focus", who, [("move", V::S(mv))]);
+        }
+    }
+}
+
 /// Play one turn. The choices must be legal (`legal_choices` gives such ones; `validate` checks others).
 pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     let chosen: Vec<(Choice, Who)> = choices
@@ -747,6 +776,7 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     b.arena.after_you = None;
     b.arena.quashed.clear();
     b.arena.round = None;
+    b.arena.instructed = None;
     b.arena.choices = chosen
         .iter()
         .filter_map(|(c, who)| match c {
@@ -757,12 +787,17 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
     let turn = b.turn;
     b.log("turn", [("number", V::I(turn))]);
     let mut queue = order_actions(b, &chosen);
+    let mut readied = false;
     while !queue.is_empty() {
         resort(b, &mut queue, &chosen);
         // gone into its Dondozo: its actions are cancelled (036)
         queue.retain(|a| chosen_mon(&chosen, a.choice.spot()).is_none_or(|w| !rules::inside(b.mon(w))));
         if queue.is_empty() {
             break;
+        }
+        if queue[0].kind == 2 && !readied {
+            readied = true;
+            get_ready(b, &queue, &chosen);
         }
         let action = queue.remove(0);
         b.arena.pending = Some(queue.iter().filter(|a| a.kind != 1).count() as i64);
@@ -786,6 +821,9 @@ pub fn play_turn(b: &mut Battle, choices: &[Choice]) -> Result<(), String> {
         }
         run_action(b, who, action.choice);
         rules::update_all(b);
+        if turns::again(b) {
+            rules::update_all(b); // Instruct (053)
+        }
         if check_winner(b) {
             b.arena.pending = None;
             b.arena.choices.clear();

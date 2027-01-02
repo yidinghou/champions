@@ -4,8 +4,9 @@ import unittest
 from champions.calc.damage import damage
 from champions.engine import game
 from champions.engine.actions import Move
+from champions.belief.reference import learnsets
 from champions.engine.effects_table import MOVES, MODELED_ABILITIES, move_effects
-from champions.engine.teams import moves_data
+from champions.engine.teams import _species, moves_data
 
 
 def mon(species, ability, *moves, **extra):
@@ -121,12 +122,16 @@ class DarkestLariat(unittest.TestCase):
 
 class TheList(unittest.TestCase):
     def test_the_moves_and_abilities_the_spec_adds(self):
-        self.assertEqual(len(MOVES), 499)          # 262, then 15 more in 037, 4 in 038, 3 in 042, 121 in 051 and 94 in 053
+        self.assertEqual(len(MOVES), 521)          # 262, then 15 more in 037, 4 in 038, 3 in 042, 121 in 051 and 116 in 053
         self.assertTrue({"roughskin", "rockhead"} <= MODELED_ABILITIES)
         for move in ("flareblitz", "hypervoice", "heatwave", "firelash", "darkestlariat", "powergem", "quickattack", "stompingtantrum"):
             self.assertIn(move, MOVES)
-        for move in ("dig", "outrage"):        # Hyper Beam and Perish Song came in 037, Upper Hand in 042, Steel Roller in 051, Counter and Sticky Web in 053
-            self.assertNotIn(move, MOVES)
+
+    def test_every_move_anyone_can_learn_is_modeled(self):
+        species = _species()
+        known = {move for name, moves in learnsets().items() if name in species for move in moves}
+        self.assertEqual(known - set(MOVES), set())
+        self.assertEqual(set(MOVES) - known, {"struggle"})          # nobody learns it (053)
 
     def test_sound_moves_hit_behind_a_substitute(self):
         for move in ("hypervoice", "boomburst"):
@@ -140,7 +145,7 @@ class TheList(unittest.TestCase):
                 self.assertLess(target.hp, after_sub)                     # and the sound reached the Pokémon behind it
 
     def test_every_listed_move_plays_a_turn(self):
-        for move in sorted(MOVES):
+        for move in sorted(set(MOVES) - {"struggle"}):             # used only when nothing else can be (test_turn_rules)
             with self.subTest(move=move):
                 b = game.start([[mon("incineroar", "intimidate", move, "protect")],
                                 [mon("garchomp", "sandveil", "protect")]], 1, "singles")

@@ -96,7 +96,7 @@ def before_move(battle, mon, move):
         if mon.status_turns <= 0:
             mon.cure_status()                      # wakes up and acts this turn
             return None
-        return "asleep"
+        return None if move.get("sleep_use") else "asleep"
     if mon.status == "frz":
         if "defrost" in move["flags"]:             # a move that thaws its own user: no roll, no count
             mon.cure_status()

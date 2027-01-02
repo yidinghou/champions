@@ -32,6 +32,8 @@ def fixed_damage(rule, attacker, defender):
         return attacker.hp                     # Final Gambit (051)
     if rule == "level":
         return LEVEL                           # Night Shade, Seismic Toss (053)
+    if rule == "ohko":
+        return defender.max_hp                 # Fissure and the like (053)
     if rule == "endeavor":
         return max(0, defender.hp - attacker.hp)
     return rule                                # Counter and the like: what its user is owed
@@ -133,6 +135,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
             fm = items.chain(fm, 8192)         # it used Glaive Rush: x2 until its next move (051)
         if "minimize" in getattr(defender, "volatiles", ()) and "minimize" in move.get("flags", ()):
             fm = items.chain(fm, 8192)         # Body Slam and the like flatten a Minimized target (053)
+        if move.get("hit_hidden"):
+            fm = items.chain(fm, 8192)         # Earthquake at a Pokémon underground, Surf at one underwater (053)
         if fm != 4096:
             dmg = modify(dmg, fm)
     return max(1, dmg)

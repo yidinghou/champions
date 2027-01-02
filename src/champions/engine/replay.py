@@ -113,7 +113,8 @@ def digest(b):
     return {"turn": b.turn, "winner": b.winner,
             "field": {"weather": condition("weather"), "terrain": condition("terrain"),
                       "trick_room": b.arena.get("trick_room") or None,
-                      "rooms": [[name, b.arena[name]] for name in ROOMS if name in b.arena]},
+                      "rooms": [[name, b.arena[name]] for name in ROOMS if name in b.arena],
+                      "last_used": b.arena.get("last_used")},
             "sides": [{"active": list(s.active),
                        "conditions": [[k, s.conditions[k]] for k in sorted(s.conditions) if s.conditions[k]],
                        "mega_used": s.mega_used, "order": list(s.order), "team": [mon(m) for m in s.team]} for s in b.sides]}

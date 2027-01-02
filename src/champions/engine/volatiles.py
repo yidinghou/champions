@@ -11,6 +11,7 @@ from ..calc.field import modify, using
 from . import arena, forms
 from .effects_table import is_supported_move, move_effects
 from .items import CHOICE_ITEMS, item_name
+from .teams import moves_data
 
 CONFUSION_TURNS = (2, 5)
 CONFUSION_SELF_HIT_PCT = 100 / 3
@@ -49,6 +50,8 @@ def apply(battle, target, name, user, move_id, announce=True):
     elif name in ("encore", "disable"):
         if not target.last_move:
             return fail(battle, target, move_id, "no_last_move")
+        if target.last_move == "struggle" or (name == "encore" and "failencore" in moves_data()[target.last_move]["flags"]):
+            return fail(battle, target, move_id, f"cannot_{name}")                 # Sleep Talk, Copycat, Transform (053)
         target.add_volatile(name, {"move": target.last_move,
                                    "turns": ENCORE_TURNS if name == "encore" else DISABLE_TURNS})
     elif name == "leechseed":
@@ -130,9 +133,9 @@ def before_move(battle, mon, move_id, move, confusion=True):
 
 
 def forced_move(mon, move_id):
-    """Encore overrides the chosen move with the last one used."""
+    """Encore overrides the chosen move with the last one used, but not a Struggle."""
     enc = mon.volatiles.get("encore")
-    return enc["move"] if enc else move_id
+    return enc["move"] if enc and move_id != "struggle" else move_id
 
 
 def choice_allows(mon, move_id):
@@ -142,6 +145,8 @@ def choice_allows(mon, move_id):
 
 
 def _cant_choose(mon, move_id, move):
+    if mon.pp.get(move_id, 1) <= 0:
+        return "No PP left"                                        # 053
     enc = mon.volatiles.get("encore")
     if enc and move_id != enc["move"]:
         return f"Encore: it can only use {enc['move'].replace('-', ' ').title()}"
@@ -274,6 +279,11 @@ def residual(battle, mon):
         weak = "water" in mon.types or "steel" in mon.types
         mon.take(max(1, mon.max_hp // (8 if weak else 16)), cause="saltcure")          # Champions' numbers (051)
     _wears_down(battle, mon)
+    from . import locked
+    locked.tick(battle, mon)
+    enc = mon.volatiles.get("encore")
+    if enc and mon.pp.get(enc["move"], 1) <= 0 and not mon.fainted:
+        mon.remove_volatile("encore")                              # nothing left of the move it was held to (053)
     for name in ("taunt", "encore", "disable", "throatchop", "healblock", "magnetrise", "lockon"):
         v = mon.volatiles.get(name)
         if v is None or mon.fainted:

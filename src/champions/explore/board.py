@@ -61,7 +61,7 @@ def aimed_at(battle, choice):
     kind = decisions.target_kind(battle, user, choice.move)
     foes = _living_active(battle, 1 - choice.side)
     partner = [m for m in _living_active(battle, choice.side) if m is not user]
-    if kind in PICKS_TARGET:
+    if kind in PICKS_TARGET or (kind == "randomNormal" and choice.target):
         target = battle.mon(*choice.target) if choice.target else None
         hit = [target] if target is not None and not target.fainted else []
     elif kind in SPREAD_FOES:
@@ -85,13 +85,15 @@ def slot_view(battle, choice):
     kind = decisions.target_kind(battle, user, choice.move)
     hits = aimed_at(battle, choice)
     target = target_side = target_species = None
-    if kind in PICKS_TARGET and hits:
+    if (kind in PICKS_TARGET or (kind == "randomNormal" and choice.target)) and hits:
         side, idx = hits[0]
         if len(_living_active(battle, side)) > 1:
             mon = battle.sides[side].team[idx]
             target, target_side, target_species = species_name(mon.species), side, mon.species
     elif kind == "allAdjacentFoes":
         target, target_side = "both foes", 1 - choice.side
+    elif kind == "randomNormal":
+        target, target_side = "a foe at random", 1 - choice.side
     elif kind == "allAdjacent":
         target = "everyone else"
     info = move_view(choice.move, None)

@@ -143,3 +143,16 @@ pub fn take_illusion(b: &mut Battle, who: Who) {
         b.mon_mut(who).set_vol("illusion", Volatile::Int(i as i64));
     }
 }
+
+/// The species whose picture it shows now, its Illusion aside: its Mega's, its other stance's, or its own (`forms.look`).
+pub fn look(m: &Mon) -> Id {
+    if m.mega {
+        return crate::rules::mega_form(m).unwrap_or(m.species);
+    }
+    match m.form {
+        Some("blade") => "aegislash-blade",
+        Some("shield") => "aegislash-shield",
+        _ if hunger(m.species).is_some() => if hangry(m) { "morpeko-hangry" } else { "morpeko-full-belly" },
+        _ => m.species,
+    }
+}

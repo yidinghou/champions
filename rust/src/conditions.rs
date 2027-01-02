@@ -162,7 +162,8 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx, key: Id) -> bool {
                 return true;
             }
             let up = (m.has_type("flying") || m.ability == "levitate" || m.ability == "eelevate") && !held_down(m);
-            if up || m.has_vol("magnetrise") {
+            let up = up || m.has_vol("magnetrise");
+            if crate::turns::bring_down(b, t) || up {
                 b.remove_volatile(t, "magnetrise");
                 b.add_volatile(t, "smackdown", Volatile::True);
             }

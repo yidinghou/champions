@@ -1,0 +1,89 @@
+{
+  "name": "Turn rules, theirs",
+  "bring": [
+    "charizard",
+    "snorlax",
+    "milotic",
+    "excadrill"
+  ],
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "sitrusberry",
+      "nature": "jolly",
+      "sp": "32/2/0/0/0/32",
+      "moves": [
+        "fly",
+        "flareblitz",
+        "dragonclaw",
+        "protect"
+      ]
+    },
+    {
+      "species": "snorlax",
+      "ability": "thickfat",
+      "item": "leftovers",
+      "nature": "impish",
+      "sp": "32/2/32/0/0/0",
+      "moves": [
+        "rest",
+        "sleeptalk",
+        "bodyslam",
+        "fissure"
+      ]
+    },
+    {
+      "species": "milotic",
+      "ability": "competitive",
+      "item": "sitrusberry",
+      "nature": "calm",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "dive",
+        "scald",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "excadrill",
+      "ability": "sandrush",
+      "item": "softsand",
+      "nature": "adamant",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "dig",
+        "horndrill",
+        "ironhead",
+        "protect"
+      ]
+    },
+    {
+      "species": "sylveon",
+      "ability": "pixilate",
+      "item": "fairyfeather",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "calmmind",
+        "hypervoice",
+        "moonblast",
+        "protect"
+      ]
+    },
+    {
+      "species": "kingambit",
+      "ability": "defiant",
+      "item": "blackglasses",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "guillotine",
+        "kowtowcleave",
+        "suckerpunch",
+        "protect"
+      ]
+    }
+  ]
+}

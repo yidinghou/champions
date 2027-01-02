@@ -2,7 +2,7 @@
 
 ## Plan
 
-Steps 1 and 2 are built. Step 3 waits for the owner's word.
+All three steps are built.
 
 ## Choices (step 1)
 
@@ -40,13 +40,35 @@ Steps 1 and 2 are built. Step 3 waits for the owner's word.
   games a second against 7,600 to 9,300, about 9% fewer on average, within the spread of the runs.
 - Catalogue: `field-and-conditions`, 11 runs.
 
+## Choices (step 3)
+
+- **One small file for each new thing a turn can do:** `locked.py` (Outrage, Uproar), `future.py` (Future Sight), `calls.py` (Sleep
+  Talk, Copycat, Instruct). In Rust they are all in `turns.rs`.
+- **A called move runs through the same stages as a chosen one,** and knows which move called it.
+- **Struggle is offered by the engine, not listed in the data.** So no team can carry it and no search for a set finds it.
+- **Outrage has no target in play, and one in a real game's log:** everyone saw whom it hit.
+- **Found by the tests:** a move with no type was strengthened by any item and by Blaze and the like. A game that reached the
+  100-turn limit couldn't be saved.
+- **Found while walking the case:** Future Sight's damage was called "Confusion", and two lines ended in the engine's "(P2)".
+
+## Measures (step 3)
+
+- Rust parity 2,250 games and restore parity 143, 0 mismatches and 0 errors; restore parity on the 053 rule sets, 586 games cut
+  partway, 0 mismatches.
+- In 240 random Python games all 22 moves were used, with no error.
+- Speed, three runs each against the commit before: Python 0.37 ms a turn against 0.35, about 5% slower. Rust about 7,800 games a
+  second against 8,500, about 8% fewer.
+- Catalogue: `turn-rules`, 12 runs.
+
 ## Gaps
 
 - Attract works on a species that can be either gender, since a team doesn't say which.
-- Torment together with a Choice item can leave no move to choose. Struggle comes in step 3.
 - Defog counts a screen or hazard removed as success, so it fails only if nothing changed.
 
 - Counter, Belch and the like stay choosable when they will fail, as Showdown has it for all but Belch.
 - Power Trick isn't passed on by Baton Pass; Showdown passes it.
 - Curse is offered at foes only.
+- The board shows no sign that a Pokémon is confused. That was so before; Outrage makes it matter more.
+- Two runs of the same two-a-side game at a very small search can differ. That was so before step 3 too; the cause isn't known. A
+  saved game still replays exactly.
 - The numbers are Showdown's. None was checked in Champions itself.

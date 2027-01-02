@@ -1,6 +1,6 @@
 """Healing, moves that hold one Pokémon in a condition, and moves about the whole field (053, step 2). Showdown's rules."""
 from ...calc.field import held_down, modify, using
-from .. import arena, genders, hazards, rooms, screens, volatiles, wish
+from .. import arena, charge, genders, hazards, rooms, screens, volatiles, wish
 from ..hooks import on
 from ..stages import change_stat
 from .signature import _fail
@@ -82,7 +82,7 @@ def smack_down(battle, ctx):
     if t.fainted or "smackdown" in t.volatiles:
         return
     up = ("flying" in t.types or t.ability in ("levitate", "eelevate")) and not held_down(t)
-    if up or "magnetrise" in t.volatiles:
+    if charge.bring_down(battle, t) or up or "magnetrise" in t.volatiles:
         t.remove_volatile("magnetrise")
         t.add_volatile("smackdown")
 

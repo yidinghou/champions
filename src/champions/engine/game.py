@@ -14,7 +14,7 @@ from .items import check_item, update_all
 from .game_hooks import replaceable
 from .hooks import fire
 from .pipeline import run_move
-from . import commander, decisions, forms, hazards, mega, pivot, rooms, volatiles, wish
+from . import calls, commander, decisions, forms, hazards, mega, pivot, rooms, volatiles, wish
 from .teams import build_battle, moves_data
 from .turn import order_actions, resort, run_residuals, speed
 
@@ -67,6 +67,12 @@ def send_in(battle, mon):
         send_in_ability(battle, mon)
 
 
+def can_use(battle, mon, move_id):
+    """May `mon` choose this move of its own now?"""
+    return (volatiles.can_choose(mon, move_id, moves_data()[move_id]) and volatiles.choice_allows(mon, move_id)
+            and not decisions.imprisoned(battle, mon, move_id))
+
+
 def legal_choices(battle, side):
     """Every Move and Switch the side could choose, per active slot (simple: all foes as targets)."""
     out = []
@@ -80,12 +86,14 @@ def legal_choices(battle, side):
             continue
         foes = [(1 - side, fslot) for fslot, _ in battle.sides[1 - side].alive_active()] or [(1 - side, 0)]
         allies = [(side, aslot) for aslot, m in s.alive_active() if m is not mon]
-        for mv in mon.moves:
-            if not volatiles.can_choose(mon, mv, moves_data()[mv]) or not volatiles.choice_allows(mon, mv) \
-                    or decisions.imprisoned(battle, mon, mv):
-                continue
+        open_ = [mv for mv in mon.moves if can_use(battle, mon, mv)]
+        if not open_:
+            out.append(Move(side, slot, "struggle"))         # 053
+        for mv in open_:
             aims = allies if allies and move_effects(mv).get("aims_at_ally") else foes      # Heal Pulse: my ally (037)
-            if moves_data()[mv]["target"] == "adjacentAllyOrSelf":
+            if moves_data()[mv]["target"] == "randomNormal":
+                aims = [None]                                                                 # Outrage picks its own (053)
+            elif moves_data()[mv]["target"] == "adjacentAllyOrSelf":
                 aims = [(side, slot), *allies]                                                # Acupressure (053)
             elif aims is foes:
                 aims = foes + [(side, a) for _, a in allies if move_effects(mv).get("pollen_puff")
@@ -127,7 +135,8 @@ def validate(battle, choices):
         locked = locked_move(mon)
         if locked and not _releases(c, *locked):
             move_id, target = locked
-            raise ValueError(f"{mon.species.replace('-', ' ').title()} is charging {move_name(move_id)} "
+            how = "charging" if decisions.CHARGING in mon.volatiles else "in the middle of"
+            raise ValueError(f"{mon.species.replace('-', ' ').title()} is {how} {move_name(move_id)} "
                              f"and must use it at {list(target) if target else 'no target'}")
         if isinstance(c, Switch):
             s = battle.sides[c.side]
@@ -135,6 +144,12 @@ def validate(battle, choices):
                 raise ValueError(f"illegal switch to {c.to}")
             if volatiles.is_trapped(mon, battle):
                 raise ValueError(f"{mon.species} is trapped and cannot switch")
+            continue
+        if locked:
+            continue                                      # maybe a move that Copycat used: it needn't know it (053)
+        if c.move == "struggle":
+            if any(can_use(battle, mon, mv) for mv in mon.moves):
+                raise ValueError(f"{mon.species} can still use a move: no Struggle")
             continue
         if c.move not in mon.moves:
             raise ValueError(f"{mon.species} does not know {c.move}")
@@ -191,8 +206,8 @@ def run_action(battle, act):
         return
     target = tuple(act.target) if act.target else None
     move_id = act.move if locked_move(mon) else volatiles.forced_move(mon, act.move)     # a charge comes first
-    run_move(battle, mon, move_id, target, getattr(act, "pivot_to", None))
-    if "protect" not in move_effects(act.move):
+    ctx = run_move(battle, mon, move_id, target, getattr(act, "pivot_to", None))
+    if "protect" not in move_effects(ctx.called.move_id if ctx.called else act.move):
         mon.volatiles.pop("protect_chain", None)      # the Protect chain breaks on any other move
     if "ally_switch" not in move_effects(act.move):
         mon.volatiles.pop("switch_chain", None)       # so does Ally Switch's (042)
@@ -297,8 +312,18 @@ def forget_facts(battle):
 
 def _end_order(battle):
     """Forget what only matters while the turn's actions run."""
-    for name in ("pending", "choices", "swapped", "after_you", "quashed", "queue", "round"):
+    for name in ("pending", "choices", "swapped", "after_you", "quashed", "queue", "round", "instructed"):
         battle.arena.pop(name, None)
+
+
+def get_ready(battle, queue, chosen_by):
+    """After the switches and the Mega Evolutions, before the first move: whoever chose Focus Punch or Beak Blast shows it (053)."""
+    for a in queue:
+        mon = chosen_by[(a.choice.side, a.choice.slot)]
+        kind = move_effects(a.choice.move).get("focus")
+        if kind and not mon.fainted and battle.on_field(mon):
+            mon.facts["focus"] = kind
+            battle.log_event("focus", mon=mon.ref, move=a.choice.move)
 
 
 def play_turn(battle, choices, hold=None):
@@ -310,11 +335,15 @@ def play_turn(battle, choices, hold=None):
     chosen_by = {(c.side, c.slot): battle.mon(c.side, c.slot) for c in choices}
     battle.arena["choices"] = {(c.side, chosen_by[(c.side, c.slot)].idx): c.move for c in choices if isinstance(c, Move)}   # by place: a Mega changes the name
     queue = order_actions(battle, choices)
+    readied = False
     while queue:
         queue = resort(battle, queue, chosen_by)      # Speed is re-read after every action
         queue = [a for a in queue if not commander.inside(chosen_by[(a.choice.side, a.choice.slot)])]   # gone in: cancelled
         if not queue:
             break
+        if queue[0].kind == 2 and not readied:
+            readied = True
+            get_ready(battle, queue, chosen_by)
         act = queue.pop(0)
         battle.arena["pending"] = sum(1 for a in queue if a.kind != 1)     # actions still to come (a Mega is not one)
         battle.arena["queue"] = [[a.choice.side, chosen_by[(a.choice.side, a.choice.slot)].idx] for a in queue if a.kind == 2]      # Round
@@ -337,6 +366,8 @@ def play_turn(battle, choices, hold=None):
             battle.arena.pop("after_you")             # its turn has come (051)
         run_action(battle, c if slot == c.slot else replace(c, slot=slot))
         update_all(battle)
+        if calls.again(battle):                           # Instruct (053)
+            update_all(battle)
         if after_action:
             after_action(battle, c)
         if check_winner(battle) is not None:

@@ -40,7 +40,7 @@ def final_accuracy(user, target, base, weather=None, target_moved=False, ignore_
 def move_accuracy(ctx):
     """The move's accuracy now: True (or None) never misses."""
     acc = ctx.move["accuracy"]
-    override = arena.accuracy_override(ctx.battle, ctx.effects, ctx.user)
+    override = arena.accuracy_override(ctx.battle, ctx.effects, ctx.user, ctx.move["type"])
     return override if override is not None else acc
 
 
@@ -50,6 +50,8 @@ def lands(ctx, t, acc):
         return True
     if "minimize" in t.volatiles and "minimize" in ctx.move["flags"]:
         return True                                          # 053
+    if ctx.move.get("fixed") == "ohko":
+        return ctx.battle.rng.chance(acc, f"accuracy:{ctx.move_id}")      # no stage, item or field counts for Fissure and the like
     return ctx.battle.rng.chance(final_accuracy(ctx.user, t, acc, arena.weather(ctx.battle), t.ref in ctx.battle.arena.get("moved", ()),
                                                 ctx.move.get("ignore_stages", False)), f"accuracy:{ctx.move_id}")
 

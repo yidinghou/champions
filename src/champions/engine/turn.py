@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections import namedtuple
 
 from ..calc.field import using
-from . import arena, forms, rooms, screens, status, volatiles, wish
+from . import arena, forms, future, rooms, screens, status, volatiles, wish
 from .actions import Switch
 from .effects_table import move_effects
 from .hooks import fire
@@ -94,6 +94,7 @@ def run_residuals(battle):
     Weather runs first (sand damage, Rain Dish, Ice Body), then Grassy Terrain healing; the terrain counts
     down in tick_field. TODO(residuals): items, screens and Tailwind countdowns."""
     arena.weather_residual(battle)
+    future.strike(battle)
     wish.come_true(battle)
     arena.terrain_heal(battle)
     for m in sorted((m for s in battle.sides for _, m in s.alive_active() if using(m)), key=lambda m: -speed(battle, m)):

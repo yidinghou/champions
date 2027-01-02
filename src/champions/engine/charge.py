@@ -8,7 +8,7 @@ code of their own. `decisions.locked_move` reads it, and legal choices and valid
 from __future__ import annotations
 
 from . import arena
-from .decisions import CHARGING
+from .decisions import CHARGING, hidden
 from .stages import change_stat
 
 # The game's line on the charge turn (Showdown's move texts). The log and the explorer both show it.
@@ -19,6 +19,10 @@ PREPARE_LINES = {
     "solarblade": "absorbed light!",
     "skyattack": "became cloaked in a harsh light!",
     "phantomforce": "vanished instantly!",
+    "dig": "burrowed its way under the ground!",
+    "dive": "hid underwater!",
+    "fly": "flew up high!",
+    "bounce": "sprang up!",
 }
 
 
@@ -39,4 +43,13 @@ def charge_turn(ctx):
     if entry.get("skip") and arena.weather_for(battle, user) == entry["skip"]:
         return False
     user.add_volatile(CHARGING, {"move": ctx.move_id, "target": list(ctx.chosen) if ctx.chosen else None})
+    return True
+
+
+def bring_down(battle, mon):
+    """Smack Down and Gravity: a Pokémon in the sky for Fly or Bounce falls, and if it was about to strike it doesn't (053)."""
+    if hidden(mon) != "sky":
+        return False
+    mon.remove_volatile(CHARGING)
+    battle.arena.get("choices", {}).pop((mon.side, mon.idx), None)
     return True

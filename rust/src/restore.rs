@@ -73,7 +73,7 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
         "choicelock" => Volatile::Name(move_id(v)?),
         "protect_chain" | "confusion" | "taunt" | "yawn" | "followme" | "ragepowder" | "helpinghand" | "throatchop" | "healblock"
         | "slowstart" | "switch_chain" | "illusion" | "commanding" | "commanded" | "mustrecharge" | "perishsong"
-        | "focusenergy" | "dragoncheer" | "used" | "stockpile" | "magnetrise" => Volatile::Int(number(v, name)?),
+        | "uproar" | "focusenergy" | "dragoncheer" | "used" | "stockpile" | "magnetrise" => Volatile::Int(number(v, name)?),
         "glaiverush" | "saltcure" | "endure" | "flinch" | "unburden" | "flashfire" | "bonded" | "imprison"
         | "curse" | "noretreat" | "minimize" | "ateberry" | "torment" | "aquaring" | "ingrain" | "gravity" | "magicroom"
         | "wonderroom" | "charge" | "destinybond" | "smackdown" | "electrify" | "gastroacid" => Volatile::True,
@@ -99,8 +99,16 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
             band: v.some("band").and_then(Json::as_bool).unwrap_or(false),
         },
         "substitute" => Volatile::Substitute { hp: int(v, "hp")? },
-        "own_ability" | "addedtype" | "lastitem" => Volatile::Name(word(v, name)?),
+        "own_ability" | "addedtype" | "lastitem" | "transformed" => Volatile::Name(word(v, name)?),
         "protean" | "roost" | "retyped" => Volatile::Types(list(v, name)?.iter().map(type_index).collect::<Result<_, _>>()?),
+        "rampage" => Volatile::Rampage { mv: move_id(field(v, "move")?)?, turns: int(v, "turns")?, held: int(v, "held")? },
+        "lastaim" => Volatile::Spot(spot(v, name)?.ok_or("bad state: lastaim is nowhere")?),
+        "own_moves" => {
+            let moves: Vec<Id> = list(field(v, "moves")?, name)?.iter().map(move_id).collect::<Result<_, _>>()?;
+            let left = field(v, "pp")?;
+            let pp = moves.iter().map(|m| left.some(m).and_then(Json::as_i64).unwrap_or(0)).collect();
+            Volatile::Moves { moves, pp }
+        }
         "charging" => Volatile::Charge { mv: move_id(field(v, "move")?)?, target: spot(field(v, "target")?, name)? },
         _ => return Err(format!("volatile not modeled: {name}")),
     };
@@ -185,7 +193,7 @@ fn side(v: &Json) -> Result<Side, String> {
         .collect::<Result<_, String>>()?;
     let mut conditions = Vec::new();
     for (name, value) in pairs(field(v, "conditions")?, "conditions")? {
-        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) && !rules::HAZARDS.contains(&name.as_str()) && !rules::WISHES.contains(&name.as_str()) && name != "healingwish" {
+        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) && !rules::HAZARDS.contains(&name.as_str()) && !rules::WISHES.contains(&name.as_str()) && !crate::turns::FUTURES.contains(&name.as_str()) && name != "healingwish" {
             return Err(format!("side condition not modeled: {name}"));
         }
         conditions.push((intern(name), number(value, name)?));
@@ -207,6 +215,7 @@ fn arena(v: &Json) -> Result<Arena, String> {
             "terrain" => out.terrain = Some((known("terrain", value, &TERRAINS)?, int(v, "terrain_turns")?)),
             "weather_turns" | "terrain_turns" => {}
             "trick_room" => out.trick_room = number(value, name)?,
+            "last_used" => out.last_used = Some(move_id(value)?),
             "moved" => {
                 out.moved = list(value, name)?.iter().map(|m| word(m, name)).collect::<Result<_, _>>()?;
             }

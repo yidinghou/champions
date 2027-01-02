@@ -8,6 +8,7 @@ use crate::forms;
 use crate::game;
 use crate::rules::*;
 use crate::state::{Battle, Mon, Volatile, Who, V};
+use crate::turns;
 
 pub struct Ctx {
     pub user: Who,
@@ -41,6 +42,14 @@ pub struct Ctx {
     pub used: bool,
     /// the item Fling is throwing (053)
     pub flung: Option<Id>,
+    /// nobody aimed it: Sleep Talk, Copycat or Instruct has it used (053)
+    pub blind: bool,
+    /// the last move used before this one, for Copycat
+    pub before: Option<Id>,
+    /// the move this one used
+    pub called: Option<Box<Ctx>>,
+    /// it hit someone or their Substitute, whatever it did
+    pub landed: bool,
 }
 
 fn put(list: &mut Vec<(Id, i64)>, who: Id, value: i64) {
@@ -82,6 +91,10 @@ impl Ctx {
             hitters: Vec::new(),
             used: false,
             flung: None,
+            blind: false,
+            before: None,
+            called: None,
+            landed: false,
         }
     }
     /// The effects entry's keys, in order. They borrow the data, not this context, so handlers can change it.
@@ -101,7 +114,7 @@ impl Ctx {
     pub fn dealt(&self, who: Id) -> i64 {
         lookup(&self.damage, who)
     }
-    fn stop(&mut self) {
+    pub fn stop(&mut self) {
         self.stopped = true;
         self.targets = Few::new();
     }
@@ -117,11 +130,11 @@ fn log_move_event(b: &mut Battle, kind: Id, who: Who, id: Id, rest: Vec<(Id, V)>
 
 type Stage = fn(&mut Battle, &mut Ctx);
 
-const COMMANDING: usize = 1;
-const IMMUNITY: usize = 8;
-const ACCURACY: usize = 9;
-const STAGES: [Stage; 11] =
-    [stage_targets, stage_commanding, stage_condition, stage_protect, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
+const COMMANDING: usize = 2;
+const IMMUNITY: usize = 10;
+const ACCURACY: usize = 11;
+const STAGES: [Stage; 13] =
+    [stage_targets, turns::lay, stage_commanding, stage_condition, stage_protect, turns::rouse, stage_terrain, stage_screens, stage_bounce, stage_absorb, stage_immunity,
      stage_accuracy, stage_substitute];
 
 fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
@@ -130,7 +143,7 @@ fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
     ctx.bounced = true;
     ctx.targets = std::iter::once(victim).collect();
     log_move_event(b, "move", holder, id, vec![("bounced", V::B(true))]);
-    for stage in &STAGES[1..] {
+    for stage in &STAGES[COMMANDING..] {
         stage(b, &mut ctx);
         if ctx.stopped || ctx.targets.is_empty() {
             return;
@@ -141,14 +154,45 @@ fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
 
 /// Use the move; then note whether it failed, as Stomping Tantrum reads it the next turn (034, decision 058): a failure
 /// logged during it, or every target lost at the immunity or accuracy stage, and no damage dealt.
-pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) {
+/// `blind`: nobody aimed it now (Instruct). Returns the move that this one used, if it is one that does (053).
+pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>, blind: bool) -> Option<Id> {
     let before = b.fails;
-    let mut ctx = use_move(b, user, id, chosen, pivot_to);
+    let mut ctx = use_move(b, user, id, chosen, pivot_to, blind, None);
+    if ctx.used {
+        b.mon_mut(user).facts.focus = None;
+    }
     spent(b, &mut ctx);
+    turns::after(b, &ctx);
+    let mut called = None;
+    if let Some(other) = ctx.called.take() {
+        ctx = *other;
+        called = Some(ctx.mv.id);
+        spent(b, &mut ctx);
+        turns::after(b, &ctx);
+    }
     if b.mon(user).fainted() {
         b.mon_mut(user).pop_vol("helpinghand");
     }
     b.mon_mut(user).move_failed = ctx.dealt_total() == 0 && (b.fails > before || (ctx.lost > 0 && ctx.targets.is_empty()));
+    called
+}
+
+/// Future Sight comes down (053): its user as it is now, on the field or not. Protect is no help.
+pub fn land_late(b: &mut Battle, user: Who, target: Who, id: Id) {
+    b.mon_mut(target).pop_vol("endure");
+    let mut ctx = Ctx::new(user, move_used(b, user, id), &checked(id).effects);
+    ctx.targets = std::iter::once(target).collect();
+    for stage in [stage_commanding, stage_immunity, stage_accuracy] {
+        stage(b, &mut ctx);
+        if ctx.targets.is_empty() {
+            return;
+        }
+    }
+    hit_run(b, &mut ctx);
+    berserk(b, &ctx);
+    if b.on_field(user) && b.mon(user).using() == Some("lifeorb") {
+        effects::life_orb(b, &ctx);
+    }
 }
 
 /// What a move uses up whether it lands or not (053): the item thrown, the stockpile spat, the charge behind an Electric move.
@@ -197,6 +241,9 @@ fn unmet(b: &Battle, ctx: &Ctx) -> Option<Id> {
     if needs("revive") && !b.sides[ctx.user.0].team.iter().any(Mon::fainted) {
         return Some("nobody_has_fainted");
     }
+    if ctx.fx.sleep_use && user.status != Some("slp") {
+        return Some("not_asleep"); // Sleep Talk, Snore (053)
+    }
     if needs("needs_berry") && !user.has_vol("ateberry") {
         return Some("no_berry_eaten"); // 053
     }
@@ -243,7 +290,9 @@ fn sing_along(b: &mut Battle) {
     }
 }
 
-fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) -> Ctx {
+/// `caller`: the Sleep Talk or Copycat that uses this move. It takes no PP, nothing stops its user any more, and it goes by its
+/// caller's priority and Prankster (053).
+fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>, blind: bool, caller: Option<&Ctx>) -> Ctx {
     let m = checked(id);
     let no_secondary = b.mon(user).ability == "sheerforce"
         && m.effects.keys.iter().any(|k| SHEER_KEYS.contains(k));
@@ -255,14 +304,23 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
     if no_secondary {
         mv.sheer = true;
     }
+    if let Some(by) = caller {
+        mv.priority = by.mv.priority;
+    }
     let mut ctx = Ctx::new(user, mv, &m.effects);
+    ctx.blind = blind || caller.is_some();
     ctx.no_secondary = no_secondary;
     ctx.chosen = chosen;
     ctx.pivot_to = pivot_to;
-    ctx.pranked = b.mon(user).ability == "prankster" && ctx.mv.is_status();
-    let locked = locked_move(b.mon(user));
+    ctx.pranked = caller.map_or(b.mon(user).ability == "prankster" && ctx.mv.is_status(), |by| by.pranked);
+    let locked = if caller.is_some() { None } else { locked_move(b.mon(user)) };
     let releasing = locked.is_some_and(|(held, _)| held == id);
-    if !can_move(b, &mut ctx) {
+    if caller.is_some() {
+        if fails_not_first_turn(b.mon(user), id) {
+            fail(b, user, Some(id), "first_turn_only");
+            return ctx;
+        }
+    } else if !can_move(b, &mut ctx) {
         if locked.is_some() {
             b.remove_volatile(user, "charging");
         }
@@ -270,9 +328,15 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
     }
     ctx.used = true;
     forms::take_stance(b, user, &ctx.mv); // Aegislash (042)
-    b.log_mon("move", user, [("move", V::S(id))]);
-    b.mon_mut(user).last_move = Some(id);
-    if b.mon(user).ability == "protean" && !b.mon(user).has_vol("protean") {
+    if let Some(by) = caller {
+        b.log_mon("move", user, [("move", V::S(id)), ("called", V::S(by.mv.id))]);
+    } else {
+        b.log_mon("move", user, [("move", V::S(id))]);
+        b.mon_mut(user).last_move = Some(id);
+    }
+    ctx.before = b.arena.last_used;
+    turns::note(b, &ctx, caller.is_some());
+    if b.mon(user).ability == "protean" && !b.mon(user).has_vol("protean") && ctx.fx.calls.is_none() && !ctx.fx.future_sight {
         if let Some(kind) = ctx.mv.kind {
             let old = b.mon(user).types.clone();
             b.mon_mut(user).set_vol("protean", Volatile::Types(old));
@@ -282,13 +346,18 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
             b.log_mon("ability", user, [("ability", V::S("protean")), ("types", V::Owned(name))]);
         }
     }
-    if b.mon(user).using().is_some_and(|i| CHOICE_ITEMS.contains(&i)) && !b.mon(user).has_vol("choicelock") {
+    if b.mon(user).using().is_some_and(|i| CHOICE_ITEMS.contains(&i)) && !b.mon(user).has_vol("choicelock")
+        && caller.is_none() && id != "struggle"
+    {
         b.add_volatile(user, "choicelock", Volatile::Name(id));
+    }
+    if ctx.blind {
+        at_random(b, &mut ctx);
     }
     if releasing {
         b.remove_volatile(user, "charging");
     } else {
-        if let Some(i) = b.mon(user).moves.iter().position(|x| *x == id) {
+        if let Some(i) = b.mon(user).moves.iter().position(|x| *x == id).filter(|_| caller.is_none()) {
             let left = (b.mon(user).pp[i] - 1).max(0);
             b.mon_mut(user).pp[i] = left;
             if b.mon(user).moves.contains(&"lastresort") {
@@ -327,6 +396,14 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
             }
             return ctx;
         }
+    }
+    if ctx.fx.calls.is_some() {
+        // Sleep Talk, Copycat: the whole of it is another move (053)
+        match turns::picked(b, &ctx) {
+            Some(other) => ctx.called = Some(Box::new(use_move(b, user, other, None, None, true, Some(&ctx)))),
+            None => fail(b, user, Some(id), "nothing_to_use"),
+        }
+        return ctx;
     }
     hit_run(b, &mut ctx);
     berserk(b, &ctx);
@@ -406,10 +483,15 @@ fn charge_turn(b: &mut Battle, ctx: &mut Ctx) -> bool {
 fn can_move(b: &mut Battle, ctx: &mut Ctx) -> bool {
     let (user, id) = (ctx.user, ctx.mv.id);
     let reason = status_before_move(b, user, &ctx.mv)
-        .or_else(|| b.mon(user).has_vol("flinch").then_some("flinch"))
+        .or_else(|| (b.mon(user).has_vol("flinch") && b.mon(user).facts.focus != Some("punch")).then_some("flinch"))
         .or_else(|| imprisoned(b, user, id).then_some("imprison"))
         .or_else(|| volatile_before_move(b, user, id, ctx.mv.is_status()))
-        .or_else(|| fails_not_first_turn(b.mon(user), id).then_some("first_turn_only"));
+        .or_else(|| fails_not_first_turn(b.mon(user), id).then_some("first_turn_only"))
+        .or_else(|| {
+            let m = b.mon(user); // 053
+            (ctx.fx.focus == Some("punch") && m.facts.focus.is_some() && m.facts.struck).then_some("lost_focus")
+        })
+        .or_else(|| (locked_move(b.mon(user)).is_none() && out_of_pp(b.mon(user), id)).then_some("no_pp"));
     match reason {
         Some(why) => {
             fail(b, user, Some(id), why);
@@ -420,7 +502,22 @@ fn can_move(b: &mut Battle, ctx: &mut Ctx) -> bool {
     }
 }
 
+/// Nobody aimed this move (Outrage, or one that Sleep Talk, Copycat or Instruct uses): it goes at a foe at random (053).
+fn at_random(b: &mut Battle, ctx: &mut Ctx) {
+    if ctx.chosen.is_none() && ONE_TARGET.contains(&ctx.mv.target) {
+        let side = 1 - ctx.user.0;
+        let open = b.alive_active(side);
+        if !open.is_empty() {
+            let at = if open.len() == 1 { 0 } else { b.choose(open.len(), "random_target") };
+            ctx.chosen = Some((side, open[at].0));
+        }
+    }
+}
+
 fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
+    if ctx.mv.target == "randomNormal" {
+        at_random(b, ctx);
+    }
     let found = targets(b, ctx.user, ctx.chosen, &ctx.mv);
     if let (Some(cause), Some(original)) = (found.cause, found.drawn_from) {
         let (mon, was) = (found.mons[0], V::S(b.mon(original).id));
@@ -450,7 +547,7 @@ fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
 fn stage_commanding(b: &mut Battle, ctx: &mut Ctx) {
     let mut kept = Few::new();
     for t in ctx.targets {
-        if let Some(why) = out_of_reach(ctx.user, Some(ctx.mv.id), b, t) {
+        if let Some(why) = out_of_reach(ctx.user, Some(ctx.mv.id), b, t, ctx.mv.reaches) {
             log_move_event(b, "missed", t, ctx.mv.id, vec![("reason", V::S(why))]);
         } else {
             kept.push(t);
@@ -678,7 +775,7 @@ fn stage_immunity(b: &mut Battle, ctx: &mut Ctx) {
     for t in ctx.targets {
         match immunity(b.mon(ctx.user), &ctx.mv, b.mon(t), ctx.fx.type_immunity, ctx.user.0 == t.0) {
             Some(why) => {
-                let ability = matches!(why, "goodasgold" | "soundproof" | "overcoat" | "bulletproof" | "telepathy").then(|| b.mon(t).ability);
+                let ability = matches!(why, "goodasgold" | "soundproof" | "overcoat" | "bulletproof" | "telepathy" | "sturdy").then(|| b.mon(t).ability);
                 immune(b, t, Some(ctx.mv.id), ability);
             }
             None => kept.push(t),
@@ -724,6 +821,9 @@ pub fn final_accuracy(u: &Mon, t: &Mon, base: i64, weather: Option<Id>, target_m
 
 /// The move's accuracy now: None never misses.
 fn move_accuracy(b: &Battle, ctx: &Ctx) -> Option<i64> {
+    if ctx.mv.fixed == Some(Fixed::Ohko) && ctx.mv.type_is("Ice") && !b.mon(ctx.user).has_type("ice") {
+        return Some(20); // Sheer Cold (053)
+    }
     let now = weather_for(b, ctx.user);
     match ctx.fx.weather_accuracy.iter().find(|(w, _)| Some(*w) == now) {
         Some((_, pct)) => *pct,
@@ -738,6 +838,9 @@ fn lands(b: &mut Battle, ctx: &Ctx, t: Who, acc: i64) -> bool {
     let flat = b.mon(t).has_vol("minimize") && ctx.mv.flag("minimize"); // 053
     sure || flat || {
         let label = if b.record { format!("accuracy:{}", ctx.mv.id) } else { String::new() };
+        if ctx.mv.fixed == Some(Fixed::Ohko) {
+            return b.chance(acc as f64, &label); // no stage, item or field counts for Fissure and the like (053)
+        }
         let (u, tm) = (b.mon(ctx.user), b.mon(t));
         let pct = final_accuracy(u, tm, acc, weather(b), b.arena.moved.contains(&tm.id), ctx.mv.ignore_stages);
         b.chance(pct as f64, &label)
@@ -838,7 +941,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
     }
     let mut bond = None;
     for target in ctx.targets {
-        let bound = target.0 != user.0 && b.mon(target).has_vol("destinybond");
+        let bound = target.0 != user.0 && b.mon(target).has_vol("destinybond") && !ctx.fx.future_sight;
         let (mut total, mut dealt) = (0i64, 0i64);
         let count = hit_count(b, ctx);
         let parental = b.mon(user).ability == "parentalbond" && ctx.mv.multihit.is_none() && count == 2;
@@ -861,6 +964,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                 ctx.mv.base_power = beat_up_power(b, hitter);
             }
             hits += 1;
+            ctx.landed = true;
             log_move_event(b, "hit", target, id, vec![("n", V::I(n)), ("spread", V::B(spread))]);
             ctx.absorbed = damaging && forms::absorbs(b.mon(user), b.mon(target)) && !behind(b, ctx, target);
             if let Some(pct) = ctx.fx.all_out {
@@ -955,12 +1059,15 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                 let before = b.mon(target).hp;
                 dealt = b.take(target, dmg, None);
                 struck(b, ctx, target, dealt);
+                if target != user && b.mon(target).facts.focus == Some("beak") && ctx.mv.flag("contact") {
+                    try_set_status(b, user, "brn", Some(target), Some("beakblast"), false); // its beak is red-hot (053)
+                }
                 if b.mon(target).fainted() && b.mon(target).ability == "innardsout" && !b.mon(user).fainted() {
                     b.take(user, before, Some("innardsout"));
                 }
                 total += dealt;
                 if b.mon(target).fainted() && dealt != 0 && b.mon(user).ability == "battlebond" && !b.mon(user).fainted()
-                    && !b.mon(user).has_vol("bonded") && b.has_living(target.0)
+                    && !b.mon(user).has_vol("bonded") && !b.mon(user).has_vol("transformed") && b.has_living(target.0)
                 {
                     b.add_volatile(user, "bonded", Volatile::True);
                     for stat in [ATK, SPA, SPE] {
@@ -1017,6 +1124,7 @@ fn struck(b: &mut Battle, ctx: &Ctx, target: Who, dealt: i64) {
     }
     let hit = Some((user.0, b.slot_of(user).unwrap_or(0), dealt));
     let facts = &mut b.mon_mut(target).facts;
+    facts.struck = true;
     if dealt != 0 {
         facts.by |= 1 << (8 * user.0 + user.1);
     }

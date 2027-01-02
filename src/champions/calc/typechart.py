@@ -15,7 +15,9 @@ def chart():
 
 def effectiveness(move_type, defender_types, ignore_immunity_to=()):
     """Product of the multipliers. Types in ignore_immunity_to count as neutral if they would be 0
-    (Scrappy: Normal and Fighting hit Ghost)."""
+    (Scrappy: Normal and Fighting hit Ghost). A move with no type (Struggle) is neutral on everything."""
+    if move_type is None:
+        return 1.0
     atk = move_type.capitalize()
     mult = 1.0
     for t in defender_types:

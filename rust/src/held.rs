@@ -91,7 +91,7 @@ fn teatime(b: &mut Battle, ctx: &mut Ctx) {
         if !has_berry(b.mon(who)) {
             continue;
         }
-        if let Some(why) = out_of_reach(user, Some(id), b, who) {
+        if let Some(why) = out_of_reach(user, Some(id), b, who, None) {
             b.log_mon("missed", who, [("move", V::S(id)), ("reason", V::S(why))]);
         } else if good_as_gold(b.mon(user), b.mon(who)) {
             let ability = b.mon(who).ability;

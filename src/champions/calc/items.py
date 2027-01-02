@@ -36,7 +36,7 @@ def chain(a, b):
 def base_power_mod(attacker, move):
     """Chained base-power modifier (4096 = none) from the attacker's item."""
     item, mod = using(attacker), 4096
-    if TYPE_BOOST.get(item) == move["type"]:
+    if move["type"] and TYPE_BOOST.get(item) == move["type"]:
         mod = chain(mod, TYPE_BOOST_MOD)
     if item == "muscleband" and move["category"] == "Physical":
         mod = chain(mod, BAND_MOD)

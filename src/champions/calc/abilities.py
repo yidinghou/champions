@@ -70,7 +70,7 @@ def attack_stat(a, attacker, defender, move, weather):
     boost = TYPE_BOOST.get(attacker.ability)
     if boost and boost[0] == move["type"]:
         a = modify(a, boost[1])
-    if PINCH.get(attacker.ability) == move["type"] and attacker.hp * 3 <= attacker.max_hp:
+    if move["type"] and PINCH.get(attacker.ability) == move["type"] and attacker.hp * 3 <= attacker.max_hp:
         a = a * 3 // 2
     if attacker.ability == "slowstart" and "slowstart" in getattr(attacker, "volatiles", ()) and not special:
         a = a // 2

@@ -23,6 +23,7 @@ mod rules;
 mod search;
 mod slot;
 mod state;
+mod turns;
 
 use std::io::{Read, Write};
 use std::panic::{self, AssertUnwindSafe};

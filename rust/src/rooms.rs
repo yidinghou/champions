@@ -29,6 +29,7 @@ pub fn start(b: &mut Battle, room: usize, user: Who, id: Id) -> bool {
             b.mon_mut(who).set_vol(name, Volatile::True);
             if name == "gravity" {
                 b.remove_volatile(who, "magnetrise");
+                crate::turns::bring_down(b, who);
             }
         }
     }

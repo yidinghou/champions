@@ -80,6 +80,9 @@ impl Draws {
 /// Put a set on a Pokémon in play: its moves (PP kept for those it already had), item, ability, nature and stat
 /// points, with its HP kept as the same share. One that has Mega Evolved keeps its item and ability.
 pub fn wear(m: &mut Mon, set: &Mon) {
+    if m.has_vol("transformed") {
+        return; // what it has now is its target's (053)
+    }
     let (hp, max) = (m.hp, m.max_hp);
     let pp = set.moves.iter().zip(&set.pp).map(|(mv, full)| m.moves.iter().position(|x| x == mv).map_or(*full, |k| m.pp[k])).collect();
     m.moves = set.moves.clone();

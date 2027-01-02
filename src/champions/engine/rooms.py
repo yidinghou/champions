@@ -19,6 +19,7 @@ def start(battle, name, user, move_id):
             return False
         end(battle, name, "reused", user)
         return True
+    from . import charge
     battle.arena[name] = ROOMS[name]
     battle.log_event("field", effect="room", which=name, start=True, turns=ROOMS[name], mon=user.ref, cause=move_id)
     if name in MARKS:
@@ -27,6 +28,7 @@ def start(battle, name, user, move_id):
                 mon.volatiles[name] = True
                 if name == "gravity":
                     mon.remove_volatile("magnetrise")
+                    charge.bring_down(battle, mon)
     return True
 
 

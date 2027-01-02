@@ -97,7 +97,7 @@ def run(ctx):
     for target in list(ctx.targets):
         total, hits, dealt = 0, 0, 0
         b.rng.aim(user, target)
-        bound = "destinybond" in target.volatiles and target.side != user.side
+        bound = "destinybond" in target.volatiles and target.side != user.side and "futuremove" not in ctx.move["flags"]
         count = hit_count(ctx)
         parental = user.ability == "parentalbond" and ctx.move["multihit"] is None and count == 2
         base = ctx.move["base_power"]
@@ -161,11 +161,13 @@ def run(ctx):
                 dealt = target.take(dmg)
                 if target is not user:
                     target.struck(user, slot_of(b, user), ctx.move["category"], dealt)
+                    if target.facts.get("focus") == "beak" and "contact" in ctx.move["flags"]:
+                        try_set_status(b, user, "brn", target, "beakblast", announce=False)      # its beak is red-hot (053)
                 if target.fainted and target.ability == "innardsout" and not user.fainted:
                     user.take(before, cause="innardsout")  # Innards Out: the attacker takes the HP the holder had left
                 total += dealt
                 if target.fainted and dealt and user.ability == "battlebond" and not user.fainted \
-                        and "bonded" not in user.volatiles and b.sides[target.side].has_living():
+                        and "bonded" not in user.volatiles and "transformed" not in user.volatiles and b.sides[target.side].has_living():
                     user.add_volatile("bonded")
                     for stat in ("atk", "spa", "spe"):
                         change_stat(b, user, stat, 1, source=user, cause="self")

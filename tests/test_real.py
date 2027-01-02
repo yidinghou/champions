@@ -467,6 +467,26 @@ class AtItsOwnAlly(unittest.TestCase):
         self.assertIn("Moonblast", odd)                        # the log takes it; MCTS has no reason to weigh it
         self.assertFalse({"Beat Up", "Tailwind", "Protect", "Heat Wave"} & odd)
 
+@needs_rust
+class OutrageInTheLog(unittest.TestCase):
+    """Outrage takes no target in play; a real game shows whom it hit, so the log asks (053)."""
+    def test_it_is_logged_at_each_foe(self):
+        for k, hit in enumerate(("Charizard", "Snorlax")):
+            with self.subTest(hit):
+                s = play.make_play(case="play-turn-rules")
+                self.addCleanup(s.drop)
+                s.iterations, s.case = 300, {**s.case, "preplay": []}           # from turn 1
+                s.start({"seed": 1, "real": True})
+                s.leads({"leads": [[0, 1], [0, 1]]})
+                outrage = [o for o in s._now_record()["menu"][0]["1"] if o["view"].get("move") == "Outrage"]
+                self.assertEqual([o["view"]["target"] for o in outrage], ["Charizard", "Snorlax"])
+                s.record({"said": {"0,1": outrage[k]["choice"]}})
+                steps = s.view(len(s.game.record["turns"]))["nodes"][-1]["steps"]
+                went = next(x for x in steps if x["k"] == "move" and x["move"]["move"] == "Outrage")
+                self.assertEqual([h["mon"] for h in went["hits"]], [[1, k]])
+                menu = s._now_record()["menu"][0]["1"]                     # next turn it is in the middle of it
+                self.assertEqual({o["view"].get("move") for o in menu}, {"Outrage"})
+
 
 class OneLeftForTwo(unittest.TestCase):
     """Both of a side's Pokémon fainted and one is left: only the left slot asks who came in (the one left can't come in

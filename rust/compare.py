@@ -57,7 +57,7 @@ def random_spec(rnd, species, stones, abilities, held):
         item = rnd.choice(held)
     return {"species": name, "ability": rnd.choice(abilities), "item": item,
             "nature": rnd.choice(sorted(set(stats._UP_DOWN) | stats.NEUTRAL)), "sp": "/".join(map(str, spread)),
-            "moves": rnd.sample(sorted(MOVES), 4)}
+            "moves": rnd.sample(sorted(set(MOVES) - {"struggle"}), 4)}
 
 
 def random_pool():
@@ -344,6 +344,34 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
                     _spec("hatterene", "magicbounce", "magicroom", "wonderroom", "psychic", "trickroom", item="leftovers")],
      [_spec("klefki", "prankster", "fairylock", "magnetrise", "flashcannon", "uturn", item="focussash"), _spec("rotom-wash", "levitate", "gravity", "highjumpkick", "thunder", "wonderroom", item="choicescarf"),
       _spec("garchomp", "unburden", "earthquake", "fling", "psyshock", "magicroom", item="assaultvest")]),
+    ("053: can't stop", [_spec("garchomp", "roughskin", "outrage", "protect", "encore", "earthquake", item="lifeorb"),
+                         _spec("venusaur", "chlorophyll", "petaldance", "sleeppowder", "yawn", "thrash", item="lumberry"),
+                         _spec("arcanine", "intimidate", "ragingfury", "uproar", "helpinghand", "extremespeed", item="choiceband")],
+     [_spec("sylveon", "pixilate", "uproar", "mistyterrain", "throatchop", "hypervoice"), _spec("snorlax", "owntempo", "rest", "sleeptalk", "outrage", "followme", item="chestoberry"),
+      _spec("dragonite", "multiscale", "outrage", "safeguard", "roost", "substitute", item="ejectbutton")]),
+    ("053: out of sight", [_spec("gyarados", "moldbreaker", "bounce", "dive", "waterfall", "thrash"),
+                           _spec("charizard", "solarpower", "fly", "dig", "sunnyday", "smackdown", item="sitrusberry"),
+                           _spec("dragonite", "multiscale", "thunder", "hurricane", "fly", "raindance")],
+     [_spec("garchomp", "sandveil", "earthquake", "dig", "sandstorm", "surf"), _spec("metagross", "clearbody", "gravity", "smackdown", "whirlpool", "allyswitch"),
+      _spec("milotic", "noguard", "surf", "dive", "whirlpool", "encore")]),
+    ("053: seen ahead and readied", [_spec("espeon", "magicbounce", "futuresight", "substitute", "allyswitch", "calmmind", item="lifeorb"),
+                                     _spec("toucannon", "skilllink", "beakblast", "bulletseed", "uturn", "protect"),
+                                     _spec("lucario", "justified", "focuspunch", "substitute", "detect", "extremespeed", item="focussash")],
+     [_spec("umbreon", "synchronize", "futuresight", "fakeout", "snarl", "knockoff"), _spec("mimikyu-disguised", "disguise", "destinybond", "shadowclaw", "focuspunch", "trickroom"),
+      _spec("slowking", "regenerator", "futuresight", "flipturn", "quash", "instruct", item="weaknesspolicy")]),
+    ("053: borrowed moves", [_spec("liepard", "prankster", "copycat", "fakeout", "encore", "snarl", item="choicescarf"),
+                             _spec("oranguru", "telepathy", "instruct", "psychic", "trickroom", "sleeptalk"),
+                             _spec("snorlax", "thickfat", "sleeptalk", "snore", "rest", "bodyslam", item="leftovers")],
+     [_spec("lucario", "prankster", "copycat", "closecombat", "swordsdance", "protect"), _spec("torkoal", "drought", "solarbeam", "eruption", "copycat", "yawn"),
+      _spec("garchomp", "roughskin", "dragonclaw", "dig", "instruct", "outrage", item="choiceband")]),
+    ("053: transform and one hit", [_spec("ditto", "limber", "transform", item="choicescarf"), _spec("glalie", "innerfocus", "sheercold", "iceshard", "protect", "disable"),
+                                    _spec("excadrill", "sandrush", "horndrill", "fissure", "substitute", "earthquake", item="widelens")],
+     [_spec("pinsir", "moldbreaker", "guillotine", "xscissor", "trickortreat", "focusenergy", item="pinsirite"), _spec("garganacl", "sturdy", "fissure", "heavyslam", "recover", "saltcure"),
+      _spec("aegislash-shield", "stancechange", "shadowball", "kingsshield", "transform", "swordsdance")]),
+    ("053: nothing left", [_spec("snorlax", "rockhead", "bodyslam", item="choiceband"), _spec("umbreon", "magicguard", "torment", "taunt", "spite", "moonlight"),
+                           _spec("gengar", "cursedbody", "imprison", "protect", "disable", "shadowball")],
+     [_spec("whimsicott", "prankster", "encore", "taunt", "torment", "stunspore"), _spec("corviknight", "pressure", "roost", "protect", "irondefense", item="assaultvest"),
+      _spec("sableye", "prankster", "disable", "imprison", "protect", "recover", item="mentalherb")]),
 ]
 
 

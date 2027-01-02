@@ -5,8 +5,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from champions.engine.effects_table import is_supported_move
+from champions.engine.effects_table import MOVES, is_supported_move
 from champions.engine.replay import restore
 from champions.engine.teams import moves_data
 from champions.explore import api, entered
@@ -14,7 +15,15 @@ from champions.explore import play as P
 from champions.explore import saved
 
 SIX = ["Toxtricity Amped", "Staraptor", "Excadrill", "Garchomp", "Incineroar", "Sylveon"]
-MISSING = "uproar"
+MISSING = "uproar"           # the engine has every move now (053), so these tests take this one away from it
+
+
+def without(test):
+    """The engine as if it didn't have MISSING."""
+    patch = mock.patch.dict(MOVES)
+    patch.start()
+    test.addCleanup(patch.stop)
+    del MOVES[MISSING]
 
 
 def started(folder=None, case="play-real"):
@@ -36,7 +45,8 @@ IDLE = {k: {"move": {"id": None}} for k in ("0,0", "0,1", "1,0", "1,1")}       #
 
 class LogAnything(unittest.TestCase):
     def setUp(self):
-        self.assertFalse(is_supported_move(MISSING), "pick another move: the engine has this one now")
+        without(self)
+        self.assertFalse(is_supported_move(MISSING))
         self.pl, self.game = started()
 
     def tearDown(self):
@@ -174,6 +184,7 @@ class LogAnything(unittest.TestCase):
 
 class Entered(unittest.TestCase):
     def setUp(self):
+        without(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name) / "entered"
 

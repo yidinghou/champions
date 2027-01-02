@@ -1,6 +1,6 @@
 """One move, as fixed stages. Each stage removes targets from ctx.targets or stops the move, and logs why.
 
-can_move -> (a two-turn move's charge turn ends here) -> targets -> commanding -> condition -> protect -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
+can_move -> (a two-turn move's charge turn ends here) -> targets -> (Future Sight ends here) -> commanding -> condition -> protect -> (Uproar wakes everyone) -> terrain -> screens -> bounce -> absorb -> immunity -> accuracy -> substitute -> per hit: damage, on_hit -> on_after_all_hits.
 A target removed by a stage gets no later stage: no damage, no effects, no self-drop.
 """
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .. import charge, decisions, forms, pivot
+from .. import calls, charge, decisions, forms, future, locked, pivot
 from ..effects_table import move_effects
 from ..hooks import fire
 from ...calc.field import using
@@ -43,6 +43,9 @@ class MoveContext:
     smart: bool = False             # Dragon Darts aimed at both foes, one hit each (037)
     hitters: List[Any] = field(default_factory=list)   # Beat Up: the party members that hit, in team order (037)
     stopped: bool = False
+    blind: bool = False             # nobody aimed it: Sleep Talk, Copycat or Instruct has it used (053)
+    before: Optional[str] = None    # the last move used before this one, for Copycat (053)
+    called: Any = None              # the context of the move this one used (053)
     current: Any = None
 
     def dealt_total(self):
@@ -60,7 +63,7 @@ class MoveContext:
         return out
 
 
-STAGES = [targets.resolve, commanding.check, condition.check, protect.check, terrain.check, screens.check, bounce.check, absorb.check, immunity.check, accuracy.check, substitute.check]
+STAGES = [targets.resolve, future.lay, commanding.check, condition.check, protect.check, locked.rouse, terrain.check, screens.check, bounce.check, absorb.check, immunity.check, accuracy.check, substitute.check]
 
 
 def run_bounced(battle, holder, move_id, victim):
@@ -69,24 +72,31 @@ def run_bounced(battle, holder, move_id, victim):
     ctx = MoveContext(battle, holder, move_id, moves_data()[move_id], effects, None, bounced=True)
     ctx.targets = [victim]
     battle.log_event("move", mon=holder.ref, move=move_id, bounced=True)
-    for stage in STAGES[1:]:
+    for stage in STAGES[2:]:
         stage(ctx)
         if ctx.stopped or not ctx.targets:
             return
     hit.run(ctx)
 
 
-def run_move(battle, user, move_id, chosen=None, pivot_to=None):
+def run_move(battle, user, move_id, chosen=None, pivot_to=None, blind=False):
     """Use the move; then note whether it failed, as Stomping Tantrum reads it the next turn (034, decision 058): a
     failure logged during it (it couldn't move, no target, Fake Out late, Protect chained...), or every target lost at
-    the immunity or accuracy stage, and no damage dealt. Protected, absorbed or bounced is no failure."""
+    the immunity or accuracy stage, and no damage dealt. Protected, absorbed or bounced is no failure.
+    blind: nobody aimed it now (Instruct)."""
     before = battle.fails
-    ctx = _run_move(battle, user, move_id, chosen, pivot_to)
-    spent(ctx)
+    ctx = top = _run_move(battle, user, move_id, chosen, pivot_to, blind=blind)
+    if ctx.used:
+        user.facts.pop("focus", None)
+    while ctx:                                               # the move, then the one it used (053)
+        spent(ctx)
+        locked.after(ctx)
+        ctx = ctx.called
+    ctx = top.called or top
     if user.fainted:
         user.volatiles.pop("helpinghand", None)
     user.move_failed = not ctx.dealt_total() and (battle.fails > before or (ctx.lost > 0 and not ctx.targets))
-    return ctx
+    return top
 
 
 def spent(ctx):
@@ -119,7 +129,9 @@ def fell_short(ctx):
         user.take((user.max_hp + 1) // 2, cause=ctx.move_id)
 
 
-def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
+def _run_move(battle, user, move_id, chosen=None, pivot_to=None, blind=False, caller=None):
+    """caller: the context of the Sleep Talk or Copycat that uses this move. It takes no PP, nothing stops its user any more,
+    and it goes by its caller's priority and Prankster."""
     effects = move_effects(move_id)
     sheer = user.ability == "sheerforce" and any(effects.get(k) for k in SHEER_KEYS)
     user.remove_volatile("glaiverush")                       # it lasts until its user's next move, even one it can't make (051)
@@ -130,30 +142,42 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
     move = arena.adjust_move(battle, moves_data()[move_id], effects, user)   # Weather Ball takes the weather's type
     if sheer:
         move = {**move, "sheer": True}
-    ctx = MoveContext(battle, user, move_id, move, effects, chosen, pivot_to)
-    ctx.pranked = user.ability == "prankster" and move["category"] == "Status"
-    locked = decisions.locked_move(user)
-    releasing = bool(locked) and locked[0] == move_id
-    if not can_move.check(ctx):
-        if locked:
+    if caller:
+        move = {**move, "priority": caller.move["priority"]}
+    ctx = MoveContext(battle, user, move_id, move, effects, chosen, pivot_to, blind=blind or bool(caller))
+    ctx.pranked = caller.pranked if caller else user.ability == "prankster" and move["category"] == "Status"
+    held = None if caller else decisions.locked_move(user)
+    releasing = bool(held) and held[0] == move_id
+    if caller:
+        if decisions.fails_not_first_turn(user, move_id):
+            battle.log_event("fail", mon=user.ref, move=move_id, reason="first_turn_only")
+            return ctx
+    elif not can_move.check(ctx):
+        if held:
             user.remove_volatile(decisions.CHARGING)         # a user that can't move loses its charge
         return ctx
     ctx.used = True
     forms.take_stance(battle, user, move_id, move)           # Aegislash (042)
-    battle.log_event("move", mon=user.ref, move=move_id)
-    user.last_move = move_id
-    if user.ability == "protean" and "protean" not in user.volatiles and move["type"]:
+    battle.log_event("move", mon=user.ref, move=move_id, **({"called": caller.move_id} if caller else {}))
+    if not caller:
+        user.last_move = move_id
+    ctx.before = battle.arena.get("last_used")
+    calls.note(battle, user, move_id, chosen, bool(caller))
+    if user.ability == "protean" and "protean" not in user.volatiles and move["type"] and "calls" not in effects and "future_sight" not in effects:
         user.volatiles["protean"] = list(user.types)         # remembered so it can be undone on switch-out
         user.types = [move["type"].lower()]
         user.volatiles.pop("addedtype", None)
         battle.log_event("ability", mon=user.ref, ability="protean", types="/".join(user.types))
-    if using(user) in CHOICE_ITEMS and "choicelock" not in user.volatiles:
+    if using(user) in CHOICE_ITEMS and "choicelock" not in user.volatiles and not caller and move_id != "struggle":
         user.add_volatile("choicelock", move_id)
+    if ctx.blind:
+        targets.at_random(ctx)
     if releasing:
         user.remove_volatile(decisions.CHARGING)             # its PP was spent on the charge turn
     else:
-        user.pp[move_id] = max(0, user.pp.get(move_id, 0) - 1)
-        if "lastresort" in user.moves and move_id in user.moves:
+        if not caller and move_id in user.pp:
+            user.pp[move_id] = max(0, user.pp[move_id] - 1)
+        if "lastresort" in user.moves and move_id in user.moves and not caller:
             user.volatiles["used"] = user.volatiles.get("used", 0) | 1 << user.moves.index(move_id)      # 053
         if "charge" in effects and charge.charge_turn(ctx):
             return ctx                                       # nothing to stop it yet: targets come on the hit
@@ -176,6 +200,13 @@ def _run_move(battle, user, move_id, chosen=None, pivot_to=None):
             if stage is not targets.resolve:
                 fell_short(ctx)
             return ctx
+    if effects.get("calls"):
+        other = calls.picked(ctx)                     # Sleep Talk, Copycat: the whole of it is another move (053)
+        if other:
+            ctx.called = _run_move(battle, user, other, caller=ctx)
+        else:
+            battle.log_event("fail", mon=user.ref, move=move_id, reason="nothing_to_use")
+        return ctx
     hit.run(ctx)
     berserk(ctx)
     fire(battle, "on_after_all_hits", ctx, ctx.sources(user) + ([f"item:{user.item}"] if using(user) else []))

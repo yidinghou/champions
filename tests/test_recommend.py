@@ -135,9 +135,17 @@ class RootRows(unittest.TestCase):
 
 
 class RequireMoves(unittest.TestCase):
+    """Every move a Pokémon can learn is modeled since spec 053, so the engine is made to refuse some."""
+    def refuse(self, *moves):
+        ok = S.move_ok
+        patch = mock.patch.object(S, "move_ok", lambda move: move not in moves and ok(move))
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_inert_sets_are_counted_and_can_be_resampled(self):
         from champions.belief import reference as R
-        unsupported = [m for m in sorted(R.learnsets()["garchomp"]) if not S.move_ok(m)][:5]
+        unsupported = [m for m in sorted(R.learnsets()["garchomp"]) if m != "rockslide"][:5]
+        self.refuse(*unsupported)
         self.assertEqual(len(unsupported), 5)
         e = dict(GARCHOMP, moves={**{m: 90 - 5 * i for i, m in enumerate(unsupported)}, "rockslide": 30})
         b = Belief.from_prior(build_prior("garchomp", e, "munchstats"))
@@ -156,6 +164,7 @@ class RequireMoves(unittest.TestCase):
         self.assertIsNotNone(h)
 
     def test_empty_mass_in_coverage(self):
+        self.refuse("outrage")
         c = S.coverage({("outrage",): 0.4, ("outrage", "protect"): 0.6}, {(None, "opportunist", None): 1.0}, {})
         self.assertAlmostEqual(c.empty_mass, 0.4)
 

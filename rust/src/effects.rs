@@ -455,7 +455,7 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 b.add_volatile(current, "helpinghand", Volatile::Int(count + 1));
             }
             _ => {
-                let _ = changes::on_hit(b, ctx, key) || held::on_hit(b, ctx, key) || conditions::on_hit(b, ctx, key);
+                let _ = changes::on_hit(b, ctx, key) || held::on_hit(b, ctx, key) || conditions::on_hit(b, ctx, key) || crate::turns::on_hit(b, ctx, key);
             }
         }
     }
@@ -810,6 +810,7 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
                 }
             }
             "steals" => held::steals(b, ctx),
+            "struggle" => crate::turns::struggled(b, ctx),
             "cures_burn" => conditions::cures_burn(b, ctx),
             "drain" => {
                 let total = ctx.dealt_total();
@@ -901,13 +902,16 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
                 b.heal(user, (total / 8).max(1), Some("shellbell"));
             }
         }
-        Some("lifeorb") => {
-            if total > 0 && !b.mon(user).fainted() && b.mon(user).ability != "magicguard" && !ctx.mv.sheer {
-                let amount = (b.mon(user).max_hp / 10).max(1);
-                b.take(user, amount, Some("lifeorb"));
-            }
-        }
+        Some("lifeorb") => life_orb(b, ctx),
         _ => {}
+    }
+}
+
+pub fn life_orb(b: &mut Battle, ctx: &Ctx) {
+    let m = b.mon(ctx.user);
+    if ctx.dealt_total() > 0 && !m.fainted() && m.ability != "magicguard" && !ctx.mv.sheer {
+        let amount = (m.max_hp / 10).max(1);
+        b.take(ctx.user, amount, Some("lifeorb"));
     }
 }
 
@@ -1251,7 +1255,7 @@ fn perish_song(b: &mut Battle, ctx: &mut Ctx) {
     let (user, id) = (ctx.user, ctx.mv.id);
     let mut touched = false;
     for who in b.all_active() {
-        if let Some(why) = out_of_reach(user, Some(id), b, who) {
+        if let Some(why) = out_of_reach(user, Some(id), b, who, None) {
             b.log_mon("missed", who, [("move", V::S(id)), ("reason", V::S(why))]);
             touched = true;
         } else if good_as_gold(b.mon(user), b.mon(who)) || soundproof(b.mon(user), b.mon(who), &ctx.mv) {

@@ -22,7 +22,7 @@ from ..engine.turn import move_priority
 from ..solver.actions import at_anyone, refusal, slot_choices
 from . import api, cases, saved
 
-MASK = {"name": "?", "species": "?", "look": None, "form": None, "moves": [], "item": None, "ability": "", "types": [], "set": None, "effects": [],
+MASK = {"name": "?", "species": "?", "look": None, "form": None, "became": None, "moves": [], "item": None, "ability": "", "types": [], "set": None, "effects": [],
         "boosts": {}, "status": None, "hp": 1, "max": 1}
 
 
@@ -516,7 +516,11 @@ class RealMixin:
         for slot, options in sorted(slot_choices(battle, side).items()):
             seen, out = set(), []
             usual = _every_aim(battle, side, options)
-            for n, c in enumerate([*usual, *at_anyone(battle, side, usual)]):
+            others = at_anyone(battle, side, usual)
+            went_for = [c for c in others if moves_data()[c.move]["target"] == "randomNormal"]       # Outrage: everyone saw whom it hit
+            hit = {c.move for c in went_for}
+            usual = [c for c in usual if not (isinstance(c, Move) and c.move in hit)] + went_for
+            for n, c in enumerate([*usual, *(c for c in others if c not in went_for)]):
                 if starts_charge(battle, c):                    # nobody sees where it is aimed: one option, with no target
                     key = ("charge", c.move, c.mega)
                     if key not in seen:

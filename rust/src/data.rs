@@ -87,6 +87,7 @@ const EFFECT_KEYS: &[&str] = &[
     "flying_press", "raging_bull", "steals", "flings", "recycle", "corrosive_gas", "teatime", "stuff_cheeks", "wish", "pollen_puff",
     "cures_burn", "stockpile", "swallow", "charge_up", "lock_on", "magnet_rise", "smack_down", "spite", "attract", "jaw_lock",
     "side_arm", "destiny_bond", "defog", "tidy_up", "court_change", "room",
+    "rampage", "uproar", "future_sight", "focus", "sleep_use", "calls", "instruct", "transform", "struggle", "reaches",
 ];
 /// The power rules that need the target (`rules::against`).
 const TARGET_POWER: [&str; 10] = [
@@ -94,10 +95,10 @@ const TARGET_POWER: [&str; 10] = [
     "target_status", "target_poisoned",
 ];
 
-const TARGET_KINDS: [&str; 14] = [
+const TARGET_KINDS: [&str; 15] = [
     "adjacentFoe",
     "normal", "any", "self", "all", "allyTeam", "allySide", "allAdjacentFoes", "allAdjacent", "adjacentAlly", "allies", "foeSide",
-    "adjacentAllyOrSelf", "scripted",
+    "adjacentAllyOrSelf", "scripted", "randomNormal",
 ];
 
 #[derive(Clone)]
@@ -123,6 +124,8 @@ pub enum Fixed {
     UserHp,
     Level,
     Endeavor,
+    /// Fissure and the like: all of it
+    Ohko,
     /// Counter and the like: what its user is owed
     Owed(i64),
 }
@@ -132,8 +135,8 @@ pub struct Charge {
     pub boost: Vec<(usize, i64)>,
     pub skip: Option<Id>,
     pub weak_in: Vec<Id>,
-    /// out of reach until it hits (Phantom Force, 037)
-    pub hide: bool,
+    /// where its user is out of reach until it hits: "gone" (Phantom Force, 037), "under", "water" or "sky" (053)
+    pub hide: Option<Id>,
 }
 
 #[derive(Clone, Default)]
@@ -228,6 +231,19 @@ pub struct Effects {
     pub breaks_protect: bool,
     pub roost: bool,
     pub charge: Option<Charge>,
+    /// Outrage and its like; Uproar; Future Sight (053, step 3: turns.rs)
+    pub rampage: bool,
+    pub uproar: bool,
+    pub future_sight: bool,
+    /// Focus Punch ("punch"), Beak Blast ("beak")
+    pub focus: Option<Id>,
+    /// Sleep Talk and Snore: used asleep, and only then
+    pub sleep_use: bool,
+    /// "sleeptalk" or "copycat": it uses another move
+    pub calls: Option<Id>,
+    pub struggle: bool,
+    /// where it reaches a Pokémon that is out of sight, as `Charge::hide`
+    pub reaches: Option<Id>,
 }
 
 #[derive(Clone)]
@@ -352,6 +368,7 @@ const STATUSES: [&str; 6] = ["brn", "par", "psn", "tox", "slp", "frz"];
 const WEATHERS: [&str; 4] = ["sun", "rain", "sand", "snow"];
 const TERRAINS: [&str; 4] = ["electric", "grassy", "misty", "psychic"];
 const PROTECTS: [&str; 7] = ["protect", "kingsshield", "spikyshield", "banefulbunker", "endure", "wideguard", "quickguard"];
+const HIDES: [&str; 4] = ["gone", "under", "water", "sky"];
 const PIVOTS: [&str; 3] = ["plain", "baton", "shed"];
 const REDIRECTS: [&str; 2] = ["followme", "ragepowder"];
 const SIDES: [&str; 5] = ["reflect", "lightscreen", "auroraveil", "safeguard", "tailwind"];
@@ -478,6 +495,7 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
                     "user_hp" => Fixed::UserHp,
                     "level" => Fixed::Level,
                     "endeavor" => Fixed::Endeavor,
+                    "ohko" => Fixed::Ohko,
                     other => return Err(format!("fixed damage not modeled by the Rust engine: {other}")),
                 })
             }
@@ -512,6 +530,14 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
             "terrain_spread" => e.terrain_spread = Some(known("terrain", text(value)?, &TERRAINS)?),
             "trick" => e.trick = true,
             "roost" => e.roost = true,
+            "rampage" => e.rampage = true,
+            "uproar" => e.uproar = true,
+            "future_sight" => e.future_sight = true,
+            "focus" => e.focus = Some(known("focus", text(value)?, &["punch", "beak"])?),
+            "sleep_use" => e.sleep_use = true,
+            "calls" => e.calls = Some(known("calls", text(value)?, &["sleeptalk", "copycat"])?),
+            "struggle" => e.struggle = true,
+            "reaches" => e.reaches = Some(known("reaches", text(value)?, &HIDES)?),
             "charge" => {
                 for (k, _) in object(value)? {
                     if !["boost", "skip", "weak_in", "hide"].contains(&k.as_str()) {
@@ -522,7 +548,7 @@ fn effects(v: &Json, type_of: &dyn Fn(&str) -> Result<usize, String>) -> Result<
                     boost: value.some("boost").map(stages).transpose()?.unwrap_or_default(),
                     skip: value.some("skip").map(text).transpose()?,
                     weak_in: value.some("weak_in").map(texts).transpose()?.unwrap_or_default(),
-                    hide: value.some("hide").and_then(Json::as_bool).unwrap_or(false),
+                    hide: value.some("hide").map(|v| known("hide", text(v)?, &HIDES)).transpose()?,
                 });
             }
             // rest, cure_team, yawn, trick_room, weather_heal, substitute and shed_tail are flags: the key says it all

@@ -21,6 +21,7 @@ SIDE_WORDS = {"reflect": "Reflect", "lightscreen": "Light Screen", "auroraveil":
               "stealthrock": "Stealth Rock", "spikes": "Spikes", "toxicspikes": "Toxic Spikes", "stickyweb": "Sticky Web",       # hazards (038, 053)
               "healingwish": "Healing Wish"}                                                          # engine/wish.py (051)
 SIDE_WORDS["wish0"] = SIDE_WORDS["wish1"] = "Wish"                # one for each place (053)
+SIDE_WORDS["future0"] = SIDE_WORDS["future1"] = "Future Sight"    # one for each place, and it says when it hits (053)
 LASTING = ("stealthrock", "spikes", "toxicspikes", "stickyweb", "healingwish", "wish0", "wish1")        # no turns to count
 
 

@@ -65,6 +65,12 @@ pub enum Volatile {
     /// Protean: the types to give back
     Types(Vec<usize>),
     Charge { mv: Id, target: Option<(usize, usize)> },
+    /// Outrage and its like (053): turns of it still owed, and the ends of turn the lock still lasts
+    Rampage { mv: Id, turns: i64, held: i64 },
+    /// Transform: its own moves and their PP, to give back
+    Moves { moves: Vec<Id>, pp: Vec<i64> },
+    /// where its last move was aimed (Instruct)
+    Spot((usize, usize)),
     /// atk, def, spa, spd, spe: its own, to give back (Speed Swap, Power Split, Power Trick, 053)
     Stats([i64; 5]),
 }
@@ -84,6 +90,9 @@ pub struct Facts {
     pub physical: Option<Struck>,
     pub special: Option<Struck>,
     pub last: Option<Struck>,
+    /// it is getting ready to use Focus Punch ("punch") or Beak Blast ("beak"), and an attack got to it
+    pub focus: Option<Id>,
+    pub struck: bool,
 }
 
 impl Facts {
@@ -141,6 +150,18 @@ impl Volatile {
                 pair("move", name(mv)),
                 pair("target", target.map_or(Json::Null, |(a, b)| spot(a, b))),
             ]),
+            Volatile::Rampage { mv, turns, held } => {
+                Json::Arr(vec![pair("held", Json::Int(*held)), pair("move", name(mv)), pair("turns", Json::Int(*turns))])
+            }
+            Volatile::Moves { moves, pp } => {
+                let mut left: Vec<(Id, i64)> = moves.iter().copied().zip(pp.iter().copied()).collect();
+                left.sort_by_key(|(id, _)| *id);
+                Json::Arr(vec![
+                    pair("moves", Json::Arr(moves.iter().map(|m| name(m)).collect())),
+                    pair("pp", Json::Arr(left.iter().map(|(id, n)| pair(id, Json::Int(*n))).collect())),
+                ])
+            }
+            Volatile::Spot((side, slot)) => spot(*side, *slot),
             Volatile::Stats(own) => Json::Arr(STAGE_NAMES.iter().zip(own).map(|(k, n)| pair(k, Json::Int(*n))).collect()),
         }
     }
@@ -218,7 +239,7 @@ impl Mon {
     }
     /// Fainted: only what it must still give back when it leaves stays, for Revival Blessing may bring it back (051).
     pub fn forget(&mut self) {
-        self.volatiles.retain(|(name, _)| ["protean", "roost", "retyped", "own_stats", "own_ability", "ateberry", "lastitem"].contains(name)
+        self.volatiles.retain(|(name, _)| ["protean", "roost", "retyped", "own_stats", "own_ability", "own_moves", "ateberry", "lastitem"].contains(name)
             || crate::rooms::MARKS.contains(name));
     }
     /// This stat, not its stage, is its own until it leaves the field: Speed Swap, Power Split, Power Trick (053).
@@ -255,6 +276,9 @@ impl Mon {
         }
         if let Some(Volatile::Name(ability)) = self.vol("own_ability") {
             self.ability = ability;
+        }
+        if let Some(Volatile::Moves { moves, pp }) = self.vol("own_moves").cloned() {
+            (self.moves, self.pp) = (moves, pp);
         }
         self.stages = [0; 7];
         self.volatiles.retain(|(name, _)| ["bonded", "ateberry", "lastitem"].contains(name)); // once a game: Battle Bond, Belch's berry; Recycle's item
@@ -323,6 +347,9 @@ pub struct Arena {
     /// those still to use a move, in the order they stand now, and who was made to use Round next (053)
     pub queue: Vec<Who>,
     pub round: Option<Who>,
+    /// the last move anyone used, kept while someone knows Copycat; and whom Instruct has just pointed at (053)
+    pub last_used: Option<Id>,
+    pub instructed: Option<Who>,
     /// the sides whose two places Ally Switch has traded this turn (042)
     pub swapped: [bool; 2],
 }
@@ -616,6 +643,7 @@ impl Battle {
                                 .collect(),
                         ),
                     ),
+                    ("last_used", maybe(self.arena.last_used)),
                 ]),
             ),
             ("sides", Json::Arr(sides)),
@@ -642,7 +670,7 @@ mod tests {
     }"#;
 
     /// What engine/replay.digest gives for the same state.
-    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2,"rooms":[]},"sides":[{"active":[0],"conditions":[],"mega_used":false,"order":[0],"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]],"failed_last_turn":false,"times_attacked":0,"form":null}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"order":[0],"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[],"failed_last_turn":false,"times_attacked":0,"form":null}]}]}"#;
+    const EXPECTED: &str = r#"{"turn":3,"winner":null,"field":{"weather":["sun",4],"terrain":null,"trick_room":2,"rooms":[],"last_used":null},"sides":[{"active":[0],"conditions":[],"mega_used":false,"order":[0],"team":[{"hp":100,"status":"tox","status_turns":2,"stages":[-1,0,0,0,0,0,0],"item":"leftovers","ability":"sandveil","types":"dragon/ground","turns_out":2,"last_move":"protect","pp":[12,7],"mega":false,"volatiles":[["charging",[["move","earthquake"],["target",[1,0]]]],["flinch",true],["leechseed",[["by",[1,0]]]],["substitute",[["hp",45]]]],"failed_last_turn":false,"times_attacked":0,"form":null}]},{"active":[0],"conditions":[["auroraveil",5],["tailwind",3]],"mega_used":false,"order":[0],"team":[{"hp":145,"status":null,"status_turns":0,"stages":[0,0,0,0,0,0,0],"item":null,"ability":"drought","types":"fire","turns_out":0,"last_move":null,"pp":[8],"mega":false,"volatiles":[],"failed_last_turn":false,"times_attacked":0,"form":null}]}]}"#;
 
     #[test]
     fn digests_a_fixed_state_as_python_does() {

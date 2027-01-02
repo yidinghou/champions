@@ -930,3 +930,14 @@ The second of three steps of 053, approved by the owner, 2027-01-01.
 - **Gravity, Magic Room and Wonder Room mark each Pokémon on the field.** A rule about one Pokémon then needs only that Pokémon.
 - **Attract works unless the species rule it out.** A team doesn't give genders, so only species with one gender, or none, can fail it.
 - **Pollen Puff is offered at an ally,** to the player and to MCTS, since healing one is half of what it is for.
+
+## 090 · New turn rules, and every move a Pokémon can learn is modeled
+
+The last of three steps of 053, approved by the owner, 2027-01-01.
+
+- **Added:** 21 moves, among them Outrage, Fly, Future Sight, Focus Punch, Sleep Talk, Transform and Fissure, in both engines. The
+  spec lists them all. No learnable move is refused any more.
+- **PP now runs out.** A move with none left can't be chosen; the engine had let it go on. With nothing to choose a Pokémon uses
+  Struggle.
+- **Outrage and its like ask for no target.** The engine picks a foe at random. In a real game's log you say whom it hit.
+- **A game that reaches the 100-turn limit is saved, as a draw.** It had been refused for having no winner.

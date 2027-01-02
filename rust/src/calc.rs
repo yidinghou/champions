@@ -50,6 +50,9 @@ pub struct Used {
     /// Shell Side Arm: physical if that does more (`rules::side_arm`), and then it touches
     pub side_arm: bool,
     pub touches: bool,
+    /// where it reaches a Pokémon out of sight, and whether it is hitting one there for twice the damage (053)
+    pub reaches: Option<Id>,
+    pub hit_hidden: bool,
 }
 
 impl Used {
@@ -87,6 +90,8 @@ impl Used {
             flying_press: false,
             side_arm: false,
             touches: false,
+            reaches: None,
+            hit_hidden: false,
         }
     }
     /// Confusion's self-hit.
@@ -123,6 +128,8 @@ impl Used {
             flying_press: false,
             side_arm: false,
             touches: false,
+            reaches: None,
+            hit_hidden: false,
         }
     }
     pub fn flag(&self, name: &str) -> bool {
@@ -425,6 +432,7 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
             Fixed::UserHp => attacker.hp,
             Fixed::Level => 50,
             Fixed::Endeavor => (defender.hp - attacker.hp).max(0),
+            Fixed::Ohko => defender.max_hp,
             Fixed::Owed(n) => n,
         };
     }
@@ -602,6 +610,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         }
         if defender.has_vol("minimize") && mv.flag("minimize") {
             fm = chain(fm, 8192); // Body Slam and the like flatten a Minimized target (053)
+        }
+        if mv.hit_hidden {
+            fm = chain(fm, 8192);
         }
         if fm != 4096 {
             dmg = modify(dmg, fm);

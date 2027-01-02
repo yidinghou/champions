@@ -128,6 +128,20 @@ fn put_volatile(key: &mut Vec<u8>, value: &Volatile) {
             put_text(key, mv);
             put_spot(key, *target);
         }
+        Volatile::Rampage { mv, turns, held } => {
+            key.push(10);
+            put_text(key, mv);
+            put(key, *turns * 10 + *held);
+        }
+        Volatile::Moves { moves, pp } => {
+            key.push(11);
+            moves.iter().for_each(|m| put_text(key, m));
+            pp.iter().for_each(|n| put(key, *n));
+        }
+        Volatile::Spot(spot) => {
+            key.push(12);
+            put_spot(key, Some(*spot));
+        }
         Volatile::Stats(own) => {
             key.push(9);
             own.iter().for_each(|n| put(key, *n));
@@ -183,6 +197,7 @@ pub fn node_key(b: &Battle) -> Vec<u8> {
     }
     put(&mut key, b.arena.trick_room);
     b.arena.rooms.iter().for_each(|n| key.push(*n as u8));
+    put_option(&mut key, b.arena.last_used);
     key.push(b.arena.moved.len() as u8);
     b.arena.moved.iter().for_each(|m| put_text(&mut key, m));
     put(&mut key, b.turn);

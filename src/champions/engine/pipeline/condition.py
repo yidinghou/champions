@@ -18,6 +18,8 @@ def unmet(ctx):
         return "nobody_has_fainted"
     if fx.get("aura_wheel") and user.species not in forms.HUNGER:
         return "only_morpeko_can"
+    if fx.get("sleep_use") and user.status != "slp":                             # Sleep Talk, Snore
+        return "not_asleep"
     if fx.get("needs_berry") and "ateberry" not in user.volatiles:               # 053
         return "no_berry_eaten"
     if fx.get("last_resort") and not volatiles.others_used(user):
