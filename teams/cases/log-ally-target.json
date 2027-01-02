@@ -17,12 +17,12 @@
     {
       "species": "armarouge",
       "ability": "weakarmor",
-      "item": "sitrusberry",
+      "item": "weaknesspolicy",
       "nature": "modest",
       "sp": "2/0/0/32/0/32",
       "moves": [
         "armorcannon",
-        "psychic",
+        "expandingforce",
         "heatwave",
         "protect"
       ]

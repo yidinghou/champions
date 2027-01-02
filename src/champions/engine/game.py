@@ -85,6 +85,8 @@ def legal_choices(battle, side):
             aims = allies if allies and move_effects(mv).get("aims_at_ally") else foes      # Heal Pulse: my ally (037)
             if moves_data()[mv]["target"] == "adjacentAllyOrSelf":
                 aims = [(side, slot), *allies]                                                # Acupressure (053)
+            elif aims is foes:
+                aims = foes + [(side, a) for _, a in allies if decisions.ally_hit_pays(battle, mon, s.mon_at(a), mv)]
             for aim in aims:
                 bench = [i for i, m in enumerate(s.team) if not m.fainted and i not in s.active]
                 named = bench if move_effects(mv).get("pivot") else \

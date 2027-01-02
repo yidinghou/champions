@@ -1,11 +1,12 @@
 {
   "mode": "play",
-  "title": "Logging a move used on its own ally: Whimsicott's Beat Up sets off Armarouge's Weak Armor",
+  "title": "Whimsicott's Beat Up on its own Armarouge, for Weak Armor and Weakness Policy: I can log it, and MCTS expects it",
   "look_for": [
-    "Start it with --closed-sheet and open the printed address. Their six are filled in. Start, then name the leads: whimsicott, armarouge; then mine: charizard, farigiraf.",
-    "Type: whimsicott beat up armarouge. Armarouge is offered as the target, on their side, and the line logs with the arrow pointing at Armarouge.",
-    "In the log, each hit drops Armarouge's Defense by one and raises its Speed by two: after all four, Defense −4 and Speed +6.",
-    "Beat Up at Charizard still logs as before, by typing or by clicking."
+    "Start it with --closed-sheet for a real game's log. Their six are filled in. Start, then name the leads: whimsicott, armarouge; then mine: charizard, farigiraf.",
+    "Type: whimsicott beat up armarouge 65. Armarouge is offered as a target, and the line logs with the arrow pointing at it.",
+    "On the field Armarouge is at 65%, Defense −4 and Speed +6: each of the four hits sets off Weak Armor.",
+    "Beat Up at Charizard still logs as before.",
+    "Started without --closed-sheet, on Open sheet, the same leads make Beat Up on Armarouge the move MCTS expects most from them: Ctrl M before logging turn 1 shows it."
   ],
   "seed": 1,
   "team_name": "JoeUX9",

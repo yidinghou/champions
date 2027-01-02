@@ -303,6 +303,11 @@ RULE_SETS = [   # (what it exercises, Player 1's Pokémon, Player 2's): the rule
       _spec("dondozo", "unaware", "curse", "wavecrash", "bodyslam", "rest"), _spec("mimikyu-disguised", "disguise", "curse", "playrough", "painsplit", "swordsdance")],
      [_spec("machamp", "noguard", "counter", "dynamicpunch", "round", "focusenergy"), _spec("archaludon", "stamina", "metalburst", "mirrorcoat", "dracometeor", "bodypress"),
       _spec("clefable", "unaware", "followme", "minimize", "psychup", "moonblast"), _spec("gyarados", "moldbreaker", "octolock", "topsyturvy", "waterfall", "dragondance", item="gyaradosite")]),
+    ("087: hits an ally is glad of",
+     [_spec("whimsicott", "prankster", "beatup", "moonblast", "tailwind", "encore"), _spec("armarouge", "weakarmor", "armorcannon", "psychic", "protect", "heatwave", item="weaknesspolicy"),
+      _spec("lucario", "justified", "closecombat", "extremespeed", "crunch", "protect"), _spec("baxcalibur", "thermalexchange", "iciclespear", "glaiverush", "iceshard", "protect")],
+     [_spec("archaludon", "stamina", "dracometeor", "bodypress", "flashcannon", "protect"), _spec("scizor", "technician", "dualwingbeat", "uturn", "bulletpunch", "protect"),
+      _spec("houndoom", "flashfire", "flamethrower", "beatup", "suckerpunch", "protect"), _spec("excadrill", "moldbreaker", "rockslide", "ironhead", "earthquake", "protect", item="weaknesspolicy")]),
 ]
 
 

@@ -897,4 +897,15 @@ The owner lost to a Whimsicott that used Beat Up on its own Armarouge for Weak A
 
 - **Any single-target move can be logged at anyone else on the field.** The option list had offered foes only, or only the ally
   for moves like Heal Pulse.
-- **MCTS doesn't weigh these plays.** They would add a target to nearly every move, and hardly any of them are worth making.
+- **MCTS doesn't weigh these plays** unless the ally gains from the hit (087). They would add a target to nearly every move.
+
+## 087 · MCTS weighs hitting its own ally when the ally gains from it
+
+Approved by the owner, 2027-01-01, after losing to that Beat Up.
+
+- **Offered when** the hit raises the ally's stat (Weak Armor, Justified, Stamina, Thermal Exchange, Water Compaction) or sets off
+  its Weakness Policy, and costs it no more than half the HP it has. Both sides get it, in play against the engine too.
+- **Measured:** with Whimsicott and a Weakness Policy Armarouge in front of Charizard and Farigiraf, MCTS expects Beat Up on
+  Armarouge 85 to 89% of the time (three seeds, 40,000 iterations); with a Sitrus Berry instead, under 1%. Random games run about
+  2% slower.
+- **Left out:** hitting an ally to feed Lightning Rod, Sap Sipper and the like, or to wake it up.

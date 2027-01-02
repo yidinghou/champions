@@ -5,6 +5,7 @@ use crate::effects;
 use crate::few::Few;
 use crate::json::Json;
 use crate::moves;
+use crate::prior;
 use crate::rng::Random;
 use crate::rules::{self, checked, locked_move};
 use crate::forms;
@@ -391,10 +392,19 @@ pub fn legal_choices(b: &Battle, side: usize) -> Vec<Choice> {
             }
             // Heal Pulse: my ally (037)
             let us: Few<(usize, usize)>;
+            let paying: Few<(usize, usize)> =
+                allies.into_iter().filter(|(s, a)| b.at(*s, *a).is_some_and(|w| prior::ally_hit_pays(b, who, w, mv))).collect();
             let aims = if entry.target == "adjacentAllyOrSelf" {
                 us = std::iter::once((side, slot)).chain(allies).collect(); // Acupressure (053)
                 &us
-            } else if !allies.is_empty() && entry.effects.keys.contains(&"aims_at_ally") { &allies } else { &foes };
+            } else if !allies.is_empty() && entry.effects.keys.contains(&"aims_at_ally") {
+                &allies
+            } else if !paying.is_empty() {
+                us = foes.into_iter().chain(paying).collect(); // Beat Up at a Weak Armor ally (087)
+                &us
+            } else {
+                &foes
+            };
             for aim in aims {
                 // a pivot move names its replacement when there is a choice of them, Revival Blessing whom it brings back (051)
                 let down: Few<usize> = if entry.effects.keys.contains(&"revive") {

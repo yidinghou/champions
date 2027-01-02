@@ -289,6 +289,30 @@ def type_multiplier(battle, user, move_id, target):
     return move_effectiveness(move, target.types, ignore_for(user, move, target))
 
 
+# A hit that raises the one it hits: ability -> (what of the move sets it off, None: any; the stat it raises) (087)
+HIT_RAISES = {"weakarmor": (("category", "Physical"), "spe"), "justified": (("type", "Dark"), "atk"), "stamina": (None, "def"),
+              "thermalexchange": (("type", "Fire"), "atk"), "watercompaction": (("type", "Water"), "def")}
+
+
+def ally_hit_pays(battle, user, ally, move_id):
+    """Is hitting its own ally a play worth weighing (087)? Yes if the hit raises the ally's stat (Beat Up into Weak Armor) or
+    sets off its Weakness Policy, and at an average roll costs it no more than half the HP it has."""
+    raises = HIT_RAISES.get(ally.ability)
+    if raises and ally.stages[raises[1]] >= 6:
+        raises = None
+    if not raises and ally.item != "weaknesspolicy":
+        return False
+    move = move_used(battle, user, move_id)
+    if move["category"] == "Status" or not move["base_power"] or move["target"] not in SINGLE_TARGET:
+        return False
+    pays = raises and (raises[0] is None or move[raises[0][0]] == raises[0][1])
+    if not pays and not (ally.item == "weaknesspolicy" and move_effectiveness(move, ally.types, ignore_for(user, move, ally)) > 1):
+        return False
+    hits = move["multihit"]
+    hits = 1 if hits is None else hits if isinstance(hits, int) else 5
+    return 0 < hit_damage(user, ally, move, 92) * hits * 2 <= ally.hp
+
+
 def hit_damage(user, target, move, roll, spread=False, weather=None, doubles=False):
     """The damage one hit does: 0 if the move is blocked, with Scrappy and Iron Ball applied. The one place the
     estimate, switch scoring, position scoring and the live calc get damage."""
