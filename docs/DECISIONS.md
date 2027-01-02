@@ -890,3 +890,11 @@ The first of three steps of 053, approved by the owner, 2027-01-01.
 - **Each Pokémon now carries what happened to it this turn:** who hit it and how hard, and whether its stages rose or fell. It is
   forgotten as the turn ends, so neither a saved game nor the search's memory holds it.
 - **Under Cloud Nine the weather counts down but does nothing.**
+
+## 086 · A real game's log takes a move aimed at its user's own ally
+
+The owner lost to a Whimsicott that used Beat Up on its own Armarouge for Weak Armor, and couldn't log it, 2027-01-01.
+
+- **Any single-target move can be logged at anyone else on the field.** The option list had offered foes only, or only the ally
+  for moves like Heal Pulse.
+- **MCTS doesn't weigh these plays.** They would add a target to nearly every move, and hardly any of them are worth making.

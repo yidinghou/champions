@@ -1,5 +1,6 @@
 """Joint actions: one choice per active slot, for a whole side."""
 import itertools
+from dataclasses import replace
 
 from ..engine import decisions, game
 from ..engine.actions import Move, Switch
@@ -25,6 +26,25 @@ def slot_choices(battle, side):
         can_work = [c for c in choices if not (isinstance(c, Move) and decisions.fails_not_first_turn(user, c.move))]
         per_slot[slot] = can_work or choices
     return per_slot
+
+
+def at_anyone(battle, side, options):
+    """One slot's single-target moves aimed where `options` don't aim them: at its own ally (Beat Up at a Weak Armor
+    Armarouge), or a foe for a move meant for an ally. Legal, and real players do it, so a real game's log takes them; the
+    search doesn't weigh them."""
+    out = []
+    for c in options:
+        if not (isinstance(c, Move) and c.target):
+            continue
+        mon = battle.sides[side].mon_at(c.slot)
+        if decisions.locked_move(mon) or decisions.target_kind(battle, mon, c.move) not in decisions.SINGLE_TARGET:
+            continue
+        for s in (1 - side, side):
+            for slot, m in battle.sides[s].alive_active():
+                other = replace(c, target=(s, slot))
+                if m is not mon and other not in options and other not in out:
+                    out.append(other)
+    return out
 
 
 def refusal(battle, combo):

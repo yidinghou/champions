@@ -1,0 +1,83 @@
+{
+  "name": "Beat Up on its ally",
+  "team": [
+    {
+      "species": "whimsicott",
+      "ability": "prankster",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "beatup",
+        "tailwind",
+        "moonblast",
+        "encore"
+      ]
+    },
+    {
+      "species": "armarouge",
+      "ability": "weakarmor",
+      "item": "sitrusberry",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "armorcannon",
+        "psychic",
+        "heatwave",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "lumberry",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "earthquake",
+        "dragonclaw",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "incineroar",
+      "ability": "intimidate",
+      "item": "leftovers",
+      "nature": "careful",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "fakeout",
+        "flareblitz",
+        "protect",
+        "partingshot"
+      ]
+    },
+    {
+      "species": "milotic",
+      "ability": "competitive",
+      "item": "mysticwater",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "scald",
+        "icebeam",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "kingambit",
+      "ability": "defiant",
+      "item": "chopleberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "suckerpunch",
+        "kowtowcleave",
+        "ironhead",
+        "protect"
+      ]
+    }
+  ]
+}

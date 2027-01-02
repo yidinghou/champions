@@ -12,7 +12,7 @@ from ..engine.errors import Unsupported
 from ..engine import teams
 from ..engine.replay import restore
 from ..solver import native, slot
-from ..solver.actions import slot_choices
+from ..solver.actions import at_anyone, slot_choices
 from . import api
 
 GAMES = 16                  # enough to tell a good pair from a bad one, not two close ones
@@ -67,7 +67,8 @@ def dressed(battle, theirs, sets, rng):
         for one in sorted(given or [], key=lambda s: -rng.random() ** (1 / s["w"])):         # a weighted draw, then the next
             worn = out.clone(record=False)
             wear(worn.sides[1].team[i], one["set"])
-            if choice is None or choice in slot_choices(worn, 1).get(slot, []):
+            legal = slot_choices(worn, 1).get(slot, [])
+            if choice is None or choice in legal or choice in at_anyone(worn, 1, legal):
                 out = worn
                 break
     return out

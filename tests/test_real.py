@@ -2,6 +2,7 @@
 import json
 import unittest
 
+from champions.engine.replay import restore
 from champions.engine.rng import TellingRng
 from champions.explore import api, play, real
 from tests.rust_support import needs_rust
@@ -437,6 +438,34 @@ class Flow(unittest.TestCase):
             with self.assertRaisesRegex(api.ApiError, "a correction"):
                 self.s.expect({"fixes": bad})
 
+
+@needs_rust
+class AtItsOwnAlly(unittest.TestCase):
+    """Whimsicott's Beat Up at its own Armarouge, for Weak Armor: the owner met it and couldn't log it."""
+    def setUp(self):
+        self.s = play.make_play(case="play-log-ally-target")
+        self.addCleanup(self.s.drop)
+        self.s.iterations = 300
+        self.s.start({"seed": 1, "real": True})
+        self.s.leads({"leads": [[0, 1], [0, 1]]})
+
+    def test_the_log_takes_it_and_the_search_does_not_weigh_it(self):
+        offered = self.s._now_record()["menu"][1]["0"]
+        beat_up = [o for o in offered if o["view"].get("move") == "Beat Up"]
+        self.assertEqual([(o["view"]["target"], o.get("odd", False)) for o in beat_up],
+                         [("Charizard", False), ("Farigiraf", False), ("Armarouge", True)])
+        from champions.solver.actions import slot_choices
+        battle = restore(self.s.game.snaps[-1])
+        self.assertNotIn((1, 1), [c.target for c in slot_choices(battle, 1)[0] if getattr(c, "move", None) == "beatup"])
+        game = self.s.record({"said": {"1,0": beat_up[2]["choice"]}})["game"]
+        armarouge = game["nodes"][-1]["steps"][0]["board"][1][1]
+        self.assertEqual((armarouge["boosts"]["def"], armarouge["boosts"]["spe"]), (-4, 6))
+
+    def test_a_status_move_on_the_user_or_a_spread_move_gets_no_ally_line(self):
+        menu = self.s._now_record()["menu"]
+        odd = {o["view"]["move"] for slot in ("0", "1") for o in menu[1][slot] if o.get("odd")}
+        self.assertTrue({"Beat Up", "Moonblast"} <= odd)
+        self.assertFalse({"Tailwind", "Protect", "Heat Wave"} & odd)
 
 
 class OneLeftForTwo(unittest.TestCase):

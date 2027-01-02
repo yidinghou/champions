@@ -19,7 +19,7 @@ from ..engine.recorder import record_start
 from ..engine.rng import OpeningRng, TellingRng
 from ..engine.teams import moves_data
 from ..engine.turn import move_priority
-from ..solver.actions import refusal, slot_choices
+from ..solver.actions import at_anyone, refusal, slot_choices
 from . import api, cases, saved
 
 MASK = {"name": "?", "species": "?", "look": None, "form": None, "moves": [], "item": None, "ability": "", "types": [], "set": None, "effects": [],
@@ -505,7 +505,8 @@ class RealMixin:
         menu = {}
         for slot, options in sorted(slot_choices(battle, side).items()):
             seen, out = set(), []
-            for c in _every_aim(battle, side, options):
+            usual = _every_aim(battle, side, options)
+            for n, c in enumerate([*usual, *at_anyone(battle, side, usual)]):
                 if starts_charge(battle, c):                    # nobody sees where it is aimed: one option, with no target
                     key = ("charge", c.move, c.mega)
                     if key not in seen:
@@ -529,7 +530,7 @@ class RealMixin:
                 view = _view(battle, c)
                 if isinstance(c, Move) and c.pivot_to is not None:
                     view["pivot_to"] = battle.sides[side].team[c.pivot_to].species
-                out.append({"choice": c.to_dict(), "view": view})
+                out.append({"choice": c.to_dict(), "view": view, **({"odd": True} if n >= len(usual) else {})})
             menu[str(slot)] = out
         return menu
 
@@ -656,6 +657,7 @@ class RealMixin:
             for slot, options in sorted(slot_choices(battle, side).items()):
                 key = f"{side},{slot}"
                 options = _every_aim(battle, side, options)
+                options += at_anyone(battle, side, options)
                 if key not in said:
                     stand = _stand_in(battle, options)
                     if mega.get(key) and isinstance(stand, Move):          # it evolved before anyone moved, said or not
