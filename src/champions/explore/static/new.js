@@ -9,7 +9,7 @@ import {stepRow, unseen} from './steplist.js';
 import {Field, usedIn} from './field.js';
 import {fix, hitDraw, setDraw, flinchAt, critDraw, cardHtml, cardKey, edit, setHp, panes, results, switches, summary, extrasHtml} from './card.js';
 import {pickKey, paintPicks} from './pick.js';
-import {watchScreen as turnScreen, part, PARTS} from './watch.js';
+import {band, watchScreen as turnScreen, part, PARTS} from './watch.js';
 import * as Closed from './closed.js';
 import * as PlayOn from './playon.js';
 import {startLog, newGameLog, logLine, hush} from './keylog.js';
@@ -373,7 +373,24 @@ const endText = t => t.replace(/ \(P[12]\)/g, '');      // the engine's side tag
 const roster = {sides: [[], []], seen: [new Set(), new Set()]};       // the six of each side, and who has shown up so far
 let recorded = null;                            // the turn being logged as last drawn: kept while the engine works out a new line
 // -> {v: what field.js draws beside the board, P: the board at rest, cur: this turn's part of the log, count: its steps confirmed}
+// who came in for the fainted opens the next turn (056): its rows, though the server keeps them with the turn before
+// (the last steps of its turn, or its `replaced` when I was the one asked)
+const sentAt = n => { const k = (n.steps || []).findIndex(st => st.k === 'switch' && st.replace); return k < 0 ? (n.steps || []).length : k; };
+function sentRows(i) {
+  const n = nodes()[i];
+  if (!n) return '';
+  const rows = (x, part, from) => {
+    if (!x || !x.steps || from >= x.steps.length) return '';
+    Closed.setTurn(n.turn);
+    const T = prepTurn(x);
+    return `<div class="sent" data-at="${i}" data-part="${part}">${T.steps.map((st, k) => (k < from ? '' : stepRow(T, st, k))).join('')}</div>`;
+  };
+  return rows(n, 'main', sentAt(n)) + rows(n.replaced, 'in', 0);
+}
+const sentBefore = i => (i > 0 ? sentRows(i - 1) : '');
+const OPEN_ROWS = '.w-log .w-cur .step[data-n]:not(.sent *)';      // the open turn's own rows, not who came in before it
 function screenData() {
+  const sent = [sentRows(nodes().length - 1)].filter(Boolean);
   const kind = now().kind, r = G.rec, cards = s => (s ? D.vs : D.team).cards;
   if (kind === 'record' && r && G.exp && G.expStale && recorded && recorded.turn === now().turn) return {...recorded, count: null};
   let P, cur = null, marks = {}, gold = null, count = null;
@@ -426,7 +443,7 @@ function screenData() {
       }
       return [...out, ...rows.slice(from, lead)];
     };
-    cur = {turn: now().turn, count: r.done + (r.ended ? 1 : 0), parts: [[PARTS[0], leadRows()], [PARTS[1], [...moveRows(), ...noteRows(r.notes), ...Closed.shownRows(now().turn, rows)]], [PARTS[2], [...rows.slice(mid), ...coming], endStep]]};
+    cur = {turn: now().turn, count: r.done + (r.ended ? 1 : 0), parts: [[PARTS[0], [...sent, ...leadRows()]], [PARTS[1], [...moveRows(), ...noteRows(r.notes), ...Closed.shownRows(now().turn, rows)]], [PARTS[2], [...rows.slice(mid), ...coming], endStep]]};
     r.order.slice(0, r.done).forEach(o => { marks[keyOf(o)] = 'went'; });
     const step = recStep();
     if (step.o) marks[keyOf(step.o)] = 'moving';
@@ -439,7 +456,8 @@ function screenData() {
     const n = last(), end = part => part.steps[part.steps.length - 1];
     const at = n.replaced && n.replaced.steps.length ? end(n.replaced) : n.steps.length ? end(n) : {board: n.before, arena: n.arena_before};
     P = rest(n.board || at.board, at.arena);
-    if (kind === 'choose') { const mine = menu().map((_, s) => (G.picks[s] == null ? '' : choiceLine(s, G.picks[s]))).filter(Boolean); cur = {turn: n.turn + 1, count: mine.length, parts: [['My choices', mine]]}; }
+    if (kind === 'choose') { const mine = menu().map((_, s) => (G.picks[s] == null ? '' : choiceLine(s, G.picks[s]))).filter(Boolean); cur = {turn: n.turn + 1, count: mine.length, parts: [...(sent.length ? [[PARTS[0], sent]] : []), ['My choices', mine]]}; }
+    if (['sends', 'replace'].includes(kind)) cur = {turn: n.turn + 1, count: 0, parts: [[PARTS[0], sent, true], [PARTS[1], []], [PARTS[2], []]]};
   }
   const mine = !watching() ? P.board[0].map(m => m.species) : G.four.length ? G.four.map(i => cards(0)[i].species) : roster.sides[0];
   const back = board => [0, 1].map(s => {
@@ -457,13 +475,13 @@ function screenData() {
 }
 const usedBefore = i => usedIn(nodes().slice(0, i).flatMap(n => [...(n.steps || []), ...(n.replaced ? n.replaced.steps : [])]));
 // a finished turn's rows in the log's three parts, in the order they happened
-function inParts(steps, rows, shown, sentIn) {
+function inParts(steps, rows, shown, before) {
   const end = steps.findIndex(st => st.eot), post = end < 0 ? rows.length : end;
   let mid = steps.findIndex((st, i) => i < post && (st.k === 'move' || st.k === 'cant'));
   if (mid < 0) mid = post;
   const first = steps[mid], who = first && (first.user || first.mon), own = st => st.k === 'note' && !st.mega && !st.ability && st.mon && who && String(st.mon) === String(who);
   while (mid < post && mid > 0 && own(steps[mid - 1])) mid--;             // what the first mover did just before its move, as Stance Change
-  return part(PARTS[0], rows.slice(0, mid)) + part(PARTS[1], [...rows.slice(mid, post), ...shown]) + part(PARTS[2], rows.slice(post), false, sentIn ? '' : '–');
+  return part(PARTS[0], [before, ...rows.slice(0, mid)].filter(Boolean)) + part(PARTS[1], [...rows.slice(mid, post), ...shown]) + part(PARTS[2], rows.slice(post));
 }
 // what MCTS drew its choice from that turn (050), shown once it has drawn again, or with the turn's lines
 // how each move that can miss came out over the rerolls: of the times it was used on that target (075)
@@ -482,13 +500,15 @@ function mixOf(n, open) {
 const noteRows = notes => (notes || []).map(x => `<div class="w-line w-saw" data-rate="note line">${sideSpan(x.side, x.name)} ${esc(x.text)} <span class="fxt st-miss">no action in the engine</span></div>`);
 function pastTurns() {                          // every finished turn (and the leads), as the log's rows; a click on a line plays it again
   const rows = part => { const T = prepTurn(part); return T.steps.map((st, i) => stepRow(T, st, i)); };
+  const stays = i => over() && i === nodes().length - 1;      // the game ended before a next turn: who came in stays with this one
   const out = nodes().map((n, i) => ({n, i})).filter(({n, i}) => (n.mine || !i) && n.steps).map(({n, i}) => {
+    const open = G.openTurns.has(i), before = open ? sentBefore(i) : '', after = open && stays(i) ? sentRows(i) : '';
     Closed.setTurn(n.turn);
-    const open = G.openTurns.has(i), start = n.mine || !n.steps.length ? n.before : n.steps[n.steps.length - 1].board, mx = turns().indexOf(n);
-    const main = open ? rows(n) : [], then = open && n.replaced ? rows(n.replaced) : [];
-    return {i, turn: n.turn, open, count: [n.steps, n.replaced ? n.replaced.steps : []].reduce((k, all) => k + all.filter((_, x) => !unseen(all, x)).length, 0), mx: mx < 0 ? null : mx, mxOn: G.mx && G.view === mx, back: !watching() && !!n.mine && !n.preplayed, roll: mixOf(n, open),
+    const start = n.mine || !n.steps.length ? n.before : n.steps[n.steps.length - 1].board, mx = turns().indexOf(n);
+    const all = open ? rows(n) : [], main = all.slice(0, sentAt(n)), then = open && n.replaced ? rows(n.replaced) : [];
+    return {i, turn: n.turn, open, count: playParts(i).reduce((k, x) => { const all = partOf(x.i, x.part).steps; return k + all.filter((_, at) => at >= x.from && at < x.to && !unseen(all, at)).length; }, 0), mx: mx < 0 ? null : mx, mxOn: G.mx && G.view === mx, back: !watching() && !!n.mine && !n.preplayed, roll: mixOf(n, open),
       sprites: [1, 0].flatMap(s => start[s].filter(m => m.active).map(m => m.look || m.species)),
-      lines: [`<div data-at="${i}" data-part="main">${open ? inParts(n.steps, main, [...noteRows(n.notes), ...Closed.shownRows(n.turn, [...main, ...then])], then.length) : ''}</div>`, then.length ? `<div data-at="${i}" data-part="in">${then.join('')}</div>` : '']};
+      lines: [`<div data-at="${i}" data-part="main">${open ? inParts(n.steps.slice(0, sentAt(n)), main, [...noteRows(n.notes), ...Closed.shownRows(n.turn, [...all, ...then])], before) : ''}</div>`, after]};
   });
   Closed.setTurn(now().turn ?? 0);
   return out;
@@ -499,7 +519,7 @@ const field = new Field(), player = new Player(field);
 let screen = null, shown = null, queue = [], turnPlays = false;      // shown: how much of the game the board has played; null: take it as it stands
 const partOf = (i, part) => { const n = nodes()[i], x = part === 'in' ? n.replaced : n; return {before: x.before, arena_before: x.arena_before, steps: x.steps}; };
 const viewOf = i => ({...screen.v, marks: {}, gold: null, used: usedBefore(i)});
-const rowsOf = (i, part) => () => document.querySelectorAll(`.w-log [data-at="${i}"][data-part="${part}"] .step`);
+const rowsOf = (i, part) => () => [...document.querySelectorAll('.w-log [data-at] .step')].filter(e => { const at = e.closest('[data-at]').dataset; return +at.at === i && at.part === part; });
 const waiting4turn = () => turnPlays && !watching();         // against the engine my choices wait for the turn; a watched game's logger never does
 function drawBoard() { if (player.playing) player.draw(); else if (screen) field.draw(screen.v, screen.P); }
 function nextPlay() {
@@ -524,7 +544,7 @@ function playNew() {
   } else if (sent && !shown.sent) { shown.sent = true; add.push({turn: partOf(L - 1, 'in'), v: viewOf(L), rows: rowsOf(L - 1, 'in')}); }
   if (count != null) {
     if (shown.count != null && count > shown.count) add.push({turn: {before: G.exp.before, arena_before: G.exp.arena_before, steps: G.exp.steps.slice(0, count)}, from: shown.count, v: screen.v,
-      rows: () => document.querySelectorAll('.w-log .w-cur .step[data-n]')});
+      rows: () => document.querySelectorAll(OPEN_ROWS)});
     shown.count = count;
   }
   const some = add.filter(x => (x.from || 0) < x.turn.steps.length);
@@ -539,17 +559,20 @@ function replay(i, part, n) {                    // a line of the log, or a whol
   queue = [{turn: partOf(i, part), from: n || 0, to: n == null ? undefined : n + 1, v: viewOf(part === 'in' ? i + 1 : i), rows: rowsOf(i, part), hold: 700}];
   nextPlay();
 }
-function playTurn(i) {                           // a whole finished turn, and who came in after it, again
+// what a finished turn plays: who came in before it, then its own steps
+const sentParts = i => { const n = nodes()[i]; return !n ? [] : [{i, part: 'main', from: sentAt(n), to: (n.steps || []).length}, ...(n.replaced ? [{i, part: 'in', from: 0, to: n.replaced.steps.length}] : [])].filter(x => x.from < x.to); };
+const playParts = i => [...sentParts(i - 1), {i, part: 'main', from: 0, to: sentAt(nodes()[i])}, ...(over() && i === nodes().length - 1 ? sentParts(i) : [])];
+function playTurn(i) {                           // a whole finished turn, and who came in to open it, again
   const n = nodes()[i];
   if (!n) return;
   player.stop(); turnPlays = false;
-  queue = ['main', ...(n.replaced ? ['in'] : [])].map(part => ({turn: partOf(i, part), v: viewOf(part === 'in' ? i + 1 : i), rows: rowsOf(i, part), hold: part === 'in' || !n.replaced ? 700 : 0}));
+  queue = playParts(i).map((x, k, all) => ({turn: partOf(x.i, x.part), from: x.from, to: x.to, v: viewOf(x.part === 'in' ? x.i + 1 : x.i), rows: rowsOf(x.i, x.part), hold: k === all.length - 1 ? 700 : 0}));
   nextPlay();
 }
 function playOpen() {                            // the open turn's lines so far
   if (!G.exp || G.expStale || !screen.count) return;
   player.stop(); turnPlays = false;
-  queue = [{turn: {before: G.exp.before, arena_before: G.exp.arena_before, steps: G.exp.steps.slice(0, screen.count)}, v: screen.v, hold: 700, rows: () => document.querySelectorAll('.w-log .w-cur .step[data-n]')}];
+  queue = [{turn: {before: G.exp.before, arena_before: G.exp.arena_before, steps: G.exp.steps.slice(0, screen.count)}, v: screen.v, hold: 700, rows: () => document.querySelectorAll(OPEN_ROWS)}];
   nextPlay();
 }
 async function changeLine(path, body) {                // an earlier turn, or a line set aside (050): the board as it stands there
@@ -994,7 +1017,7 @@ function sendsPanel() {
   const open = n.sends.filter(q => G.sends[sendKey(q)] == null);
   const q0 = open[0] || n.sends[0], at0 = n.sends.indexOf(q0);          // 040: one at a time, as a line: "Who came in for Kingambit? [who came in?]"
   const forSp = (last().board[q0.side].find(m => m.name === q0.for) || {}).species;
-  const head = `<div class="sentence" data-rate="logger line"><span class="tn">Turn ${n.turn}</span><span class="q">Who came in for</span><span class="mchip">${forSp ? sprite(forSp) : ''}${sideSpan(q0.side, q0.for)}</span>${blank('who came in?')}<span class="q">${open.length} to answer · then turn ${n.turn} opens</span></div>`;
+  const head = `<div class="sentence" data-rate="logger line"><span class="tn">Turn ${n.turn}</span><span class="q">Who came in for</span><span class="mchip">${forSp ? sprite(forSp) : ''}${sideSpan(q0.side, q0.for)}</span>${blank('who came in?')}<span class="q">${open.length} to answer</span></div>`;
   const tiles = `<div class="cmd">${comers(q0).map(x =>
     keyed(`<button class="opt side${q0.side} ${x.to != null && G.sends[sendKey(q0)] === x.to ? 'picked' : ''}" data-act="sendin" data-q="${at0}" data-i="${q0.options.indexOf(x)}"><!--k-->${sprite(x.species || x.reveal)}<b>${esc(x.name)}</b>${x.reveal ? '<span class="sub2">first time out</span>' : ''}</button>`)).join('')}</div>`;
   const only = n.sends.findIndex(q => G.sends[sendKey(q)] == null && comers(q).length === 1);
@@ -1823,7 +1846,7 @@ function offerRows(ev, step) {
   return {head, rows: rows.join(''), under};
 }
 function entryPanel(step) {
-  const mine = choosing(), r = mine ? {} : G.rec, n = now(), line = step.line || `${n.turn}|${r.done}|${r.ended}|${r.coming}`, turnNo = n.turn ?? last().turn + (n.kind === 'choose' ? 1 : 0);
+  const mine = choosing(), r = mine ? {} : G.rec, n = now(), line = step.line || `${n.turn}|${r.done}|${r.ended}|${r.coming}`, turnNo = n.turn ?? last().turn + (['choose', 'replace'].includes(n.kind) ? 1 : 0);
   // the last one left goes in the box, but not on a guess: a line just logged may have knocked it out, so wait for the engine
   const auto = step.start ?? (step.only && !G.expStale ? `${step.left[0].name.toLowerCase()} ` : '');
   if (!G.box || G.box.line !== line) G.box = {text: G.box && G.box.next ? G.box.next : auto, only: (G.box && G.box.next) || auto || null, auto, line, msg: G.box && G.box.keep || ''};
@@ -2584,13 +2607,14 @@ function paintChoose() {                       // the logger, under the board
 function render() {
   $('#top').innerHTML = topBar();
   if (G.game) setRoster();
-  document.body.classList.add('wv');
+  document.body.classList.add('wv'); document.body.classList.remove('turn-odd', 'turn-even');
   if (!G.game) { player.stop(); queue = []; turnPlays = false; screen = shown = recorded = null; $('#view').innerHTML = teamScreen(); paintRatings();
     const find = $('[data-closed-search]'), at = document.activeElement;
     if (find && !G.menu && (!at || at === document.body)) find.focus();          // ready to type their next one
     return;
   }
   screen = screenData();
+  document.body.classList.add(`turn-${band(screen.cur ? screen.cur.turn : last().turn)}`);      // the whole screen is the open turn's shade (056)
   const p = $('#mxbody'), kept = p && [p.scrollTop, p.scrollLeft];       // a key typed in the logger leaves the open panel where it was read to
   const was = $('.s-log'), read = was && was.scrollHeight - was.scrollTop - was.clientHeight > 30 ? was.scrollTop : null;      // and the log, if I scrolled up in it
   $('#view').innerHTML = turnScreen({past: pastTurns(), aside: G.game.lines, cur: screen.cur, mx: !!G.mx, mxHtml: G.mx ? matrixCard() : '', log: !G.noLog, canPlay: !!screen.count, foot: footHtml([['Tab', 'pick'], ['↵', watching() ? 'log' : 'keep'], ['esc', 'back']], [['ask', G.mx, 'Matrix', 'M'], ['turnlog', !G.noLog, 'Turns', 'L'], ['menu', G.menu, 'Menu', 'K']])});
@@ -2600,7 +2624,7 @@ function render() {
   playNew();
   drawBoard();
   paintChoose();
-  if (watching()) $('#view').querySelectorAll('.w-cur .step[data-n]').forEach(e => e.addEventListener('click', () => openAction(+e.dataset.n)));
+  if (watching()) $('#view').querySelectorAll(OPEN_ROWS).forEach(e => e.addEventListener('click', () => openAction(+e.dataset.n)));
   showAim();
 }
 const forgetRecord = () => Object.assign(G, {mx: false, openTurns: new Set(), menu: false, rec: null, exp: null, redo: null, ending: false, leads: [[], []], sends: {}});

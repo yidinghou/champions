@@ -20,7 +20,7 @@ export class Player {
     if (!this.run) return;
     const {T, v, rows, t} = this.run, {k, p} = t <= 0 ? {k: 0, p: 0} : locate(T, t);
     this.field.draw(v, pose(T, k, p), T, k);
-    rows().forEach((e, i) => { e.classList.toggle('cur', i === k); e.classList.toggle('future', i > k); });
+    rows().forEach(e => { const i = +e.dataset.n; e.classList.toggle('cur', i === k); e.classList.toggle('future', i > k); });      // by its number: a turn's last rows can stand under the next (056)
   }
   tick(now) {
     const r = this.run;

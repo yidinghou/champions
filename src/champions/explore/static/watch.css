@@ -272,6 +272,15 @@ body .s .w-entry { grid-column: 2; grid-row: 2; position: relative; padding: 10p
 @media (max-width: 1240px) { .w.gm .w-spr img { width: 60px; height: 60px; } .gm .s-sps img { width: 17px; height: 17px; } .gm .w-pl { padding-left: 14px; } }
 .w.gm > .s-log { grid-column: 2; grid-row: 1 / 3; overflow: hidden auto; padding: 12px 12px 16px; font-size: 12.5px; } .s-log h3 { margin: 0 0 6px; font-size: 14px; }
 .s-ph { display: flex; align-items: center; gap: 5px; min-height: 36px; white-space: nowrap; } .s-past { border-bottom: 1px solid var(--w-line); } .s-past .w-lines { padding: 0 0 8px 8px; }
+/* each turn of the log a shade apart from the next, edge to edge (056) */
+.s-log > :is(.odd, .even) { margin: 0 -12px; padding: 0 12px; } .s-log > .w-cur { padding-bottom: 8px; }
+.s-log > .even { background: var(--even); } .s-log > .odd { background: var(--odd); }
+.w-log.s-log .step.lg:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+/* the whole screen takes the open turn's shade, the one it has in the log. Worked out at the root, from the look's own colours */
+:root { --w-dark: 12%; --w-light: 30%; --even: color-mix(in srgb, #000 var(--w-dark), var(--panel)); --odd: color-mix(in srgb, #fff var(--w-light), var(--panel));
+  --even-bg: color-mix(in srgb, #000 var(--w-dark), var(--bg)); --odd-bg: color-mix(in srgb, #fff var(--w-light), var(--bg)); }
+:root[data-theme="dark"] { --w-dark: 38%; --w-light: 4%; }
+body.wv.turn-even { --panel: var(--even); --bg: var(--even-bg); } body.wv.turn-odd { --panel: var(--odd); --bg: var(--odd-bg); }
 .s-tn { font: inherit; font-weight: 800; color: var(--ink); background: none; border: 0; padding: 4px 0; cursor: pointer; } .s-tn i { display: inline-block; width: 13px; font-style: normal; color: var(--muted); }
 .s-sps { display: flex; } .s-sps img { width: 20px; height: 20px; object-fit: contain; } .s-k { margin-left: auto; color: var(--muted); font-size: 11px; }
 .s-b { font: inherit; font-size: 11px; font-weight: 700; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; cursor: pointer; } .s-b:hover, .s-b.on { background: color-mix(in srgb, var(--ink) 12%, transparent); } .s-b.on { border-color: var(--gold, #d9b45a); }
@@ -355,6 +364,23 @@ body .s.tp :is(.w-entry, .s-now) { height: 134px; min-height: 0; } body .s.tp .w
 .cmatch { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 6px 0 18px; border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
 .cmatch > img { width: 30px; height: 30px; object-fit: contain; flex: none; } .cmatch b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cmatch i { font-style: normal; font-size: 11px; color: var(--muted); } .cmatch .tys { display: none; }
 .cmatch:hover, .cmatch.on { background: var(--w-tile); } .cmatch.on::before { content: "▶"; position: absolute; left: 4px; font-size: 10px; color: var(--gold, #d9b45a); } .cnone { grid-column: 1 / -1; margin: 6px 0; }
+
+/* while I'm finding their six, both sixes are only who they are: picture, name, types. The list takes all the room that leaves, and scrolls */
+.s.tp:has(.cbar) { --pic: 64px; grid-template-rows: auto minmax(0, 1fr) 32px; } .s.tp:has(.cbar) .s-board { grid-template-rows: auto auto; }
+.s.tp:has(.cbar) .t-mon :is(.t-items, .t-traits, .t-mvs) { display: none; } .s.tp:has(.cbar) .t-row.me { padding-block: 4px; } .s.tp:has(.cbar) .t-row.foe { padding-bottom: 10px; }
+body .s.tp:has(.cbar) :is(.w-entry, .s-now) { height: auto; max-height: none; }
+@media (max-height: 860px) { .s.tp:has(.cbar) { --pic: 48px; } }
+.s.tp .cbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px 20px; }
+.s.tp .ctys { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(20px, 32px); align-content: stretch; gap: 4px; }
+.s.tp .cty { height: auto; display: flex; align-items: center; gap: 6px; padding: 0 8px; color: #fff; font: 600 12px/1 inherit; font-family: inherit; text-transform: capitalize; } .s.tp .cty .ctyn { display: inline; }
+.s.tp .cty:not(.on) { background: color-mix(in srgb, var(--ty) 78%, #1c1a18); } .s.tp .cty, .cby { text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }      /* the names read on every look */
+.chead { grid-column: 2; grid-row: 1; align-self: center; display: flex; align-items: center; gap: 6px; margin: 0; } .chead b { color: var(--ink); font-size: 15px; } .chead > span:last-child { margin-left: auto; }
+.cby { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 5px; background: var(--ty); color: #fff; font-weight: 600; text-transform: capitalize; } .cby img { width: 12px; height: 12px; }
+.s.tp .cmatches { grid-row: 2; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-auto-rows: 42px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.s.tp .cmatch { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-rows: 18px 16px; align-content: center; gap: 1px 8px; } .s.tp .cmatch > img { grid-row: 1 / 3; width: 36px; height: 36px; }
+.s.tp .cmatch b { grid-column: 2 / 4; line-height: 18px; } .s.tp .cmatch .tys { display: flex; gap: 3px; }
+/* my four waits at the side, narrow, until their six are in, or Best four has an answer to show there */
+.s.tp:has(.cbar):not(:has(.lres)) { grid-template-columns: 260px minmax(0, 1fr); } .s.tp:has(.cbar) .t-four { flex-wrap: wrap; } .s.tp:has(.cbar) .t-slot { width: 46px; } .s.tp:has(.cbar) .t-four .btn { margin: 10px 0 0; }
 
 .s-flip button { font: inherit; border: 1px solid var(--line); border-radius: 5px; background: none; color: var(--ink); padding: 1px 9px; margin-right: 4px; cursor: pointer; } .s-flip button:disabled { opacity: .35; cursor: default; } .s-flip { margin-right: 10px; }
 /* Back and Begin sit under the typing spot, at the box's foot, clear of the choices */

@@ -950,3 +950,12 @@ Asked for by the owner, 2027-01-01: "Next let's model ditto".
 - **On a closed sheet:** my Ditto shows me what theirs knows. So any move that one could learn can be logged for my Ditto, and it
   goes on that one's sheet. Their Ditto is offered my own Pokémon's moves. Neither one's Speed or damage is used as a clue, since
   they aren't Ditto's.
+
+## 093 · Their six are picked from the whole list, and turns alternate in shade
+
+Asked for by the owner, 2027-01-02: "sometimes I don't know the Pokémon but only the typing, and I want to scroll the list".
+
+- **The picker lists everyone who fits,** and scrolls. It had shown twelve at most, and nothing until twelve or fewer fit.
+- **Both sixes show only picture, name and types while I enter theirs,** to make room. Items, abilities and moves show once the sixth is in.
+- **The whole screen alternates a darker and a lighter background,** by the open turn's number, and so does each turn in the log, so a turn keeps its shade when it closes.
+- **Who came in for a knocked-out Pokémon is shown with the next turn,** in the log, the question and a replay. Saved games keep it where it was.
