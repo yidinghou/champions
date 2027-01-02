@@ -286,8 +286,10 @@
    "check": "Turn 2 is open",
    "see": {
     "line": [
-     "Turn 2",
      "who moved?"
+    ],
+    "log": [
+     "Turn 2"
     ]
    }
   },
