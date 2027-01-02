@@ -1138,6 +1138,8 @@ function usable(o) {
     return [m ? {...x, view: {...x.view, target: m.name, target_species: m.species}} : x, k];
   });
 }
+// A move at its own ally (`odd`) is there to be typed or picked, but never makes the page ask when one foe is left to hit
+const usual = opts => { const plain = opts.filter(([x]) => !x.odd); return plain.length ? plain : opts; };
 // What it used: the move first, then, when it matters, at whom.
 function usedButtons(o) {
   const r = G.rec, opts = usable(o);
@@ -1302,7 +1304,7 @@ function moveSteps(step) {
   if (!id) return null;
   const opts = usable(o).filter(([x]) => x.choice.move === id), view = opts.length ? opts[0][0].view : null;
   if (!view) return null;
-  const aims = new Set(opts.map(([x]) => aimOf(x.view)));
+  const aims = new Set(usual(opts).map(([x]) => aimOf(x.view)));
   const target = said ? (opts.find(([x]) => String(x.choice.target) === String(said.target)) || [])[0]?.view.target : null;
   const out = [];
   if (aims.size > 1) out.push({k: 'target', val: target ? esc(target) : ''});
@@ -1434,7 +1436,7 @@ async function closedUse(move) {
     }
     const opts = usable(o).filter(([x]) => x.choice.move === move);
     if (!opts.length) { G.error = 'That move is not open to it now.'; render(); return; }
-    const aims = new Set(opts.map(([x]) => `${x.view.target}|${x.view.target_side}`));
+    const aims = new Set(usual(opts).map(([x]) => `${x.view.target}|${x.view.target_side}`));
     if (aims.size > 1) { r.using = move; recChanged(); return; }
     await say(o, opts[0][0]);
   } catch (e) { G.error = e.message; render(); }
@@ -1492,7 +1494,7 @@ function onlyAnswer(step) {
   if (step.ask === 'pre' || step.ask === 'mega') return stillOpen[step.ask]().length || Object.keys(r.mega).length || r.switched.length ? null : () => recAct('recstage', {v: after(step.ask)});
   if (step.ask === 'comesin') { const x = one(comersFor(step.o)); return x && (() => recAct('recsay', {k: x[1]})); }
   if (step.ask === 'move') {
-    const used = usable(step.o).map(([y]) => y);
+    const used = usual(usable(step.o)).map(([y]) => y);
     const x = one([...new Map(used.map(y => [`${y.view.move}|${y.view.target}|${y.view.target_side}`, y])).values()]);
     return x && (() => say(step.o, x));
   }
@@ -1585,7 +1587,7 @@ async function recAct(name, data) {
     else if (name === 'recwhomove') {             // who and what at once: "dra" is Latios's Draco Meteor
       r.order.push(o); r.hand.push(keyOf(o)); r.sel = null;
       const opts = usable(o).filter(([x]) => x.choice.move === data.move);
-      const aims = new Set(opts.map(([x]) => `${x.view.target}|${x.view.target_side}`));
+      const aims = new Set(usual(opts).map(([x]) => `${x.view.target}|${x.view.target_side}`));
       if (opts.length && aims.size === 1) { await say(o, opts[0][0]); return; }
       r.using = data.move; recChanged(); return;
     }

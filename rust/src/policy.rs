@@ -15,7 +15,7 @@ pub fn slot_choices(b: &Battle, side: usize) -> Vec<(usize, Vec<Choice>)> {
     for c in legal_choices(b, side) {
         if let Choice::Move { slot, mv, mega, pivot_to, .. } = c {
             let kind = b.at(side, slot).map_or(checked(mv).target, |user| move_used(b, user, mv).target);
-            if !SINGLE_TARGET.contains(&kind) {
+            if !SINGLE_TARGET.contains(&kind) && kind != "adjacentAllyOrSelf" {
                 if seen.contains(&(slot, mv, mega, pivot_to)) {
                     continue;
                 }

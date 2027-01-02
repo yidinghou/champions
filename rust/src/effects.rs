@@ -5,7 +5,7 @@ use crate::data::{data, intern, Id, ACC, ATK, DEF, SPA, SPD, SPE};
 use crate::game;
 use crate::moves::Ctx;
 use crate::rules::*;
-use crate::calc::{modify, move_effectiveness, stat_with_stage};
+use crate::calc::{CHARGED, modify, move_effectiveness, stat_with_stage};
 use crate::state::{Battle, Volatile, Who, RAISED, V};
 
 /// The abilities with modeled behaviour. Anything else the data calls modeled is refused, per game.
@@ -21,7 +21,7 @@ pub const ABILITIES: [&str; 78] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 64] = [
+pub const MORE_ABILITIES: [&str; 68] = [
     "damp",
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
     "rockhead", "mirrorarmor", "unburden", "flashfire",
@@ -35,6 +35,7 @@ pub const MORE_ABILITIES: [&str; 64] = [
     "emergencyexit", "moody",
     "limber", "disguise", "stancechange", "illusion",
     "goodasgold", "cursedbody", "hungerswitch",
+    "cloudnine", "soundproof", "plus", "minus",
 ];
 
 // ---- on_switch_in ----
@@ -50,6 +51,7 @@ pub fn on_switch_in(b: &mut Battle, mon: Who) {
             }
         }
         "specialorder" => drop(change_stat(b, mon, SPA, 1, Some(mon), Cause::Own)),
+        "cloudnine" => b.log_mon("ability", mon, [("ability", V::S("cloudnine"))]),
         "slowstart" => b.add_volatile(mon, "slowstart", Volatile::Int(5)),
         "download" => {
             let foes = b.foes(mon.0);
@@ -75,6 +77,7 @@ pub fn on_switch_in(b: &mut Battle, mon: Who) {
                         b.boost(mon, stat, change, vec![("cause", V::S("costar"))]);
                     }
                 }
+                copy_crit(b, mon, ally);
             }
         }
         "hospitality" => {
@@ -152,8 +155,9 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                     if b.mon(who).fainted() || b.mon(who).status.is_none() {
                         continue;
                     }
-                    if good_as_gold(b.mon(user), b.mon(who)) {
-                        immune(b, who, Some(id), Some("goodasgold"));
+                    if good_as_gold(b.mon(user), b.mon(who)) || soundproof(b.mon(user), b.mon(who), &ctx.mv) {
+                        let ability = b.mon(who).ability;
+                        immune(b, who, Some(id), Some(ability));
                     } else {
                         b.cure_status(who);
                     }
@@ -164,7 +168,8 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 if !b.mon(current).fainted() {
                     let mut moved = 0;
                     let cause = if current == user { Cause::Own } else { Cause::Foe };
-                    for (stat, n) in &ctx.fx.target_boost {
+                    let sun = !ctx.fx.sun_boost.is_empty() && weather_for(b, user) == Some("sun"); // Growth (053)
+                    for (stat, n) in if sun { &ctx.fx.sun_boost } else { &ctx.fx.target_boost } {
                         moved += change_stat(b, current, *stat, *n, Some(user), cause).abs();
                     }
                     if moved == 0 {
@@ -294,6 +299,7 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                         b.boost(user, stat, change, vec![("cause", V::S("psychup"))]);
                     }
                 }
+                copy_crit(b, user, current);
             }
             "ally_switch" => ally_switch(b, user, id),
             "self_faint" => {
@@ -319,13 +325,8 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
             "pays_hp" => pays_hp(b, ctx),
             "speed_swap" => {
                 let (mine, theirs) = (b.mon(user).stats[SPE + 1], b.mon(current).stats[SPE + 1]);
-                for (who, got) in [(user, theirs), (current, mine)] {
-                    let m = b.mon_mut(who);
-                    if !m.has_vol("speedswap") {
-                        m.set_vol("speedswap", Volatile::Int(m.stats[SPE + 1]));
-                    }
-                    m.stats[SPE + 1] = got;
-                }
+                b.mon_mut(user).restat(SPE, theirs);
+                b.mon_mut(current).restat(SPE, mine);
                 let target = V::S(b.mon(current).id);
                 b.log_mon("speedswap", user, [("target", target), ("got", V::I(theirs)), ("gave", V::I(mine))]);
             }
@@ -347,6 +348,102 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 }
             }
             "moves_next" => moves_next(b, ctx),
+            "curse" => curse(b, ctx),
+            "clear_stages" => {
+                // Clear Smog (053)
+                if !b.mon(current).fainted() {
+                    for (stat, stage) in b.mon(current).stages.into_iter().enumerate().filter(|(_, n)| *n != 0) {
+                        b.boost(current, stat, -stage, vec![("cause", V::S("clearsmog"))]);
+                    }
+                }
+            }
+            "invert_stages" => {
+                // Topsy-Turvy: it fails on a target with no stage changed
+                let stages = b.mon(current).stages;
+                for (stat, stage) in stages.into_iter().enumerate().filter(|(_, n)| *n != 0) {
+                    b.boost(current, stat, -2 * stage, vec![("cause", V::S("topsyturvy"))]);
+                }
+                if stages == [0; 7] {
+                    fails(b, ctx, "no_stages");
+                }
+            }
+            "swap_stages" => {
+                // Power Swap, Guard Swap
+                for stat in &ctx.fx.stats {
+                    let gap = b.mon(current).stages[*stat] - b.mon(user).stages[*stat];
+                    if gap != 0 {
+                        b.boost(user, *stat, gap, vec![("cause", V::S(id))]);
+                        b.boost(current, *stat, -gap, vec![("cause", V::S(id))]);
+                    }
+                }
+            }
+            "split_stats" => {
+                // Power Split, Guard Split: both now have the average of those stats, stages aside
+                let (mine, theirs) = (b.mon(user).stats, b.mon(current).stats);
+                let new: Vec<(usize, i64)> = ctx.fx.stats.iter().map(|s| (*s, (mine[s + 1] + theirs[s + 1]) / 2)).collect();
+                restat(b, user, id, &new);
+                restat(b, current, id, &new);
+            }
+            "power_trick" => {
+                let own = b.mon(user).stats;
+                restat(b, user, id, &[(ATK, own[DEF + 1]), (DEF, own[ATK + 1])]);
+            }
+            "crit_up" => {
+                // Focus Energy: two crit stages; Dragon Cheer: one, or two for a Dragon
+                let two = id == "focusenergy" || b.mon(current).has_type("dragon");
+                b.add_volatile(current, id, Volatile::Int(if two { 2 } else { 1 }));
+            }
+            "random_boost" => {
+                // Acupressure: two stages of one stat not yet at +6, accuracy and evasion too
+                let open: Vec<usize> = (0..7).filter(|s| b.mon(current).stages[*s] < 6).collect();
+                if open.is_empty() {
+                    fails(b, ctx, "stats_maxed");
+                } else {
+                    let stat = open[b.choose(open.len(), "acupressure")];
+                    change_stat(b, current, stat, 2, Some(user), Cause::Own);
+                }
+            }
+            "no_retreat" => b.add_volatile(user, "noretreat", Volatile::True),
+            "minimize" => {
+                if !b.mon(user).has_vol("minimize") {
+                    b.add_volatile(user, "minimize", Volatile::True);
+                }
+            }
+            "octolock" => {
+                if b.mon(current).has_vol("octolock") {
+                    fails(b, ctx, "already_octolock");
+                } else {
+                    let by = b.mon(user).id;
+                    b.add_volatile(current, "octolock", Volatile::Trap { by, turns: None, dmg: false, band: false });
+                }
+            }
+            "magnetic_flux" => {
+                // Defense and Sp. Def for whoever on the user's side has Plus or Minus
+                let (mut changed, mut anyone) = (0, false);
+                for (_, who) in b.alive_active(user.0) {
+                    if CHARGED.contains(&b.mon(who).ability) {
+                        anyone = true;
+                        for stat in [DEF, SPD] {
+                            changed += change_stat(b, who, stat, 1, Some(user), Cause::Own).abs();
+                        }
+                    }
+                }
+                if changed == 0 {
+                    fails(b, ctx, if anyone { "stats_maxed" } else { "nobody_to_charge" });
+                }
+            }
+            "pain_split" => {
+                // both end on the average of their HP, each up to its own max; neither damage nor healing
+                let half = ((b.mon(user).hp + b.mon(current).hp) / 2).max(1);
+                for who in [current, user] {
+                    let hp = b.mon(who).hp;
+                    if hp > half {
+                        b.take(who, hp - half, Some("painsplit"));
+                    } else {
+                        b.heal(who, half - hp, Some("painsplit"));
+                    }
+                }
+            }
             "doodle" => doodle(b, ctx),
             "revive" => revive(b, ctx),
             "helping_hand" => {
@@ -547,6 +644,53 @@ pub fn own_boosts(b: &mut Battle, ctx: &Ctx) {
     }
 }
 
+fn fails(b: &mut Battle, ctx: &mut Ctx, reason: Id) {
+    fail(b, ctx.user, Some(ctx.mv.id), reason);
+    ctx.failed = true;
+}
+
+/// Psych Up and Costar take Focus Energy and Dragon Cheer along with the stages (053).
+fn copy_crit(b: &mut Battle, who: Who, from: Who) {
+    for name in crate::moves::CRIT_UP {
+        b.remove_volatile(who, name);
+        if let Some(value) = b.mon(from).vol(name).cloned() {
+            b.add_volatile(who, name, value);
+        }
+    }
+}
+
+/// These stats, not their stages, are its own until it leaves the field (053).
+fn restat(b: &mut Battle, who: Who, id: Id, new: &[(usize, i64)]) {
+    for (stat, value) in new {
+        b.mon_mut(who).restat(*stat, *value);
+    }
+    if b.record {
+        let text: Vec<String> = new.iter().map(|(s, n)| format!("{}:{n}", crate::data::STAGE_NAMES[*s])).collect();
+        b.log_mon("restat", who, [("move", V::S(id)), ("stats", V::Owned(text.join(",")))]);
+    }
+}
+
+/// Curse (053). From a Ghost: half its max HP, and the target loses a quarter of its own each turn. From anyone else:
+/// slower, stronger.
+fn curse(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, target) = (ctx.user, ctx.current);
+    if ctx.mv.target == "self" {
+        let mut changed = 0;
+        for (stat, n) in [(SPE, -1), (ATK, 1), (DEF, 1)] {
+            changed += change_stat(b, user, stat, n, Some(user), Cause::Own).abs();
+        }
+        if changed == 0 {
+            fails(b, ctx, "stats_maxed");
+        }
+    } else if b.mon(target).has_vol("curse") {
+        fails(b, ctx, "already_curse");
+    } else {
+        let cost = (b.mon(user).max_hp / 2).max(1);
+        b.take(user, cost, Some("curse_cost"));
+        b.add_volatile(target, "curse", Volatile::True);
+    }
+}
+
 fn secondary(b: &mut Battle, ctx: &mut Ctx) {
     let (user, target, id) = (ctx.user, ctx.current, ctx.mv.id);
     if target == user {
@@ -564,6 +708,9 @@ fn secondary(b: &mut Battle, ctx: &mut Ctx) {
         {
             continue;
         }
+        if sec.if_rose && !b.mon(target).facts.rose {
+            continue; // Alluring Voice, Burning Jealousy: only on one raised this turn (053)
+        }
         if !b.chance(sec.chance, &label) {
             continue;
         }
@@ -574,6 +721,12 @@ fn secondary(b: &mut Battle, ctx: &mut Ctx) {
             Some(name @ ("throatchop" | "healblock")) => {
                 if !b.mon(target).has_vol(name) {
                     b.add_volatile(target, name, Volatile::Int(2));
+                }
+            }
+            Some("syrupbomb") => {
+                if !b.mon(target).has_vol("syrupbomb") {
+                    let by = b.mon(user).id;
+                    b.add_volatile(target, "syrupbomb", Volatile::Trap { by, turns: Some(3), dmg: false, band: false }); // 053
                 }
             }
             Some("saltcure") if b.mon(target).has_vol("saltcure") => {}
@@ -671,6 +824,18 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
                 if landed(b, ctx) {
                     let left = b.mon(user).types.iter().copied().filter(|t| Some(*t) != ctx.fx.spends_type).collect();
                     b.retype(user, left);
+                }
+            }
+            "ko_boost" => {
+                // Fell Stinger: three stages of Attack if the hit knocked its target out (053)
+                let felled = ctx.targets.iter().any(|t| {
+                    let m = b.mon(*t);
+                    m.fainted() && ctx.damage.iter().any(|(n, d)| *n == m.id && *d != 0)
+                });
+                for (stat, n) in ctx.fx.ko_boost.iter().filter(|_| felled) {
+                    if !b.mon(user).fainted() {
+                        change_stat(b, user, *stat, *n, Some(user), Cause::Own);
+                    }
                 }
             }
             "half_recoil" => {
@@ -877,6 +1042,7 @@ pub fn on_after_hit_target(b: &mut Battle, ctx: &mut Ctx) {
 
 /// `who` eats a berry it took from someone (Bug Bite, Pluck): its effect at once, whatever its own condition (051).
 fn bite(b: &mut Battle, who: Who, item: Id) {
+    ate(b.mon_mut(who));
     let max = b.mon(who).max_hp;
     match item {
         "sitrusberry" => drop(b.heal(who, (max / 4).max(1), Some(item))),
@@ -1071,8 +1237,9 @@ fn perish_song(b: &mut Battle, ctx: &mut Ctx) {
         if let Some(why) = out_of_reach(user, Some(id), b, who) {
             b.log_mon("missed", who, [("move", V::S(id)), ("reason", V::S(why))]);
             touched = true;
-        } else if good_as_gold(b.mon(user), b.mon(who)) {
-            immune(b, who, Some(id), Some("goodasgold"));
+        } else if good_as_gold(b.mon(user), b.mon(who)) || soundproof(b.mon(user), b.mon(who), &ctx.mv) {
+            let ability = b.mon(who).ability;
+            immune(b, who, Some(id), Some(ability));
             touched = true;
         } else if !b.mon(who).has_vol("perishsong") {
             b.add_volatile(who, "perishsong", Volatile::Int(4));
@@ -1111,8 +1278,7 @@ fn pays_hp(b: &mut Battle, ctx: &mut Ctx) {
 /// After You: the target moves next. Quash: last. Either fails if it has moved, or in a single battle (051).
 fn moves_next(b: &mut Battle, ctx: &mut Ctx) {
     let t = ctx.current;
-    let waits = b.arena.choices.iter().any(|(w, _)| *w == t) && !b.arena.moved.contains(&b.mon(t).id);
-    if !b.doubles || !waits {
+    if !b.doubles || !yet_to_move(b, t) {
         fail(b, ctx.user, Some(ctx.mv.id), "target_already_moved");
         ctx.failed = true;
         return;

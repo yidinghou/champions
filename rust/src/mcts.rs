@@ -128,6 +128,10 @@ fn put_volatile(key: &mut Vec<u8>, value: &Volatile) {
             put_text(key, mv);
             put_spot(key, *target);
         }
+        Volatile::Stats(own) => {
+            key.push(9);
+            own.iter().for_each(|n| put(key, *n));
+        }
     }
 }
 

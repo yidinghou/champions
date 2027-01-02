@@ -42,8 +42,10 @@ VOLATILE_WORDS = {"confusion": "confused", "flinch": "flinching", "taunt": "taun
                   "commanding": "inside its Dondozo (Commander)", "commanded": "commanded by its Tatsugiri",
                   "mustrecharge": "recharging", "imprison": "imprisoning the moves it knows",
                   "perishsong": "hearing Perish Song (it faints in 3 turns)",
-                  "glaiverush": "open to double damage", "saltcure": "salt-cured"}
-HIDDEN_VOLATILES = {"protect_chain", "switch_chain", "charging", "illusion", "own_ability"}      # engine bookkeeping, not something a player sees
+                  "glaiverush": "open to double damage", "saltcure": "salt-cured",
+                  "curse": "cursed", "focusenergy": "getting pumped", "dragoncheer": "cheered on by its partner", "octolock": "held by Octolock",
+                  "syrupbomb": "covered in syrup", "noretreat": "unable to leave", "minimize": "minimized"}
+HIDDEN_VOLATILES = {"protect_chain", "switch_chain", "charging", "illusion", "own_ability", "own_stats", "used", "ateberry"}      # engine bookkeeping, not something a player sees
 from .arena import TERRAIN_WORDS, WEATHER_WORDS  # noqa: E402
 from .items import item_name  # noqa: E402
 from .screens import SIDE_WORDS  # noqa: E402
@@ -132,10 +134,17 @@ def _describe(e):
             else f"{mon_name(d['mon'])} has no type now"
     if k == "speedswap":
         return f"{mon_name(d['mon'])} swapped Speed with {mon_name(d['target'])}: it has {d['got']} now, {mon_name(d['target'])} has {d['gave']}"
+    if k == "restat":                                                                # 053
+        new = [f"{STAT_NAMES[stat]} is {value}" for stat, value in (s.split(":") for s in d["stats"].split(","))]
+        return f"{mon_name(d['mon'])}'s {' and its '.join(new)} now ({move_name(d['move'])})"
+    if k == "allout":
+        return f"{mon_name(d['mon'])} is going all out: twice the power!"
+    if k == "ability" and d.get("ability") == "cloudnine":
+        return f"{mon_name(d['mon'])}'s Cloud Nine: the weather has no effect"
     if k == "revive":
         return f"{mon_name(d['mon'])} was brought back by {mon_name(d['by'])} ({d['hp']})"
     if k == "order":
-        return f"{mon_name(d['mon'])} moves {'next' if d['move'] == 'afteryou' else 'last'} ({move_name(d['move'])})"
+        return f"{mon_name(d['mon'])} moves {'last' if d['move'] == 'quash' else 'next'} ({move_name(d['move'])})"
     if k == "form":
         return f"{mon_name(d['mon'])} changed to {'Blade' if d['form'].endswith('blade') else 'Shield'} Forme!"
     if k == "swap":
@@ -211,7 +220,7 @@ def _describe(e):
     if k == "skillswap":
         return f"{mon_name(d['mon'])} swapped abilities with {mon_name(d['target'])}: it has {d['got']} now, " \
                f"{mon_name(d['target'])} has {d['gave']}"
-    if k == "immune" and d.get("ability") in ("telepathy", "leafguard", "magmaarmor", "limber", "goodasgold", "overcoat"):
+    if k == "immune" and d.get("ability") in ("telepathy", "leafguard", "magmaarmor", "limber", "goodasgold", "overcoat", "soundproof"):
         from .labels import ability_name
         return f"{mon_name(d['mon'])}'s {ability_name(d['ability'])} keeps {move_name(d['move'])} off it"
     if k == "ability" and "types" not in d:

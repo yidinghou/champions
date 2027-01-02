@@ -2,6 +2,7 @@
 //! come from the rules.
 
 use crate::calc::{self, Hit, Used};
+use crate::data::{Id, ATK, DEF, SPE};
 use crate::forms;
 use crate::game::Choice;
 use crate::moves::final_accuracy;
@@ -23,7 +24,42 @@ fn hit_damage(b: &Battle, user: Who, target: Who, mv: &Used, spread: bool) -> i6
     let as_blade = forms::as_attacker(u, mv);
     let u = as_blade.as_ref().unwrap_or(u);
     let ignore = ignored_immunities(u, mv, t);
-    calc::damage(u, t, &against(u, t, mv), &Hit { roll: AVG_ROLL, spread, ignore, ..Hit::default() })
+    calc::damage(u, t, &against(b, user, target, u, mv), &Hit { roll: AVG_ROLL, spread, ignore, ..Hit::default() })
+}
+
+/// Is hitting its own ally a play worth weighing (087)? See engine/decisions.ally_hit_pays. What an ability asks of the
+/// hit is as in `effects::on_damaging_hit`.
+pub fn ally_hit_pays(b: &Battle, user: Who, ally: Who, id: Id) -> bool {
+    let (u, a) = (b.mon(user), b.mon(ally));
+    let raised = match a.ability {
+        "weakarmor" => Some(SPE),
+        "justified" | "thermalexchange" => Some(ATK),
+        "stamina" | "watercompaction" => Some(DEF),
+        _ => None,
+    };
+    let raises = raised.is_some_and(|stat| a.stages[stat] < 6);
+    let policy = a.item == Some("weaknesspolicy");
+    if !raises && !policy {
+        return false;
+    }
+    let mv = move_used(b, user, id);
+    if !mv.damaging() || !SINGLE_TARGET.contains(&mv.target) {
+        return false;
+    }
+    let set_off = match a.ability {
+        "weakarmor" => mv.category == "Physical",
+        "justified" => mv.type_is("Dark"),
+        "thermalexchange" => mv.type_is("Fire"),
+        "watercompaction" => mv.type_is("Water"),
+        _ => true,
+    };
+    let pays = raises && set_off;
+    if !pays && !(policy && calc::move_effectiveness(&mv, &a.types, ignored_immunities(u, &mv, a)) > 1.0) {
+        return false;
+    }
+    let hits = mv.multihit.map_or(1, |n| n.unwrap_or(5));
+    let dealt = hit_damage(b, user, ally, &mv, false) * hits * 2;
+    0 < dealt && dealt <= a.hp
 }
 
 fn share_removed(b: &Battle, target: Who, damage: i64) -> f64 {

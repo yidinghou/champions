@@ -16,7 +16,7 @@ from .actions import Switch
 from .commander import held
 from .items import switch_candidates
 
-BATON_VOLATILES = ("confusion", "leechseed", "substitute")
+BATON_VOLATILES = ("confusion", "leechseed", "substitute", "curse", "focusenergy", "dragoncheer", "octolock")
 
 
 def on_field(battle, mon):

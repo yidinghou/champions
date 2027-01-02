@@ -29,7 +29,7 @@ def cure_team(battle, ctx):
     from .. import decisions
     for mon in battle.sides[ctx.user.side].team:
         if not mon.fainted and mon.status:
-            if decisions.good_as_gold(ctx.user, mon):
+            if decisions.good_as_gold(ctx.user, mon) or decisions.soundproof(ctx.user, mon, ctx.move):
                 battle.log_event("immune", mon=mon.ref, move=ctx.move_id, ability=mon.ability)
             else:
                 mon.cure_status()

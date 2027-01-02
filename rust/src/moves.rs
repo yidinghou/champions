@@ -1,7 +1,7 @@
 //! One move, as fixed stages (engine/pipeline/), the charge turn, and the moves that change who is on the field.
 
 use crate::calc::{self, berry_halves, breaks, effectiveness, move_effectiveness, Hit, Used};
-use crate::data::{Effects, Id, ATK, SPA, SPE};
+use crate::data::{Effects, Fixed, Id, ATK, SPA, SPE};
 use crate::effects;
 use crate::few::Few;
 use crate::forms;
@@ -171,7 +171,29 @@ fn unmet(b: &Battle, ctx: &Ctx) -> Option<Id> {
     if needs("revive") && !b.sides[ctx.user.0].team.iter().any(Mon::fainted) {
         return Some("nobody_has_fainted");
     }
+    if needs("needs_berry") && !user.has_vol("ateberry") {
+        return Some("no_berry_eaten"); // 053
+    }
+    if needs("last_resort") && !others_used(user) {
+        return Some("other_moves_first");
+    }
+    if needs("no_retreat") && user.has_vol("noretreat") {
+        return Some("already_noretreat");
+    }
+    if needs("crit_up") && CRIT_UP.iter().any(|v| b.mon(ctx.targets[0]).has_vol(v)) {
+        return Some("already_focusenergy");
+    }
     (needs("aura_wheel") && forms::hunger(user.species).is_none()).then_some("only_morpeko_can")
+}
+
+/// Round: the next Pokemon waiting to use Round, on either side, uses it at once and twice as hard (053).
+fn sing_along(b: &mut Battle) {
+    let chose = |w: &Who| b.arena.choices.iter().any(|(who, mv)| who == w && *mv == "round");
+    if let Some(waiting) = b.arena.queue.iter().copied().find(chose) {
+        b.arena.after_you = Some(waiting);
+        b.arena.round = Some(waiting);
+        b.log_mon("order", waiting, [("move", V::S("round"))]);
+    }
 }
 
 fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) -> Ctx {
@@ -217,6 +239,10 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
         if let Some(i) = b.mon(user).moves.iter().position(|x| *x == id) {
             let left = (b.mon(user).pp[i] - 1).max(0);
             b.mon_mut(user).pp[i] = left;
+            if b.mon(user).moves.contains(&"lastresort") {
+                let used = b.mon(user).vol("used").map_or(0, Volatile::int);
+                b.mon_mut(user).set_vol("used", Volatile::Int(used | 1 << i)); // 053
+            }
         }
         if ctx.fx.charge.is_some() && charge_turn(b, &mut ctx) {
             return ctx;
@@ -357,7 +383,7 @@ fn stage_targets(b: &mut Battle, ctx: &mut Ctx) {
         }
     }
     if ctx.targets.is_empty() {
-        fail(b, ctx.user, Some(ctx.mv.id), "no_target");
+        fail(b, ctx.user, Some(ctx.mv.id), if ctx.mv.target == "scripted" { "not_hit_this_turn" } else { "no_target" });
         ctx.stop();
     } else if ctx.fx.keys.contains(&"needs_priority") && !about_to_strike_first(b, ctx.targets[0]) {
         fail(b, ctx.user, Some(ctx.mv.id), "target_not_attacking");
@@ -421,6 +447,9 @@ fn stage_condition(b: &mut Battle, ctx: &mut Ctx) {
         fail(b, ctx.user, Some(ctx.mv.id), "ally_already_moved");
         ctx.stop();
         return;
+    }
+    if ctx.fx.power == Some("round") {
+        sing_along(b);
     }
     if let Some(reason) = unmet(b, ctx) {
         fail(b, ctx.user, Some(ctx.mv.id), reason);
@@ -585,7 +614,7 @@ fn stage_immunity(b: &mut Battle, ctx: &mut Ctx) {
     for t in ctx.targets {
         match immunity(b.mon(ctx.user), &ctx.mv, b.mon(t), ctx.fx.type_immunity, ctx.user.0 == t.0) {
             Some(why) => {
-                let ability = matches!(why, "goodasgold" | "overcoat" | "bulletproof" | "telepathy").then(|| b.mon(t).ability);
+                let ability = matches!(why, "goodasgold" | "soundproof" | "overcoat" | "bulletproof" | "telepathy").then(|| b.mon(t).ability);
                 immune(b, t, Some(ctx.mv.id), ability);
             }
             None => kept.push(t),
@@ -638,7 +667,8 @@ fn move_accuracy(b: &Battle, ctx: &Ctx) -> Option<i64> {
 /// One accuracy roll against `t`: the accuracy stage's, and each later hit's of a move that rolls per hit (034).
 fn lands(b: &mut Battle, ctx: &Ctx, t: Who, acc: i64) -> bool {
     let sure = t == ctx.user || b.mon(ctx.user).ability == "noguard" || b.mon(t).ability == "noguard" || b.mon(t).has_vol("glaiverush");
-    sure || {
+    let flat = b.mon(t).has_vol("minimize") && ctx.mv.flag("minimize"); // 053
+    sure || flat || {
         let label = if b.record { format!("accuracy:{}", ctx.mv.id) } else { String::new() };
         let (u, tm) = (b.mon(ctx.user), b.mon(t));
         let pct = final_accuracy(u, tm, acc, weather(b), b.arena.moved.contains(&tm.id), ctx.mv.ignore_stages);
@@ -716,8 +746,12 @@ fn hit_count(b: &mut Battle, ctx: &Ctx) -> i64 {
     }
 }
 
+/// Each holds the crit stages it adds (053).
+pub const CRIT_UP: [&str; 2] = ["focusenergy", "dragoncheer"];
+
 fn crit_pct(b: &Battle, ctx: &Ctx) -> f64 {
-    let stage = ctx.fx.crit_stage + i64::from(b.mon(ctx.user).item == Some("scopelens"));
+    let stage = ctx.fx.crit_stage + i64::from(b.mon(ctx.user).item == Some("scopelens"))
+        + CRIT_UP.iter().map(|v| b.mon(ctx.user).vol(v).map_or(0, Volatile::int)).sum::<i64>();
     [100.0 / 24.0, 12.5, 50.0, 100.0][stage.clamp(0, 3) as usize]
 }
 
@@ -756,12 +790,20 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
             hits += 1;
             log_move_event(b, "hit", target, id, vec![("n", V::I(n)), ("spread", V::B(spread))]);
             ctx.absorbed = damaging && forms::absorbs(b.mon(user), b.mon(target)) && !behind(b, ctx, target);
+            if let Some(pct) = ctx.fx.all_out {
+                // Fickle Beam (053)
+                let out = b.chance(pct, "allout");
+                ctx.mv.bp_mod = if out { 8192 } else { 4096 };
+                if out {
+                    b.log_mon("allout", user, [("move", V::S(id))]);
+                }
+            }
             if damaging {
-                let mut dmg = if ctx.mv.half_hp || ctx.mv.final_gambit {
+                let mut dmg = if let Some(rule) = ctx.mv.fixed {
                     // Super Fang: no crit, no roll (037)
                     let hit = Hit { ignore: ignored_immunities(b.mon(user), &ctx.mv, b.mon(target)), ..Hit::default() };
                     let dmg = calc::damage(b.mon(user), b.mon(target), &ctx.mv, &hit);
-                    if ctx.mv.final_gambit {
+                    if rule == Fixed::UserHp {
                         b.faint(user); // it gives the HP it had, whatever takes the hit (051)
                     }
                     dmg
@@ -791,8 +833,9 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                     hit_mod: if parental && n == 2 { 1024 } else { 4096 },
                     fairy_aura: b.all_active().iter().any(|w| b.mon(*w).ability == "fairyaura"),
                     friend_guard: b.alive_active(target.0).into_iter().any(|(_, w)| w != target && b.mon(w).ability == "friendguard"),
+                    charged: b.alive_active(user.0).into_iter().any(|(_, w)| w != user && calc::CHARGED.contains(&b.mon(w).ability)),
                 };
-                let dmg = calc::damage(b.mon(user), b.mon(target), &against(b.mon(user), b.mon(target), &ctx.mv), &hit);
+                let dmg = calc::damage(b.mon(user), b.mon(target), &against(b, user, target, b.mon(user), &ctx.mv), &hit);
                 if dmg != 0 && !ctx.absorbed && can_eat(b, target) {
                     let eff = move_effectiveness(&ctx.mv, &b.mon(target).types, ignore);
                     if berry_halves(b.mon(target).item, ctx.mv.kind, eff) {
@@ -825,6 +868,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                 if ctx.absorbed {
                     forms::bust(b, target); // the Disguise takes this hit whole (042)
                     dealt = 0;
+                    struck(b, ctx, target, 0);
                 } else {
                 let m = b.mon(target);
                 if m.ability == "sturdy" && m.hp == m.max_hp && dmg >= m.hp && !breaks(b.mon(user), m) {
@@ -837,6 +881,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                 }
                 let before = b.mon(target).hp;
                 dealt = b.take(target, dmg, None);
+                struck(b, ctx, target, dealt);
                 if b.mon(target).fainted() && b.mon(target).ability == "innardsout" && !b.mon(user).fainted() {
                     b.take(user, before, Some("innardsout"));
                 }
@@ -883,6 +928,27 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
     }
 }
 
+/// An attack got through to `target`: who did it, and if it was a foe, from which slot and how hard (053).
+fn struck(b: &mut Battle, ctx: &Ctx, target: Who, dealt: i64) {
+    let user = ctx.user;
+    if target == user {
+        return;
+    }
+    let hit = Some((user.0, b.slot_of(user).unwrap_or(0), dealt));
+    let facts = &mut b.mon_mut(target).facts;
+    if dealt != 0 {
+        facts.by |= 1 << (8 * user.0 + user.1);
+    }
+    if user.0 != target.0 {
+        facts.last = hit;
+        if ctx.mv.category == "Physical" {
+            facts.physical = hit;
+        } else {
+            facts.special = hit;
+        }
+    }
+}
+
 /// Beat Up: the user, then every other party member still standing with no status, in team order.
 fn beat_up_hitters(b: &Battle, user: Who) -> Vec<Who> {
     (0..b.sides[user.0].team.len())
@@ -925,7 +991,7 @@ fn pivot(b: &mut Battle, ctx: &Ctx) {
             let volatiles = m
                 .volatiles
                 .iter()
-                .filter(|(n, _)| ["confusion", "leechseed", "substitute"].contains(n))
+                .filter(|(n, _)| ["confusion", "leechseed", "substitute", "curse", "focusenergy", "dragoncheer", "octolock"].contains(n))
                 .cloned()
                 .collect();
             Some(game::Passing { stages: Some(m.stages), volatiles })

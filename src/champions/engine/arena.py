@@ -6,7 +6,7 @@ and, as in Showdown, the weather ends before its end-of-turn effect on the last 
 
 Numbers are Showdown's gen 9 values (5 turns, 8 with the matching rock or Terrain Extender); Champions may
 differ, so the catalogue flags them `verify`.
-TODO(weather): Cloud Nine and Air Lock, Hydration, Dry Skin, Solar Power, Forecast, Hail-style damage (none in snow).
+TODO(weather): Hydration, Dry Skin, Solar Power, Forecast, Hail-style damage (none in snow).
 """
 from __future__ import annotations
 
@@ -32,7 +32,9 @@ TERRAIN_WORDS = {"electric": "Electric Terrain", "grassy": "Grassy Terrain", "mi
 
 
 def weather(battle):
-    return battle.arena.get("weather")
+    """The weather in force: none while anyone on the field has Cloud Nine, though it still counts down (053)."""
+    kind = battle.arena.get("weather")
+    return None if kind and any(m.ability == "cloudnine" for s in battle.sides for _, m in s.alive_active()) else kind
 
 
 def weather_for(battle, mon):
@@ -50,7 +52,7 @@ def _turns(setter, rock):
 
 def set_weather(battle, kind, setter=None, cause=None):
     """Start `kind`. Returns False (and changes nothing) if that weather is already on."""
-    if weather(battle) == kind:
+    if battle.arena.get("weather") == kind:
         return False
     n = _turns(setter, WEATHER_ROCK[kind])
     battle.arena["weather"], battle.arena["weather_turns"] = kind, n
@@ -132,22 +134,30 @@ def blocks_priority(battle, user, target, priority):
 WEATHER_BALL_TYPE = {"sun": "Fire", "rain": "Water", "sand": "Rock", "snow": "Ice"}
 
 
+TARGET_POWER = ("weight_ratio", "target_hp", "target_hp_100", "faster", "slower", "hit_by_target", "target_hurt", "target_moved",
+                "target_status", "target_poisoned")      # the power rules that need the target (`against`)
+
+
 def marked(move, effects):
     """The move marked with what the calc reads from its effects: the weathers that halve its power (Solar Beam in rain)
     and `ignore_stages` (Darkest Lariat ignores the target's Defense and evasion stages)."""
     weak = effects.get("charge", {}).get("weak_in")
     out = {**move, "weak_in": weak} if weak else move
-    marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry", "half_hp", "final_gambit",
+    marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry",
                                "foul_play", "tracks") if effects.get(k)}
     if effects.get("attack_stat"):
         marks["atk_stat"] = effects["attack_stat"]
     if effects.get("defense_stat"):
         marks["def_stat"] = effects["defense_stat"]
-    if effects.get("power") in ("weight_ratio", "target_hp", "target_hp_100"):
+    if effects.get("power") in TARGET_POWER:
         marks["target_power"] = effects["power"]
-    if marks.get("weight_power") or marks.get("target_power"):
+    if marks.get("weight_power") or (marks.get("target_power") and not move["base_power"]):
         marks["base_power"] = 20                       # a placeholder: the real power comes with the target (`against`)
-    if marks.get("half_hp") or marks.get("final_gambit") or effects.get("beat_up"):
+    if effects.get("fixed"):
+        marks["fixed"] = effects["fixed"]              # Super Fang, Night Shade...: the calc's `fixed_damage`
+    if effects.get("hits_back"):
+        marks["fixed"], marks["answers"] = 0, effects["hits_back"]["last"]      # nobody hit it yet
+    if "fixed" in marks or effects.get("beat_up"):
         marks["base_power"] = 1                        # damaging, with the damage or power set later (037)
     return {**out, **marks} if marks else out
 
@@ -185,7 +195,56 @@ def _user_power(battle, move, rule, user):
         return {**move, "bp_mod": 6144}                        # Misty Explosion (051)
     if rule == "rising_voltage" and terrain(battle) == "electric":
         return {**move, "rising": True}
+    # 053
+    if rule == "low_hp":                                       # Flail, Reversal: in 48ths of the user's max HP
+        left = max(1, user.hp * 48 // user.max_hp)
+        return {**move, "base_power": next(bp for under, bp in LOW_HP_POWER if left < under)}
+    if rule == "dropped" and user.facts.get("dropped"):
+        return {**move, "bp_mod": 8192}                        # Lash Out
+    if rule == "round" and battle.arena.get("round") == [user.side, user.idx]:
+        return {**move, "base_power": move["base_power"] * 2}
+    return as_it_stands(battle, move)
+
+
+def as_it_stands(battle, move):
+    """Marks of the field as it is now: everyone's Speed, Trick Room or not (Electro Ball, Gyro Ball), and who is out of
+    moves this turn, newcomers apart (Payback). Set when the move is used and again at each hit (053)."""
+    from .turn import speed
+    rule = move.get("target_power")
+    if rule in ("faster", "slower"):
+        return {**move, "speeds": {(m.side, m.idx): speed(battle, m) for s in battle.sides for _, m in s.alive_active()}}
+    if rule == "target_moved" and "choices" in battle.arena:
+        return {**move, "late": [(m.side, m.idx) for s in battle.sides for _, m in s.alive_active()
+                                 if m.turns_out > 0 and not yet_to_move(battle, m)]}
     return move
+
+
+LOW_HP_POWER = ((2, 200), (5, 150), (10, 100), (17, 80), (33, 40), (49, 20))
+
+
+def yet_to_move(battle, mon):
+    """Has it a move it chose and hasn't used this turn?"""
+    return (mon.side, mon.idx) in battle.arena.get("choices", {}) and mon.ref not in battle.arena.get("moved", ())
+
+
+def _doubled(rule, move, user, target):
+    """Does this move hit `target` with twice its base power (053)?"""
+    if rule == "target_status":
+        return bool(target.status)                             # Hex, Infernal Parade
+    if rule == "target_hurt":
+        return bool(target.facts.get("hurt"))                  # Assurance
+    if rule == "hit_by_target":
+        return [target.side, target.idx] in user.facts.get("by", ())      # Avalanche
+    return rule == "target_moved" and (target.side, target.idx) in move.get("late", ())      # Payback
+
+
+def _speed_power(rule, move, user, target):
+    """Electro Ball grows as its user outruns the target, Gyro Ball as the target outruns its user (053)."""
+    speeds = move.get("speeds", {})
+    mine, theirs = (speeds.get((m.side, m.idx), m.stats["spe"]) for m in (user, target))
+    if rule == "faster":
+        return (40, 60, 80, 120, 150)[min(mine // theirs, 4)] if theirs else 40
+    return min(150, 25 * theirs // mine + 1) if mine else 1
 
 
 def against(move, user, target):
@@ -200,6 +259,13 @@ def against(move, user, target):
         part = target.hp * 4096 // target.max_hp
         most = 120 if move["target_power"] == "target_hp" else 100
         return {**move, "base_power": (most * (100 * part) + 2047) // 4096 // 100 or 1}
+    rule = move.get("target_power")
+    if rule in ("faster", "slower"):
+        return {**move, "base_power": _speed_power(rule, move, user, target)}
+    if rule == "target_poisoned":                              # Barb Barrage, Venoshock
+        return {**move, "bp_mod": 8192} if target.status in ("psn", "tox") else move
+    if rule and _doubled(rule, move, user, target):
+        return {**move, "base_power": move["base_power"] * 2}
     if move.get("rising") and is_grounded(target):
         return {**move, "base_power": move["base_power"] * 2}
     if move.get("weight_power"):
@@ -223,6 +289,11 @@ def adjust_move(battle, move, effects, user=None):
         if bonus:
             move = {**move, "priority": move["priority"] + bonus}
         move = _user_power(battle, move, effects.get("power"), user)
+        if effects.get("hits_back") and (hit := user.facts.get(effects["hits_back"]["last"])):
+            n, d = effects["hits_back"]["times"]
+            move = {**move, "fixed": max(1, hit[2] * n // d)}          # Counter and the like (053)
+        if effects.get("curse") and "ghost" not in user.types:
+            move = {**move, "target": "self"}
         if effects.get("failed_power") and user.failed_last_turn:
             move = {**move, "base_power": move["base_power"] * 2}      # Stomping Tantrum after a failed move (034)
         if user.ability == "analytic" and moves_last(battle, user):
@@ -272,7 +343,7 @@ def _by_speed(battle):
 
 def weather_residual(battle):
     """Start of the end-of-turn phase: count the weather down, then (if it lasted) its effect on each mon."""
-    kind = weather(battle)
+    kind = battle.arena.get("weather")
     if not kind:
         return
     left = battle.arena.get("weather_turns", 0) - 1
@@ -282,6 +353,8 @@ def weather_residual(battle):
         battle.log_event("field", effect="weather", which=kind, end=True, cause="expired")
         return
     battle.arena["weather_turns"] = left
+    if not weather(battle):
+        return                                                # Cloud Nine: it does nothing to anyone (053)
     for m in _by_speed(battle):
         if kind == "sun" and m.ability == "solarpower":
             m.take(max(1, m.max_hp // 8), cause="solarpower")

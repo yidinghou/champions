@@ -880,3 +880,32 @@ Asked for by the owner, 2027-01-01.
 - **Any item can be typed for any Pokémon,** and a word that can't be read is a warning, not a stop.
 - **The teams I enter are kept in `teams/regmd/entered/` and committed.** They stay out of vs Engine and the usage data, since their sets
   are only what was seen.
+
+## 085 · Moves that read the situation, and what happened this turn
+
+The first of three steps of 053, approved by the owner, 2027-01-01.
+
+- **Added:** 44 moves, among them Counter, Curse, Round, Electro Ball and Avalanche, and the abilities Cloud Nine, Soundproof,
+  Plus and Minus, in both engines. The spec lists them all.
+- **Each Pokémon now carries what happened to it this turn:** who hit it and how hard, and whether its stages rose or fell. It is
+  forgotten as the turn ends, so neither a saved game nor the search's memory holds it.
+- **Under Cloud Nine the weather counts down but does nothing.**
+
+## 086 · A real game's log takes a move aimed at its user's own ally
+
+The owner lost to a Whimsicott that used Beat Up on its own Armarouge for Weak Armor, and couldn't log it, 2027-01-01.
+
+- **Any single-target move can be logged at anyone else on the field.** The option list had offered foes only, or only the ally
+  for moves like Heal Pulse.
+- **MCTS doesn't weigh these plays** unless the ally gains from the hit (087). They would add a target to nearly every move.
+
+## 087 · MCTS weighs hitting its own ally when the ally gains from it
+
+Approved by the owner, 2027-01-01, after losing to that Beat Up.
+
+- **Offered when** the hit raises the ally's stat (Weak Armor, Justified, Stamina, Thermal Exchange, Water Compaction) or sets off
+  its Weakness Policy, and costs it no more than half the HP it has. Both sides get it, in play against the engine too.
+- **Measured:** with Whimsicott and a Weakness Policy Armarouge in front of Charizard and Farigiraf, MCTS expects Beat Up on
+  Armarouge 85 to 89% of the time (three seeds, 40,000 iterations); with a Sitrus Berry instead, under 1%. Random games run about
+  2% slower.
+- **Left out:** hitting an ally to feed Lightning Rod, Sap Sipper and the like, or to wake it up.

@@ -46,6 +46,8 @@ def lands(ctx, t, acc):
     """One accuracy roll against `t`: the accuracy stage's, and each later hit's of a move that rolls per hit (034)."""
     if t is ctx.user or "noguard" in (ctx.user.ability, t.ability) or "glaiverush" in t.volatiles:
         return True
+    if "minimize" in t.volatiles and "minimize" in ctx.move["flags"]:
+        return True                                          # 053
     return ctx.battle.rng.chance(final_accuracy(ctx.user, t, acc, arena.weather(ctx.battle), t.ref in ctx.battle.arena.get("moved", ()),
                                                 ctx.move.get("ignore_stages", False)), f"accuracy:{ctx.move_id}")
 

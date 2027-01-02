@@ -58,6 +58,7 @@ fn wear(m: &mut Mon, name: Id) {
     if let Some(stats) = stats {
         m.stats[1..].copy_from_slice(&stats[1..]);
     }
+    m.pop_vol("own_stats"); // the stance's own stats stand (053)
     m.form = if own_stance(m.species) == Some(name) { None } else { Some(name) };
 }
 

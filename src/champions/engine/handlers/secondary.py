@@ -31,6 +31,8 @@ def secondary(battle, ctx):
         vol = sec.get("volatile")
         if vol == "flinch" and (target.ref in battle.arena.get("moved", ()) or target.ability == "innerfocus"):
             continue                          # too late to flinch it, or it cannot flinch
+        if sec.get("if_rose") and not target.facts.get("rose"):
+            continue                          # Alluring Voice, Burning Jealousy: only on one raised this turn (053)
         if not battle.rng.chance(sec["chance"], f"secondary:{ctx.move_id}"):
             continue
         if vol == "confusion":
@@ -38,6 +40,9 @@ def secondary(battle, ctx):
         elif vol in volatiles.TIMED:          # Throat Chop and Psychic Noise: two turns, not renewed
             if vol not in target.volatiles:
                 target.add_volatile(vol, volatiles.TIMED[vol])
+        elif vol == "syrupbomb":              # three turns of slowing (053)
+            if vol not in target.volatiles:
+                target.add_volatile(vol, {"by": ctx.user.ref, "turns": 3, "dmg": False})
         elif vol == "saltcure":
             if vol not in target.volatiles:
                 target.add_volatile(vol)

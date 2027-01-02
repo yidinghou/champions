@@ -237,7 +237,8 @@ class TellingRng(TellsTrace, Rng):
     KIND = (("accuracy", "chance"), ("crit", "chance"), ("secondary", "chance"), ("protect", "chance"),
             ("damage_roll", "roll"), ("hit_count", "hits"))
     TEXT = {"accuracy": "Hit", "crit": "Critical hit", "secondary": "Extra effect", "protect": "Protect worked",
-            "damage_roll": "Damage roll", "hit_count": "Hits", "protect:allyswitch": "Ally Switch worked"}
+            "damage_roll": "Damage roll", "hit_count": "Hits", "protect:allyswitch": "Ally Switch worked",
+            "allout": "All out: twice the power"}
     LIKELY_ROLL, LIKELY_HITS = 93, 3
 
     def __init__(self, told=None):

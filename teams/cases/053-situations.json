@@ -1,0 +1,89 @@
+{
+  "name": "Situations, theirs",
+  "bring": [
+    "tyranitar",
+    "kommo-o",
+    "milotic",
+    "grapploct"
+  ],
+  "team": [
+    {
+      "species": "tyranitar",
+      "ability": "sandstream",
+      "item": "leftovers",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "payback",
+        "rockslide",
+        "icepunch",
+        "protect"
+      ]
+    },
+    {
+      "species": "kommo-o",
+      "ability": "soundproof",
+      "item": "sitrusberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "dragonclaw",
+        "ironhead",
+        "dragondance",
+        "protect"
+      ]
+    },
+    {
+      "species": "milotic",
+      "ability": "competitive",
+      "item": "lumberry",
+      "nature": "bold",
+      "sp": "32/0/32/0/2/0",
+      "moves": [
+        "mirrorcoat",
+        "scald",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "grapploct",
+      "ability": "technician",
+      "item": "mysticwater",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "octolock",
+        "topsyturvy",
+        "liquidation",
+        "protect"
+      ]
+    },
+    {
+      "species": "houndoom",
+      "ability": "flashfire",
+      "item": "charcoal",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "burningjealousy",
+        "counter",
+        "comeuppance",
+        "protect"
+      ]
+    },
+    {
+      "species": "garganacl",
+      "ability": "sturdy",
+      "item": "chilanberry",
+      "nature": "careful",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "curse",
+        "saltcure",
+        "recover",
+        "protect"
+      ]
+    }
+  ]
+}

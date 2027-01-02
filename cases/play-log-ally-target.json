@@ -1,0 +1,94 @@
+{
+  "mode": "play",
+  "title": "Whimsicott's Beat Up on its own Armarouge, for Weak Armor and Weakness Policy: I can log it, and MCTS expects it",
+  "look_for": [
+    "Start it with --closed-sheet for a real game's log. Their six are filled in. Start, then name the leads: whimsicott, armarouge; then mine: charizard, farigiraf.",
+    "Type: whimsicott beat up armarouge 65. Armarouge is offered as a target, and the line logs with the arrow pointing at it.",
+    "On the field Armarouge is at 65%, Defense −4 and Speed +6: each of the four hits sets off Weak Armor.",
+    "Beat Up at Charizard still logs as before.",
+    "Started without --closed-sheet, on Open sheet, the same leads make Beat Up on Armarouge the move MCTS expects most from them: Ctrl M before logging turn 1 shows it."
+  ],
+  "seed": 1,
+  "team_name": "JoeUX9",
+  "team": [
+    {
+      "species": "charizard",
+      "ability": "blaze",
+      "item": "charizarditey",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "flamethrower",
+        "protect",
+        "weatherball",
+        "solarbeam"
+      ]
+    },
+    {
+      "species": "farigiraf",
+      "ability": "sapsipper",
+      "item": "sitrusberry",
+      "nature": "bold",
+      "sp": "27/0/20/0/19/0",
+      "moves": [
+        "trickroom",
+        "protect",
+        "thunderbolt",
+        "raindance"
+      ]
+    },
+    {
+      "species": "venusaur",
+      "ability": "chlorophyll",
+      "item": "focussash",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "sludgebomb",
+        "protect",
+        "sleeppowder",
+        "gigadrain"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "sandveil",
+      "item": "garchompitez",
+      "nature": "modest",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "protect",
+        "flamethrower",
+        "dracometeor",
+        "dragontail"
+      ]
+    },
+    {
+      "species": "incineroar",
+      "ability": "intimidate",
+      "item": "chopleberry",
+      "nature": "careful",
+      "sp": "32/0/14/0/20/0",
+      "moves": [
+        "fakeout",
+        "partingshot",
+        "protect",
+        "snarl"
+      ]
+    },
+    {
+      "species": "sylveon",
+      "ability": "pixilate",
+      "item": "fairyfeather",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "weatherball",
+        "bodyslam",
+        "detect",
+        "yawn"
+      ]
+    }
+  ],
+  "vs": "teams/cases/log-ally-target.json"
+}

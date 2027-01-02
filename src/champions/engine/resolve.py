@@ -9,7 +9,8 @@ from .rng import EnumRng
 # (or irrelevant). tests/test_resolve.py fails if a field is added to the state without being placed in one list.
 MON_KEYED = ("item", "ability", "types", "stats", "hp", "status", "status_turns", "stages", "volatiles", "last_move", "turns_out", "pp", "mega", "move_failed", "failed_last_turn", "times_attacked", "form")
 MON_FIXED = ("species", "moves", "max_hp", "side", "idx", "nature", "sp", "_log",
-             "fell")                    # only settles who won, in the turn it happens (051)
+             "fell",                    # only settles who won, in the turn it happens (051)
+             "facts")                   # what happened to it this turn, empty between turns (053)
 SIDE_KEYED = ("active", "conditions", "mega_used", "order")
 SIDE_FIXED = ("team",)
 BATTLE_KEYED = ("arena", "turn", "winner")

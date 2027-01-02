@@ -1,0 +1,237 @@
+{
+  "mode": "play",
+  "title": "Moves that read the situation: Cloud Nine, Soundproof, Curse, Pain Split, Counter, and a Syrup Bomb of my own (053)",
+  "seed": 1,
+  "team_name": "Situations",
+  "team": [
+    {
+      "species": "altaria",
+      "ability": "cloudnine",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "hypervoice",
+        "dragoncheer",
+        "roost",
+        "protect"
+      ]
+    },
+    {
+      "species": "gengar",
+      "ability": "cursedbody",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "2/0/0/32/0/32",
+      "moves": [
+        "curse",
+        "hex",
+        "painsplit",
+        "protect"
+      ]
+    },
+    {
+      "species": "snorlax",
+      "ability": "thickfat",
+      "item": "sitrusberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "counter",
+        "curse",
+        "bodyslam",
+        "protect"
+      ]
+    },
+    {
+      "species": "hydrapple",
+      "ability": "regenerator",
+      "item": "lumberry",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "syrupbomb",
+        "ficklebeam",
+        "dragoncheer",
+        "protect"
+      ]
+    },
+    {
+      "species": "medicham",
+      "ability": "purepower",
+      "item": "scopelens",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "powertrick",
+        "acupressure",
+        "zenheadbutt",
+        "protect"
+      ]
+    },
+    {
+      "species": "umbreon",
+      "ability": "synchronize",
+      "item": "chopleberry",
+      "nature": "careful",
+      "sp": "32/0/2/0/32/0",
+      "moves": [
+        "round",
+        "lastresort",
+        "payback",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/053-situations.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Click Start: turns 1 to 4 are already in the turn log. Click an earlier turn's heading to unfold it, and a line to play just that step.",
+    "Turn 1. Altaria's Cloud Nine holds the sandstorm off, so nobody is hurt by sand. Gengar's Curse costs it 50% of its HP and takes 25% from Kommo-o at the end of every turn. Kommo-o's Soundproof keeps Hyper Voice off it.",
+    "Turn 2. Pain Split gives Gengar back the 50% it paid and takes 33% from Tyranitar.",
+    "Turn 3. Altaria leaves for Snorlax, and the sandstorm hurts at once: about 6% each from Gengar, Snorlax and Kommo-o.",
+    "Turn 4. Tyranitar's Payback hits Snorlax for 27%. Snorlax's Counter does twice that damage back: 146 of Tyranitar's 207 HP, shown as 71%.",
+    "Turn 5 is yours. Click Hydrapple, then Syrup Bomb, and pick a foe. Tyranitar has 14% left, so a hit knocks it out; a foe that takes it and stays in loses one stage of Speed at the end of each of three turns. Snorlax can Counter again: it asks for no target, and fails if no foe hit it first with a physical move. Kommo-o has 14% left and the Curse takes 25%."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "hypervoice",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "curse",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "dragondance",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "painsplit",
+          "target": [
+            1,
+            0
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "payback",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "dragonclaw",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "counter",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "switch": 3
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "payback",
+          "target": [
+            0,
+            0
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    }
+  ]
+}

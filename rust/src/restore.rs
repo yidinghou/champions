@@ -6,7 +6,7 @@ use crate::game;
 use crate::json::Json;
 use crate::rng::Random;
 use crate::rules;
-use crate::state::{Arena, Battle, Mon, Side, Volatile, BROUGHT};
+use crate::state::{Arena, Battle, Facts, Mon, Side, Volatile, BROUGHT};
 
 const STATUSES: [&str; 6] = ["brn", "par", "psn", "tox", "slp", "frz"];
 const WEATHERS: [&str; 4] = ["sun", "rain", "sand", "snow"];
@@ -71,14 +71,23 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
         "protect" => Volatile::Name(known("protect", v, &SHIELDS)?),
         "choicelock" => Volatile::Name(move_id(v)?),
         "protect_chain" | "confusion" | "taunt" | "yawn" | "followme" | "ragepowder" | "helpinghand" | "throatchop" | "healblock"
-        | "slowstart" | "switch_chain" | "illusion" | "commanding" | "commanded" | "mustrecharge" | "perishsong" | "speedswap" => Volatile::Int(number(v, name)?),
-        "glaiverush" | "saltcure" | "endure" | "flinch" | "unburden" | "flashfire" | "bonded" | "imprison" => Volatile::True,
+        | "slowstart" | "switch_chain" | "illusion" | "commanding" | "commanded" | "mustrecharge" | "perishsong"
+        | "focusenergy" | "dragoncheer" | "used" => Volatile::Int(number(v, name)?),
+        "glaiverush" | "saltcure" | "endure" | "flinch" | "unburden" | "flashfire" | "bonded" | "imprison"
+        | "curse" | "noretreat" | "minimize" | "ateberry" => Volatile::True,
         "encore" | "disable" => Volatile::Timed { mv: move_id(field(v, "move")?)?, turns: int(v, "turns")? },
         "leechseed" => {
             let (side, slot) = spot(field(v, "by")?, name)?.ok_or("bad state: leechseed has no seeder")?;
             Volatile::Seed { side, slot }
         }
-        "trapped" => Volatile::Trap {
+        "own_stats" => {
+            let mut own = [0; 5];
+            for (i, short) in STAGE_NAMES.iter().take(5).enumerate() {
+                own[i] = int(v, short)?;
+            }
+            Volatile::Stats(own)
+        }
+        "trapped" | "octolock" | "syrupbomb" => Volatile::Trap {
             by: word(field(v, "by")?, name)?,
             turns: match field(v, "turns")? {
                 Json::Null => None,
@@ -157,6 +166,7 @@ fn mon(v: &Json) -> Result<Mon, String> {
             None | Some(Json::Null) => None,
             Some(f) => Some(known("form", f, &["busted", "blade", "shield", "fullbelly", "hangry"])?),
         },
+        facts: Facts::default(),
         nature: word(field(v, "nature")?, "nature")?,
         sp,
     })

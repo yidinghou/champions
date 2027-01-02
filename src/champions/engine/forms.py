@@ -84,6 +84,7 @@ def _wear(mon, name):
     for long, short in SHORT.items():
         if short != "hp":
             mon.stats[short] = new[long]
+    mon.volatiles.pop("own_stats", None)                     # the stance's own stats stand (053)
     mon.form = None if STANCES[mon.species] == name else name
 
 

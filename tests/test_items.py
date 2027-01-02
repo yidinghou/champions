@@ -127,7 +127,7 @@ class Accuracy(unittest.TestCase):
         self.assertEqual(self.acc("widelens", "brightpowder"), 99)       # chained 4505 x 3686, rounded once
 
     def test_scope_lens_adds_a_crit_stage(self):
-        ctx = lambda item, stage=0: NS(effects={"crit_stage": stage}, user=NS(item=item))
+        ctx = lambda item, stage=0: NS(effects={"crit_stage": stage}, user=NS(item=item, volatiles={}))
         self.assertAlmostEqual(hit.crit_pct(ctx(None)), 100 / 24)
         self.assertEqual(hit.crit_pct(ctx("scopelens")), 12.5)
         self.assertEqual(hit.crit_pct(ctx("scopelens", 1)), 50)

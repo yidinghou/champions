@@ -99,5 +99,7 @@ export function stepRow(T, st, n, more = '') {
   if (st.k === 'cant') return row(who(st.mon), mv("couldn't move"), `<span class="lown">${esc(st.why)}</span>`);
   if (st.k === 'residual') return row(who(st.mon), mv(cause(st.why)), val(st.dmg ? '−' + share(st.mon, st.dmg) : '+' + share(st.mon, st.heal), st.dmg ? '' : 'up'));
   if (st.mega && st.mon) return row(who(st.mon), mv('Mega Evolved'));
-  return row(st.mon ? who(st.mon) : '', `<span class="lnote">${esc(cap(brief(named(/ turns\)$/.test(st.text) ? brief(st.text) : st.text).replace(/^.*? \((?:[^)]*)\) /, st.mon ? '' : '$&'))))}</span>`);
+  const note = brief(named(/ turns\)$/.test(st.text) ? brief(st.text) : st.text).replace(/^.*? \((?:[^)]*)\) /, st.mon ? '' : '$&'));
+  const own = st.mon ? `${N[st.mon[0]][st.mon[1]].name} ` : '';                     // its picture already says who ("Spe −1", not "Tyranitar Spe −1")
+  return row(st.mon ? who(st.mon) : '', `<span class="lnote">${esc(cap(own && note.startsWith(own) ? note.slice(own.length) : note))}</span>`);
 }
