@@ -104,6 +104,7 @@ place, and 019 removes the explorer.
 | [048](048-two-a-side.md) | Two against two, and a matrix I can page through | 016, 017, 046 |
 | [049](049-play-on.md) | Click a square, and watch what tends to follow | 041, 046, 048 |
 | [050](050-go-back.md) | Go back to a turn, or let MCTS choose again | 020, 040, 045 |
+| [051](051-moves-not-modeled.md) | The moves and abilities still missing, and three that were wrong (Good as Gold, Cursed Body, Body Slam) | 037, 042 |
 | [052](052-log-anything.md) | Log anything I saw, save their teams, and learn from the log | 027, 040, 044 |
 
 ## Template

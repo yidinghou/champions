@@ -1,0 +1,89 @@
+{
+  "name": "Quiet abilities, theirs",
+  "bring": [
+    "gholdengo",
+    "froslass",
+    "incineroar",
+    "garchomp"
+  ],
+  "team": [
+    {
+      "species": "gholdengo",
+      "ability": "goodasgold",
+      "item": "leftovers",
+      "nature": "modest",
+      "sp": "32/0/0/32/2/0",
+      "moves": [
+        "makeitrain",
+        "shadowball",
+        "nastyplot",
+        "protect"
+      ]
+    },
+    {
+      "species": "froslass",
+      "ability": "cursedbody",
+      "item": "focussash",
+      "nature": "timid",
+      "sp": "32/0/2/0/0/32",
+      "moves": [
+        "icywind",
+        "shadowball",
+        "willowisp",
+        "protect"
+      ]
+    },
+    {
+      "species": "incineroar",
+      "ability": "intimidate",
+      "item": "sitrusberry",
+      "nature": "careful",
+      "sp": "32/2/0/0/32/0",
+      "moves": [
+        "fakeout",
+        "flareblitz",
+        "darkestlariat",
+        "protect"
+      ]
+    },
+    {
+      "species": "garchomp",
+      "ability": "roughskin",
+      "item": "lumberry",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "earthquake",
+        "dragonclaw",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "primarina",
+      "ability": "liquidvoice",
+      "item": "mysticwater",
+      "nature": "modest",
+      "sp": "32/0/0/32/2/0",
+      "moves": [
+        "moonblast",
+        "hypervoice",
+        "icebeam",
+        "protect"
+      ]
+    },
+    {
+      "species": "dragonite",
+      "ability": "multiscale",
+      "item": "chopleberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "extremespeed",
+        "dragonclaw",
+        "dragondance",
+        "protect"
+      ]
+    }
+  ]
+}

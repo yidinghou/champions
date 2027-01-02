@@ -1,6 +1,7 @@
 """Plain battle state. Mutators log events, so the log is a complete record of what happened."""
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -9,6 +10,7 @@ from .rng import Rng
 
 STAT_KEYS = ("atk", "def", "spa", "spd", "spe", "acc", "eva")
 STAGE_MIN, STAGE_MAX = -6, 6
+_falls = itertools.count(1)           # only the order matters: who fainted last, when both sides are out (051)
 
 
 def _cp(v):
@@ -18,6 +20,9 @@ def _cp(v):
     if isinstance(v, list):
         return [_cp(x) for x in v]
     return v
+
+# volatiles that hold what a Pokémon gets back when it leaves the field: its types, its Speed, its ability
+BORROWED = ("protean", "roost", "retyped", "speedswap", "own_ability")
 
 
 @dataclass
@@ -46,6 +51,7 @@ class Mon:
     failed_last_turn: bool = False  # this, which Stomping Tantrum reads
     times_attacked: int = 0         # hits taken from attacks this game, switching kept (Rage Fist, 037)
     form: Optional[str] = None      # "busted", "blade" or "shield" when it isn't the form its species names (042)
+    fell: int = field(default=0, repr=False, compare=False)      # when it fainted, among all that did; 0 if it stands
     _log: Any = field(default=None, repr=False, compare=False)
 
     @property
@@ -67,12 +73,37 @@ class Mon:
         self.hp -= dealt
         self._emit("damage", amount=dealt, hp=f"{self.hp}/{self.max_hp}", **({"cause": cause} if cause else {}))
         if self.hp == 0:
-            self.volatiles = {}
+            self.volatiles = self._borrowed()
+            if dealt:
+                self.fell = next(_falls)
             self._emit("faint")
         return dealt
 
+    def faint(self):
+        """It faints with no damage dealt: what Explosion, Memento and the like do to their user (051)."""
+        if not self.fainted:
+            self.hp, self.volatiles, self.fell = 0, self._borrowed(), next(_falls)
+            self._emit("faint")
+
+    def _borrowed(self):
+        """What it must still give back when it leaves, which a faint doesn't forget: Revival Blessing may bring it back (051)."""
+        return {k: v for k, v in self.volatiles.items() if k in BORROWED}
+
+    def retype(self, types):
+        """Its types are these until it leaves the field: Soak, Double Shock, Burn Up (051). No type at all is allowed."""
+        v = self.volatiles
+        v.setdefault("retyped", list(v.get("protean") or v.get("roost") or self.types))
+        v.pop("roost", None)
+        self.types = list(types)
+        self._emit("retype", types="/".join(self.types))
+
+    def borrow_ability(self, ability):
+        """It has this ability until it leaves the field: Trace, Skill Swap, Doodle (051)."""
+        self.volatiles.setdefault("own_ability", self.ability)
+        self.ability = ability
+
     def heal(self, amount, cause=None):
-        if "healblock" in self.volatiles and cause not in ("regenerator", "told"):
+        if "healblock" in self.volatiles and cause not in ("regenerator", "told", "healingwish"):
             return 0
         gained = max(0, min(amount, self.max_hp - self.hp))
         self.hp += gained
@@ -129,6 +160,11 @@ class Mon:
             self.types = list(self.volatiles["protean"])        # Protean's type change ends when it leaves
         if "roost" in self.volatiles:
             self.types = list(self.volatiles["roost"])
+        if "retyped" in self.volatiles:
+            self.types = list(self.volatiles["retyped"])
+        if "speedswap" in self.volatiles:
+            self.stats["spe"] = self.volatiles["speedswap"]
+        self.ability = self.volatiles.get("own_ability", self.ability)
         self.stages = {k: 0 for k in STAT_KEYS}
         self.volatiles = {k: v for k, v in self.volatiles.items() if k == "bonded"}      # Battle Bond works once a game
         self.last_move = None

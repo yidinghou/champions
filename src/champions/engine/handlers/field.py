@@ -1,6 +1,6 @@
 """Field effects. Trick Room: lasts 5 turns counting the one it was used on; using it again ends it.
 Weather and terrain (moves and abilities that set them, healing moves that read the weather) live in arena.py."""
-from .. import arena, hazards, screens
+from .. import arena, hazards, screens, wish
 from ..hooks import on
 
 TRICK_ROOM_TURNS = 5
@@ -168,3 +168,5 @@ def ally_switch(battle, ctx):
     swapped = battle.arena.get("swapped", [])
     battle.arena["swapped"] = [s for s in swapped if s != user.side] if user.side in swapped else [*swapped, user.side]
     battle.log_event("swap", mon=user.ref, target=ally.ref)
+    for m in (ally, user):
+        wish.arrive(battle, m)                                # a Healing Wish waiting at the place it now has (051)

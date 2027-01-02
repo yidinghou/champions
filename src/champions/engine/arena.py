@@ -14,6 +14,7 @@ from ..calc.abilities import breaks
 
 from ..calc.abilities import ATE_TYPE
 from ..calc.field import is_grounded, modify
+from . import forms
 
 DEFAULT_TURNS = 5
 EXTENDED_TURNS = 8
@@ -136,19 +137,22 @@ def marked(move, effects):
     and `ignore_stages` (Darkest Lariat ignores the target's Defense and evasion stages)."""
     weak = effects.get("charge", {}).get("weak_in")
     out = {**move, "weak_in": weak} if weak else move
-    marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry", "half_hp",
-                               "foul_play") if effects.get(k)}
+    marks = {k: True for k in ("ignore_stages", "weight_power", "stage_power", "knock_off", "freeze_dry", "half_hp", "final_gambit",
+                               "foul_play", "tracks") if effects.get(k)}
     if effects.get("attack_stat"):
         marks["atk_stat"] = effects["attack_stat"]
     if effects.get("defense_stat"):
         marks["def_stat"] = effects["defense_stat"]
-    if effects.get("power") in ("weight_ratio", "target_hp"):
+    if effects.get("power") in ("weight_ratio", "target_hp", "target_hp_100"):
         marks["target_power"] = effects["power"]
     if marks.get("weight_power") or marks.get("target_power"):
         marks["base_power"] = 20                       # a placeholder: the real power comes with the target (`against`)
-    if marks.get("half_hp") or effects.get("beat_up"):
+    if marks.get("half_hp") or marks.get("final_gambit") or effects.get("beat_up"):
         marks["base_power"] = 1                        # damaging, with the damage or power set later (037)
     return {**out, **marks} if marks else out
+
+
+TERRAIN_PULSE_TYPE = {"electric": "Electric", "grassy": "Grass", "misty": "Fairy", "psychic": "Psychic"}
 
 
 def weight_power(kg):
@@ -177,6 +181,8 @@ def _user_power(battle, move, rule, user):
         return {**move, "base_power": 50 + 50 * fainted}
     if rule == "rage_fist":
         return {**move, "base_power": min(350, 50 + 50 * user.times_attacked)}      # 037
+    if rule == "misty_terrain" and terrain(battle) == "misty" and is_grounded(user):
+        return {**move, "bp_mod": 6144}                        # Misty Explosion (051)
     if rule == "rising_voltage" and terrain(battle) == "electric":
         return {**move, "rising": True}
     return move
@@ -190,9 +196,10 @@ def against(move, user, target):
     if move.get("target_power") == "weight_ratio":
         ratio = weight(user.species) / weight(target.species)
         return {**move, "base_power": 120 if ratio >= 5 else 100 if ratio >= 4 else 80 if ratio >= 3 else 60 if ratio >= 2 else 40}
-    if move.get("target_power") == "target_hp":                   # Crush Grip, in Showdown's rounding
+    if move.get("target_power") in ("target_hp", "target_hp_100"):    # Crush Grip (to 120) and Hard Press (to 100), in Showdown's rounding
         part = target.hp * 4096 // target.max_hp
-        return {**move, "base_power": (120 * (100 * part) + 2047) // 4096 // 100 or 1}
+        most = 120 if move["target_power"] == "target_hp" else 100
+        return {**move, "base_power": (most * (100 * part) + 2047) // 4096 // 100 or 1}
     if move.get("rising") and is_grounded(target):
         return {**move, "base_power": move["base_power"] * 2}
     if move.get("weight_power"):
@@ -226,6 +233,11 @@ def adjust_move(battle, move, effects, user=None):
     kind = weather_for(battle, user)
     if effects.get("weather_ball") and kind:
         return {**move, "type": WEATHER_BALL_TYPE[kind], "base_power": move["base_power"] * 2}
+    ground = terrain(battle)
+    if effects.get("terrain_pulse") and ground and user is not None and is_grounded(user):        # 051
+        return {**move, "type": TERRAIN_PULSE_TYPE[ground], "base_power": move["base_power"] * 2}
+    if effects.get("aura_wheel") and user is not None and forms.hangry(user):
+        move = {**move, "type": "Dark"}
     if user is not None and user.ability in ATE_TYPE and move["type"] == "Normal" and move["base_power"]:
         return {**move, "type": ATE_TYPE[user.ability], "ate": True}
     return move

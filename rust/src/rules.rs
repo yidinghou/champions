@@ -25,7 +25,7 @@ pub fn checked(id: Id) -> &'static MoveData {
 
 // ---- targeting and immunity ----
 
-pub const SINGLE_TARGET: [&str; 2] = ["normal", "any"];
+pub const SINGLE_TARGET: [&str; 3] = ["normal", "any", "adjacentFoe"];
 pub const SPREAD: [&str; 2] = ["allAdjacent", "allAdjacentFoes"];
 
 pub fn locked_move(mon: &Mon) -> Option<(Id, Option<(usize, usize)>)> {
@@ -73,8 +73,26 @@ pub fn absorbed_by(user: &Mon, mv: &Used, target: &Mon) -> Option<Absorb> {
     mv.type_is(kind).then_some(effect)
 }
 
+pub const DISABLE_TURNS: i64 = 4; // counting the one it lands on
+
+/// Does Good as Gold keep `user`'s status moves, an ally's included, off `target` (051)?
+pub fn good_as_gold(user: &Mon, target: &Mon) -> bool {
+    !std::ptr::eq(user, target) && target.ability == "goodasgold" && !breaks(user, target)
+}
+
 /// `allies`: the two are on the same side (Telepathy).
 pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies: bool) -> Option<&'static str> {
+    if mv.is_status() && mv.target != "foeSide" && good_as_gold(user, target) {
+        return Some("goodasgold"); // not a hazard sent back by Magic Bounce: that lands on the side (051)
+    }
+    if !std::ptr::eq(user, target) && mv.flag("powder") {
+        if target.has_type("grass") {
+            return Some("powder"); // Sleep Powder and the like do nothing to a Grass type (051)
+        }
+        if target.ability == "overcoat" && !breaks(user, target) {
+            return Some("overcoat");
+        }
+    }
     if std::ptr::eq(user, target) || (!mv.damaging() && !type_immunity) {
         return None;
     }
@@ -95,7 +113,7 @@ pub fn immunity(user: &Mon, mv: &Used, target: &Mon, type_immunity: bool, allies
 /// (who really takes a move aimed at `target`, what drew it or none)
 pub fn redirected_to(b: &Battle, user: Who, mv: &Used, target: Who) -> (Who, Option<Id>) {
     let u = b.mon(user);
-    if !b.doubles || !SINGLE_TARGET.contains(&mv.target) || u.ability == "stalwart" {
+    if !b.doubles || !SINGLE_TARGET.contains(&mv.target) || u.ability == "stalwart" || mv.tracks {
         return (target, None);
     }
     let powder_immune = u.has_type("grass") || u.ability == "overcoat";
@@ -159,7 +177,7 @@ pub fn targets(b: &Battle, user: Who, chosen: Option<(usize, usize)>, mv: &Used)
     let foes = b.foes(user.0);
     let ally: Few<Who> = b.alive_active(user.0).into_iter().map(|(_, w)| w).filter(|w| *w != user).collect();
     match mv.target {
-        "normal" | "any" => {
+        "normal" | "any" | "adjacentFoe" => {
             let mut target = chosen.and_then(|(side, slot)| b.at(side, slot));
             if chosen.is_some_and(|(side, _)| side == user.0) && target.is_none_or(|t| b.mon(t).fainted()) {
                 return plain(Few::new()); // a fainted ally isn't retargeted (Heal Pulse, 037)
@@ -323,13 +341,15 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
     mv.freeze_dry = m.effects.freeze_dry;
     mv.atk_stat = m.effects.attack_stat;
     mv.def_stat = m.effects.defense_stat;
-    mv.target_power = m.effects.power.filter(|p| *p == "weight_ratio" || *p == "target_hp");
+    mv.target_power = m.effects.power.filter(|p| matches!(*p, "weight_ratio" | "target_hp" | "target_hp_100"));
     if mv.weight_power || mv.target_power.is_some() {
         mv.base_power = 20; // a placeholder: the real power comes with the target (`against`)
     }
     mv.half_hp = m.effects.keys.contains(&"half_hp");
+    mv.final_gambit = m.effects.keys.contains(&"final_gambit");
+    mv.tracks = m.effects.keys.contains(&"tracks");
     mv.foul_play = m.effects.keys.contains(&"foul_play");
-    if mv.half_hp || m.effects.keys.contains(&"beat_up") {
+    if mv.half_hp || mv.final_gambit || m.effects.keys.contains(&"beat_up") {
         mv.base_power = 1; // damaging, with the damage or power set later (037)
     }
     let actor = b.mon(user);
@@ -343,6 +363,7 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
         Some("acrobatics") if actor.item.is_none() => mv.base_power *= 2,
         Some("last_respects") => mv.base_power = 50 + 50 * b.sides[user.0].team.iter().filter(|x| x.fainted()).count() as i64,
         Some("rage_fist") => mv.base_power = (50 + 50 * actor.times_attacked).min(350), // 037
+        Some("misty_terrain") if terrain(b) == Some("misty") && is_grounded(actor, None) => mv.bp_mod = 6144, // Misty Explosion (051)
         Some("rising_voltage") if terrain(b) == Some("electric") => mv.rising = true,
         _ => {}
     }
@@ -369,6 +390,22 @@ pub fn move_used(b: &Battle, user: Who, id: Id) -> Used {
             mv.base_power *= 2;
             return mv;
         }
+    }
+    if m.effects.keys.contains(&"terrain_pulse") && is_grounded(b.mon(user), None) {
+        if let Some(t) = terrain(b) {
+            let name = match t {
+                "electric" => "Electric",
+                "grassy" => "Grass",
+                "misty" => "Fairy",
+                _ => "Psychic",
+            };
+            mv.kind = data().type_index(name);
+            mv.base_power *= 2;
+            return mv;
+        }
+    }
+    if m.effects.keys.contains(&"aura_wheel") && crate::forms::hangry(b.mon(user)) {
+        mv.kind = data().type_index("Dark");
     }
     if let Some(name) = ate_type(b.mon(user).ability) {
         if mv.type_is("Normal") && mv.base_power != 0 {
@@ -428,9 +465,10 @@ pub fn against(user: &Mon, target: &Mon, mv: &Used) -> Used {
         let ratio = weigh(user) / weigh(target);
         return with_power(if ratio >= 5.0 { 120 } else if ratio >= 4.0 { 100 } else if ratio >= 3.0 { 80 } else if ratio >= 2.0 { 60 } else { 40 });
     }
-    if mv.target_power == Some("target_hp") {
+    if let Some(rule @ ("target_hp" | "target_hp_100")) = mv.target_power {
+        let most = if rule == "target_hp" { 120 } else { 100 }; // Crush Grip, Hard Press
         let part = target.hp * 4096 / target.max_hp;
-        return with_power(((120 * (100 * part) + 2047) / 4096 / 100).max(1));
+        return with_power(((most * (100 * part) + 2047) / 4096 / 100).max(1));
     }
     if mv.rising && is_grounded(target, None) {
         return with_power(mv.base_power * 2);
@@ -725,7 +763,7 @@ pub fn apply_volatile(b: &mut Battle, target: Who, name: Id, user: Who, move_id:
                 fail(b, target, Some(move_id), "no_last_move");
                 return false;
             };
-            let turns = if name == "encore" { 3 } else { 4 };
+            let turns = if name == "encore" { 3 } else { DISABLE_TURNS };
             b.add_volatile(target, name, Volatile::Timed { mv: last, turns });
         }
         "leechseed" => {
@@ -813,7 +851,7 @@ pub fn choice_allows(mon: &Mon, move_id: &str) -> bool {
     }
 }
 
-pub fn can_choose(mon: &Mon, move_id: &str, status_move: bool) -> bool {
+pub fn can_choose(mon: &Mon, move_id: Id, status_move: bool) -> bool {
     if let Some(Volatile::Timed { mv, .. }) = mon.vol("encore") {
         if *mv != move_id {
             return false;
@@ -826,6 +864,9 @@ pub fn can_choose(mon: &Mon, move_id: &str, status_move: bool) -> bool {
     }
     if mon.has_vol("throatchop") && has_flag(move_id, "sound") || mon.has_vol("healblock") && has_flag(move_id, "heal") {
         return false;
+    }
+    if mon.last_move == Some(move_id) && checked(move_id).effects.keys.contains(&"not_twice") {
+        return false; // Gigaton Hammer (051)
     }
     !(status_move && (mon.has_vol("taunt") || mon.item == Some("assaultvest")))
 }
@@ -878,6 +919,11 @@ pub fn volatile_residual(b: &mut Battle, who: Who) {
                 }
             }
         }
+    }
+    if b.mon(who).has_vol("saltcure") && !b.mon(who).fainted() && b.mon(who).ability != "magicguard" {
+        let m = b.mon(who);
+        let amount = (m.max_hp / if m.has_type("water") || m.has_type("steel") { 8 } else { 16 }).max(1);
+        b.take(who, amount, Some("saltcure")); // Champions' numbers (051)
     }
     for name in ["taunt", "encore", "disable", "throatchop", "healblock"] {
         if b.mon(who).fainted() {
@@ -997,6 +1043,43 @@ pub fn clear_hazards(b: &mut Battle, side: usize, cause: Id, mon: Who) {
             side_event(b, name, side, vec![("end", V::B(true)), ("cause", V::S(cause)), ("mon", id)]);
         }
     }
+}
+
+/// Healing Wish (051): `who` leaves a wish at its place. The condition's number is the places it waits at, as bits.
+pub fn leave_wish(b: &mut Battle, who: Who) {
+    let Some(slot) = b.slot_of(who) else { return };
+    let waiting = b.sides[who.0].condition("healingwish");
+    b.sides[who.0].set_condition("healingwish", waiting | 1 << slot);
+    let id = V::S(b.mon(who).id);
+    side_event(b, "healingwish", who.0, vec![("start", V::B(true)), ("mon", id), ("cause", V::S("healingwish"))]);
+}
+
+/// `who` now stands at its place, by coming in or by Ally Switch: a wish waiting there heals it if it is hurt or has a status.
+pub fn wish_arrives(b: &mut Battle, who: Who) {
+    let waiting = b.sides[who.0].condition("healingwish");
+    let Some(slot) = b.slot_of(who).filter(|_| waiting != 0) else { return };
+    let here = 1 << slot;
+    let m = b.mon(who);
+    if waiting & here == 0 || m.fainted() || (m.hp == m.max_hp && m.status.is_none()) {
+        return;
+    }
+    let (full, hurt_by) = (m.max_hp, m.status);
+    b.heal(who, full, Some("healingwish"));
+    if hurt_by.is_some() {
+        b.cure_status(who);
+    }
+    if waiting == here {
+        b.sides[who.0].pop_condition("healingwish");
+    } else {
+        b.sides[who.0].set_condition("healingwish", waiting - here);
+    }
+    let id = V::S(b.mon(who).id);
+    side_event(b, "healingwish", who.0, vec![("end", V::B(true)), ("mon", id), ("cause", V::S("healingwish"))]);
+}
+
+/// Damp (051): anyone on the field with it, an ally or the user itself too, stops Explosion and its like.
+pub fn damped(b: &Battle, user: Who) -> bool {
+    b.all_active().into_iter().any(|w| b.mon(w).ability == "damp" && !breaks(b.mon(user), b.mon(w)))
 }
 
 /// The hazards on `who`'s side act on it as it comes in, before its ability.
@@ -1317,7 +1400,9 @@ pub fn evolve(b: &mut Battle, who: Who) {
     m.types = form.types.clone();
     m.ability = ability;
     m.mega = true;
-    m.pop_vol("illusion");
+    for name in ["illusion", "retyped", "speedswap", "own_ability"] {
+        m.pop_vol(name); // the Mega's own types, Speed and ability stand (051)
+    }
     b.sides[who.0].mega_used = true;
     let types: Vec<String> = form.types.iter().map(|t| data().type_name(*t).to_lowercase()).collect();
     b.log_mon("mega", who, [("form", V::S(form_name)), ("ability", V::S(ability)), ("types", V::Owned(types.join("/")))]);

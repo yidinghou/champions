@@ -5,7 +5,7 @@ from ..engine import decisions, game
 from ..engine.actions import Move, Switch
 from ..engine.teams import moves_data
 
-CHOOSES_TARGET = {"normal", "any"}     # the other target kinds (self, spread, field) ignore the chosen target
+CHOOSES_TARGET = set(decisions.SINGLE_TARGET)     # the other target kinds (self, spread, field) ignore the chosen target
 
 
 def slot_choices(battle, side):
@@ -15,7 +15,7 @@ def slot_choices(battle, side):
     per_slot, seen = {}, set()
     for c in game.legal_choices(battle, side):
         if isinstance(c, Move) and decisions.target_kind(battle, battle.sides[side].mon_at(c.slot), c.move) not in CHOOSES_TARGET:
-            key = (c.slot, c.move, c.mega)
+            key = (c.slot, c.move, c.mega, c.pivot_to)            # who comes in, or back, is a choice of its own (051)
             if key in seen:
                 continue
             seen.add(key)

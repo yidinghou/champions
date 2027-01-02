@@ -147,7 +147,7 @@ class Cases(unittest.TestCase):
         self.said(nodes[2], "(spread)")                                   # Aegislash protected: Mimikyu still takes the cut
         self.said(nodes[3], "Emergency Exit")
         self.said(nodes[4], "switched places")
-        self.said(nodes[5], "limber keeps Thunder Wave off it")
+        self.said(nodes[5], "Limber keeps Thunder Wave off it")
 
     def test_mechanics_2(self):
         nodes = self.play("play-mechanics-2")

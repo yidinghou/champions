@@ -71,8 +71,8 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
         "protect" => Volatile::Name(known("protect", v, &SHIELDS)?),
         "choicelock" => Volatile::Name(move_id(v)?),
         "protect_chain" | "confusion" | "taunt" | "yawn" | "followme" | "ragepowder" | "helpinghand" | "throatchop" | "healblock"
-        | "slowstart" | "switch_chain" | "illusion" | "commanding" | "commanded" | "mustrecharge" | "perishsong" => Volatile::Int(number(v, name)?),
-        "endure" | "flinch" | "unburden" | "flashfire" | "bonded" | "imprison" => Volatile::True,
+        | "slowstart" | "switch_chain" | "illusion" | "commanding" | "commanded" | "mustrecharge" | "perishsong" | "speedswap" => Volatile::Int(number(v, name)?),
+        "glaiverush" | "saltcure" | "endure" | "flinch" | "unburden" | "flashfire" | "bonded" | "imprison" => Volatile::True,
         "encore" | "disable" => Volatile::Timed { mv: move_id(field(v, "move")?)?, turns: int(v, "turns")? },
         "leechseed" => {
             let (side, slot) = spot(field(v, "by")?, name)?.ok_or("bad state: leechseed has no seeder")?;
@@ -88,7 +88,8 @@ fn volatile(name: &str, v: &Json) -> Result<(Id, Volatile), String> {
             band: v.some("band").and_then(Json::as_bool).unwrap_or(false),
         },
         "substitute" => Volatile::Substitute { hp: int(v, "hp")? },
-        "protean" | "roost" => Volatile::Types(list(v, name)?.iter().map(type_index).collect::<Result<_, _>>()?),
+        "own_ability" => Volatile::Name(word(v, name)?),
+        "protean" | "roost" | "retyped" => Volatile::Types(list(v, name)?.iter().map(type_index).collect::<Result<_, _>>()?),
         "charging" => Volatile::Charge { mv: move_id(field(v, "move")?)?, target: spot(field(v, "target")?, name)? },
         _ => return Err(format!("volatile not modeled: {name}")),
     };
@@ -154,7 +155,7 @@ fn mon(v: &Json) -> Result<Mon, String> {
         times_attacked: v.some("times_attacked").and_then(Json::as_i64).unwrap_or(0),
         form: match v.some("form") {
             None | Some(Json::Null) => None,
-            Some(f) => Some(known("form", f, &["busted", "blade", "shield"])?),
+            Some(f) => Some(known("form", f, &["busted", "blade", "shield", "fullbelly", "hangry"])?),
         },
         nature: word(field(v, "nature")?, "nature")?,
         sp,
@@ -172,7 +173,7 @@ fn side(v: &Json) -> Result<Side, String> {
         .collect::<Result<_, String>>()?;
     let mut conditions = Vec::new();
     for (name, value) in pairs(field(v, "conditions")?, "conditions")? {
-        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) && !rules::HAZARDS.contains(&name.as_str()) {
+        if !rules::SIDE_CONDITIONS.contains(&name.as_str()) && !GUARDS.contains(&name.as_str()) && !rules::HAZARDS.contains(&name.as_str()) && name != "healingwish" {
             return Err(format!("side condition not modeled: {name}"));
         }
         conditions.push((intern(name), number(value, name)?));
@@ -234,6 +235,7 @@ pub fn battle(v: &Json) -> Result<Battle, String> {
         winner,
         record: true,
         fails: 0,
+        last_fell: None,
     };
     game::validate_teams(&battle)?;
     Ok(battle)

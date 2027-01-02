@@ -1,0 +1,244 @@
+{
+  "mode": "play",
+  "title": "Moves one Pokémon is built on: Glaive Rush, Double Shock, Salt Cure, Gigaton Hammer, Revival Blessing, Doodle (051)",
+  "seed": 1,
+  "team_name": "Signature moves",
+  "team": [
+    {
+      "species": "tinkaton",
+      "ability": "moldbreaker",
+      "item": "leftovers",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "gigatonhammer",
+        "playrough",
+        "knockoff",
+        "protect"
+      ]
+    },
+    {
+      "species": "baxcalibur",
+      "ability": "thermalexchange",
+      "item": "sitrusberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "glaiverush",
+        "iceshard",
+        "iciclecrash",
+        "protect"
+      ]
+    },
+    {
+      "species": "grafaiai",
+      "ability": "prankster",
+      "item": "focussash",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "doodle",
+        "gunkshot",
+        "knockoff",
+        "protect"
+      ]
+    },
+    {
+      "species": "pawmot",
+      "ability": "ironfist",
+      "item": "lumberry",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "revivalblessing",
+        "doubleshock",
+        "closecombat",
+        "protect"
+      ]
+    },
+    {
+      "species": "blastoise",
+      "ability": "torrent",
+      "item": "mysticwater",
+      "nature": "modest",
+      "sp": "32/0/2/32/0/0",
+      "moves": [
+        "terrainpulse",
+        "muddywater",
+        "icebeam",
+        "protect"
+      ]
+    },
+    {
+      "species": "tsareena",
+      "ability": "queenlymajesty",
+      "item": "scopelens",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "highjumpkick",
+        "tripleaxel",
+        "powerwhip",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/051-signature-moves.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Click Start: turns 1 to 4 are already in the turn log. Click an earlier turn's heading to unfold it, and a line to play just that step.",
+    "Turn 1. Baxcalibur uses Glaive Rush, so it is open to double damage: Salt Cure takes 108 from it, and then 13 more at the end of every turn. Pawmot's Double Shock costs it its Electric type.",
+    "Turn 2. Pawmot has no Electric type left, so Double Shock fails. Gigaton Hammer knocks out Garganacl.",
+    "Turn 3. Pawmot's Revival Blessing brings Garganacl back with 103 of 207 HP.",
+    "Turn 4. Grafaiai's Doodle copies Gyarados's Intimidate for itself and Tinkaton, and each one lowers the foes' Attack.",
+    "Turn 5 is yours. Tinkaton used Gigaton Hammer last turn, so it is greyed out, with the reason. play-revival-blessing tries that move from your side."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "glaiverush",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "doubleshock",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "saltcure",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "gigatonhammer",
+          "target": [
+            1,
+            1
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "doubleshock",
+          "target": [
+            0,
+            1
+          ]
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "recover",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "switch": 2
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "revivalblessing",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "dragondance",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "gigatonhammer",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "doodle",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "dragondance",
+          "target": null
+        }
+      ]
+    }
+  ]
+}

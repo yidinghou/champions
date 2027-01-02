@@ -295,6 +295,17 @@ Spec 043 lets a watched game say whose ability Trace copied (decision 063): with
 asks `rng.traced`, which only `TellingRng` and `OpeningRng` have. Every other battle draws as before, so Rust is
 unchanged. Tests: `tests/test_going_back.py`.
 
+Spec 051, step 1, gave Good as Gold, Cursed Body and Body Slam their effects (decision 080). `decisions.good_as_gold` is
+asked by `decisions.immunity`, Perish Song and Heal Bell; Cursed Body is an `on_damaging_hit` handler in
+`handlers/abilities.py`. Tests: `tests/test_quiet_abilities.py`.
+Step 2 added 88 moves as table entries (decision 081), powder immunity in `decisions.immunity`, and the `on_user_boost` hook for a
+hit that goes into a Substitute. Tests: `tests/test_cheap_moves.py`.
+Step 3 added moves that knock out their user (decision 082): `Mon.faint`, `decisions.damped`, and Healing Wish in `engine/wish.py`.
+`game.check_winner` gives a double knock-out to the side that fainted last. Tests: `tests/test_self_knockouts.py`.
+Step 4 added moves one Pokémon is built on (decision 083), in `handlers/signature.py`; what they need is checked in
+`pipeline/condition.py`, and what a miss costs in `pipeline.fell_short`. `state.BORROWED` names what a Pokémon gives back when it
+leaves: types, Speed, ability. Tests: `tests/test_signature_moves.py`.
+
 ## Deferred
 
 volatile-status leftovers (Torment, the 14 `verify` stubs), major-status leftovers (the 8 `verify` stubs: full paralysis, freeze applies/thaw, sleep wake,

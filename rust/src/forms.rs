@@ -82,6 +82,9 @@ pub fn leave(m: &mut Mon) {
     if let (Some("blade" | "shield"), Some(own)) = (m.form, own_stance(m.species)) {
         wear(m, own);
     }
+    if matches!(m.form, Some("fullbelly" | "hangry")) {
+        m.form = None;
+    }
 }
 
 /// `user` as it stands when its attack lands, when that isn't as it stands now.
@@ -92,6 +95,29 @@ pub fn as_attacker(user: &Mon, mv: &Used) -> Option<Mon> {
     let mut out = user.clone();
     wear(&mut out, "blade");
     Some(out)
+}
+
+// ---- Hunger Switch (051) ----
+
+pub fn hunger(species: &str) -> Option<Id> {
+    match species {
+        "morpeko-full-belly" => Some("fullbelly"),
+        "morpeko-hangry" => Some("hangry"),
+        _ => None,
+    }
+}
+
+pub fn hangry(m: &Mon) -> bool {
+    m.form.or(hunger(m.species)) == Some("hangry")
+}
+
+/// End of the turn: the other form, which only Aura Wheel's type reads.
+pub fn hunger_switch(b: &mut Battle, who: Who) {
+    let m = b.mon(who);
+    let Some(own) = hunger(m.species).filter(|_| m.ability == "hungerswitch" && !m.fainted()) else { return };
+    let (new, look) = if hangry(m) { ("fullbelly", "morpeko-full-belly") } else { ("hangry", "morpeko-hangry") };
+    b.mon_mut(who).form = (own != new).then_some(new);
+    b.log_mon("form", who, [("form", V::S(look)), ("ability", V::S("hungerswitch"))]);
 }
 
 // ---- Illusion ----

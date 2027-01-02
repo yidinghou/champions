@@ -50,6 +50,9 @@ fn lookup(list: &[(Id, i64)], who: Id) -> i64 {
     list.iter().find(|(w, _)| *w == who).map_or(0, |(_, v)| *v)
 }
 
+/// The extra effects Sheer Force trades for power.
+const SHEER_KEYS: [&str; 3] = ["secondary", "lays", "shackles"];
+
 impl Ctx {
     fn new(user: Who, mv: Used, fx: &'static Effects) -> Ctx {
         Ctx {
@@ -78,7 +81,7 @@ impl Ctx {
     /// The effects entry's keys, in order. They borrow the data, not this context, so handlers can change it.
     pub fn effect_keys(&self) -> impl Iterator<Item = Id> {
         let (keys, skip): (&'static [Id], bool) = (&self.fx.keys, self.no_secondary);
-        keys.iter().copied().filter(move |k| !(skip && *k == "secondary"))
+        keys.iter().copied().filter(move |k| !(skip && SHEER_KEYS.contains(k)))
     }
     pub fn secondary_flinches(&self) -> bool {
         !self.no_secondary
@@ -131,12 +134,51 @@ fn run_bounced(b: &mut Battle, holder: Who, id: Id, victim: Who) {
 pub fn run_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) {
     let before = b.fails;
     let ctx = use_move(b, user, id, chosen, pivot_to);
+    if b.mon(user).fainted() {
+        b.mon_mut(user).pop_vol("helpinghand");
+    }
     b.mon_mut(user).move_failed = ctx.dealt_total() == 0 && (b.fails > before || (ctx.lost > 0 && ctx.targets.is_empty()));
+}
+
+/// The move had a target and did nothing to it (missed, protected, immune): what that costs its user (051). High Jump
+/// Kick: half its max HP. Steel Beam pays its half hit or miss.
+fn fell_short(b: &mut Battle, ctx: &Ctx) {
+    let m = b.mon(ctx.user);
+    if m.fainted() || m.ability == "magicguard" {
+        return;
+    }
+    let max = m.max_hp;
+    if ctx.fx.keys.contains(&"crash") {
+        b.take(ctx.user, (max / 2).max(1), Some("crash"));
+    } else if ctx.fx.keys.contains(&"half_recoil") {
+        b.take(ctx.user, (max + 1) / 2, Some(ctx.mv.id));
+    }
+}
+
+/// What this move needs and doesn't have, as a fail reason (051).
+fn unmet(b: &Battle, ctx: &Ctx) -> Option<Id> {
+    let needs = |key: &str| ctx.fx.keys.contains(&key);
+    let user = b.mon(ctx.user);
+    if ctx.fx.spends_type.is_some_and(|t| !user.types.contains(&t)) {
+        return Some("no_type_left");
+    }
+    if needs("needs_item") && b.mon(ctx.targets[0]).item.is_none() {
+        return Some("target_has_no_item");
+    }
+    if needs("needs_terrain") && terrain(b).is_none() {
+        return Some("no_terrain");
+    }
+    if needs("revive") && !b.sides[ctx.user.0].team.iter().any(Mon::fainted) {
+        return Some("nobody_has_fainted");
+    }
+    (needs("aura_wheel") && forms::hunger(user.species).is_none()).then_some("only_morpeko_can")
 }
 
 fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, pivot_to: Option<usize>) -> Ctx {
     let m = checked(id);
-    let no_secondary = b.mon(user).ability == "sheerforce" && m.effects.secondary.is_some();
+    let no_secondary = b.mon(user).ability == "sheerforce"
+        && m.effects.keys.iter().any(|k| SHEER_KEYS.contains(k));
+    b.remove_volatile(user, "glaiverush"); // it lasts until its user's next move, even one it can't make (051)
     let mut mv = move_used(b, user, id);
     if no_secondary {
         mv.sheer = true;
@@ -180,6 +222,18 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
             return ctx;
         }
     }
+    if ctx.fx.faints_always {
+        // before it has a target, so a miss or Protect saves nobody (051)
+        if damped(b, user) {
+            fail(b, user, Some(id), "damp");
+            return ctx;
+        }
+        let helped = b.mon(user).vol("helpinghand").map(Volatile::int);
+        b.faint(user);
+        if let Some(n) = helped {
+            b.mon_mut(user).set_vol("helpinghand", Volatile::Int(n)); // an ally's Helping Hand still counts for this move
+        }
+    }
     for (k, stage) in STAGES.iter().enumerate() {
         let had = ctx.targets.len();
         stage(b, &mut ctx);
@@ -190,6 +244,9 @@ fn use_move(b: &mut Battle, user: Who, id: Id, chosen: Option<(usize, usize)>, p
             ctx.smart = false; // Dragon Darts: one target lost, both hits go to the other
         }
         if ctx.stopped || ctx.targets.is_empty() {
+            if k > 0 {
+                fell_short(b, &ctx);
+            }
             return ctx;
         }
     }
@@ -363,6 +420,11 @@ fn stage_condition(b: &mut Battle, ctx: &mut Ctx) {
     if ctx.fx.helping_hand && ctx.targets.into_iter().any(|t| b.arena.moved.contains(&b.mon(t).id)) {
         fail(b, ctx.user, Some(ctx.mv.id), "ally_already_moved");
         ctx.stop();
+        return;
+    }
+    if let Some(reason) = unmet(b, ctx) {
+        fail(b, ctx.user, Some(ctx.mv.id), reason);
+        ctx.stop();
     }
 }
 
@@ -523,7 +585,7 @@ fn stage_immunity(b: &mut Battle, ctx: &mut Ctx) {
     for t in ctx.targets {
         match immunity(b.mon(ctx.user), &ctx.mv, b.mon(t), ctx.fx.type_immunity, ctx.user.0 == t.0) {
             Some(why) => {
-                let ability = (why == "bulletproof" || why == "telepathy").then(|| b.mon(t).ability);
+                let ability = matches!(why, "goodasgold" | "overcoat" | "bulletproof" | "telepathy").then(|| b.mon(t).ability);
                 immune(b, t, Some(ctx.mv.id), ability);
             }
             None => kept.push(t),
@@ -575,7 +637,7 @@ fn move_accuracy(b: &Battle, ctx: &Ctx) -> Option<i64> {
 
 /// One accuracy roll against `t`: the accuracy stage's, and each later hit's of a move that rolls per hit (034).
 fn lands(b: &mut Battle, ctx: &Ctx, t: Who, acc: i64) -> bool {
-    let sure = t == ctx.user || b.mon(ctx.user).ability == "noguard" || b.mon(t).ability == "noguard";
+    let sure = t == ctx.user || b.mon(ctx.user).ability == "noguard" || b.mon(t).ability == "noguard" || b.mon(t).has_vol("glaiverush");
     sure || {
         let label = if b.record { format!("accuracy:{}", ctx.mv.id) } else { String::new() };
         let (u, tm) = (b.mon(ctx.user), b.mon(t));
@@ -695,10 +757,14 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
             log_move_event(b, "hit", target, id, vec![("n", V::I(n)), ("spread", V::B(spread))]);
             ctx.absorbed = damaging && forms::absorbs(b.mon(user), b.mon(target)) && !behind(b, ctx, target);
             if damaging {
-                let mut dmg = if ctx.mv.half_hp {
+                let mut dmg = if ctx.mv.half_hp || ctx.mv.final_gambit {
                     // Super Fang: no crit, no roll (037)
                     let hit = Hit { ignore: ignored_immunities(b.mon(user), &ctx.mv, b.mon(target)), ..Hit::default() };
-                    calc::damage(b.mon(user), b.mon(target), &ctx.mv, &hit)
+                    let dmg = calc::damage(b.mon(user), b.mon(target), &ctx.mv, &hit);
+                    if ctx.mv.final_gambit {
+                        b.faint(user); // it gives the HP it had, whatever takes the hit (051)
+                    }
+                    dmg
                 } else {
                 let shell = matches!(b.mon(target).ability, "shellarmor" | "battlearmor")
                     && !breaks(b.mon(user), b.mon(target));
@@ -753,6 +819,7 @@ fn hit_run(b: &mut Battle, ctx: &mut Ctx) {
                         b.remove_volatile(target, "substitute");
                     }
                     ctx.current = target;
+                    effects::own_boosts(b, ctx); // Flame Charge still speeds its user up (051)
                     continue;
                 }
                 if ctx.absorbed {

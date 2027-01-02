@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import namedtuple
 
-from . import arena, screens, status, volatiles
+from . import arena, forms, screens, status, volatiles
 from .actions import Switch
 from .effects_table import move_effects
 from .hooks import fire
@@ -127,6 +127,7 @@ def run_residuals(battle):
             m.volatiles["slowstart"] -= 1
             if m.volatiles["slowstart"] <= 0:
                 m.remove_volatile("slowstart")
+        forms.hunger_switch(battle, m)
         m.volatiles.pop("helpinghand", None)
         if "roost" in m.volatiles:
             m.types = list(m.volatiles.pop("roost"))                    # Roost's type loss lasts the turn
@@ -169,6 +170,12 @@ def moody(battle, m):
             change_stat(battle, m, stat, n, source=m, cause="self")
 
 
+def moved_up(battle, mon):
+    """-1 if After You made it the next to move, 1 if Quash made it the last, else 0 (051)."""
+    place = [mon.side, mon.idx]
+    return -1 if battle.arena.get("after_you") == place else 1 if place in battle.arena.get("quashed", ()) else 0
+
+
 def resort(battle, remaining, chosen_by):
     """Gen 8+ ordering: Speed is re-read after every action, so Tailwind, Trick Room or paralysis set mid-turn
     changes who moves next. Stable: actions that tie keep the order the seeded tie-break gave them."""
@@ -178,5 +185,5 @@ def resort(battle, remaining, chosen_by):
         mon = chosen_by[(a.choice.side, a.choice.slot)]
         prio = move_priority(battle, mon, a.choice.move) if a.kind == MOVE else a.priority
         fresh.append(a._replace(speed=speed(battle, mon), priority=prio))
-    fresh.sort(key=lambda a: (a.kind, _placed(battle, a.choice), -a.priority, a.speed if reverse else -a.speed))
+    fresh.sort(key=lambda a: (a.kind, _placed(battle, a.choice), moved_up(battle, chosen_by[(a.choice.side, a.choice.slot)]), -a.priority, a.speed if reverse else -a.speed))
     return fresh

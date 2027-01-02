@@ -247,6 +247,7 @@ class Targeting(unittest.TestCase):
 class SkyAttackAndEncore(unittest.TestCase):
     def test_sky_attack_flinches_on_the_hit_only_with_a_raised_crit_chance(self):
         b = start([mon("aerodactyl", "unnerve", "skyattack")], [snorlax()])
+        b.rng.rolls["secondary:bodyslam"] = [False] * 2
         asked = []
         real = b.rng.chance
 

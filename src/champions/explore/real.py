@@ -384,6 +384,8 @@ def _after(card, draw):
     effects = move_effects(move).get("secondary", []) if move else []
     if base == "flamebody":
         return {**draw, "after": "Burned by Flame Body", "on": draw["user"], "instead": "status"}
+    if base == "cursedbody":
+        return {**draw, "after": "Disabled by Cursed Body", "on": draw["user"]}
     if base == "secondary" and any(x.get("self") for x in effects):
         return {**draw, "after": "All stats +1", "on": draw["user"], "instead": "stats"}
     if base == "secondary" and any(x.get("volatile") == "flinch" for x in effects):

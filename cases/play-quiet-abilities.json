@@ -1,0 +1,235 @@
+{
+  "mode": "play",
+  "title": "Good as Gold, Cursed Body and Body Slam's paralysis (051)",
+  "seed": 7,
+  "team_name": "Quiet abilities",
+  "team": [
+    {
+      "species": "whimsicott",
+      "ability": "prankster",
+      "item": "leftovers",
+      "nature": "timid",
+      "sp": "32/0/2/0/0/32",
+      "moves": [
+        "taunt",
+        "leechseed",
+        "moonblast",
+        "protect"
+      ]
+    },
+    {
+      "species": "regigigas",
+      "ability": "slowstart",
+      "item": "sitrusberry",
+      "nature": "adamant",
+      "sp": "32/32/0/0/2/0",
+      "moves": [
+        "bodyslam",
+        "knockoff",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "altaria",
+      "ability": "naturalcure",
+      "item": "lumberry",
+      "nature": "modest",
+      "sp": "32/0/0/32/2/0",
+      "moves": [
+        "perishsong",
+        "dragonpulse",
+        "hypervoice",
+        "protect"
+      ]
+    },
+    {
+      "species": "milotic",
+      "ability": "competitive",
+      "item": "mysticwater",
+      "nature": "modest",
+      "sp": "32/0/0/32/2/0",
+      "moves": [
+        "scald",
+        "icebeam",
+        "recover",
+        "protect"
+      ]
+    },
+    {
+      "species": "excadrill",
+      "ability": "sandrush",
+      "item": "focussash",
+      "nature": "jolly",
+      "sp": "2/32/0/0/0/32",
+      "moves": [
+        "earthquake",
+        "ironhead",
+        "rockslide",
+        "protect"
+      ]
+    },
+    {
+      "species": "corviknight",
+      "ability": "pressure",
+      "item": "rockyhelmet",
+      "nature": "impish",
+      "sp": "32/2/32/0/0/0",
+      "moves": [
+        "bravebird",
+        "uturn",
+        "roost",
+        "protect"
+      ]
+    }
+  ],
+  "vs": "teams/cases/051-quiet-abilities.json",
+  "think_iterations": 20000,
+  "look_for": [
+    "It opens on vs Engine with six a side and the four to bring already picked. Click Start: turns 1 to 4 are already in the turn log. Click an earlier turn's heading to unfold it, and a line to play just that step.",
+    "Turn 1. Whimsicott's Taunt does nothing to Gholdengo (its box says 'Immune', 'Good as Gold'), which then uses Nasty Plot. Regigigas's Knock Off hits Froslass, whose Cursed Body disables it: the line says 'Is disabled' under Knock Off.",
+    "Turn 2. Regigigas's Body Slam hits Incineroar as it comes in, and paralyzes it.",
+    "Turn 4. Altaria's Perish Song: Altaria, Regigigas and Incineroar get a count, which falls to 3 under Post-move, and Gholdengo doesn't ('Immune', 'Good as Gold'). Under Post-move Regigigas 'Is no longer disabled'."
+  ],
+  "bring": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "preplay": [
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "taunt",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "knockoff",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "nastyplot",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "icywind",
+          "target": null
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "leechseed",
+          "target": [
+            1,
+            0
+          ]
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "bodyslam",
+          "target": [
+            1,
+            1
+          ]
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "switch": 2
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "switch": 2
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "nastyplot",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "flareblitz",
+          "target": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "side": 0,
+          "slot": 0,
+          "move": "perishsong",
+          "target": null
+        },
+        {
+          "side": 0,
+          "slot": 1,
+          "move": "rockslide",
+          "target": null
+        }
+      ],
+      "col": [
+        {
+          "side": 1,
+          "slot": 0,
+          "move": "protect",
+          "target": null
+        },
+        {
+          "side": 1,
+          "slot": 1,
+          "move": "protect",
+          "target": null
+        }
+      ]
+    }
+  ]
+}

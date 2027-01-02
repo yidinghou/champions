@@ -8,8 +8,8 @@ from .arena import TERRAIN_WORDS, WEATHER_NAMES
 from .items import CHOICE_ITEMS, _item_data, item_name
 from .pretty import move_name
 from .hazards import HAZARDS
-from .screens import SIDE_WORDS
-from .teams import DATA, key
+from .screens import LASTING, SIDE_WORDS
+from .teams import DATA, key, moves_data
 
 TRICK_ROOM_NAME = "Trick Room"
 MEGA_USED_NAME = "Mega used"
@@ -20,7 +20,8 @@ EFFECT_NAMES = {"confusion": "Confused", "taunt": "Taunted", "encore": "Encore",
                 "choicelock": "Locked into", "protean": "Type changed", "throatchop": "Throat Chop", "healblock": "Heal Block",
                 "flashfire": "Flash Fire", "helpinghand": "Helping Hand", "slowstart": "Slow Start",
                 "commanding": "Inside Dondozo", "commanded": "Commanded",
-                "mustrecharge": "Recharging", "imprison": "Imprison", "perishsong": "Perish count"}
+                "mustrecharge": "Recharging", "imprison": "Imprison", "perishsong": "Perish count",
+                "glaiverush": "Open: ×2 damage", "retyped": "Type changed", "speedswap": "Speed swapped", "saltcure": "Salt Cure"}
 
 
 STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Spe", "acc": "Acc", "eva": "Eva"}
@@ -28,13 +29,15 @@ STAT_SHORT = {"atk": "Atk", "def": "Def", "spa": "SpA", "spd": "SpD", "spe": "Sp
 CAUSE_WORDS = {"brn": "burn", "psn": "poison", "tox": "poison", "recoil": "recoil", "drain": "drain",
                "confusion": "confusion", "substitute": "substitute", "leechseed": "Leech Seed", "trapped": "trap",
                "grassy": "Grassy Terrain", "sand": "sandstorm", "told": "as seen",
-               "disguise": "Disguise",
+               "disguise": "Disguise", "crash": "crash",
                "stealthrock": "Stealth Rock", "spikes": "Spikes"}                      # hazards (038)
 
 
 def cause_label(cause):
     if cause in CAUSE_WORDS:
         return CAUSE_WORDS[cause]
+    if cause in moves_data() and cause not in _item_data() and cause not in _abilities():
+        return move_name(cause)                                          # Slack Off, Life Dew
     return (item_name(cause) if cause in _item_data() else ability_name(cause)).lower()
 
 
@@ -56,7 +59,7 @@ def ability_or_words(reason):
 def effect_labels(mon):
     """Short labels for the lasting effects on `mon`, in the order they landed."""
     out = []
-    for kind, value in mon.volatiles.items():
+    for kind, value in () if mon.fainted else mon.volatiles.items():
         name = EFFECT_NAMES.get(kind)
         if name is None or (kind == "choicelock" and mon.item not in CHOICE_ITEMS):
             continue
@@ -84,7 +87,7 @@ def field_chips(battle):
         both.append({"name": TRICK_ROOM_NAME, "left": a["trick_room"]})
     sides = []
     for side in battle.sides:
-        chips = [{"name": SIDE_WORDS[k] + (f" ×{v}" if v > 1 else ""), "left": None} if k in HAZARDS
+        chips = [{"name": SIDE_WORDS[k] + (f" ×{v}" if k in HAZARDS and v > 1 else ""), "left": None} if k in LASTING
                  else {"name": SIDE_WORDS[k], "left": v} for k, v in side.conditions.items() if v]      # hazards: layers
         if side.mega_used:
             chips.append({"name": MEGA_USED_NAME, "left": None})

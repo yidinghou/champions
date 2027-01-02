@@ -172,6 +172,17 @@ impl Mon {
         let at = self.volatiles.iter().position(|(n, _)| *n == name)?;
         Some(self.volatiles.remove(at).1)
     }
+    /// Fainted: only what it must still give back when it leaves stays, for Revival Blessing may bring it back (051).
+    pub fn forget(&mut self) {
+        self.volatiles.retain(|(name, _)| ["protean", "roost", "retyped", "speedswap", "own_ability"].contains(name));
+    }
+    /// It has this ability until it leaves the field: Trace, Skill Swap, Doodle (051).
+    pub fn borrow_ability(&mut self, ability: Id) {
+        if !self.has_vol("own_ability") {
+            self.set_vol("own_ability", Volatile::Name(self.ability));
+        }
+        self.ability = ability;
+    }
     /// Stages and volatiles reset when a mon leaves the field. A status stays; Toxic restarts at 1.
     pub fn clear_on_switch(&mut self) {
         if self.status == Some("tox") {
@@ -182,6 +193,15 @@ impl Mon {
         }
         if let Some(Volatile::Types(types)) = self.vol("roost") {
             self.types = types.clone();
+        }
+        if let Some(Volatile::Types(types)) = self.vol("retyped") {
+            self.types = types.clone();
+        }
+        if let Some(Volatile::Int(speed)) = self.vol("speedswap") {
+            self.stats[crate::data::SPE + 1] = *speed;
+        }
+        if let Some(Volatile::Name(ability)) = self.vol("own_ability") {
+            self.ability = ability;
         }
         self.stages = [0; 7];
         self.volatiles.retain(|(name, _)| *name == "bonded"); // Battle Bond works once a game
@@ -241,6 +261,9 @@ pub struct Arena {
     pub pending: Option<i64>,
     /// (who, move) of each Pokemon that chose a move this turn, while the turn runs (Sucker Punch)
     pub choices: Vec<(Who, Id)>,
+    /// who After You made the next to move, and those Quash made the last (051)
+    pub after_you: Option<Who>,
+    pub quashed: Vec<Who>,
     /// the sides whose two places Ally Switch has traded this turn (042)
     pub swapped: [bool; 2],
 }
@@ -259,6 +282,8 @@ pub struct Battle {
     pub record: bool,
     /// failures logged so far, counted with the log off too: a move that failed (034)
     pub fails: i64,
+    /// the side of the last Pokemon to faint: it wins if both sides are out (051)
+    pub last_fell: Option<usize>,
 }
 
 impl Battle {
@@ -357,14 +382,28 @@ impl Battle {
             self.log_mon("damage", who, data);
         }
         if self.mon(who).hp == 0 {
-            self.mon_mut(who).volatiles.clear();
+            self.mon_mut(who).forget();
+            if dealt != 0 {
+                self.last_fell = Some(who.0);
+            }
             self.log_mon("faint", who, vec![]);
         }
         dealt
     }
 
+    /// It faints with no damage dealt: what Explosion, Memento and the like do to their user (051).
+    pub fn faint(&mut self, who: Who) {
+        if !self.mon(who).fainted() {
+            let m = self.mon_mut(who);
+            m.hp = 0;
+            m.forget();
+            self.last_fell = Some(who.0);
+            self.log_mon("faint", who, vec![]);
+        }
+    }
+
     pub fn heal(&mut self, who: Who, amount: i64, cause: Option<Id>) -> i64 {
-        if self.mon(who).has_vol("healblock") && cause != Some("regenerator") {
+        if self.mon(who).has_vol("healblock") && !matches!(cause, Some("regenerator" | "healingwish")) {
             return 0;
         }
         let m = self.mon_mut(who);
@@ -408,6 +447,21 @@ impl Battle {
         if self.mon_mut(who).pop_vol(name).is_some() {
             self.log_mon("volatile", who, [("remove", V::S(name))]);
         }
+    }
+    /// Its types are these until it leaves the field: Soak, Double Shock, Burn Up (051). No type at all is allowed.
+    pub fn retype(&mut self, who: Who, types: Vec<usize>) {
+        let m = self.mon_mut(who);
+        if !m.has_vol("retyped") {
+            let own = match (m.vol("protean"), m.vol("roost")) {
+                (Some(Volatile::Types(t)), _) | (_, Some(Volatile::Types(t))) => t.clone(),
+                _ => m.types.clone(),
+            };
+            m.set_vol("retyped", Volatile::Types(own));
+        }
+        m.pop_vol("roost");
+        m.types = types;
+        let names: Vec<String> = m.types.iter().map(|t| data().type_name(*t).to_lowercase()).collect();
+        self.log_mon("retype", who, [("types", V::Owned(names.join("/")))]);
     }
     pub fn set_status(&mut self, who: Who, status: Id, turns: i64) {
         let m = self.mon_mut(who);

@@ -1,7 +1,7 @@
 """The moves and abilities of 037 that need a handler of their own: Strength Sap, Heal Pulse, Ice Spinner, Magician."""
 from ...calc.damage import _stat
 from ...calc.field import modify
-from .. import arena, hazards, items
+from .. import arena, hazards, items, wish
 from ..hooks import on
 from ..stages import change_stat
 
@@ -78,7 +78,7 @@ def imprison(battle, ctx):
 @on("on_hit", "effect:perish_song")
 def perish_song(battle, ctx):
     """Every Pokémon on the field not already counting starts at 3 (4 here, counted down at the end of this turn):
-    out of reach (inside a Dondozo, vanished) it is missed. It fails if nobody was touched."""
+    out of reach (inside a Dondozo, vanished) it is missed, and Good as Gold is immune. It fails if nobody was touched."""
     from .. import decisions
     touched = False
     for s in battle.sides:
@@ -86,6 +86,9 @@ def perish_song(battle, ctx):
             why = decisions.out_of_reach(ctx.user, ctx.move_id, m)
             if why:
                 battle.log_event("missed", mon=m.ref, move=ctx.move_id, reason=why)
+                touched = True
+            elif decisions.good_as_gold(ctx.user, m):
+                battle.log_event("immune", mon=m.ref, move=ctx.move_id, ability=m.ability)
                 touched = True
             elif "perishsong" not in m.volatiles:
                 m.add_volatile("perishsong", 4)
@@ -112,7 +115,9 @@ def skill_swap(battle, ctx):
         battle.log_event("fail", mon=user.ref, move=ctx.move_id, reason="cannot_swap")
         ctx.failed = True
         return
-    user.ability, t.ability = t.ability, user.ability
+    mine, theirs = user.ability, t.ability
+    user.borrow_ability(theirs)
+    t.borrow_ability(mine)
     battle.log_event("skillswap", mon=user.ref, target=t.ref, gave=t.ability, got=user.ability)
     send_in_ability(battle, t)
     send_in_ability(battle, user)
@@ -137,3 +142,21 @@ def mortal_spin(battle, ctx):
     hazards.clear(battle, user.side, ctx.move_id, user)
     if (user.volatiles.get("trapped") or {}).get("dmg"):
         user.remove_volatile("trapped")
+
+
+@on("on_hit", "effect:self_faint")
+def self_faint(battle, ctx):
+    """Memento: once it reached its target, its user faints, even if no stat could drop. Explosion's fainted already (051)."""
+    if ctx.effects["self_faint"] == "if_hit":
+        ctx.user.faint()
+
+
+@on("on_hit", "effect:healing_wish")
+def healing_wish(battle, ctx):
+    """Healing Wish: fails with nobody to come in; else the user leaves a wish at its place and faints (051)."""
+    if not items.switch_candidates(battle, ctx.user):
+        battle.log_event("fail", mon=ctx.user.ref, move=ctx.move_id, reason="no_bench")
+        ctx.failed = True
+        return
+    wish.leave(battle, ctx.user)
+    ctx.user.faint()

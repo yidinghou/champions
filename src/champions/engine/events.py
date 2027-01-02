@@ -22,7 +22,7 @@ class Event:
 EVENT_KINDS = frozenset({
     "start", "turn", "switch", "mega", "move", "damage", "heal", "recoil", "boost", "status",
     "volatile", "faint", "win", "rng", "crit", "hit", "field", "item", "redirect", "substitute", "ability", "bounce",
-    "prepare", "form", "swap", "illusion",
+    "prepare", "form", "swap", "illusion", "retype", "speedswap", "revive", "order",
     # aborts
     "fail", "immune", "protected", "missed", "blocked",
 })
@@ -33,6 +33,7 @@ HOOK_NAMES = frozenset({
     "on_try_boost",        # a stat change is about to happen; handler may block or flip it
     "on_try_hit",          # before damage, after targets are chosen
     "on_hit",              # after each hit's damage: self-drops, secondaries
+    "on_user_boost",       # a hit went into a Substitute: only what the move gives its own user
     "on_after_all_hits",   # after the hit loop: recoil, drain
     "on_residual",         # end of turn
     "on_update",           # after every action and at the end of the turn: berries, herbs, seeds

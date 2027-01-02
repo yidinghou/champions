@@ -109,7 +109,8 @@ class PlayOn(unittest.TestCase):
             self.assertEqual(len(out["games"]), 4)
             self.assertEqual((out["drawn"], [len(names) for names in out["guesses"]]), (True, [0, 2]))
             for g in out["games"]:
-                self.assertEqual([v["move"] for v in g["turns"][0]["theirs"]], [v["move"] for v in table["cols"][c]["view"]])
+                said = lambda view: [v.get("move") for v in view]                  # a switch has no move
+                self.assertEqual(said(g["turns"][0]["theirs"]), said(table["cols"][c]["view"]))
 
     def test_another_square_stops_it(self):
         session = self.game()

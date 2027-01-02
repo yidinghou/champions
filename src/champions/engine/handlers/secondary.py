@@ -9,6 +9,16 @@ from ..stages import change_stat
 from ..status import try_set_status
 
 
+@on("on_user_boost", "effect:secondary")
+def own_boosts(battle, ctx):
+    """The hit went into a Substitute: only what the move gives its own user still happens (051)."""
+    battle.rng.aim(ctx.user, ctx.current)
+    for sec in ctx.effects["secondary"]:
+        if sec.get("self_boost") and not ctx.user.fainted and battle.rng.chance(sec["chance"], f"secondary:{ctx.move_id}"):
+            for stat, n in sec["self_boost"].items():
+                change_stat(battle, ctx.user, stat, n, source=ctx.user, cause="self")
+
+
 @on("on_hit", "effect:secondary")
 def secondary(battle, ctx):
     target = ctx.current
@@ -28,6 +38,9 @@ def secondary(battle, ctx):
         elif vol in volatiles.TIMED:          # Throat Chop and Psychic Noise: two turns, not renewed
             if vol not in target.volatiles:
                 target.add_volatile(vol, volatiles.TIMED[vol])
+        elif vol == "saltcure":
+            if vol not in target.volatiles:
+                target.add_volatile(vol)
         elif vol:
             target.add_volatile(vol, 2 if vol == "throatchop" else True)      # Throat Chop: end-of-turns left
         status = sec.get("status")

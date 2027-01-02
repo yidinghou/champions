@@ -39,6 +39,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
     if move.get("half_hp"):                    # Super Fang: half the target's HP, nothing else counts (037)
         immune = move_effectiveness(move, defender.types, ignore_immunity_to) == 0
         return 0 if immune else max(1, defender.hp // 2)
+    if move.get("final_gambit"):               # the HP the user has, nothing else counts (051)
+        return 0 if move_effectiveness(move, defender.types, ignore_immunity_to) == 0 else attacker.hp
     held = attacker is not defender        # confusion's self-hit ignores items, terrain and weather
     if abilities.breaks(attacker, defender):           # Mold Breaker: the defender's ability does nothing here
         defender = SimpleNamespace(**{**defender.__dict__, "ability": "noability"})
@@ -112,6 +114,8 @@ def damage(attacker, defender, move, *, crit=False, roll=100, spread=False, igno
         fm = items.chain(fm, abilities.defense_mod(defender, eff, move))
         if friend_guard and attacker.ability not in abilities.MOLD_BREAKERS:
             fm = items.chain(fm, 3072)
+        if "glaiverush" in getattr(defender, "volatiles", ()):
+            fm = items.chain(fm, 8192)         # it used Glaive Rush: x2 until its next move (051)
         if fm != 4096:
             dmg = modify(dmg, fm)
     return max(1, dmg)

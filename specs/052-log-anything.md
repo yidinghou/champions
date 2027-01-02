@@ -7,7 +7,7 @@ any item technically."
 ## What
 
 - **A move the engine doesn't have logs under its own name,** tagged *not modeled*. In the engine it does nothing; what I type after it
-  is what happened: `toxtricity overdrive blaziken 40 par`. `something` stands for a move I can't name.
+  is what happened: `toxtricity uproar blaziken 40 par`. `something` stands for a move I can't name.
 - **`failed` works after any move,** with no target needed.
 - **After a move, or at the end of the turn, I can also say** an item and the field: `rain`, `sun`, `sand`, `snow`, the four terrains,
   `trick room`, `tailwind`, the screens, `safeguard` and the hazards. `gone` or `over` after one ends it. A side's own effect goes to

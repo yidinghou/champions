@@ -11,15 +11,15 @@ use crate::state::Battle;
 /// would leave the slot with nothing).
 pub fn slot_choices(b: &Battle, side: usize) -> Vec<(usize, Vec<Choice>)> {
     let mut slots: Vec<(usize, Vec<Choice>)> = Vec::new();
-    let mut seen: Vec<(usize, &str, bool)> = Vec::with_capacity(8);
+    let mut seen: Vec<(usize, &str, bool, Option<usize>)> = Vec::with_capacity(8);
     for c in legal_choices(b, side) {
-        if let Choice::Move { slot, mv, mega, .. } = c {
+        if let Choice::Move { slot, mv, mega, pivot_to, .. } = c {
             let kind = b.at(side, slot).map_or(checked(mv).target, |user| move_used(b, user, mv).target);
             if !SINGLE_TARGET.contains(&kind) {
-                if seen.contains(&(slot, mv, mega)) {
+                if seen.contains(&(slot, mv, mega, pivot_to)) {
                     continue;
                 }
-                seen.push((slot, mv, mega));
+                seen.push((slot, mv, mega, pivot_to)); // who comes in, or back, is a choice of its own (051)
             }
         }
         let slot = c.spot().1;

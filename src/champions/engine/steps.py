@@ -46,7 +46,7 @@ def arena_view(arena):
     a hazard lasts, so its `left` is None and its name counts its layers."""
     names = ARENA_NAMES
     side = lambda k, v: {"id": k, "name": labels.SIDE_WORDS[k] + (f" ×{v}" if k in labels.HAZARDS and v > 1 else ""),
-                         "left": None if k in labels.HAZARDS else v}
+                         "left": None if k in labels.LASTING else v}
     out = {kind: {"id": c["id"], "name": names[kind][c["id"]], "left": c["left"]} if (c := arena.get(kind)) else None
            for kind in names}
     return {**out, "sides": [[side(k, v) for k, v in conditions.items()] for conditions in arena.get("sides") or ({}, {})]}

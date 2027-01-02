@@ -21,7 +21,8 @@ pub const ABILITIES: [&str; 78] = [
     "defiant", "competitive", "solarpower", "magicbounce", "trace", "moldbreaker", "healer", "prankster",
     "thermalexchange", "sheerforce", "berserk", "fairyaura",
 ];
-pub const MORE_ABILITIES: [&str; 60] = [
+pub const MORE_ABILITIES: [&str; 64] = [
+    "damp",
     "shadowtag", "protean", "parentalbond", "auraguard", "megasol", "firemane", "spicyspray", "innardsout", "roughskin",
     "rockhead", "mirrorarmor", "unburden", "flashfire",
     "watercompaction", "specialorder",
@@ -33,6 +34,7 @@ pub const MORE_ABILITIES: [&str; 60] = [
     "marvelscale", "magmaarmor", "leafguard", "illuminate", "telepathy", "synchronize", "analytic", "magician",
     "emergencyexit", "moody",
     "limber", "disguise", "stancechange", "illusion",
+    "goodasgold", "cursedbody", "hungerswitch",
 ];
 
 // ---- on_switch_in ----
@@ -84,14 +86,14 @@ pub fn on_switch_in(b: &mut Battle, mon: Who) {
             }
         }
         "trace" => {
-            let copyable = |a: &str| !["trace", "noability", "forecast", "multitype", "imposter", "illusion", "disguise", "stancechange"].contains(&a);
+            let copyable = |a: &str| !["trace", "noability", "forecast", "multitype", "imposter", "illusion", "disguise", "stancechange", "hungerswitch"].contains(&a);
             let foes: crate::few::Few<Who> = b.foes(mon.0).into_iter().filter(|f| copyable(b.mon(*f).ability)).collect();
             if foes.is_empty() {
                 return;
             }
             let foe = foes[b.choose(foes.len(), "trace")];
             let taken = b.mon(foe).ability;
-            b.mon_mut(mon).ability = taken;
+            b.mon_mut(mon).borrow_ability(taken);
             let from = V::S(b.mon(foe).id);
             b.log_mon("ability", mon, [("ability", V::S(taken)), ("copied_from", from)]);
             on_switch_in(b, mon);
@@ -147,7 +149,12 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
             "cure_team" => {
                 for i in 0..b.sides[user.0].team.len() {
                     let who = (user.0, i);
-                    if !b.mon(who).fainted() && b.mon(who).status.is_some() {
+                    if b.mon(who).fainted() || b.mon(who).status.is_none() {
+                        continue;
+                    }
+                    if good_as_gold(b.mon(user), b.mon(who)) {
+                        immune(b, who, Some(id), Some("goodasgold"));
+                    } else {
                         b.cure_status(who);
                     }
                 }
@@ -289,6 +296,59 @@ pub fn on_hit(b: &mut Battle, ctx: &mut Ctx) {
                 }
             }
             "ally_switch" => ally_switch(b, user, id),
+            "self_faint" => {
+                if !ctx.fx.faints_always {
+                    b.faint(user); // Memento: once it reached its target, even if no stat could drop (051)
+                }
+            }
+            "healing_wish" => {
+                if switch_candidates(b, user.0).is_empty() {
+                    fail(b, user, Some(id), "no_bench");
+                    ctx.failed = true;
+                } else {
+                    leave_wish(b, user);
+                    b.faint(user);
+                }
+            }
+            "shackles" => {
+                // Spirit Shackle: the target can't leave while the user stays; Ghost types can (051)
+                if !b.mon(current).has_type("ghost") {
+                    trap(b, current, user, id, None, false);
+                }
+            }
+            "pays_hp" => pays_hp(b, ctx),
+            "speed_swap" => {
+                let (mine, theirs) = (b.mon(user).stats[SPE + 1], b.mon(current).stats[SPE + 1]);
+                for (who, got) in [(user, theirs), (current, mine)] {
+                    let m = b.mon_mut(who);
+                    if !m.has_vol("speedswap") {
+                        m.set_vol("speedswap", Volatile::Int(m.stats[SPE + 1]));
+                    }
+                    m.stats[SPE + 1] = got;
+                }
+                let target = V::S(b.mon(current).id);
+                b.log_mon("speedswap", user, [("target", target), ("got", V::I(theirs)), ("gave", V::I(mine))]);
+            }
+            "soak" => {
+                let water: Vec<usize> = data().type_index("Water").into_iter().collect();
+                if b.mon(current).types == water {
+                    fail(b, user, Some(id), "already_water");
+                    ctx.failed = true;
+                } else {
+                    b.retype(current, water);
+                }
+            }
+            "eat_berry" => {
+                // Bug Bite, Pluck: the user eats the target's berry, even one it has just knocked out (051)
+                if let Some(item) = b.mon(current).item.filter(|i| i.ends_with("berry") && !b.mon(user).fainted()) {
+                    let by = b.mon(user).id;
+                    take_item(b, current, "bitten", by);
+                    bite(b, user, item);
+                }
+            }
+            "moves_next" => moves_next(b, ctx),
+            "doodle" => doodle(b, ctx),
+            "revive" => revive(b, ctx),
             "helping_hand" => {
                 let count = b.mon(current).vol("helpinghand").map_or(0, Volatile::int);
                 b.add_volatile(current, "helpinghand", Volatile::Int(count + 1));
@@ -433,6 +493,9 @@ fn ally_switch(b: &mut Battle, user: Who, id: Id) {
     b.arena.swapped[user.0] = !b.arena.swapped[user.0];
     let target = V::S(b.mon(ally).id);
     b.log_mon("swap", user, [("target", target)]);
+    for who in [ally, user] {
+        wish_arrives(b, who); // a Healing Wish waiting at the place it now has (051)
+    }
 }
 
 fn substitute(b: &mut Battle, user: Who, id: Id) {
@@ -470,6 +533,20 @@ fn shed_tail(b: &mut Battle, ctx: &mut Ctx) {
     ctx.shed_hp = cost / 2;
 }
 
+/// The hit went into a Substitute: only what the move gives its own user still happens (051).
+pub fn own_boosts(b: &mut Battle, ctx: &Ctx) {
+    let (user, id) = (ctx.user, ctx.mv.id);
+    let Some(all) = ctx.fx.secondary.as_ref().filter(|_| !ctx.no_secondary) else { return };
+    let label = if b.record { format!("secondary:{id}") } else { String::new() };
+    for sec in all.iter().filter(|s| !s.self_boost.is_empty()) {
+        if !b.mon(user).fainted() && b.chance(sec.chance, &label) {
+            for (stat, n) in &sec.self_boost {
+                change_stat(b, user, *stat, *n, Some(user), Cause::Own);
+            }
+        }
+    }
+}
+
 fn secondary(b: &mut Battle, ctx: &mut Ctx) {
     let (user, target, id) = (ctx.user, ctx.current, ctx.mv.id);
     if target == user {
@@ -499,6 +576,7 @@ fn secondary(b: &mut Battle, ctx: &mut Ctx) {
                     b.add_volatile(target, name, Volatile::Int(2));
                 }
             }
+            Some("saltcure") if b.mon(target).has_vol("saltcure") => {}
             Some(name) => b.add_volatile(target, name, Volatile::True),
             None => {}
         }
@@ -581,6 +659,32 @@ pub fn on_after_all_hits(b: &mut Battle, ctx: &mut Ctx) {
                 if (!ctx.damage.is_empty() || !ctx.sub_damage.is_empty()) && !b.mon(user).fainted() {
                     let turn = b.turn;
                     b.add_volatile(user, "mustrecharge", Volatile::Int(turn));
+                }
+            }
+            "open_guard" => {
+                // Glaive Rush: until its user's next move, everything aimed at it lands and does double damage (051)
+                if landed(b, ctx) {
+                    b.add_volatile(user, "glaiverush", Volatile::True);
+                }
+            }
+            "spends_type" => {
+                if landed(b, ctx) {
+                    let left = b.mon(user).types.iter().copied().filter(|t| Some(*t) != ctx.fx.spends_type).collect();
+                    b.retype(user, left);
+                }
+            }
+            "half_recoil" => {
+                // Steel Beam: Rock Head doesn't help, Magic Guard does (051)
+                if ctx.dealt_total() > 0 && !b.mon(user).fainted() && b.mon(user).ability != "magicguard" {
+                    let amount = (b.mon(user).max_hp + 1) / 2;
+                    b.take(user, amount, Some(ctx.mv.id));
+                }
+            }
+            "lays" => {
+                // Stone Axe, Ceaseless Edge: once it hit, a layer on the foes' side (051)
+                let hit = ctx.damage.iter().chain(&ctx.sub_damage).any(|(_, d)| *d != 0);
+                if let Some(name) = ctx.fx.lays.filter(|_| hit && !b.mon(user).fainted()) {
+                    lay_hazard(b, 1 - user.0, name, user, ctx.mv.id);
                 }
             }
             "clear_terrain" => {
@@ -703,6 +807,16 @@ pub fn on_damaging_hit(b: &mut Battle, ctx: &mut Ctx) {
                 try_set_status(b, user, "brn", Some(target), Some(ctx.mv.id), false);
             }
         }
+        "cursedbody" => {
+            // for each hit, contact or not, even if it fainted: the move that hit it is disabled (051)
+            if !b.mon(user).fainted() && !b.mon(user).has_vol("disable") && b.chance(30.0, "cursedbody") {
+                let id = ctx.mv.id;
+                let m = b.mon(user);
+                if m.moves.iter().position(|x| *x == id).is_some_and(|i| m.pp[i] > 0) {
+                    b.add_volatile(user, "disable", Volatile::Timed { mv: id, turns: DISABLE_TURNS });
+                }
+            }
+        }
         "spicyspray" => {
             if !b.mon(user).fainted() {
                 try_set_status(b, user, "brn", Some(target), Some(ctx.mv.id), false);
@@ -760,6 +874,32 @@ pub fn on_after_hit_target(b: &mut Battle, ctx: &mut Ctx) {
 }
 
 // ---- on_update: berries, herbs and seeds ----
+
+/// `who` eats a berry it took from someone (Bug Bite, Pluck): its effect at once, whatever its own condition (051).
+fn bite(b: &mut Battle, who: Who, item: Id) {
+    let max = b.mon(who).max_hp;
+    match item {
+        "sitrusberry" => drop(b.heal(who, (max / 4).max(1), Some(item))),
+        "oranberry" => drop(b.heal(who, 10, Some(item))),
+        _ => {}
+    }
+    let status = b.mon(who).status;
+    if status.is_some_and(|s| item == "lumberry" || cures(item).is_some_and(|c| c.contains(&s))) {
+        b.cure_status(who);
+    }
+    if item == "lumberry" || item == "persimberry" {
+        b.remove_volatile(who, "confusion");
+    }
+    if item == "leppaberry" {
+        let m = b.mon(who);
+        let full = |i: usize| data().move_pp.get(m.moves[i]).copied().unwrap_or(0);
+        let low = (0..m.pp.len()).find(|i| m.pp[*i] == 0).or_else(|| (0..m.pp.len()).find(|i| m.pp[*i] < full(*i)));
+        if let Some(i) = low {
+            let now = (m.pp[i] + 10).min(full(i));
+            b.mon_mut(who).pp[i] = now;
+        }
+    }
+}
 
 fn cures(item: &str) -> Option<&'static [&'static str]> {
     Some(match item {
@@ -923,13 +1063,16 @@ fn magician(b: &mut Battle, ctx: &Ctx) {
 }
 
 /// Perish Song: every Pokémon on the field not already counting starts at 3 (4 here, counted down at the end of this
-/// turn); out of reach it is missed. It fails if nobody was touched.
+/// turn); out of reach it is missed, and Good as Gold is immune. It fails if nobody was touched.
 fn perish_song(b: &mut Battle, ctx: &mut Ctx) {
     let (user, id) = (ctx.user, ctx.mv.id);
     let mut touched = false;
     for who in b.all_active() {
         if let Some(why) = out_of_reach(user, Some(id), b, who) {
             b.log_mon("missed", who, [("move", V::S(id)), ("reason", V::S(why))]);
+            touched = true;
+        } else if good_as_gold(b.mon(user), b.mon(who)) {
+            immune(b, who, Some(id), Some("goodasgold"));
             touched = true;
         } else if !b.mon(who).has_vol("perishsong") {
             b.add_volatile(who, "perishsong", Volatile::Int(4));
@@ -939,6 +1082,113 @@ fn perish_song(b: &mut Battle, ctx: &mut Ctx) {
     if !touched {
         fail(b, user, Some(id), "already_perishsong");
         ctx.failed = true;
+    }
+}
+
+/// It hit something, a Substitute too, and its user still stands.
+fn landed(b: &Battle, ctx: &Ctx) -> bool {
+    !(ctx.damage.is_empty() && ctx.sub_damage.is_empty()) && !b.mon(ctx.user).fainted()
+}
+
+/// Clangorous Soul, Belly Drum (051): HP for stages. It fails without HP to spare, or if none of them can rise.
+fn pays_hp(b: &mut Battle, ctx: &mut Ctx) {
+    let (user, id) = (ctx.user, ctx.mv.id);
+    let Some(((n, d), boost)) = &ctx.fx.pays_hp else { return };
+    let m = b.mon(user);
+    let (cost, contrary) = (m.max_hp * n / d, m.ability == "contrary");
+    let stuck = boost.iter().all(|(s, _)| if contrary { m.stages[*s] <= -6 } else { m.stages[*s] >= 6 });
+    if m.hp <= cost || stuck {
+        fail(b, user, Some(id), if b.mon(user).hp <= cost { "too_weak" } else { "stats_maxed" });
+        ctx.failed = true;
+        return;
+    }
+    b.take(user, cost, Some(id));
+    for (stat, by) in boost {
+        change_stat(b, user, *stat, *by, Some(user), Cause::Own);
+    }
+}
+
+/// After You: the target moves next. Quash: last. Either fails if it has moved, or in a single battle (051).
+fn moves_next(b: &mut Battle, ctx: &mut Ctx) {
+    let t = ctx.current;
+    let waits = b.arena.choices.iter().any(|(w, _)| *w == t) && !b.arena.moved.contains(&b.mon(t).id);
+    if !b.doubles || !waits {
+        fail(b, ctx.user, Some(ctx.mv.id), "target_already_moved");
+        ctx.failed = true;
+        return;
+    }
+    b.arena.quashed.retain(|w| *w != t);
+    if ctx.fx.moves_next {
+        b.arena.after_you = Some(t);
+    } else {
+        b.arena.quashed.push(t);
+        if b.arena.after_you == Some(t) {
+            b.arena.after_you = None;
+        }
+    }
+    b.log_mon("order", t, [("move", V::S(ctx.mv.id))]);
+}
+
+/// Abilities Doodle can't give, and abilities it can't replace.
+const NOT_GIVEN: [&str; 35] = [
+    "asoneglastrier", "asonespectrier", "battlebond", "comatose", "commander", "disguise", "embodyaspectcornerstone",
+    "embodyaspecthearthflame", "embodyaspectteal", "embodyaspectwellspring", "flowergift", "forecast", "hungerswitch", "iceface",
+    "illusion", "imposter", "multitype", "neutralizinggas", "poisonpuppeteer", "powerconstruct", "powerofalchemy",
+    "protosynthesis", "quarkdrive", "receiver", "rkssystem", "schooling", "shieldsdown", "stancechange", "teraformzero",
+    "terashell", "terashift", "trace", "wonderguard", "zenmode", "zerotohero",
+];
+const NOT_REPLACED: [&str; 16] = [
+    "asoneglastrier", "asonespectrier", "battlebond", "comatose", "disguise", "gulpmissile", "iceface", "multitype",
+    "powerconstruct", "rkssystem", "schooling", "shieldsdown", "stancechange", "terashift", "zenmode", "zerotohero",
+];
+
+/// Doodle (051): the user and its ally take the target's ability, which starts.
+fn doodle(b: &mut Battle, ctx: &mut Ctx) {
+    let ability = b.mon(ctx.current).ability;
+    let mut done = false;
+    if !NOT_GIVEN.contains(&ability) {
+        for (_, who) in b.alive_active(ctx.user.0) {
+            let has = b.mon(who).ability;
+            if has != ability && !NOT_REPLACED.contains(&has) {
+                b.mon_mut(who).borrow_ability(ability);
+                let from = V::S(b.mon(ctx.current).id);
+                b.log_mon("ability", who, [("ability", V::S(ability)), ("copied_from", from), ("move", V::S(ctx.mv.id))]);
+                on_switch_in(b, who);
+                done = true;
+            }
+        }
+    }
+    if !done {
+        fail(b, ctx.user, Some(ctx.mv.id), "cannot_copy");
+        ctx.failed = true;
+    }
+}
+
+/// Revival Blessing (051): one of the user's party that fainted is back with half its HP and no status. If its place on
+/// the field is still its own it stands there again at once, with no move this turn; an empty place is filled at the
+/// end of the turn.
+fn revive(b: &mut Battle, ctx: &mut Ctx) {
+    let side = ctx.user.0;
+    let down: Vec<usize> = (0..b.sides[side].team.len()).filter(|i| b.mon((side, *i)).fainted()).collect();
+    let Some(to) = ctx.pivot_to.filter(|i| down.contains(i)).or(down.first().copied()) else { return };
+    let (who, by) = ((side, to), V::S(b.mon(ctx.user).id));
+    let m = b.mon_mut(who);
+    crate::forms::leave(m);
+    m.clear_on_switch();
+    m.status = None;
+    m.status_turns = 0;
+    m.hp = (m.max_hp / 2).max(1);
+    let hp = format!("{}/{}", m.hp, m.max_hp);
+    b.log_mon("revive", who, [("by", by), ("hp", V::Owned(hp))]);
+    b.arena.choices.retain(|(w, _)| *w != who);
+    let s = &mut b.sides[side];
+    for slot in 0..s.active.len() {
+        if s.active[slot].is_none() {
+            s.active[slot] = Some(usize::from(s.order[slot])); // the one that fell there last
+        }
+    }
+    if let Some(slot) = s.active.iter().position(|a| *a == Some(to)) {
+        game::come_in(b, side, slot, to, Some(ctx.mv.id), None);
     }
 }
 
@@ -960,8 +1210,8 @@ fn skill_swap(b: &mut Battle, ctx: &mut Ctx) {
         ctx.failed = true;
         return;
     }
-    b.mon_mut(user).ability = theirs;
-    b.mon_mut(t).ability = mine;
+    b.mon_mut(user).borrow_ability(theirs);
+    b.mon_mut(t).borrow_ability(mine);
     let target = V::S(b.mon(t).id);
     b.log_mon("skillswap", user, [("target", target), ("gave", V::S(mine)), ("got", V::S(theirs))]);
     on_switch_in(b, t);

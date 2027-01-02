@@ -38,6 +38,10 @@ pub struct Used {
     pub rising: bool,
     /// Super Fang: half the target's HP; Foul Play: the target's Attack; Analytic: moving last (037)
     pub half_hp: bool,
+    /// Final Gambit: the HP the user has (051)
+    pub final_gambit: bool,
+    /// Snipe Shot: nothing draws it away (051)
+    pub tracks: bool,
     pub foul_play: bool,
     pub analytic: bool,
 }
@@ -70,6 +74,8 @@ impl Used {
             target_power: None,
             rising: false,
             half_hp: false,
+            final_gambit: false,
+            tracks: false,
             foul_play: false,
             analytic: false,
         }
@@ -101,6 +107,8 @@ impl Used {
             target_power: None,
             rising: false,
             half_hp: false,
+            final_gambit: false,
+            tracks: false,
             foul_play: false,
             analytic: false,
         }
@@ -125,10 +133,11 @@ const BREAKABLE: [&str; 22] = [
     "thickfat", "multiscale", "filter", "shellarmor", "bulletproof", "magicbounce", "clearbody", "whitesmoke",
     "hypercutter", "guarddog", "sandveil", "snowcloak", "auraguard", "battlearmor",
 ];
-const BREAKABLE_TOO: [&str; 21] = [
+const BREAKABLE_TOO: [&str; 24] = [
     "contrary", "defiant", "competitive", "mirrorarmor", "flashfire", "unaware", "immunity", "waterveil", "sturdy",
     "armortail", "queenlymajesty", "solidrock", "friendguard", "flowerveil",
-    "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor", "limber", "disguise",
+    "marvelscale", "leafguard", "illuminate", "telepathy", "magmaarmor", "limber", "disguise", "goodasgold", "overcoat",
+    "damp",
 ];
 
 /// Does `user`'s Mold Breaker switch off `target`'s ability against this move?
@@ -375,6 +384,10 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         let immune = move_effectiveness(mv, &defender.types, hit.ignore) == 0.0;
         return if immune { 0 } else { (defender.hp / 2).max(1) };
     }
+    if mv.final_gambit {
+        let immune = move_effectiveness(mv, &defender.types, hit.ignore) == 0.0; // the HP the user has (051)
+        return if immune { 0 } else { attacker.hp };
+    }
     let held = !std::ptr::eq(attacker, defender); // confusion's self-hit ignores items, terrain and weather
     let def_ability = if breaks(attacker, defender) { "noability" } else { defender.ability };
     let mut bp_chain = field_bp_mod(hit.weather, hit.terrain, mv, attacker, defender, def_ability);
@@ -537,6 +550,9 @@ pub fn damage(attacker: &Mon, defender: &Mon, mv: &Used, hit: &Hit) -> i64 {
         fm = chain(fm, defense);
         if hit.friend_guard && !MOLD_BREAKERS.contains(&attacker.ability) {
             fm = chain(fm, 3072);
+        }
+        if defender.has_vol("glaiverush") {
+            fm = chain(fm, 8192); // it used Glaive Rush: x2 until its next move (051)
         }
         if fm != 4096 {
             dmg = modify(dmg, fm);

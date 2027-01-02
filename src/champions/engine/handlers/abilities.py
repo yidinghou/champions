@@ -1,4 +1,5 @@
 """Abilities that react to a hit, an entry or the end of the turn: Trace, Thermal Exchange, Spicy Spray."""
+from .. import volatiles
 from ..game_hooks import copyable
 from ..hooks import on
 from ..stages import change_stat
@@ -38,7 +39,7 @@ def trace(battle, mon):
         return
     ask = getattr(battle.rng, "traced", None)               # a watched game: I saw whose it was (043)
     foe = ask(mon, foes) if ask and len(foes) > 1 else battle.rng.choice([f for _, f in foes], "trace")
-    mon.ability = foe.ability
+    mon.borrow_ability(foe.ability)
     battle.log_event("ability", mon=mon.ref, ability=mon.ability, copied_from=foe.ref)
     send_in_ability(battle, mon)
 
@@ -69,3 +70,15 @@ def flame_body(battle, ctx):
         if battle.rng.chance(30, "flamebody"):
             try_set_status(battle, ctx.user, "brn", ctx.current, ctx.move_id, announce=False)
         battle.rng.aim(ctx.user, ctx.current)
+
+
+@on("on_damaging_hit", "ability:cursedbody")
+def cursed_body(battle, ctx):
+    """30%, for each hit, to disable the move that hit it, contact or not, even if it fainted (051)."""
+    user = ctx.user
+    if user.fainted or "disable" in user.volatiles:
+        return
+    battle.rng.aim(ctx.current, user)
+    if battle.rng.chance(30, "cursedbody") and user.pp.get(ctx.move_id, 0):      # no PP left: nothing to disable
+        user.add_volatile("disable", {"move": ctx.move_id, "turns": volatiles.DISABLE_TURNS})
+    battle.rng.aim(user, ctx.current)

@@ -87,7 +87,7 @@
  "think_iterations": 10000,
  "look_for": [
   "It opens on the closed sheet with both sixes in. Click Start and name their leads tox, exca, then mine, garch, drag. (Run it with --walk and it does all of this itself.)",
-  "A move the engine doesn't have. Type tox overdrive garch -20 par drag -40: it logs as Overdrive with a tag, not modeled, and only what you typed happens.",
+  "A move the engine doesn't have. Type tox uproar garch -20 par: it logs as Uproar with a tag, not modeled, and only what you typed happens.",
   "Failed, after any move. Type drag dragon darts failed: it logs with no target and no damage.",
   "Any item. Type exca focus sash: it goes on Excadrill's sheet. Then exca rock slide garch -10 drag -10 rain: rain starts.",
   "A word it can't read. Type garch dragon claw toxt -30 zzz: it logs, and a warning naming zzz stays until the next line.",
@@ -111,13 +111,13 @@
    "type": "drag"
   },
   {
-   "type": "tox overdrive garch -20 par drag -40"
+   "type": "tox uproar garch -20 par"
   },
   {
    "check": "Logged under its own name, as not modeled",
    "see": {
     "moves": [
-     "overdrive not modeled"
+     "uproar not modeled"
     ]
    }
   },

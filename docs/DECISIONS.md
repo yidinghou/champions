@@ -831,9 +831,49 @@ Asked for by the owner, 2027-01-01: "the best four should start as soon as I am 
 - **The button stays** for searching with only four or five in, and for a new game against the same six, where it doesn't start by itself: I'm
   usually about to put in another team.
 
+## 080 · Good as Gold, Cursed Body and Body Slam do what they say
+
+Approved by the owner, 2027-01-01, as the first step of 051.
+
+- **What was wrong.** Good as Gold and Cursed Body were on the list of abilities with no effect, a list written when the engine had few
+  status moves, and Body Slam had no paralysis. Nothing refused them, so MCTS taunted and paralyzed Gholdengo.
+- **Good as Gold is one rule,** `decisions.good_as_gold`, asked at the immunity stage, and by Perish Song and Heal Bell, which reach Pokémon
+  they aren't aimed at. As in Showdown it keeps off an ally's help too.
+- **Cursed Body draws its 30% for each hit** until a move is disabled, and not when the attacker has fainted or already has one disabled.
+- **The list of abilities with no effect still holds four that have one:** Pressure, Quick Feet, Merciless and Anger Point. The table says so now.
+
+## 081 · 88 more moves, and powder does nothing to a Grass type
+
+The second step of 051, approved by the owner, 2027-01-01.
+
+- **The entries come from Showdown's own definitions,** by script, so no chance or stage is typed by hand.
+- **What was wrong:** nothing kept powder off Grass types or Overcoat. Sleep Powder put Rillaboom (47.5% of teams) to sleep 81 times in 100.
+- **Also wrong:** a Substitute swallowed the user's own boost (Meteor Mash, Fiery Dance, now Flame Charge). Showdown lets it happen.
+- **A test now holds the table to each move's description,** so a move can't sit there without the chance it promises, as Body Slam did.
+
+## 082 · Moves that knock out their user, and no more draws
+
+The third step of 051, approved by the owner, 2027-01-01.
+
+- **Added:** Final Gambit, Explosion, Self-Destruct, Misty Explosion, Memento and Healing Wish, in both engines. Damp now works.
+- **If both sides' last Pokémon faint, the side whose Pokémon fainted last wins.** That is Showdown's rule; the engine called it a draw.
+  So Explosion loses that trade, and Brave Bird's recoil wins it.
+- **This reaches older moves too:** recoil, Life Orb, Rocky Helmet, sandstorm and Perish Song can all end a game this way.
+
+## 083 · Moves one Pokémon is built on, and borrowed abilities are given back
+
+The last step of 051, approved by the owner, 2027-01-01.
+
+- **Added:** 27 moves, among them Glaive Rush, Double Shock, Gigaton Hammer, Revival Blessing and Doodle, and Morpeko's Hunger
+  Switch, in both engines. The spec lists them all.
+- **An ability taken by Trace, Skill Swap or Doodle goes when its holder leaves the field.** The engine had kept it for the whole
+  game, so Trace copied only once.
+- **Who comes in is always offered.** Shed Tail, Baton Pass and Chilly Reception had offered only the first on the bench, to the
+  player and to the search.
+
 ## 084 · What the engine doesn't have is logged as doing nothing, plus what I saw
 
-Asked for by the owner, 2027-01-01. (080–083 are on the 051 branch.)
+Asked for by the owner, 2027-01-01.
 
 - **The rule now:** a move the engine doesn't have, or one I say failed, does nothing in the engine; the HP, status, item and field I type
   after it are what happened. Before, the line was refused, and I logged some other move in its place.
