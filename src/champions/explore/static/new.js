@@ -1017,7 +1017,7 @@ function sendsPanel() {
   const open = n.sends.filter(q => G.sends[sendKey(q)] == null);
   const q0 = open[0] || n.sends[0], at0 = n.sends.indexOf(q0);          // 040: one at a time, as a line: "Who came in for Kingambit? [who came in?]"
   const forSp = (last().board[q0.side].find(m => m.name === q0.for) || {}).species;
-  const head = `<div class="sentence" data-rate="logger line"><span class="tn">Turn ${n.turn}</span><span class="q">Who came in for</span><span class="mchip">${forSp ? sprite(forSp) : ''}${sideSpan(q0.side, q0.for)}</span>${blank('who came in?')}<span class="q">${open.length} to answer · then turn ${n.turn} opens</span></div>`;
+  const head = `<div class="sentence" data-rate="logger line"><span class="tn">Turn ${n.turn}</span><span class="q">Who came in for</span><span class="mchip">${forSp ? sprite(forSp) : ''}${sideSpan(q0.side, q0.for)}</span>${blank('who came in?')}<span class="q">${open.length} to answer</span></div>`;
   const tiles = `<div class="cmd">${comers(q0).map(x =>
     keyed(`<button class="opt side${q0.side} ${x.to != null && G.sends[sendKey(q0)] === x.to ? 'picked' : ''}" data-act="sendin" data-q="${at0}" data-i="${q0.options.indexOf(x)}"><!--k-->${sprite(x.species || x.reveal)}<b>${esc(x.name)}</b>${x.reveal ? '<span class="sub2">first time out</span>' : ''}</button>`)).join('')}</div>`;
   const only = n.sends.findIndex(q => G.sends[sendKey(q)] == null && comers(q).length === 1);
